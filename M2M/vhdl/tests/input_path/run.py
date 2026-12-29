@@ -22,10 +22,11 @@ GHDL = os.environ.get("GHDL", "ghdl")
 FLAGS = ["--std=08", "-frelaxed", "-P."]
 
 PACKAGES = ["M2M/QNICE/vhdl/tools.vhd", "M2M/vhdl/controllers/HDMI/types_pkg.vhd",
-            "M2M/vhdl/av_pipeline/video_modes_pkg.vhd", "CORE/vhdl/globals.vhd"]
+            "M2M/vhdl/av_pipeline/video_modes_pkg.vhd"]
 
 # the entities of the input path, with the files that they need
-REAL = {"cdc_stable": ["cdc_stable.vhd"]}
+REAL = {"cdc_stable": ["cdc_stable.vhd"],
+        "debouncer": ["debounce.vhd", "debouncer.vhd"]}
 
 
 def fail(text):
@@ -93,9 +94,17 @@ def complete_port_map(text, ports):
     return text.replace("@OTHER_PORTS@", ",\n         ".join(lines))
 
 
-def main():
-    work_folder = tempfile.TemporaryDirectory(prefix="m2m-input-path.")
-    work = work_folder.name
+def globals_with(work, joy_filter):
+    """Write a copy of globals.vhd with the wanted setting of the joystick filter."""
+    text, count = re.subn(r"(\bconstant\s+JOY_FILTER\s*:\s*boolean\s*:=\s*)\w+", r"\g<1>" + joy_filter,
+                          read(os.path.join(ROOT, "CORE/vhdl/globals.vhd")), flags=re.I)
+    if count != 1:
+        fail("no constant JOY_FILTER in globals.vhd")
+    return write(os.path.join(work, "globals.vhd"), text)
+
+
+def run(work, joy_filter):
+    print("JOY_FILTER = " + joy_filter)
     framework = os.path.join(ROOT, "M2M/vhdl/framework.vhd")
     files = entity_files()
     ports = ports_of(framework, "framework")
@@ -105,7 +114,8 @@ def main():
              os.path.join(ROOT, "M2M/vhdl/tests/stubs", library + "_vcomponents.vhd"))
 
     children = re.findall(r":\s*entity\s+work\.(\w+)", cut_entity.blank_comments(read(framework)), re.I)
-    sources = [os.path.join(ROOT, name) for name in PACKAGES] + [os.path.join(HERE, "input_path_pkg.vhd")]
+    sources = [os.path.join(ROOT, name) for name in PACKAGES]
+    sources += [globals_with(work, joy_filter), os.path.join(HERE, "input_path_pkg.vhd")]
     for child in sorted(set(name.lower() for name in children)):
         if child in REAL:
             sources += [os.path.join(ROOT, "M2M/vhdl", name) for name in REAL[child]]
@@ -119,11 +129,18 @@ def main():
 
     osm_bits = int(re.search(r"\((\d+)\s+downto", ports["main_osm_control_m_o"][1]).group(1)) + 1
     output = ghdl(work, "input_path_test", "-r", *(FLAGS + ["input_path_test", "-gG_OSM_BITS=" + str(osm_bits),
+                                                           "-gG_JOY_FILTER=" + joy_filter,
                                                            "--ieee-asserts=disable-at-0"]))
     for line in re.findall(r"\(report note\): (.*)", output):
         print("   " + line)
     if "input_path_test: done" not in output:
         fail("the test did not end")
+
+
+def main():
+    for joy_filter in ("true", "false"):
+        with tempfile.TemporaryDirectory(prefix="m2m-input-path.") as work:
+            run(work, joy_filter)
     print("RESULT: PASS")
 
 

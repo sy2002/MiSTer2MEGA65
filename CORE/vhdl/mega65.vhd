@@ -154,7 +154,9 @@ port (
    main_drive_led_o        : out std_logic;
    main_drive_led_col_o    : out std_logic_vector(23 downto 0);
 
-   -- Joysticks and paddles input
+   -- Joysticks and paddles. Each line is '0' while the switch is closed (_i). A core can also pull a line
+   -- low (_o = '0') to talk to a device in the port: on R4, R5 and R6, not on R3. The core does not read
+   -- its own pull-down back. JOY_FILTER in globals.vhd switches the 1 ms filter of the inputs.
    main_joy_1_up_n_i       : in  std_logic;
    main_joy_1_down_n_i     : in  std_logic;
    main_joy_1_left_n_i     : in  std_logic;
@@ -359,6 +361,7 @@ begin
    f_wdata_o            <= '1';
    f_wgate_o            <= '1';
 
+   -- The demo core does not pull the lines of the joystick ports low
    main_joy_1_up_n_o    <= '1';
    main_joy_1_down_n_o  <= '1';
    main_joy_1_left_n_o  <= '1';

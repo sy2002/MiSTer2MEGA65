@@ -114,6 +114,17 @@ constant CHAR_MEM_SIZE        : natural := CHARS_DX * CHARS_DY;
 constant VRAM_ADDR_WIDTH      : natural := f_log2(CHAR_MEM_SIZE);
 
 ----------------------------------------------------------------------------------------------------------
+-- Joystick ports
+----------------------------------------------------------------------------------------------------------
+
+-- true:  A line has to be stable for 1 ms before the core sees the change. This removes the bouncing of old
+--        joysticks.
+-- false: The core sees the lines at once, as the original machine does. Choose this if a mouse in the port
+--        needs the fast changes, or if your core pulls lines low (main_joy_1_up_n_o and so on in mega65.vhd)
+--        and expects an answer from the device.
+constant JOY_FILTER           : boolean := true;
+
+----------------------------------------------------------------------------------------------------------
 -- HyperRAM memory map (in units of 4kW)
 ----------------------------------------------------------------------------------------------------------
 

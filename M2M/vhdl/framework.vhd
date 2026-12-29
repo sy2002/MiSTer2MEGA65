@@ -488,7 +488,8 @@ begin
 
    i_joy_debouncer : entity work.debouncer
       generic map (
-         CLK_FREQ             => CORE_CLK_SPEED
+         CLK_FREQ             => CORE_CLK_SPEED,
+         G_FILTER             => JOY_FILTER
       )
       port map (
          clk                  => main_clk_i,
@@ -520,21 +521,30 @@ begin
          dbnce_joy2_down_n    => main_joy2_down_n_o,
          dbnce_joy2_left_n    => main_joy2_left_n_o,
          dbnce_joy2_right_n   => main_joy2_right_n_o,
-         dbnce_joy2_fire_n    => main_joy2_fire_n_o
+         dbnce_joy2_fire_n    => main_joy2_fire_n_o,
+
+         -- the lines that the core pulls low, and the output enables of the drivers of the board
+         core_pull_1_n_i(0)   => main_joy1_up_n_i,
+         core_pull_1_n_i(1)   => main_joy1_down_n_i,
+         core_pull_1_n_i(2)   => main_joy1_left_n_i,
+         core_pull_1_n_i(3)   => main_joy1_right_n_i,
+         core_pull_1_n_i(4)   => main_joy1_fire_n_i,
+         core_pull_2_n_i(0)   => main_joy2_up_n_i,
+         core_pull_2_n_i(1)   => main_joy2_down_n_i,
+         core_pull_2_n_i(2)   => main_joy2_left_n_i,
+         core_pull_2_n_i(3)   => main_joy2_right_n_i,
+         core_pull_2_n_i(4)   => main_joy2_fire_n_i,
+         sock_pull_1_n_o(0)   => joy_1_up_n_o,
+         sock_pull_1_n_o(1)   => joy_1_down_n_o,
+         sock_pull_1_n_o(2)   => joy_1_left_n_o,
+         sock_pull_1_n_o(3)   => joy_1_right_n_o,
+         sock_pull_1_n_o(4)   => joy_1_fire_n_o,
+         sock_pull_2_n_o(0)   => joy_2_up_n_o,
+         sock_pull_2_n_o(1)   => joy_2_down_n_o,
+         sock_pull_2_n_o(2)   => joy_2_left_n_o,
+         sock_pull_2_n_o(3)   => joy_2_right_n_o,
+         sock_pull_2_n_o(4)   => joy_2_fire_n_o
       ); -- i_joy_debouncer
-
-   -- Joystick outputs from the core are connected directly
-   joy_1_up_n_o    <= main_joy1_up_n_i;
-   joy_1_down_n_o  <= main_joy1_down_n_i;
-   joy_1_left_n_o  <= main_joy1_left_n_i;
-   joy_1_right_n_o <= main_joy1_right_n_i;
-   joy_1_fire_n_o  <= main_joy1_fire_n_i;
-   joy_2_up_n_o    <= main_joy2_up_n_i;
-   joy_2_down_n_o  <= main_joy2_down_n_i;
-   joy_2_left_n_o  <= main_joy2_left_n_i;
-   joy_2_right_n_o <= main_joy2_right_n_i;
-   joy_2_fire_n_o  <= main_joy2_fire_n_i;
-
 
    -- M2M keyboard driver that outputs two distinct keyboard states: key_* for being used by the core and qnice_* for the firmware/Shell
    i_m2m_keyb : entity work.m2m_keyb
