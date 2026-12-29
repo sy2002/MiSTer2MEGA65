@@ -1061,7 +1061,9 @@ _HDR_SEND_LOOP  CMP     R6, R0                  ; transmission done?
                 MOVE    VD_B_WREN, R8           ; strobe write enable
                 MOVE    1, R9
                 RSUB    VD_CAD_WRITE, 1
-                XOR     0, R9
+                XOR     R9, R9                  ; release it, otherwise the ACK
+                                                ; in HANDLE_DRV_WR writes into
+                                                ; the buffer of the drive
                 RSUB    VD_CAD_WRITE, 1
 
                 ADD     1, R6                   ; next byte

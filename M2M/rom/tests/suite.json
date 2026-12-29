@@ -102,5 +102,13 @@
     "needs": ["qnice", "cc"],
     "run": "python3 testbed.py optm_live_test",
     "timeout": 60
+  },
+  {
+    "name": "drive-block",
+    "about": "A block travels between a disk image and a virtual drive",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 drive_block_test.py",
+    "timeout": 60
   }
 ]

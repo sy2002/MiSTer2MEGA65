@@ -52,6 +52,7 @@ python3 run_tests.py --list           # what there is
 | `menu-start` | `menu_start_test.asm`, `menu_start_test.py`, `menu_model.py` | `HELP_MENU_INIT` of `options.asm` accepts good menus and stops with the right message for bad ones: submenus, dependencies, height |
 | `help-menu` | `help_menu_test.asm`, `help_menu_test.py`, `menu_model.py` | `HELP_MENU` of `options.asm` with the complete menu engine: the window as text after every key, changes by the core and by a drive while the menu is open, and the message when the window is larger than the screen |
 | `optm-live` | `optm_live_test.asm`, `optm_live_test.exp` | `OPTM_LIVE_TEXT` of `menu.asm` changes a part of a menu line while the menu is open, and paints it only when the menu owns the screen |
+| `drive-block` | `drive_block_test.asm`, `drive_block_test.py` | `HANDLE_DRV_RD` and `HANDLE_DRV_WR` of `shell.asm` move a block to a virtual drive and back without damage |
 
 `dirbrowse` does not test every order. The browser compares two names that are
 numbers by their length and all other names by their characters, and these rules
@@ -132,4 +133,6 @@ Some rules that save time:
 - The emulator has no menu, no keyboard and no screen of the MEGA65. Give the
   code under test stand-ins for the functions that use them, as `menu_test.asm`
   does.
+- `INCRB` and `SYSCALL(enter, 1)` switch to other registers `R0` to `R7`. So a
+  routine of your test program gets its arguments in `R8` to `R12`.
 - A program that runs away never ends. `testbed.py` stops it after a minute.
