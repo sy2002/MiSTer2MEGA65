@@ -37,7 +37,7 @@ command -v "$ghdl" > /dev/null || fail "GHDL not found"
 cd "$work" || exit 1
 
 # shellcheck disable=SC2086
-{ "$ghdl" -a $flags "$m2m/debounce.vhd" "$m2m/debouncer.vhd" "$here"/{debouncer_ref,joyports_pin,joyports_test}.vhd &&
+{ "$ghdl" -a $flags "$m2m"/{debounce,amiga_mouse,debouncer}.vhd "$here"/{debouncer_ref,joyports_pin,joyports_test}.vhd &&
   "$ghdl" -e $flags joyports_test; } > log 2>&1 || { grep -A2 error log | head -20; fail "analysis"; }
 
 # The mask has to last 3 us and two clock cycles: 96 cycles at 31.5 MHz, 164 at 54 MHz. The runs with the
@@ -50,8 +50,9 @@ cycles=60000
 # shellcheck disable=SC2086
 {
    part outputs -gG_CYCLES=$cycles
-   part inputs -gG_CYCLES=$((cycles * 5))
+   part inputs -gG_CYCLES=$((cycles * 8)) -gG_SEED=2
    part inputs -gG_CYCLES=$((cycles * 4)) $slow -gG_FILTER=true
+   part amiga -gG_CYCLES=$((cycles * 10)) $slow
    part edges
    part edges $fast
    part echo -gG_CYCLES=$cycles
@@ -61,6 +62,7 @@ cycles=60000
       part outputs -gG_CYCLES=$cycles -gG_SEED=2 $slow -gG_FILTER=true
       part inputs -gG_CYCLES=$cycles -gG_SEED=2 $fast
       part inputs -gG_CYCLES=$((cycles * 4)) -gG_SEED=3 -gG_FILTER=true
+      part amiga -gG_CYCLES=$((cycles * 4)) -gG_SEED=2 $slow -gG_FILTER=true
       part edges -gG_SEED=2 $slow
       part echo -gG_CYCLES=$cycles -gG_SEED=2 $fast
       part powerup -gG_SEED=2
@@ -73,7 +75,7 @@ for filter in true false; do
    "$ghdl" --synth $flags -gCLK_FREQ=54000000 -gG_FILTER=$filter debouncer > netlist.vhd 2> log ||
       { tail -5 log; fail "GHDL cannot synthesize debouncer.vhd"; }
    grep -q -i latch log && fail "debouncer.vhd has a latch"
-   for stage in pins_d live_n; do
+   for stage in pins_d live_n lines_d lines_dd; do
       grep -q "attribute async_reg of $stage : signal is \"true\";" netlist.vhd || fail "$stage has no async_reg"
    done
 done

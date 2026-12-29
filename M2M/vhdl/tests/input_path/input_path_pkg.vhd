@@ -23,4 +23,7 @@ package input_path_pkg is
    -- the setting that arrives at mouse_input: Atari paddles at port 2 and port 1
    signal paddle_type    : std_logic_vector(1 downto 0);
 
+   -- the MEGA key, low active, as m2m_keyb reports it
+   signal mega_key_n     : std_logic := '1';
+
 end package input_path_pkg;

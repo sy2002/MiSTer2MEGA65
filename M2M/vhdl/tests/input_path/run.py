@@ -27,7 +27,7 @@ PACKAGES = ["M2M/QNICE/vhdl/tools.vhd", "M2M/vhdl/controllers/HDMI/types_pkg.vhd
 # the entities of the input path, with the files that they need
 REAL = {"qnice_wrapper": ["qnice_wrapper.vhd"],
         "cdc_stable": ["cdc_stable.vhd"],
-        "debouncer": ["debounce.vhd", "debouncer.vhd"]}
+        "debouncer": ["debounce.vhd", "amiga_mouse.vhd", "debouncer.vhd"]}
 
 
 def fail(text):
@@ -101,12 +101,13 @@ def complete_port_map(text, ports):
     return text.replace("@OTHER_PORTS@", ",\n         ".join(lines))
 
 
-def globals_with(work, joy_filter):
-    """Write a copy of globals.vhd with the wanted setting of the joystick filter."""
-    text, count = re.subn(r"(\bconstant\s+JOY_FILTER\s*:\s*boolean\s*:=\s*)\w+", r"\g<1>" + joy_filter,
-                          read(os.path.join(ROOT, "CORE/vhdl/globals.vhd")), flags=re.I)
-    if count != 1:
-        fail("no constant JOY_FILTER in globals.vhd")
+def globals_with(work, **values):
+    """Write a copy of globals.vhd with other values of some constants."""
+    text = read(os.path.join(ROOT, "CORE/vhdl/globals.vhd"))
+    for name, value in values.items():
+        text, count = re.subn(r"(\bconstant\s+" + name + r"\s*:\s*\w+\s*:=\s*)\w+", r"\g<1>" + value, text, flags=re.I)
+        if count != 1:
+            fail("no constant {0} in globals.vhd".format(name))
     return write(os.path.join(work, "globals.vhd"), text)
 
 
@@ -122,7 +123,9 @@ def run(work, joy_filter):
 
     children = children_of(framework) + children_of(files["qnice_wrapper"])
     sources = [os.path.join(ROOT, name) for name in PACKAGES]
-    sources += [globals_with(work, joy_filter), os.path.join(HERE, "input_path_pkg.vhd")]
+    # a core clock of 20 MHz makes the simulation faster
+    sources += [globals_with(work, CORE_CLK_SPEED="20_000_000", JOY_FILTER=joy_filter),
+                os.path.join(HERE, "input_path_pkg.vhd")]
     for child in sorted(set(children) - set(REAL)):
         sources.append(write(os.path.join(work, child + ".vhd"), cut_entity.cut(read(files[child]), child)))
     for names in REAL.values():

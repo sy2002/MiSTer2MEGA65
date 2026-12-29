@@ -57,6 +57,8 @@ Things to know:
 
 `M2M/vhdl/tests/keyboard/run.sh` needs GHDL and takes about 15 seconds. It runs the real keyboard chain with a model of the MEGA65 keyboard and a model of the Shell, and it opens and closes the menu with one key and with a pair.
 
+The folder also has the tests of `feature-capslock-to-core.md` and `feature-amiga-mouse.md`. If your `m2m_keyb.vhd` does not have these two, take `capslock_test` and `mega_key_test` out of the list `tests` in `run.sh`, and the lines with `capslock_n_o` and `mega_key_n_o` out of `menu_key_test.vhd`.
+
 ## Origin
 
 The Amiga core AExp (`ded5614`, `fce9e7a`, issue #8 of that core) by sy2002. The handling of the release and the test are new.

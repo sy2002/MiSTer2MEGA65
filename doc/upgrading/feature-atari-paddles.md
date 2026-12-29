@@ -50,6 +50,8 @@ Things to know:
 
 `M2M/vhdl/tests/paddles/run.sh` compares the Commodore mode with the measurement of M2M V2.0.1 and checks the first cycles of each mode. `run.sh long` also goes through all charge times and takes about seven minutes. Both need GHDL.
 
+`python3 M2M/vhdl/tests/input_path/run.py` checks the way of the setting to `mouse_input.vhdl`. It tests the whole input path at once, so leave it out if your core does not have all the changes that the section "Test" of `feature-amiga-mouse.md` names.
+
 ## Origin
 
 C64MEGA65 (`6a3e4742`, `fc16d4cc`, `269b5b4e`, issue #193 of that core) by sy2002. A tester used it with CX30 paddles.

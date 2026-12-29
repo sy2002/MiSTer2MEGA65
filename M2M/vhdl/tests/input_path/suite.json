@@ -1,6 +1,6 @@
 {
   "name": "input-path",
-  "about": "Registers of the Shell, paddles and joysticks on their way through framework.vhd",
+  "about": "Paddles, joysticks, Amiga mice and registers of the Shell on their way through framework.vhd",
   "groups": ["gate"],
   "needs": ["ghdl"],
   "run": "python3 run.py",

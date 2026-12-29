@@ -46,6 +46,13 @@ end architecture test;
 
 use work.input_path_pkg.all;
 
+architecture test of m2m_keyb is
+begin
+   mega_key_n_o <= mega_key_n;
+end architecture test;
+
+use work.input_path_pkg.all;
+
 architecture test of rtc_wrapper is
 begin
    rtc_o <= qnice_rtc;

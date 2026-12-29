@@ -8,14 +8,21 @@
 -- With G_FILTER, debouncer_ref gets the lines of the model. This is debouncer.vhd of M2M V2.0.1, so the
 -- core has to see what V2.0.1 made of the same lines.
 --
+-- For a socket in Amiga mode the model has an amiga_mouse and a 1 ms filter of its own. How amiga_mouse
+-- counts is the subject of the test amiga_mouse; here it matters what arrives at the core.
+--
 -- Checked in the middle of every clock cycle, in every part:
 --   * sock_pull_1_n_o and sock_pull_2_n_o equal m_pull
 --   * each port of the core: '1' while it is off; m_dev of its socket or, with the filter, the
 --     lines of debouncer_ref otherwise
+--   * a socket in Amiga mode: up is the right button or a right click with the MEGA key, down the middle
+--     button, left and right are released, fire is the left button. The board never pulls its lines.
+--   * the paddle values of a port: the position of the mouse in Amiga mode, the measured ones otherwise
 --
 -- Parts (G_PART), each with coverage checks:
 --   outputs   flip, on/off, reset_n and the bits of the core change at random cycles
 --   inputs    pulls of random length, gaps around G_GUARD, pins that change at random times
+--   amiga     mostly Amiga mode: mouse buttons, presses around the 1 ms filter, the MEGA key
 --   edges     the line changes right before, at and right after the first and the last masked cycle
 --   echo      pin models that rise within G_GUARD - 3 cycles: the core never sees its own pull-down;
 --             control run: a rise time beyond the mask must show the echo
@@ -51,6 +58,7 @@ architecture sim of joyports_test is
 
    subtype line5 is std_logic_vector(4 downto 0);
    type int10 is array (0 to 9) of integer;
+   type pot4 is array (0 to 3) of std_logic_vector(7 downto 0);
 
    signal clk         : std_logic := '0';
    signal cyc         : natural := 0;          -- number of rising clock edges so far
@@ -60,6 +68,10 @@ architecture sim of joyports_test is
    signal reset_n     : std_logic := '1';
    signal flip        : std_logic := '0';
    signal on1, on2    : std_logic := '1';
+   signal amiga       : std_logic_vector(1 downto 0) := "00";
+   signal rclick_sw   : std_logic_vector(1 downto 0) := "00";
+   signal mega_n      : std_logic := '1';
+   signal pots_in     : pot4 := (others => x"FF");   -- port 1 X and Y, port 2 X and Y, inverted
    signal pins        : std_logic_vector(9 downto 0) := (others => '1');   -- socket 1: 0 to 4, socket 2: 5 to 9
    signal core1       : line5 := (others => '1');
    signal core2       : line5 := (others => '1');
@@ -74,6 +86,7 @@ architecture sim of joyports_test is
 
    -- outputs
    signal d1, d2, r1, r2 : line5;               -- port 1 and 2 of the core: DUT and reference
+   signal dpots          : pot4;                -- paddle values for the core
    signal sp1, sp2       : line5;               -- pin outputs of the DUT
 
    -- model
@@ -83,6 +96,13 @@ architecture sim of joyports_test is
    signal m_last0     : int10 := (others => -1_000_000_000);
    signal m_masked    : std_logic_vector(9 downto 0);
    signal m_dev       : std_logic_vector(9 downto 0);
+   signal m_fire      : std_logic_vector(1 downto 0);                      -- fire lines after 1 ms
+   signal m_right     : std_logic_vector(1 downto 0);                      -- buttons of the two mice
+   signal m_middle    : std_logic_vector(1 downto 0);
+   signal m_position  : pot4;                                              -- socket 1 X and Y, socket 2 X and Y
+   signal m_mega      : std_logic_vector(1 downto 0) := "00";              -- the press began with the MEGA key
+   signal m_amiga     : std_logic_vector(9 downto 0);                      -- lines of the sockets in Amiga mode
+   signal m_pots      : pot4;
 
    -- bookkeeping
    signal errors      : natural := 0;
@@ -157,7 +177,10 @@ begin
          dbnce_joy2_up_n => d2(0), dbnce_joy2_down_n => d2(1), dbnce_joy2_left_n => d2(2),
          dbnce_joy2_right_n => d2(3), dbnce_joy2_fire_n => d2(4),
          core_pull_1_n_i => core1, core_pull_2_n_i => core2,
-         sock_pull_1_n_o => sp1, sock_pull_2_n_o => sp2
+         sock_pull_1_n_o => sp1, sock_pull_2_n_o => sp2,
+         amiga_i => amiga, amiga_rclick_i => rclick_sw, mega_key_n_i => mega_n,
+         pot1_x_i => pots_in(0), pot1_y_i => pots_in(1), pot2_x_i => pots_in(2), pot2_y_i => pots_in(3),
+         pot1_x_o => dpots(0), pot1_y_o => dpots(1), pot2_x_o => dpots(2), pot2_y_o => dpots(3)
       ); -- dut
 
    gen_ref : if G_FILTER generate
@@ -186,8 +209,8 @@ begin
       variable c  : line5;
    begin
       if rising_edge(clk) then
-         -- pull(s)(k) becomes bit k of the core port p of the socket if reset_n is '1' and port p is
-         -- on; otherwise '1'
+         -- pull(s)(k) becomes bit k of the core port p of the socket if reset_n is '1', the socket is
+         -- not in Amiga mode and port p is on; otherwise '1'
          for s in 0 to 1 loop
             if (s = 0) = (flip = '0') then
                p := 1;
@@ -201,7 +224,7 @@ begin
                pon := on2;
                c  := core2;
             end if;
-            if reset_n = '1' and pon = '1' then
+            if reset_n = '1' and amiga(s) = '0' and pon = '1' then
                m_pull(5 * s + 4 downto 5 * s) <= c;
             else
                m_pull(5 * s + 4 downto 5 * s) <= "11111";
@@ -226,6 +249,55 @@ begin
       m_masked(i) <= '1' when m_pull(i) = '0' or cyc - m_last0(i) <= G_GUARD else '0';
       m_dev(i)    <= m_held(i) when m_masked(i) = '1' else m_live(i);
    end generate gen_model;
+
+   gen_mouse : for s in 0 to 1 generate
+      signal m_x, m_y : std_logic_vector(7 downto 0);          -- what the paddle pins of the socket measure
+   begin
+      -- the paddle values arrive behind the port switcher and inverted
+      m_x <= not pots_in(2 * s)     when flip = '0' else not pots_in(2 - 2 * s);
+      m_y <= not pots_in(2 * s + 1) when flip = '0' else not pots_in(3 - 2 * s);
+
+      i_amiga_mouse : entity work.amiga_mouse
+         generic map (G_CLK_FREQ => G_FREQ)
+         port map (
+            clk_i => clk, enable_i => amiga(s),
+            up_n_i => pins(5 * s), down_n_i => pins(5 * s + 1), left_n_i => pins(5 * s + 2), right_n_i => pins(5 * s + 3),
+            meas_x_i => m_x, meas_y_i => m_y, pot_x_o => m_position(2 * s), pot_y_o => m_position(2 * s + 1),
+            right_btn_n_o => m_right(s), middle_btn_n_o => m_middle(s)
+         ); -- i_amiga_mouse
+
+      i_debounce : entity work.debounce
+         generic map (initial => '1', clk_freq => G_FREQ, stable_time => 1)
+         port map (clk => clk, reset_n => reset_n, button => pins(5 * s + 4), result => m_fire(s));
+
+      -- a press is a right click if the MEGA key was held and the switch was on at the last clock edge
+      -- before it, and as long as the switch stays on
+      mega_proc : process (clk)
+      begin
+         if rising_edge(clk) and m_fire(s) = '1' then
+            m_mega(s) <= amiga(s) and rclick_sw(s) and not mega_n;
+         end if;
+      end process mega_proc;
+
+      m_amiga(5 * s)     <= '0' when m_right(s) = '0' or (m_fire(s) = '0' and m_mega(s) = '1' and rclick_sw(s) = '1') else '1';
+      m_amiga(5 * s + 1) <= m_middle(s);
+      m_amiga(5 * s + 2) <= '1';
+      m_amiga(5 * s + 3) <= '1';
+      m_amiga(5 * s + 4) <= '0' when m_fire(s) = '0' and not (m_mega(s) = '1' and rclick_sw(s) = '1') else '1';
+   end generate gen_mouse;
+
+   pots_proc : process (all)
+   begin
+      for p in 1 to 2 loop
+         for k in 0 to 1 loop
+            if amiga(s_of(p, flip)) = '1' then
+               m_pots(2 * p - 2 + k) <= not m_position(2 * s_of(p, flip) + k);
+            else
+               m_pots(2 * p - 2 + k) <= pots_in(2 * p - 2 + k);
+            end if;
+         end loop;
+      end loop;
+   end process pots_proc;
 
    ------------------------------------------------------------------------------
    -- Checks in the middle of every clock cycle
@@ -264,6 +336,8 @@ begin
             end if;
             if pon = '0' then
                exp := "11111";
+            elsif amiga(s) = '1' then
+               exp := m_amiga(5 * s + 4 downto 5 * s);
             elsif G_FILTER then
                if p = 1 then
                   exp := r1;
@@ -274,10 +348,14 @@ begin
                exp := m_dev(5 * s + 4 downto 5 * s);
             end if;
             if got /= exp then
-               fail("port " & integer'image(p) & " (socket " & integer'image(s + 1) & ", on " &
-                    std_logic'image(pon) & "): " & str(got) & ", expected " & str(exp) & " (fire .. up)");
+               fail("port " & integer'image(p) & " (socket " & integer'image(s + 1) & ", Amiga " &
+                    std_logic'image(amiga(s)) & ", on " & std_logic'image(pon) & "): " & str(got) &
+                    ", expected " & str(exp) & " (fire .. up)");
             end if;
          end loop;
+         if dpots /= m_pots then
+            fail("the paddle values are wrong");
+         end if;
          if G_STOP and n > 0 then
             report "joyports_test: failed" severity note;
             stop;
@@ -286,10 +364,10 @@ begin
    end process check_proc;
 
    ------------------------------------------------------------------------------
-   -- Random stimulus: settings, bits of the core, pins (parts outputs, inputs)
+   -- Random stimulus: settings, bits of the core, pins, paddles (parts outputs, inputs, amiga)
    ------------------------------------------------------------------------------
 
-   gen_random : if G_PART = "outputs" or G_PART = "inputs" generate
+   gen_random : if G_PART = "outputs" or G_PART = "inputs" or G_PART = "amiga" generate
 
       -- settings and the bits of the core change right after a rising edge (they come from registers
       -- of the same clock domain)
@@ -298,13 +376,16 @@ begin
          variable s2 : positive := 101 + G_SEED;
          variable r  : real;
          variable v  : integer;
-         variable p_set, p_bit, p_off, p_reset : real;
+         variable p_set, p_bit, p_amiga, p_off, p_reset : real;
          variable burst : integer := 0;
       begin
          if G_PART = "outputs" then
-            p_set := 1.0 / 40.0;   p_bit := 1.0 / 8.0;   p_off := 0.5; p_reset := 0.5;
+            p_set := 1.0 / 40.0;   p_bit := 1.0 / 8.0;   p_amiga := 0.5; p_off := 0.5; p_reset := 0.5;
+         elsif G_PART = "amiga" then
+            -- a mouse needs a pull-up on its button for 4 ms after its socket enters the Amiga mode
+            p_set := 1.0 / 5000.0; p_bit := 1.0 / 60.0;  p_amiga := 0.9; p_off := 0.05; p_reset := 0.01;
          else
-            p_set := 1.0 / 1000.0; p_bit := 1.0 / 30.0;  p_off := 0.05; p_reset := 0.01;
+            p_set := 1.0 / 1000.0; p_bit := 1.0 / 30.0;  p_amiga := 0.1; p_off := 0.05; p_reset := 0.01;
          end if;
          -- the framework starts in reset (the reset manager): the 1 ms filters,
          -- whose result has no initial value, take their value of reset
@@ -318,12 +399,15 @@ begin
             -- settings
             rnd(s1, s2, r);
             if r < p_set then
-               irnd(s1, s2, 0, 3, v);
+               irnd(s1, s2, 0, 6, v);
                rnd(s1, s2, r);
                case v is
                   when 0 => flip <= not flip;
                   when 1 => if r < p_off then on1 <= '0'; else on1 <= '1'; end if;
                   when 2 => if r < p_off then on2 <= '0'; else on2 <= '1'; end if;
+                  when 3 => if r < p_amiga then amiga(0) <= '1'; else amiga(0) <= '0'; end if;
+                  when 4 => if r < p_amiga then amiga(1) <= '1'; else amiga(1) <= '0'; end if;
+                  when 5 => rclick_sw <= std_logic_vector(to_unsigned(integer(floor(r * 4.0)) mod 4, 2));
                   when others => if r < p_reset then reset_n <= '0'; else reset_n <= '1'; end if;
                end case;
             end if;
@@ -347,9 +431,43 @@ begin
                   end if;
                end if;
             end loop;
+            -- MEGA key, and the switch for the right click, also during a press
+            rnd(s1, s2, r);
+            if r < 1.0 / 5000.0 then
+               mega_n <= not mega_n;
+            elsif r < 2.0 / 5000.0 and G_PART = "amiga" then
+               irnd(s1, s2, 0, 1, v);
+               rclick_sw(v) <= not rclick_sw(v);
+            end if;
          end loop;
          wait;
       end process settings_proc;
+
+      -- paddle values: each one held for a random time; values below 128 (a pull-up), above 191 (a pressed
+      -- button of a mouse that has pull-ups) or in between
+      gen_pots : for i in 0 to 3 generate
+         pot_proc : process
+            variable s1 : positive := G_SEED * 31 + i + 5;
+            variable s2 : positive := 77 + i * 1009;
+            variable r  : real;
+            variable n  : integer;
+         begin
+            while cyc < G_CYCLES loop
+               irnd(s1, s2, G_FREQ / 1500, G_FREQ / 50, n);
+               wait for C_T * n;
+               wait until rising_edge(clk);
+               rnd(s1, s2, r);
+               if r < 0.45 then
+                  pots_in(i) <= std_logic_vector(to_unsigned(255 - integer(floor(r * 100.0)), 8));   -- true value small
+               elsif r < 0.9 then
+                  pots_in(i) <= std_logic_vector(to_unsigned(integer(floor((r - 0.45) * 100.0)), 8)); -- true value large
+               else
+                  pots_in(i) <= std_logic_vector(to_unsigned(100 + integer(floor((r - 0.9) * 300.0)), 8));
+               end if;
+            end loop;
+            wait;
+         end process pot_proc;
+      end generate gen_pots;
 
       -- pins: each one toggles at times that are not aligned to the clock, after short, medium or
       -- long holds (the long ones are longer than the 1 ms filter at G_FREQ)
@@ -391,6 +509,10 @@ begin
          variable retrig    : int10 := (others => 0);
          variable flips     : int10 := (others => 0);
          variable low, high : int10 := (others => 0);      -- cycles in which the core sees a line at '0' / '1'
+         variable am_low    : int10 := (others => 0);      -- the same at '0' for sockets in Amiga mode
+         variable clicks    : natural := 0;                -- cycles with a right click
+         variable moves     : natural := 0;                -- changes of the position of a mouse
+         variable last_pos  : pot4 := (others => x"40");
          variable idx       : natural;
          variable pulled    : boolean;
          variable lines     : std_logic_vector(9 downto 0);
@@ -429,6 +551,20 @@ begin
             for i in 0 to 9 loop
                if lines(i) = '0' then low(i) := low(i) + 1; else high(i) := high(i) + 1; end if;
             end loop;
+            for s in 0 to 1 loop
+               for k in 0 to 4 loop
+                  if amiga(s) = '1' and m_amiga(5 * s + k) = '0' then
+                     am_low(5 * s + k) := am_low(5 * s + k) + 1;
+                  end if;
+               end loop;
+               if amiga(s) = '1' and m_mega(s) = '1' and m_fire(s) = '0' then
+                  clicks := clicks + 1;
+               end if;
+            end loop;
+            if m_position /= last_pos then
+               moves := moves + 1;
+            end if;
+            last_pos := m_position;
             pull_q  := m_pull;
          end loop;
          -- requirements
@@ -447,6 +583,19 @@ begin
                          integer'image(out0(i)) & " cycles" severity error;
                end if;
             end loop;
+         elsif G_PART = "amiga" then
+            for i in 0 to 9 loop
+               if am_low(i) < 1000 and i mod 5 /= 2 and i mod 5 /= 3 then
+                  bad := bad + 1;
+                  report "coverage: line " & integer'image(i) & " of a mouse at '0' in " &
+                         integer'image(am_low(i)) & " cycles" severity error;
+               end if;
+            end loop;
+            if clicks < 1000 or moves < 100 then
+               bad := bad + 1;
+               report "coverage: " & integer'image(clicks) & " cycles of right clicks, " &
+                      integer'image(moves) & " movements" severity error;
+            end if;
          else
             for i in 0 to 9 loop
                if decides(i) < 50 or retrig(i) < 5 or flips(i) < 10 then

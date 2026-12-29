@@ -524,7 +524,8 @@ begin
       end if;
    end process p_hr_stats;
 
-   -- Generate the paddle readings (mouse not supported, yet)
+   -- Generate the paddle readings, which are also the position of a 1351 mouse. The support for Amiga mice in
+   -- mouse_input.vhdl stays switched off: amiga_mouse.vhd does this in the clock domain of the core.
    -- Works with 50 MHz, which happens to be the QNICE clock domain
    i_mouse_paddles: entity work.mouse_input
       port map (

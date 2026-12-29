@@ -161,6 +161,8 @@ port (
    main_pot1_y_o           : out   std_logic_vector(7 downto 0);
    main_pot2_x_o           : out   std_logic_vector(7 downto 0);
    main_pot2_y_o           : out   std_logic_vector(7 downto 0);
+   main_mouse_amiga_i      : in    std_logic_vector(1 downto 0);   -- '1': Amiga mouse; 0 = port 1, 1 = port 2
+   main_mouse_rclick_i     : in    std_logic_vector(1 downto 0);   -- '1': MEGA+left = right; 0 = port 1, 1 = port 2
    main_rtc_o              : out   std_logic_vector(64 downto 0);
 
 
@@ -282,6 +284,13 @@ signal main_csr_joy2_on       : std_logic;
 
 -- keyboard handling
 signal main_qnice_keys_n      : std_logic_vector(15 downto 0);
+signal main_mega_key_n        : std_logic;   -- MEGA key (low active), for the right click of Amiga mice
+
+-- paddle values, before the Amiga mice
+signal main_pot1_x_n          : std_logic_vector(7 downto 0);
+signal main_pot1_y_n          : std_logic_vector(7 downto 0);
+signal main_pot2_x_n          : std_logic_vector(7 downto 0);
+signal main_pot2_y_n          : std_logic_vector(7 downto 0);
 
 --- control signals from QNICE in main's clock domain
 signal main_flip_joyports     : std_logic;
@@ -544,7 +553,20 @@ begin
          sock_pull_2_n_o(1)   => joy_2_down_n_o,
          sock_pull_2_n_o(2)   => joy_2_left_n_o,
          sock_pull_2_n_o(3)   => joy_2_right_n_o,
-         sock_pull_2_n_o(4)   => joy_2_fire_n_o
+         sock_pull_2_n_o(4)   => joy_2_fire_n_o,
+
+         amiga_i              => main_mouse_amiga_i,
+         amiga_rclick_i       => main_mouse_rclick_i,
+         mega_key_n_i         => main_mega_key_n,
+
+         pot1_x_i             => main_pot1_x_n,
+         pot1_y_i             => main_pot1_y_n,
+         pot2_x_i             => main_pot2_x_n,
+         pot2_y_i             => main_pot2_y_n,
+         pot1_x_o             => main_pot1_x_o,
+         pot1_y_o             => main_pot1_y_o,
+         pot2_x_o             => main_pot2_x_o,
+         pot2_y_o             => main_pot2_y_o
       ); -- i_joy_debouncer
 
    -- M2M keyboard driver that outputs two distinct keyboard states: key_* for being used by the core and qnice_* for the firmware/Shell
@@ -563,6 +585,7 @@ begin
          key_num_o            => main_key_num_o,
          key_pressed_n_o      => main_key_pressed_n_o,
          capslock_n_o         => main_capslock_n_o,
+         mega_key_n_o         => main_mega_key_n,
 
          -- the key that opens and closes the menu
          osm_key_a_i          => osm_key_a_i,
@@ -817,10 +840,10 @@ begin
          src_data_i(23 downto 16) => std_logic_vector(qnice_pot2_x_n),
          src_data_i(31 downto 24) => std_logic_vector(qnice_pot2_y_n),
          dst_clk_i                => main_clk_i,
-         dst_data_o( 7 downto  0) => main_pot1_x_o,
-         dst_data_o(15 downto  8) => main_pot1_y_o,
-         dst_data_o(23 downto 16) => main_pot2_x_o,
-         dst_data_o(31 downto 24) => main_pot2_y_o
+         dst_data_o( 7 downto  0) => main_pot1_x_n,
+         dst_data_o(15 downto  8) => main_pot1_y_n,
+         dst_data_o(23 downto 16) => main_pot2_x_n,
+         dst_data_o(31 downto 24) => main_pot2_y_n
       ); -- i_qnice2main_paddles
 
    -- Clock domain crossing: QNICE to HR

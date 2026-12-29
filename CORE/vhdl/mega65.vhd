@@ -182,10 +182,20 @@ port (
    main_joy_2_right_n_o    : out std_logic;
    main_joy_2_fire_n_o     : out std_logic;
 
+   -- Paddle values: 0 to 255, inverted (255 minus the measured value), also for the position of a 1351 mouse
    main_pot1_x_i           : in  std_logic_vector(7 downto 0);
    main_pot1_y_i           : in  std_logic_vector(7 downto 0);
    main_pot2_x_i           : in  std_logic_vector(7 downto 0);
    main_pot2_y_i           : in  std_logic_vector(7 downto 0);
+
+   -- Amiga mouse per connector of the MEGA65, independent of "flip joystick ports": bit 0 = port 1,
+   -- bit 1 = port 2. With main_mouse_amiga_o = '1' the mouse no longer looks like held joystick
+   -- directions, and its movement arrives on the paddle inputs as that of a Commodore 1351 mouse. The left
+   -- button is "fire", the right one "up", the middle one "down". With main_mouse_rclick_o = '1' the MEGA
+   -- key together with the left button is a right click.
+   main_mouse_amiga_o      : out std_logic_vector(1 downto 0);
+   main_mouse_rclick_o     : out std_logic_vector(1 downto 0);
+
    main_rtc_i              : in  std_logic_vector(64 downto 0);
 
    -- CBM-488/IEC serial port
@@ -376,6 +386,10 @@ begin
    main_joy_2_left_n_o  <= '1';
    main_joy_2_right_n_o <= '1';
    main_joy_2_fire_n_o  <= '1';
+
+   -- No Amiga mouse in the joystick ports
+   main_mouse_amiga_o   <= "00";
+   main_mouse_rclick_o  <= "00";
 
 
    -- MMCME2_ADV clock generators:

@@ -68,6 +68,7 @@ begin
             key_num_o        => key_num,
             key_pressed_n_o  => key_n,
             capslock_n_o     => capslock_n,
+            mega_key_n_o     => open,
             osm_key_a_i      => 67,
             osm_key_b_i      => 67,
             osm_combo_i      => '0',

@@ -47,7 +47,7 @@ If you add this line, also add a gate to `CORE/signoff_gates.tcl` that expects 3
 
 All of them need GHDL:
 
-- `python3 M2M/vhdl/tests/input_path/run.py` runs the real `framework.vhd` and changes the values all the time. It fails with the old file.
+- `python3 M2M/vhdl/tests/input_path/run.py` runs the real `framework.vhd` and changes the values all the time. It fails with the old file. It tests the whole input path at once, so leave it out if your core does not have all the changes that the section "Test" of `feature-amiga-mouse.md` names.
 - `M2M/vhdl/tests/cdc_stable/run.sh` shows that `cdc_stable` never delivers a mix of two values.
 - `M2M/vhdl/tests/paddles/run.sh` compares the measurement with that of M2M V2.0.1.
 

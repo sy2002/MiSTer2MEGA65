@@ -35,7 +35,9 @@ No result means that you do not have it.
 ## How to take it over
 
 1. Copy `debouncer.vhd`. If your core changed the file (the Amiga core removed the filters), the new file with `JOY_FILTER := false` replaces your change.
-2. Change the instance in `framework.vhd`, and delete the ten lines below it that connect the core to the pins.
+
+   The file also contains the Amiga mice. Either take over `feature-amiga-mouse.md` in the same step, or copy `M2M/vhdl/amiga_mouse.vhd` as well, add it to all four `CORE/CORE-R*.xpr`, and switch the mice off in step 2.
+2. Change the instance in `framework.vhd`, and delete the ten lines below it that connect the core to the pins. Without the Amiga mice, connect `amiga_i` and `amiga_rclick_i` to `"00"`, `mega_key_n_i` to `'1'`, the inputs `pot1_x_i`, `pot1_y_i`, `pot2_x_i` and `pot2_y_i` to `x"FF"` and the outputs `pot1_x_o`, `pot1_y_o`, `pot2_x_o` and `pot2_y_o` to `open`. The paddles then keep the way that they have in your `framework.vhd`.
 3. Add `JOY_FILTER` to your `globals.vhd`. `true` is what the template always did, with two clock cycles more delay.
 4. If your core pulls lines: hold the ten outputs at `'1'` until your machine is out of its reset. A core that comes up with a `'0'` there pulls lines low that a device may drive high. The C64 core has an example, the process `joy_out_guard_proc` in its `keyboard.vhd`. If your core pulls no lines, drive all ten outputs with the constant `'1'`. Never connect the inputs to them: then a line that was pressed once stays low.
 
@@ -44,7 +46,7 @@ The guard time comes from `CORE_CLK_SPEED`: 3 µs and two clock cycles. A progra
 ## Test
 
 - `M2M/vhdl/tests/joyports/run.sh` checks `debouncer.vhd` in every clock cycle against a model, and the filter against `debouncer.vhd` of V2.0.1. `run.sh long` does more of it.
-- `python3 M2M/vhdl/tests/input_path/run.py` checks every line on its way through `framework.vhd`, with both settings of the filter.
+- `python3 M2M/vhdl/tests/input_path/run.py` checks every line on its way through `framework.vhd`, with both settings of the filter. It tests the whole input path at once, so leave it out if your core does not have all the changes that the section "Test" of `feature-amiga-mouse.md` names.
 
 Both need GHDL.
 

@@ -13,6 +13,8 @@
 --  * joysticks: every line in both directions, with "flip joystick ports" and with the switches of the
 --    Shell. The core never sees that it pulls a line low itself. With JOY_FILTER the lines are filtered.
 --    During the reset of the core the board pulls nothing.
+--  * Amiga mouse: a mouse at each connector moves the paddle values of the right port, its lines do not
+--    look like a joystick, and its button is a right click while the MEGA key is held.
 --
 -- run.py completes the port map of framework: inputs that are not named here get '0'.
 --
@@ -35,7 +37,7 @@ end entity input_path_test;
 
 architecture sim of input_path_test is
 
-   constant C_MAIN_HALF : time    := 9.259 ns;                          -- 54 MHz
+   constant C_MAIN_HALF : time    := 25 ns;                             -- 20 MHz, see run.py
    constant C_CHANGES   : natural := 2_000;
 
    signal running       : boolean   := true;
@@ -63,6 +65,9 @@ architecture sim of input_path_test is
    signal paddles_check : boolean := false;
    signal atari         : std_logic_vector(1 downto 0) := "00";
 
+   signal amiga         : std_logic_vector(1 downto 0) := "00";
+   signal rclick        : std_logic_vector(1 downto 0) := "00";
+
 begin
 
    main_clk <= not main_clk after C_MAIN_HALF when running;
@@ -86,6 +91,8 @@ begin
          main_pot2_y_o        => main_paddles(31 downto 24),
          qnice_flip_joyports_i => flip,
          qnice_paddle_atari_i => atari,
+         main_mouse_amiga_i   => amiga,
+         main_mouse_rclick_i  => rclick,
          joy_1_up_n_i         => pins_n(0),
          joy_1_down_n_i       => pins_n(1),
          joy_1_left_n_i       => pins_n(2),
@@ -180,6 +187,20 @@ begin
             severity failure;
       end procedure expect;
 
+      -- One period of the two signals of the X axis: the mouse at the socket moves to the right
+      procedure move(socket : natural) is
+      begin
+         device_n(5 * socket + 1) <= '0';
+         wait for 25 us;
+         device_n(5 * socket + 3) <= '0';
+         wait for 25 us;
+         device_n(5 * socket + 1) <= '1';
+         wait for 25 us;
+         device_n(5 * socket + 3) <= '1';
+         wait for 25 us;
+      end procedure move;
+
+      variable before : std_logic_vector(31 downto 0);
       variable line : natural;
       variable is_on : boolean;
 
@@ -211,7 +232,7 @@ begin
          paddles_check <= true;
          for i in 1 to C_CHANGES loop
             uniform(seed1, seed2, x);
-            wait for 200 ns + x * 300 ns;
+            wait for 300 ns + x * 300 ns;
             assert main_paddles = paddles_core report "paddles: a value does not arrive" severity failure;
             wait until rising_edge(qnice_clk);
             random(paddles);
@@ -238,7 +259,7 @@ begin
                   expect(core_n, -1, "with the filter, the core side after 0.95 ms");
                   wait for 0.1 ms;
                else
-                  wait for 100 ns;
+                  wait for 300 ns;
                end if;
                expect(core_n, choose(is_on, line, -1), "the core side of pin " & to_string(i));
                device_n(i) <= '1';
@@ -251,7 +272,7 @@ begin
                expect(board_n, choose(is_on, i, -1), "the board side of line " & to_string(line));
                expect(core_n, -1, "the core side while the core pulls");
                core_pull_n(line) <= '1';
-               wait for 100 ns;
+               wait for 300 ns;
                expect(board_n, -1, "the board side after the release");
                expect(core_n, -1, "the core side after the release");
                wait for 4 us;
@@ -267,6 +288,49 @@ begin
       core_pull_n           <= (others => '1');
       main_rst              <= '0';
       wait for 5 us;
+
+      if not G_JOY_FILTER then
+         report "Amiga mouse";
+         qnice_csr(4 downto 3) <= "11";
+         for f in std_logic range '0' to '1' loop
+            flip <= f;
+            for socket in 0 to 1 loop
+               amiga         <= (others => '0');
+               amiga(socket) <= '1';
+               wait for 2 us;
+               line   := choose(f = '0', socket, 1 - socket);         -- the port of the core
+               before := main_paddles;
+               move(socket);
+               expect(core_n, -1, "the core side while the mouse moves");
+               wait for 2 ms;
+               -- 4 counts to the right, and the core gets 255 minus the value
+               for port_nr in 0 to 1 loop
+                  assert unsigned(main_paddles(16 * port_nr + 7 downto 16 * port_nr)) =
+                         unsigned(before(16 * port_nr + 7 downto 16 * port_nr)) - choose(port_nr = line, 4, 0) and
+                         main_paddles(16 * port_nr + 15 downto 16 * port_nr + 8) = before(16 * port_nr + 15 downto 16 * port_nr + 8)
+                     report "Amiga mouse: the paddles go from " & to_hstring(before) & " to " & to_hstring(main_paddles)
+                     severity failure;
+               end loop;
+
+               -- the left button while the MEGA key is held, without and with the setting for the right click
+               next when f = '1';                                  -- 1 ms takes long
+               mega_key_n <= '0';
+               for button in 4 downto 0 loop
+                  next when button /= 4 and button /= 0;
+                  rclick(socket) <= '0' when button = 4 else '1';
+                  wait for 1 us;
+                  device_n(5 * socket + 4) <= '0';
+                  wait for 1.1 ms;
+                  expect(core_n, 5 * line + button, "the core side with the left button and the MEGA key");
+                  device_n(5 * socket + 4) <= '1';
+                  wait for 1.1 ms;
+                  expect(core_n, -1, "the core side without a button");
+               end loop;
+               mega_key_n <= '1';
+               rclick     <= "00";
+            end loop;
+         end loop;
+      end if;
 
       report "input_path_test: done";
       running <= false;

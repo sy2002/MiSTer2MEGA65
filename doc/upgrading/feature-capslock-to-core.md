@@ -38,6 +38,8 @@ Copy the additions of the files above. Nothing existing changes. The signal is i
 
 `M2M/vhdl/tests/keyboard/run.sh` needs GHDL and takes about 25 seconds. It checks the delay, the filter, the state at power-on and the state while the menu is open with a model of the MEGA65 keyboard.
 
+The folder also has the tests of `feature-osm-hotkey.md` and `feature-amiga-mouse.md`. If your `m2m_keyb.vhd` does not have these two, take `menu_key_test` and `mega_key_test` out of the list `tests` in `run.sh`, and the lines with `mega_key_n_o`, `osm_key_a_i`, `osm_key_b_i` and `osm_combo_i` out of `capslock_test.vhd`.
+
 ## Origin
 
 C64MEGA65 (`ecb45619`, issue #261 of that core) by sy2002. The test comes from `CORE/vhdl/test/tb_capslock` of that core.

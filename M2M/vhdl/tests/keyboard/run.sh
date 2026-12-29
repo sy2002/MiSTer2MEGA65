@@ -3,6 +3,7 @@
 #
 #   menu_key_test   the key, or the pair of keys, that opens and closes the menu
 #   capslock_test   the filtered Caps Lock state for the core
+#   mega_key_test   the state of the MEGA key for the right click of an Amiga mouse
 #
 # Needs GHDL ($GHDL or ghdl on the path). Runs for a few seconds.
 #
@@ -21,16 +22,20 @@ fail() {
    exit 1
 }
 
+# Each test belongs to one feature. A core that has only some of them shortens this list.
+tests="menu_key_test capslock_test mega_key_test"
+
 command -v "$ghdl" > /dev/null || fail "GHDL not found"
 cd "$work" || exit 1
 
 # shellcheck disable=SC2086
 "$ghdl" -a $flags "$m2m"/controllers/M65/{kb_matrix_ram,mega65kbd_to_matrix,matrix_to_keynum}.vhdl \
-   "$m2m/m2m_keyb.vhd" "$here/keyboard_model.vhd" "$here"/{menu_key,capslock}_test.vhd > log 2>&1 ||
-   { head -20 log; fail "analysis"; }
+   "$m2m/m2m_keyb.vhd" "$here/keyboard_model.vhd" > log 2>&1 || { head -20 log; fail "analysis"; }
 
-for test in menu_key_test capslock_test; do
+for test in $tests; do
    echo "$test"
+   # shellcheck disable=SC2086
+   "$ghdl" -a $flags "$here/$test.vhd" > log 2>&1 || { head -20 log; fail "analysis of $test"; }
    # shellcheck disable=SC2086
    "$ghdl" -e $flags $test || fail "elaboration of $test"
    # shellcheck disable=SC2086
