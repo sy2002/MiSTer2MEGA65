@@ -379,6 +379,7 @@ begin
         cpu_m_wr_data_o <= (others => '0');
         action_idx      <= 0;
         next_action     <= '0';
+        write           <= '0';       -- the first command after a reset is a read
         rtc             <= X"00_00_01_01_00_00_00_00";
         state           <= RESET_ST;
       end if;

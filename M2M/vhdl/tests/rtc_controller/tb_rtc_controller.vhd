@@ -17,6 +17,8 @@
 -- clock as the new time, and never for another reason. Cores load the time into a
 -- clock of their own at each flip, also over a time that the software of the machine
 -- has set there. A flip at each second would take that time away.
+-- The chip gets a new time only by a command, never by a reset, and it gets the time
+-- that was set.
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -102,15 +104,18 @@ architecture simulation of tb_rtc_controller is
    signal i2c_ce      : std_logic;
    signal i2c_we      : std_logic;
    signal i2c_addr    : std_logic_vector( 7 downto 0);
+   signal i2c_wr_data : std_logic_vector(15 downto 0);
    signal i2c_rd_data : std_logic_vector(15 downto 0);
    signal i2c_busy    : natural range 0 to 20 := 0;
 
-   type words_t is array (0 to 3) of std_logic_vector(15 downto 0);
+   type words_t is array (natural range <>) of std_logic_vector(15 downto 0);
    signal chip        : regs_t := to_regs(0, 0);
-   signal chip_words  : words_t;
+   signal chip_words  : words_t(0 to 3);
 
    signal flips       : natural := 0;
    signal wrong_flips : natural := 0;
+   signal chip_writes : natural := 0;
+   signal chip_set    : regs_t;                             -- the time of the last write
 
 begin
 
@@ -135,7 +140,7 @@ begin
          cpu_m_ce_o      => i2c_ce,
          cpu_m_we_o      => i2c_we,
          cpu_m_addr_o    => i2c_addr,
-         cpu_m_wr_data_o => open,
+         cpu_m_wr_data_o => i2c_wr_data,
          cpu_m_rd_data_i => i2c_rd_data
       );
 
@@ -156,10 +161,38 @@ begin
                   X"0000";
 
    i2c_proc : process (clk)
+      variable words : words_t(0 to 4);
+
+      -- Byte 0 of a write is the address in the chip, byte 1 goes to this address
+      impure function sent(number : natural) return std_logic_vector is
+      begin
+         if number mod 2 = 0 then
+            return words(number / 2)(15 downto 8);
+         else
+            return words(number / 2)(7 downto 0);
+         end if;
+      end function sent;
    begin
       if rising_edge(clk) then
+         if i2c_ce = '1' and i2c_we = '1' and i2c_addr <= X"04" then
+            words(to_integer(unsigned(i2c_addr(2 downto 0)))) := i2c_wr_data;
+         end if;
          if i2c_ce = '1' and i2c_we = '1' and i2c_addr = X"F0" then
             i2c_busy <= 20;
+            -- Bit 0 is 0 for a write, bits 8 to 11 are the number of bytes. Shorter writes only
+            -- set the address or switch the chip to its write mode.
+            if i2c_wr_data(0) = '0' and i2c_wr_data(11 downto 8) >= X"8" then
+               chip_writes <= chip_writes + 1;
+               assert sent(0) = X"00"
+                  report "tb_rtc_controller: the write does not begin at address 0 of the chip"
+                  severity failure;
+               if G_BOARD = "MEGA65_R3" then
+                  -- This chip has no hundredths. Bit 7 of the hours: it counts from 0 to 23.
+                  chip_set <= (chip_set(0), sent(1), sent(2), sent(3) xor X"80", sent(4), sent(5), sent(6), sent(7));
+               else
+                  chip_set <= (sent(1), sent(2), sent(3), sent(4), sent(6), sent(7), sent(8), sent(5));
+               end if;
+            end if;
          elsif i2c_busy > 0 then
             i2c_busy <= i2c_busy - 1;
          end if;
@@ -284,6 +317,7 @@ begin
       end procedure check_odd_date;
 
       constant C_RESET_VALUE   : std_logic_vector(64 downto 0) := "0" & X"40_00_00_01_01_00_00_00";
+      constant C_SET_TIME      : regs_t := (X"44", X"45", X"46", X"17", X"15", X"08", X"31", X"04");
       constant C_LEAP_DAY      : natural := 8825;           -- February 29th, 2024
       constant C_NEW_YEARS_EVE : natural := 8765;           -- December 31st, 2023
       variable first           : natural;
@@ -387,9 +421,30 @@ begin
 
       -- A write to the chip
       write_reg(8, C_STOP);
+      for i in C_SET_TIME'range loop
+         write_reg(i, C_SET_TIME(i));
+      end loop;
       write_reg(8, C_WRITE);
       wait_for_chip;
       check_flips(expected, "write to the chip");
+      if chip_writes /= 1 then
+         error("write to the chip: the chip was written " & integer'image(chip_writes) & " times");
+      end if;
+      if chip_set(1 to 7) /= C_SET_TIME(1 to 7) or
+         (chip_set(0) /= C_SET_TIME(0) and G_BOARD /= "MEGA65_R3") then
+         error("write to the chip: got " & to_text(chip_set) & ", expected " & to_text(C_SET_TIME));
+      end if;
+
+      -- A reset after the write: the controller reads the chip again and does not repeat the write
+      rst <= '1';
+      wait until falling_edge(clk);
+      rst <= '0';
+      wait_for_chip;
+      expected := expected + 1;
+      check_flips(expected, "read of the chip after a write and a reset");
+      if chip_writes /= 1 then
+         error("the reset wrote to the chip");
+      end if;
 
       report "tb_rtc_controller: " & integer'image(day) & " midnights, bit 64 flipped " &
              integer'image(flips) & " times for " & integer'image(expected) & " reads of the chip";

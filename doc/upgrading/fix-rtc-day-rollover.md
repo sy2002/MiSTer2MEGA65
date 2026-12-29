@@ -48,7 +48,7 @@ If your core needs a new time more often than after a reset, let the firmware re
 
 ## Test
 
-`M2M/vhdl/tests/rtc_controller/run.sh` (GHDL, less than a minute). It runs the timer over midnight of every day from 2000 to 2099 and for two hours without a stop, and compares it with a model. It also checks that bit 64 flips once for each read of the clock chip and never for another reason. Broken copies of the file have to fail.
+`M2M/vhdl/tests/rtc_controller/run.sh` (GHDL, less than a minute). It runs the timer over midnight of every day from 2000 to 2099 and for two hours without a stop, and compares it with a model. It also checks that bit 64 flips once for each read of the clock chip and never for another reason. Broken copies of the file have to fail. The test also needs the fix of `fix-rtc-reset-after-write.md`.
 
 ## Origin
 
