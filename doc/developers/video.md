@@ -1,0 +1,655 @@
+# Video: from the picture of the machine to HDMI and VGA
+
+Read this chapter when you connect the video output of a machine to the template, when you choose HDMI and VGA modes for your core, or when the picture is wrong and you want to know which part made it wrong. It follows the picture from the core to the two connectors of the MEGA65, says what the core has to deliver, and explains the settings of every stage on the way. If you have a wrong picture in front of you, start with the table in [Which stage made the picture wrong](#which-stage-made-the-picture-wrong).
+
+## A few words first
+
+A machine of the 1980s sends its picture as a stream of pixels, line by line from top to bottom. The complete pattern of lines and pauses is called the *raster*, and one pass from top to bottom is a *frame*. A PAL C64 sends 312 lines per frame and a little more than 50 frames per second, which makes about 15,600 lines per second. This number, the *line rate*, is written as 15.6 kHz.
+
+Between two lines and between two frames the stream carries no picture. This pause is the *blanking*. In the middle of each pause lies a *sync pulse*, the signal that tells the display to start a new line (*horizontal sync*, HS) or a new frame (*vertical sync*, VS). A display needs the sync to find the beginning of a line. The scaler of the template needs the blanking to know which pixels belong to the picture.
+
+```
+   one line of the raster
+
+   picture  ################################################
+   HBLANK   ________________________________________________------------------
+   HS       _____________________________________________________------_______
+
+   "-" is '1' and "_" is '0'. The frame looks the same, with lines in place of pixels.
+```
+
+An old television takes 15 kHz. A PC monitor on the VGA connector wants 31 kHz or more, and an HDMI display wants one of a small number of standard modes, for example 1280x720 pixels at exactly 50 frames per second. So the template has to change the picture, and it does this in two different ways at the same time. HDMI modes are named after the number of their visible lines: 720p, 576p and 480p have 720, 576 and 480 of them.
+
+A *clock enable* is a signal that is `'1'` for one cycle of a fast clock and marks the moments that count. A core has one fast clock, and its pixels are marked by an enable. All video signals of this chapter work in this way.
+
+## The picture of the whole
+
+The MEGA65 has a VGA connector and an HDMI connector, and both are active all the time. They get the same picture in two ways:
+
+- **VGA gets the raster of the machine.** The lines go to the connector as they come out of the core. For a PC monitor a *scandoubler* sends each line twice at double speed, which turns 15 kHz into 31 kHz. Nothing stores a whole frame, so the delay is about one line.
+- **HDMI gets a new raster.** A *scaler* writes the picture of the core into a memory, the *frame buffer*, and reads it out again with the timing of the HDMI mode that is selected, enlarged to the size of that mode.
+
+```
+ CORE/           M2M/vhdl/av_pipeline/av_pipeline.vhd
+
+                 analog_pipeline.vhd: runs on the video clock of the core
+ +------+        +-------------+   +---------------+   +------------------+
+ |      |     +->| scandoubler |-->| menu          |-->| position, sync   |--> VGA
+ |      |     |  | video_mixer |   | video_overlay |   | output registers |
+ |      |     |  +-------------+   +---------------+   +------------------+
+ | core |-----+
+ |      |     |
+ |      |     |  digital_pipeline.vhd: from the scaler on it runs on the HDMI pixel clock
+ |      |     |  +-------------+   +-----------+   +---------------+   +--------------+
+ |      |     +->| zoom window |-->| scaler    |-->| menu          |-->| HDMI encoder |--> HDMI
+ +------+        | crop.vhd    |   | ascal.vhd |   | video_overlay |   | vga_to_hdmi  |
+                 +-------------+   +-----------+   +---------------+   +--------------+
+                                      |   ^
+                                      v   |
+                             +-----------------------+
+                             | frame buffer          |
+                             | R3: HyperRAM          |
+                             | R4, R5, R6: SDRAM     |
+                             +-----------------------+
+```
+
+Both paths start from the same signals, and nothing that happens in one path changes the other. This helps when you search for a fault: a picture that is wrong on both connectors is usually wrong in the core already, and a picture that is wrong on one connector is wrong in the path that leads there, or in a signal or a setting that only this path uses.
+
+The two paths have different clocks. The analog path runs on the video clock that the core delivers. The digital path takes the picture in with the video clock and sends it out with the pixel clock of the HDMI mode, which the template makes itself. The frame buffer lies between the two.
+
+The core controls both paths. What never changes while the core runs is a constant in `CORE/vhdl/globals.vhd`:
+
+| Constant | What it decides |
+| --- | --- |
+| `VGA_DX`, `VGA_DY` | the size of the analog picture after the scandoubler, and with it the size of the area on which the menu is drawn |
+| `VGA_LINEDOUBLER` | which of the two scandoublers is built |
+| `VGA_STD_SYNC` | the shape of the sync pulses for PC monitors |
+| `VGA_ADJUST` | whether the analog picture can be moved |
+| `HDMI_VIEW` | the shape and the size of the picture inside the HDMI frame |
+| `HDMI_ZOOM_WINDOWS` | the part of the picture that is left when the user cuts the border away with ["Zoom-in"](#zoom-in-the-part-of-the-picture-that-is-shown) |
+
+What the user can change is an output of `CORE/vhdl/mega65.vhd`, which the core normally connects to a line of the menu:
+
+| Output of the core | Path | What it does |
+| --- | --- | --- |
+| `qnice_scandoubler_o`, `qnice_retro15kHz_o`, `qnice_csync_o` | VGA | the three VGA modes |
+| `qnice_vga_adjust_o` | VGA | position and edges of the picture |
+| `qnice_video_mode_o` | HDMI | the HDMI mode |
+| `qnice_zoom_crop_o`, `qnice_zoom_window_o` | HDMI | "Zoom-in" on or off, and which of its two windows |
+| `qnice_hdmi_view_size_o` | HDMI | one of four sizes of the zoomed picture |
+| `qnice_ascal_mode_o`, `qnice_ascal_polyphase_o` | HDMI | the filter of the scaler, if the firmware does not control it |
+| `qnice_dvi_o` | HDMI | a signal without sound, for displays that do not understand HDMI |
+| `qnice_osm_cfg_scaling_o` | both | the size of the menu |
+
+All these outputs belong to the clock of QNICE, the small processor that runs the menu. `av_pipeline.vhd` carries them over into the clocks of the two paths, so you connect a bit of `qnice_osm_control_i` (the state of the menu, one bit per menu line) and nothing else.
+
+## What your core delivers
+
+The core drives the ports `video_*` of the entity `MEGA65_Core` in `CORE/vhdl/mega65.vhd`. Normally they come from `CORE/vhdl/main.vhd`, where the machine is.
+
+| Port | What it is |
+| --- | --- |
+| `video_clk_o`, `video_rst_o` | the video clock and its reset. All other signals of this table belong to this clock. Most cores use the clock of the machine: `video_clk_o <= main_clk` |
+| `video_red_o`, `video_green_o`, `video_blue_o` | the color of the pixel, 8 bits each |
+| `video_hs_o`, `video_vs_o` | the two sync signals |
+| `video_hblank_o`, `video_vblank_o` | the two blanking signals |
+| `video_ce_o` | clock enable: one pulse for each pixel of the machine |
+| `video_ce_ovl_o` | clock enable: one pulse for each pixel of the analog output |
+| `video_fl_o` | only for a machine with an interlaced picture: which of the two half pictures the core sends. The default is `'0'` |
+
+Sync and blanking are **active high**: a sync signal is `'1'` during the pulse, a blanking signal is `'1'` outside the visible picture. Many machines, and so many MiSTer cores, have sync signals that are active low. The Amiga core turns one of them around: `video_hs_o <= not vid_hsync_n`. You do not have to care about the polarity that a display wants: on HDMI the template sets the one that belongs to the mode, and on VGA the [sync reshaper](#wrong-colors-on-a-pc-monitor-the-sync-pulses) can do it.
+
+### The two clock enables
+
+This is the point that costs a first-time porter a day, so take the time for it.
+
+**`video_ce_o` marks the pixels of the machine.** The C64 has a clock of 31.5 MHz, and a pixel of its video chip lasts four cycles. So `video_ce_o` is `'1'` in every fourth cycle. The scaler, the scandoubler and the counters that measure the picture take a pixel at each pulse. If the enable is twice as fast as the pixels, HDMI shows the same picture, but the scaler stores every pixel twice, and everything that counts pixels counts double.
+
+**`video_ce_ovl_o` marks the pixels of the analog output, after the scandoubler.** "ovl" stands for *overlay*, the stage that draws the menu over the picture. This stage counts the pixels of a line with `video_ce_ovl_o` to find out where the menu begins, and it also passes the colors and the sync signals on at these pulses. So the enable decides two things: how wide the menu appears on VGA, and at which moments the picture is sampled again. It has to fit `VGA_DX`: between the beginning and the end of a visible line there have to be about `VGA_DX` pulses, and not fewer (4 are forgiven).
+
+**How to calculate it.** Count the cycles of the video clock in the visible part of a line of the machine and divide them by `VGA_DX`. The result is the distance between two pulses in the 15 kHz modes. In the mode `Standard` a line lasts half as long, so there the distance is half of it. If the result is not a whole number, round it down. Then there are a few pulses too many, and the menu is a little smaller than it could be. With too few pulses the template would take the output for too small. If rounding costs too much, choose another `VGA_DX`: a machine with 320 pixels of 8 cycles has 2,560 cycles, and with `VGA_DX` at 640 the distances are 4 and 2.
+
+| Core | Visible part of a line | `VGA_DX` | Distance at 15 kHz | Distance in `Standard` |
+| --- | --- | --- | --- | --- |
+| C64 | 382 pixels of 4 cycles: 1,528 cycles | 720 | 2.1, rounded to 2 | 1 |
+| Game Boy | 256 pixels of 10 cycles: 2,560 cycles | 512 | 5 | 2.5: two pulses in every five cycles |
+
+If the distance in `Standard` is 1, one line is enough. This is the one of the Amiga core, which has the same two distances as the C64 core:
+
+```vhdl
+video_ce_ovl_o <= '1' when video_retro15khz_i = '0' else vid_ce_ovl_half;
+```
+
+`vid_ce_ovl_half` is a register that changes in every clock cycle, so it is `'1'` in every second one. For the C64 this gives the same number of pulses in both modes:
+
+| VGA mode | What a line on the connector is | Enable | Pulses per visible line |
+| --- | --- | --- | --- |
+| Standard, 31 kHz | half as long, because each line is sent twice: 764 cycles | every cycle | 764 |
+| 15 kHz | the line of the machine: 1,528 cycles | every second cycle | 764 |
+
+`VGA_DX` of the C64 core is 720, so the menu, which is 720 pixels wide at most, fits into the line in both modes. `main.vhd` needs the VGA mode for this, as an input of its own. In the three cores it is called `video_retro15khz_i`, and `mega65.vhd` connects it to the two 15 kHz lines of the menu in `main_osm_control_i`, the copy of the menu state that belongs to the clock of the core.
+
+`VGA_DX` and `VGA_DY` follow the same idea: they are the size of the picture on the analog output **after** the doubling of the lines. `VGA_DY` is twice the number of visible lines of the machine. The C64 core shows 270 lines and has `VGA_DY` 540, the Game Boy core shows 224 and has 448. `VGA_DX` may be a little smaller than the number of pulses, as in the C64 core. If a machine switches between several sizes, take the largest one.
+
+**When the simple solution is not enough.** The enable also has to hit the pixels of the scandoubler always at the same place. The scandoubler starts its output lines at the end of the horizontal blanking and then counts clock cycles. An enable that is `'1'` in every cycle cannot miss anything. As soon as the distance in `Standard` is larger than 1, the enable has gaps, and it matters where they are. The Game Boy core has a video clock of 67 MHz and ten cycles per pixel, so it is such a case. It looks natural to derive it from `video_ce_o`, and it is wrong: a line on the output is 2,128 cycles long there, which is not a multiple of ten, so from line to line the enable hits the pixels at another place. The picture shows a comb pattern, the distance between two sync pulses jumps by 40 ns, and monitors lose the signal. The solution is a counter of its own that starts again at the same edge as the scandoubler: `p_ce_ovl` in [`gbc4mega65: CORE/vhdl/main.vhd`](https://github.com/sy2002/gbc4mega65/blob/5fc0ad7b8f612b8ea37895581464f642f8638d6d/CORE/vhdl/main.vhd), with a long comment.
+
+If the picture of a machine has 31 kHz by itself, nothing is doubled, and both enables are the same signal.
+
+### Blanking
+
+The scaler finds the picture by looking at the blanking: every pixel at which both blanking signals are `'0'` belongs to it. The output for VGA switches the colors to black during the blanking, because the *VDAC*, the chip that makes the analog voltages, needs black there. So the blanking has to be right to the pixel. Blanking that ends too early shows garbage at the edge, and HDMI makes the whole picture a little smaller to make room for it.
+
+Three rules:
+
+- Both signals are regular. The first visible pixel of each line comes at the same distance from the horizontal sync.
+- The number of visible pixels and lines is what HDMI enlarges. If the machine has a wide border, show a part of it and blank the rest. The C64 core shows 382 x 270 of the pixels that the machine makes, with the screen of 320 x 200 in the middle.
+- A line may have up to 1,322 visible pixels on its way into the scaler. The scaler moves a line in at most 31 blocks of 128 bytes, with 3 bytes per pixel (`i_hburst` in `ascal.vhd`). With more pixels the picture on HDMI is garbled.
+
+Some MiSTer cores of old computers deliver only sync signals. [Recipes](recipes.md#a-blanking-generator-for-a-core-that-has-only-sync) shows how the C64 core makes the blanking itself. A handheld machine has not even a raster: the Game Boy sends pixels to an LCD. Its core writes them into a small memory and reads them out with a raster that it makes itself, 256 x 224 visible pixels with the 160 x 144 pixels of the LCD in the middle. The black border has a purpose: 160 x 144 pixels, doubled, would have room for a menu of 20 x 18 characters only.
+
+### An interlaced picture
+
+*Interlace* is a trick of television to show twice as many lines with the same line rate. The machine sends one *field* with the lines 0, 2, 4 and so on, and then a second field with the lines 1, 3, 5. A tube draws the second field into the gaps of the first one, and the eye sees one picture. The Amiga can do this, most other machines cannot.
+
+Such a core tells the template with `video_fl_o` which field it is sending: `'0'` for the lines 0, 2, 4 and `'1'` for the lines 1, 3, 5. In MiSTer cores this signal is called `VGA_F1`. It changes in the vertical blanking between two fields. The scaler notices that the signal changes and puts the lines of both fields together in the frame buffer. HDMI then shows a steady picture with all lines. When the signal has been still for three fields, the scaler goes back to normal pictures. So a machine that can do both keeps the signal still while its picture is not interlaced. There is nothing to switch on, and for a core that leaves `video_fl_o` at `'0'` nothing changes. `VGA_DY` has to count the lines of both fields, because the frame buffer gets its size from it.
+
+If the picture on HDMI has fewer lines than both fields together, there is no room for all of them. The scaler then shows the fields one after the other, and the picture flickers again. This happens with 576 interlaced lines in the HDMI modes with 480 lines, and also in the mode for 5:4 displays with 50 Hz, where the picture has 540 lines (see [The shape of the picture](#the-shape-of-the-picture)). Things that move show a comb at their edges, because the two fields come from two moments.
+
+On VGA nobody puts the fields together. In the 15 kHz modes the tube does it. In the mode Standard each field is doubled on its own, so an interlaced picture flickers there.
+
+### What the template measures
+
+The template measures the picture that it gets and writes the result to the serial console, 2.5 seconds after the core has started. This is the fastest way to find out whether the signals above are right. The text begins with `Core's visible area in pixels:` and has the size as the scaler sees it (`ASCAL:`) and as separate counters see it (`M2M:`), then the lengths of the sync pulses and of the pauses before and after them, the line rate, the frame rate and the pixel rate.
+
+Compare the numbers with what you expect from the machine. Half the frame rate that you expect means that every second vertical sync is missing, and twice the pixel rate means that `video_ce_o` is too fast. The line `Warning: ASCAL and M2M measurements diverge.` means that the two measurements are not equal, for example because ["Zoom-in"](#zoom-in-the-part-of-the-picture-that-is-shown) is switched on (the scaler sees the part that is left) or because the size changes from frame to frame. [Debugging](debugging.md) says how to connect the console.
+
+## VGA: the analog path
+
+`M2M/vhdl/av_pipeline/analog_pipeline.vhd` contains the whole path. It runs on the video clock of the core, and it never changes the frame rate: what the machine sends is what the monitor gets.
+
+### Three modes
+
+A user of the VGA connector has a PC monitor or an old tube. So all three cores offer the same three lines in the menu:
+
+| Menu line | `qnice_scandoubler_o` | `qnice_retro15kHz_o` | `qnice_csync_o` | On the connector |
+| --- | --- | --- | --- | --- |
+| `Standard` | `'1'` | `'0'` | `'0'` | 31 kHz for a PC monitor. HS on pin 13, VS on pin 14 |
+| `15 kHz with HS/VS` | `'0'` | `'1'` | `'0'` | the raster of the machine, for a tube with separate sync inputs. HS on pin 13, VS on pin 14 |
+| `15 kHz with CSYNC` | `'0'` | `'1'` | `'1'` | the raster of the machine, for SCART televisions. *Composite sync*, both sync signals in one, on pin 13, and pin 14 is always `'1'` |
+
+The three signals are independent, and the template does not check the combination. `qnice_retro15kHz_o` does not switch the line rate, the scandoubler does that. It tells the menu stage that a line of the picture stands for two lines of the menu.
+
+Tell your users two things. A tube of the 1980s must never get the mode `Standard`: 31 kHz can damage it. And a normal PC monitor cannot show the 15 kHz modes, not even the menu, so somebody who has chosen one by mistake needs HDMI to go back.
+
+### The scandoubler
+
+The scandoubler stores a line of the core and sends it twice in the time of one line. `VGA_LINEDOUBLER` in `CORE/vhdl/globals.vhd` selects one of two:
+
+| | Plain line doubler (`true`, the default) | MiSTer's Hq2x (`false`) |
+| --- | --- | --- |
+| Video clock | at least 2 cycles per pixel | at least 4 cycles per pixel |
+| Memory | LUTs, the small memory cells of the logic | five to eight block RAMs, the large memory cells of the FPGA (see [Memory](memory.md)) |
+| What it can do in addition | nothing | a filter that smooths edges. It is switched off (`hq2x => '0'` in `analog_pipeline.vhd`) |
+
+As long as the filter is off, both show the same picture. The difference matters for a machine with fast pixels. The Amiga has a clock of 28.4 MHz, and in its high resolution a pixel takes two cycles. Hq2x takes only every second pixel then and shows it twice. The sign of this fault is that every second column is missing in the mode `Standard`, while HDMI and the 15 kHz modes are perfect, because they do not use the scandoubler.
+
+The plain line doubler has limits of its own:
+
+- `video_ce_o` has to be regular, and it must not stop during the vertical blanking, because the doubler measures the length of a pixel there.
+- A line has at most 1,024 pixels, the horizontal blanking included.
+
+A core that cannot keep these two rules sets `VGA_LINEDOUBLER` to `false`.
+
+### Wrong colors on a PC monitor: the sync pulses
+
+A PC monitor has to guess what kind of signal it gets, and it looks at the width and the direction of the sync pulses for this. The pulses of an old machine have some other width. Then a monitor can take the signal for television video with 480 lines: it treats the colors as television colors, or it cuts off the edges. The Game Boy core had a pink picture on one monitor for this reason, although every color on the connector was right.
+
+The cure is the *sync reshaper*. It gives the pulses the width and the direction that belong to a PC mode, and it moves neither the picture nor the beginning of a pulse. It works in the mode `Standard` only. This is how the Game Boy core switches it on in `globals.vhd`:
+
+```vhdl
+constant VGA_STD_SYNC         : vga_sync_reshaper_cfg_t :=
+   make_vga_sync_reshaper_cfg(C_VGA_SYNC_DMT_640X480_60, VIDEO_CLK_SPEED);
+```
+
+The first value is the PC mode whose pulses are copied, here 640x480 at 60 Hz: 96 pixels at 25.175 MHz, which is 3.8 microseconds, two lines for the vertical pulse, and both active low. The function converts the time into cycles of the clock that you give it. This has to be the frequency of `video_clk_o`. In a core that uses the clock of the machine for the video, this is `CORE_CLK_SPEED`. There are presets for 800x600 and 1024x768 as well (`C_VGA_SYNC_DMT_800X600_60`, `C_VGA_SYNC_DMT_1024X768_60`), and the default `C_VGA_SYNC_RESHAPER_OFF` leaves the pulses as they are.
+
+Remember the symptom, because it looks like a fault in the colors: wrong colors or no picture in `Standard`, but a correct picture at 15 kHz and on HDMI. Try the reshaper before you search anywhere else. Take the preset whose number of lines is closest to your picture.
+
+### The position of the picture
+
+On a tube the picture of a machine can sit too far to one side, or it can show more of the border than the user wants. With `VGA_ADJUST` at `true` the template builds two small blocks that correct this, and the core gives them six numbers in the record `qnice_vga_adjust_o`:
+
+| Field | What it moves | Unit |
+| --- | --- | --- |
+| `POS_X`, `POS_Y` | the whole picture together with the menu, positive is right and down | two cycles of the video clock, one line of the core |
+| `EDGE_LEFT`, `EDGE_RIGHT`, `EDGE_TOP`, `EDGE_BOTTOM` | one edge of the visible part. The picture stays where it is, and more or less of it is shown | one cycle of the video clock, one line |
+
+The position works by moving the sync pulses against the picture (`analog_positioner.vhd`), the edges by making a new blanking (`analog_overscan.vhd`). Both know their limits, so a value that is too large does no harm. The position stops before the sync pulse reaches the picture. An edge that would hide more than half of the picture does not move, because then the user could not see the menu any more. HDMI does not notice any of this. A flat monitor that finds the position of the picture by itself can cancel the movement again. Keep the order at the end of `analog_pipeline.vhd`: menu, position, sync reshaper. The block for the position needs sync pulses that are active high, and the reshaper can turn them around.
+
+The values can come from lines of the menu or be constants. The Amiga core reads them from a file on the SD card and has one set for each of its screen modes, see [Recipes](recipes.md#a-picture-that-the-user-can-move-and-crop). With `VGA_ADJUST` at `false`, the default, the logic is not built and the values do nothing.
+
+### The last step to the pins
+
+Colors and sync signals leave the FPGA from registers that work on the falling edge of the video clock (the block `VGA_OUT_PHASE_SHIFTED`). The VDAC takes them at the rising edge, half a cycle later, when they are stable. A placement rule in the constraint files of the boards keeps these registers next to the pins. If you change this block, keep its name, or the rule finds nothing.
+
+## HDMI: the digital path
+
+The files of this path are `crop.vhd` and `digital_pipeline.vhd` in `M2M/vhdl/av_pipeline/`. The stages come in the order of the picture.
+
+### "Zoom-in": the part of the picture that is shown
+
+A machine with a wide border wastes space on a wide display. While `qnice_zoom_crop_o` is `'1'`, HDMI shows only a window of the picture, enlarged. The window is a constant in `CORE/vhdl/globals.vhd`:
+
+```vhdl
+constant HDMI_ZOOM_WINDOWS    : zoom_windows_t := (
+   0 => (LEFT => 19, TOP => 31, WIDTH => 348, HEIGHT => 208),
+   1 => (LEFT => 19, TOP => 31, WIDTH => 348, HEIGHT => 208));
+```
+
+`LEFT` and `TOP` say how many pixels and lines are cut off, `WIDTH` and `HEIGHT` how many are left. They count the pixels of the machine (`video_ce_o`), before any doubling. **The numbers in the template belong to a C64 in PAL**, so every other core has to replace them: 320 x 200 pixels of screen with 14 pixels of border at the sides and 4 lines above and below.
+
+There are two windows because a machine can have its picture at another place in NTSC than in PAL. `qnice_zoom_window_o` selects one. A core with one window writes the same numbers twice, and then the switch is not built. Two examples from the cores:
+
+| Core | `LEFT` | `TOP` | `WIDTH` | `HEIGHT` |
+| --- | --- | --- | --- | --- |
+| C64 in NTSC | 30 | 22 | 348 | 208 |
+| Game Boy, the 160 x 144 pixels of the LCD without the border | 48 | 41 | 160 | 144 |
+
+Mind the 41. The Game Boy core has 40 lines of border above the LCD. The counter for the lines starts at 1 and not at 0 if the core ends the vertical blanking earlier than the horizontal blanking of the first line, and then `TOP` has to be one more. Both orders exist. If you are not sure, compare the first line on the screen with the picture without zoom.
+
+`crop.vhd` cuts nothing itself. It raises the two blanking signals outside the window. The scaler finds the picture by the blanking, so it sees a smaller one and enlarges it more. After switching, the scaler needs two or three frames to measure the new size, and these frames look wrong for a moment.
+
+### The scaler and its frame buffer
+
+`ascal.vhd` is the scaler of MiSTer, made by TEMLIB. It has two halves that work at the same time:
+
+- **The writing side** runs on the video clock. It measures the picture by its blanking, packs the pixels of each line, three bytes per pixel, and writes them into the frame buffer in blocks of 128 bytes.
+- **The reading side** runs on the pixel clock of HDMI. It makes the lines and the sync signals of the HDMI mode. Shortly before it needs a line it reads the lines of the machine around it, and calculates each pixel from up to four pixels in each direction. Inside a rectangle it shows the enlarged picture, outside of it black.
+
+The frame buffer holds **one** frame, and both sides work in it at the same time: HDMI reads a line soon after the machine has written it. This is why the picture on HDMI can be as little as one to three milliseconds behind the VGA picture. The price is that both sides have to run at the same speed. The section [A frame rate that does not fit](#a-frame-rate-that-does-not-fit) is about this.
+
+The size of the frame buffer is `VGA_DX` times `VGA_DY` times 3 bytes, rounded up to the next power of two. It has another place on the boards:
+
+| Board | Frame buffer | Who else uses this memory |
+| --- | --- | --- |
+| R3, R3A | HyperRAM, from address 0 | the core and QNICE |
+| R4, R5, R6 | SDRAM | nobody |
+
+On R3 a large picture can grow into the memory of the core, because the rounding can double the size. An assertion in `CORE/vhdl/mega65.vhd` stops the build then. [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) has the numbers.
+
+Four things about the scaler that a core has to know:
+
+- It only enlarges. The part for shrinking is not built (`DOWNSCALE => false`), so columns and lines that do not fit get lost: lines are left out all over the picture, and columns are cut off at the right edge. The picture of the machine must not have more columns or lines than the rectangle in which HDMI shows it. A machine with 576 lines does not fit into the modes with 480 lines.
+- A line has at most 1,322 visible pixels, see [Blanking](#blanking). The comment at `IHRES` in `digital_pipeline.vhd` speaks of 1,024, but this constant only sizes a buffer of the part that is not built.
+- `qnice_ascal_triplebuf_o` stays at `'0'`. With three frame buffers the reading side would always take the last complete frame. This costs one to two frames of delay and three times the memory, and the measurement for flicker-free, which expects one frame buffer, would give wrong results.
+- Do not change `ascal.vhd` without need. It is a file of about 2,900 lines from another project, and its settings come from the outside, from the instance `i_ascal` in `digital_pipeline.vhd`. If you replace it with a newer version from MiSTer, two repairs have to survive: the reset of the write request (see [Resets and the picture](#resets-and-the-picture)) and the attributes `ram_style` that keep the two buffers `i_dpram` and `o_dpram` in LUTs.
+
+### The filters
+
+The scale factor is almost never a whole number. In 720p the 382 columns of the C64 become 960, which is 2.51 times. If each pixel were repeated, some would be two columns wide and others three. The filter decides what happens instead. The scaler has four built-in filters and a fifth kind that works with tables:
+
+| Menu line | Mode of the scaler | Horizontal table | Vertical table |
+| --- | --- | --- | --- |
+| `No Filter` | `M2M$ASCAL_NEAREST` | | |
+| `Sharp Bilinear` | `M2M$ASCAL_SBILINEAR` | | |
+| `Bicubic` | `M2M$ASCAL_BICUBIC` | | |
+| `Smooth` | `M2M$ASCAL_POLYPHASE` | `GS_Sharpness_050` | the same |
+| `Lanczos` (default) | `M2M$ASCAL_POLYPHASE` | `lanczos2_12` | the same |
+| `Scanlines` | `M2M$ASCAL_POLYPHASE` | `lanczos2_12` | `Scan_Br_110_80` |
+| `CRT (S-Video)` | `M2M$ASCAL_POLYPHASE` | `CRT_Sim_SVideo_H` | `Scan_Br_110_80` |
+| `CRT (Composite)` | `M2M$ASCAL_POLYPHASE` | `CRT_Sim_Composite_H` | `Scan_Br_110_80` |
+
+`No Filter` repeats pixels, with the uneven widths of the example. `Scanlines` looks like a tube with dark lines between the lines of the picture, and the two CRT filters add the horizontal blur of an old video cable.
+
+**How a table works.** An output pixel usually lies somewhere between two pixels of the machine. A *polyphase filter* takes the four pixels around it, multiplies each with a weight and adds them up. Which weights it takes depends on the place between the two pixels, in 64 steps:
+
+```
+   pixels of the machine   p0          p1          p2          p3
+                           |-----------|----x------|-----------|
+                                            ^
+                           the output pixel lies 0.4 of the way from p1 to p2: step 25 of 64
+
+   result = (c0 x p0 + c1 x p1 + c2 x p2 + c3 x p3) / 256        c0..c3 = row 25 of the table
+```
+
+So a table has 64 rows of four numbers, 256 words, and there is one table for each direction. A weight of 256 means 1. If the four weights of a row add up to 256, the brightness stays the same. The vertical table of `Scanlines` has rows with a smaller sum halfway between two lines, and there the picture gets darker. The sources of the tables are the filter files of MiSTer. `M2M/video_filters/convert.py` turns such a text file into a table for the firmware, and `M2M/video_filters/README.md` explains the conversion.
+
+**Who sets the filter.** This is the constant `ASCAL_USAGE` in `CORE/vhdl/config.vhd`:
+
+| Value | Meaning |
+| --- | --- |
+| 0 | the filter is always the one of `ASCAL_MODE` in the same file |
+| 1 | the firmware sets it. A menu with several filters needs this value |
+| 2 | the core sets it with `qnice_ascal_mode_o` and `qnice_ascal_polyphase_o` |
+
+With the value 1 the firmware writes the mode into the register `M2M$ASCAL_MODE`. For the lines that need tables it also copies the two tables into a memory inside the scaler, the device `M2M$ASCAL_PPHASE` of QNICE. `M2M$LOAD_POLYPHASE` in `M2M/rom/tools.asm` does this for two tables that lie in the memory of QNICE. The new filter is visible at once, and the machine keeps running. At every start the firmware first loads one pair of tables by itself (`LOAD_ASCAL_FLT` in `M2M/rom/filters.asm`: `lanczos2_12` and `Scan_Br_110_80`). After that the core sets its filter at two moments: in the callback `PREP_START`, after the settings have been read from the SD card, and in the callback `OSM_SEL_POST`, when the user selects another line. (A *callback* is a function that the firmware calls at a fixed moment and that the core can fill, see [The firmware](firmware.md).)
+
+The two CRT filters use the vertical table of `Scanlines` and not the one that MiSTer has for them. MiSTer's table expects a correction of the brightness behind it that the template does not have, and the picture would be much too dark.
+
+### The shape of the picture
+
+The scaler can stretch the picture to any rectangle. Which rectangle is right is not a question of pixels but of shapes, for two reasons. The pixels of old machines are almost never square: the C64 core shows 382 x 270 pixels, and this picture is 4 units wide and 3 units high on a television, so a pixel is a little narrower than it is high (0.94 to 1). And the pixels of some HDMI modes are not square either: 720x576 and 720x480 are two pixel grids of different height, and a television shows both as 4:3.
+
+So you give the template a shape, and it calculates the rectangle for each HDMI mode. The constant is `HDMI_VIEW` in `CORE/vhdl/globals.vhd`. It has one shape for the normal picture and one for the zoomed picture:
+
+```vhdl
+constant HDMI_VIEW : hdmi_view_cfg_t :=
+   make_hdmi_view_cfg(C_HDMI_FIT_4_3, C_HDMI_FIT_10_9);
+```
+
+| Shape | What HDMI shows |
+| --- | --- |
+| `C_HDMI_FIT_4_3`, `_5_4`, `_8_7`, `_10_9`, `_16_9`, `_1_1`, or `make_hdmi_fit(width, height)` | a picture with this shape, as large as it fits, in the middle. The rest of the screen is black |
+| `C_HDMI_FIT_FULL_FRAME` | a picture that fills the whole screen, whatever shape this gives |
+
+The shape is the one that the user sees on the wall, for example 4:3 for a machine that was made for televisions, and never the ratio of its pixels. A window without the border has a shape of its own: the 320 x 200 pixels in the middle of the C64 picture are about 3:2 and not 4:3. The default `C_HDMI_VIEW_LEGACY` is a normal picture in 4:3 and a zoomed picture that fills the screen. In 720p, where the screen is 16:9, the picture gets black bars at the sides:
+
+```
+   column 0       160                                    1119      1279
+          +--------+---------------------------------------+--------+  row 0
+          |        |                                       |        |
+          | black  |        picture of the machine         | black  |
+          |        |            960 x 720, 4:3             |        |
+          |        |                                       |        |
+          +--------+---------------------------------------+--------+  row 719
+```
+
+The zoomed picture can also have four sizes, and here the user may choose. Each size is a fraction of the largest picture that fits. The third value of `make_hdmi_view_cfg` has the four fractions, and `qnice_hdmi_view_size_o` selects one of them. The Game Boy core uses all of this for a menu with four lines:
+
+```vhdl
+constant HDMI_VIEW            : hdmi_view_cfg_t :=
+   make_hdmi_view_cfg(
+      C_HDMI_FIT_4_3,
+      C_HDMI_FIT_10_9,
+      (0 => C_HDMI_SCALE_FULL,
+       1 => make_hdmi_scale(9, 14),
+       2 => make_hdmi_scale(4, 5),
+       3 => C_HDMI_SCALE_FULL));
+```
+
+| What the user selects | Picture | Shape | In 720p | One pixel of the Game Boy |
+| --- | --- | --- | --- | --- |
+| Handheld LCD Small (default) | zoomed, size 1 | 10:9 | 514 x 463 | 3.2 x 3.2 |
+| Handheld LCD Medium | zoomed, size 2 | 10:9 | 640 x 576 | exactly 4 x 4 |
+| Handheld LCD Full | zoomed, size 0 | 10:9 | 800 x 720 | exactly 5 x 5 |
+| Super Game Boy Style | normal, with the black border | 4:3 | 960 x 720 | 3.75 x 3.21 |
+
+The three handheld lines raise `qnice_zoom_crop_o`, so the window of `HDMI_ZOOM_WINDOWS` cuts the border away, and `HDMI_VIEW` gives the 160 x 144 pixels their shape. Small is not a multiple of the original pixels, and the filter has to make up for that. Medium and Full are.
+
+All rectangles are calculated when the design is built. In the FPGA there is only a switch between finished numbers.
+
+### The HDMI modes
+
+An HDMI mode is one row in the table `C_VIDEO_MODES` in `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`. The core selects a row by its name with `qnice_video_mode_o`:
+
+| Name | Signal | Whole raster | Pixel clock | Frame rate | Made for a display of |
+| --- | --- | --- | --- | --- | --- |
+| `C_VIDEO_HDMI_16_9_50` | 1280x720 | 1980 x 750 | 74.25 MHz | 50.000 Hz | 16:9 |
+| `C_VIDEO_HDMI_4_3_50` | 720x576 | 864 x 625 | 27.00 MHz | 50.000 Hz | 4:3 |
+| `C_VIDEO_HDMI_5_4_50` | 720x576 | 864 x 625 | 27.00 MHz | 50.000 Hz | 5:4 |
+| `C_VIDEO_HDMI_16_9_5994` | 1280x720 | 1650 x 750 | 74.1667 MHz | 59.933 Hz | 16:9 |
+| `C_VIDEO_HDMI_720_5994` | 720x480 | 858 x 525 | 27.00 MHz | 59.940 Hz | 4:3 |
+| `C_VIDEO_HDMI_5_4_5994` | 720x480 | 858 x 525 | 27.00 MHz | 59.940 Hz | 5:4 |
+| `C_VIDEO_HDMI_16_9_60` | 1280x720 | 1650 x 750 | 74.25 MHz | 60.000 Hz | 16:9 |
+| `C_VIDEO_HDMI_640_60` | 640x480 | 800 x 525 | 25.20 MHz | 60.000 Hz | 4:3 |
+| `C_VIDEO_SVGA_800_60` | 800x600 | 1056 x 628 | 40.00 MHz | 60.317 Hz | 4:3 |
+
+The frame rate is the pixel clock divided by the size of the whole raster, the blanking included. The official clock for 720p at 59.94 Hz is 74.176 MHz. The clock generator of the FPGA cannot make this exactly, and 74.1667 MHz is close enough for a display.
+
+**Offer the modes that fit the frame rate of your machine.** A PAL machine gets the modes with 50 Hz, an NTSC machine those with 59.94 or 60 Hz. The C64 core shows only the three modes of the standard that is selected. The reason is in the next section.
+
+**4:3 and 5:4 send the same signal.** The last column says for which display a mode is made. HDMI has no code for a 5:4 display, so both modes announce 4:3. A television obeys and shows the frame as 4:3. Many monitors with 1280 x 1024 pixels are 5:4 and stretch the frame over their whole screen. For them the picture has to be drawn a little flatter: a 4:3 picture has 540 of the 576 lines in the 5:4 mode, with narrow bars above and below, and on this monitor a circle is round again. So the names tell the user which monitor he should have. They do not describe the picture grid.
+
+**1920x1080 with 50 or 60 frames per second is not possible.** It needs 1,485 million bits per second on each pair of wires, and the outputs of the FPGA cannot send that fast.
+
+### Adding a mode
+
+1. Write a record of the type `video_modes_t` with the timing: the visible size, the lengths of the pauses and pulses, the polarity of the sync signals, and the number that the standard CTA-861 gives to the mode (`CEA_CTA_VIC`). `CLK_KHZ` is the pixel clock that the FPGA really makes, not the one of the standard, because the display makes its audio clock from this number.
+2. Add a name at the end of `video_mode_type`, and a row for it in `C_VIDEO_MODES` with the record and the display. A name without a row does not compile.
+3. If the mode needs a pixel clock that is not there, make a table for the clock generator with `M2M/tools/mmcm_tables.py`: `find` shows what the FPGA can make, `gen` writes the table for `video_out_clock.vhd`, `check` tests all tables in the file. All eight places are in use, so a new clock replaces one or needs a wider selector, see the card [`tool-mmcm-tables.md`](../upgrading/tool-mmcm-tables.md). A clock faster than 74.25 MHz needs two more changes. Vivado checks the timing with the setting that stands in the `generic map` of the clock generator (`MMCM`) at the end of `video_out_clock.vhd`, so the fastest clock has to stand there. And the limit of 13.4 ns in `M2M/common.xdc`, which belongs to the second buffer of the scaler, has to become as short as a cycle of the new clock. If you forget this, the build ends without an error, but nobody has checked the faster clock.
+4. Add a line to the menu and a line to the assignment of `qnice_video_mode_o` in `CORE/vhdl/mega65.vhd`.
+5. Add the display and the frame rate of the mode to the list `MODES` in `M2M/vhdl/tests/hdmi/test_modes.py` and run the suite `hdmi-modes`. It checks the frame rate, the audio clock and the shape of the picture. It also compares each mode with two lists next to the script, `modes_default.txt` and `modes_aspect.txt`, and fails as long as the new mode is not in them. For each list it prints the missing line after the word `now:`. Look at the numbers, copy the two lines into the lists, and run the suite again.
+
+Everything else follows from the row: the pixel clock, the timing of the scaler, the rectangle of the picture, the audio clock and the place of the menu.
+
+### The last step to the pins
+
+`vga_to_hdmi.vhd` turns the picture and the sound into the code that HDMI uses on its wires, and four serializers send it with a clock of five times the pixel clock. It also sets the polarity of the sync signals that the mode wants. With `qnice_dvi_o` at `'1'` it leaves out the sound and all additional information. The result is a DVI signal, and some displays that stay black with HDMI show a picture then. The Amiga core has the menu line `DVI (no sound)` for it.
+
+`video_out_clock.vhd` makes the pixel clock. When the user selects a mode with another clock, its clock generator is programmed again, and the display loses the signal for a moment. This is normal.
+
+## A frame rate that does not fit
+
+HDMI sends exactly 50 frames per second, or 59.94, or 60. An old machine almost never does. A PAL C64 makes 50.124 frames per second, an Amiga 49.920, a Game Boy 59.73. A tube follows the machine, so nobody noticed. HDMI does not follow.
+
+### The tear line
+
+Both sides of the scaler work in one frame buffer. The machine writes line after line from the top, and HDMI reads line after line a little behind it:
+
+```
+   the frame buffer at one moment
+
+   first line  +--------------------------------------+
+               |  frame 8, written a moment ago       |
+               |......................................| <-- HDMI reads here, 50.000 times per second
+               |  frame 8, not yet shown              |
+               |......................................| <-- the machine writes here, 50.124 times per second
+               |  still frame 7                       |
+   last line   +--------------------------------------+
+```
+
+As long as the reader stays behind the writer, each HDMI frame shows one frame of the machine. But the two do not have the same speed. The C64 makes 0.124 frames per second more than HDMI shows, so it gains a whole frame in 8 seconds. Once in this time one side passes the other in the middle of the picture. Then the upper part of the screen shows one frame and the lower part another one. The border between them is the *tear line*. It wanders through the picture for a moment, and a scrolling text jumps where it passes. With an Amiga this happens every 12.5 seconds.
+
+### Flicker-free: the machine follows HDMI
+
+If the machine ran at exactly 50 frames per second, the distance between writer and reader would stay the same. For most machines the clock generators of the FPGA cannot make the exact clock for this. But they can make two clocks close to it: with one the machine is a little too slow for HDMI, with the other a little too fast. *Flicker-free* switches between the two, so that the average is right.
+
+The demo core is an exception. Its 54 MHz make exactly 50 frames per second, and they come from the same crystal as the clock of HDMI. So it has no tear line in the modes with 50 Hz, even without the two clocks, and in the modes with 60 Hz it has one ten times per second.
+
+**The template measures.** `M2M/vhdl/hdmi_flicker_free.vhd` watches the memory accesses of the scaler. At the moment when HDMI begins to read a frame, it looks how far the machine has written. Two signals tell the core the result, in the clock of the HyperRAM (`hr_clk_i`, 100 MHz):
+
+| Signal at `mega65.vhd` | When | Meaning |
+| --- | --- | --- |
+| `hr_low_i` | the writer is less than 8 KB ahead (`G_THRESHOLD_LOW`, `x"1000"` words) | the machine is too slow |
+| `hr_high_i` | the writer is more than 16 KB ahead (`G_THRESHOLD_HIGH`, `x"2000"` words) | the machine is too fast |
+| neither | the distance is right | keep the clock |
+
+8 KB are seven lines of a C64 picture or four lines of a picture with 720 columns. So the picture on HDMI is less than a millisecond behind the VGA picture at the top of the screen, and in 720p one to three milliseconds at the bottom.
+
+**The core acts.** The template cannot change the speed of the machine, because the clock belongs to the core. If the core of a C64 ignored the two signals, it would have a tear line every eight seconds. What you have to build:
+
+1. *Two clocks and a switch* in `CORE/vhdl/clk.vhd`. [Clocks and resets](clocks-and-resets.md#two-clocks-that-are-close-together) has the clocks of all three cores, the part of the FPGA that switches without a disturbance, and the rules that come with it.
+2. *A process* in `CORE/vhdl/mega65.vhd` that selects the clock. This is the one of the Amiga core, without its comments:
+
+```vhdl
+p_flicker_fsm : process (hr_clk_i)
+begin
+   if rising_edge(hr_clk_i) then
+      if hr_low_i = '1' then
+         hr_core_speed <= "01";
+      end if;
+      if hr_high_i = '1' then
+         hr_core_speed <= "00";
+      end if;
+      if hr_hdmi_ff = '0' then
+         hr_core_speed <= "00";
+      end if;
+   end if;
+end process;
+```
+
+3. *A menu line* that switches it off, and a `cdc_stable` that carries its bit from the clock of the core to `hr_clk_i` (`hr_hdmi_ff` in the example).
+4. *A constraint* that tells Vivado to check the timing with the faster clock. In the Amiga core this is the line `set_case_analysis 1 [get_pins CORE/hr_core_speed_reg[0]/Q]` in `AExp: CORE/CORE.xdc`. It names the register `hr_core_speed`. If you rename the register, the constraint finds nothing, and Vivado only warns.
+
+The rule is always the same: too slow selects the faster clock, too fast selects the slower one, and switched off selects the original clock. But the original clock is the slower one in some cores and the faster one in others, so do not copy the values from a core without thinking:
+
+| Core | Original clock | Second clock | HDMI | `hr_low_i` selects | `hr_high_i` selects |
+| --- | --- | --- | --- | --- | --- |
+| Amiga | 49.920 Hz, too slow | 50.030 Hz | 50.000 Hz | the second clock | the original clock |
+| Game Boy | 59.731 Hz, too slow | 60.047 Hz | 60.000 Hz | the second clock | the original clock |
+| C64 in PAL | 50.124 Hz, too fast | 49.999 Hz | 50.000 Hz | the original clock | the second clock |
+
+**What it costs.** The whole machine runs at the average speed: the C64 is 0.25 percent too slow, the Amiga 0.16 percent and the Game Boy 0.45 percent too fast. You cannot hear or see this, but every part that has to keep step with the machine needs the same clock, a simulated disk drive for example. And the VGA output has the frame rate of the machine, so it jumps between two rates. A tube does not care, but some monitors flicker at every switch. Therefore all three cores have flicker-free on by default and tell users of VGA to switch it off.
+
+**The HDMI mode has to lie between the two clocks.** The mode 800x600, for example, has 60.317 frames per second. A second clock that was chosen for 60.000 does not reach this. So the machine is always too slow in this mode, and a tear line stays. Before you offer a mode, compare its frame rate in the table above with your two clocks.
+
+**The bottom of the screen.** The distance is measured at the first line only. On the way down it grows or shrinks, because the two sides do not need the same time for the picture. What counts is the part of a frame that the picture takes, on each side:
+
+```
+   part of HDMI    = lines of the picture on HDMI / all lines of the HDMI raster
+   part of machine = visible lines of the machine / all lines of its raster
+
+   HDMI gains      = (part of machine - part of HDMI) x duration of a frame
+```
+
+If the result is negative, the machine is further ahead at the bottom than at the top, and nothing can happen. If it is positive, HDMI catches up by this time on the way down. Then the lead at the top has to be larger. If it is smaller, HDMI overtakes the machine somewhere in the picture, and everything below this place comes from the frame before. The sign is a tear line that stays in the same part of the screen.
+
+These are the parts of the HDMI modes for a picture in 4:3:
+
+| HDMI mode | Lines of the picture | Part of a frame |
+| --- | --- | --- |
+| 720p, all three modes | 720 of 750 | 96.0% |
+| 800x600 | 600 of 628 | 95.5% |
+| 576p for 4:3 displays | 576 of 625 | 92.2% |
+| 640x480, and 480p for 4:3 displays | 480 of 525 | 91.4% |
+| 576p for 5:4 displays | 540 of 625 | 86.4% |
+| 480p for 5:4 displays | 450 of 525 | 85.7% |
+
+The two modes for 5:4 displays are the difficult ones, because their picture is flatter and HDMI is done with it earlier. The raster of the Game Boy core, 224 of 264 lines, takes 84.8 percent, which is less than HDMI needs in any of these modes. Now take a machine with 320 x 240 visible pixels and 262 lines at 59.94 Hz. A frame lasts 16.7 milliseconds, and the picture takes 91.6 percent of it:
+
+- In 720p the machine wins 0.7 milliseconds on the way down. Nothing can happen.
+- In 480p for 4:3 displays HDMI gains 0.03 milliseconds. The lead at the top is much larger, so nothing happens here either.
+- In 480p for 5:4 displays HDMI gains 0.98 milliseconds. The scaler stores a line in whole blocks of 128 bytes, so 320 pixels take 1,024 bytes, and the smallest lead of 8 KB is 8 lines or 0.51 milliseconds. With this lead HDMI overtakes the machine in the middle of the picture.
+
+Do this calculation for each mode before you offer it. If HDMI gains more than the smallest lead, there are three ways out: leave the mode out, show fewer lines of the machine, or raise the two thresholds at the instance `i_hdmi_flicker_free` in `av_pipeline.vhd` until the lower one is larger than the gain. In the example the lower one has to be 16 lines of 1,024 bytes, that is `x"2000"` words of two bytes, and the upper one has to be above that. There is one pair of thresholds for all modes, so the picture gets this delay in every mode. For "Zoom-in" calculate again, with the lines of the window and the lines of its rectangle on HDMI. The machine needs a smaller part of a frame for the window than for the whole picture, which helps. But a small size in `HDMI_VIEW` also makes the part of HDMI smaller, which does not.
+
+### HDMI follows the machine
+
+The other way round is possible too. The machine keeps its exact speed, and HDMI sends 50.124 frames per second instead of 50. This takes two steps. First, each HDMI mode gets a slightly different pixel clock, or one line more or less, so that an HDMI frame lasts as long as a frame of the machine or a little shorter. For the C64 in PAL, 720p runs at 74.444 MHz instead of 74.25, and 576p has 624 lines instead of 625. Then a block that measures the distance once per frame makes the vertical pause of the HDMI picture longer by the few pixels that are still missing. It can only make a frame longer, so the first step must never leave the frame too long. Such a block is called a *genlock*. The C64 core offers this as `Raw 50.1 Hz` and `Raw 59.8 Hz`. Its sound and its speed are those of the original, and VGA users get a steady signal. The price is a frame rate that no standard names, and a display may refuse it. The recipe [HDMI at the frame rate of the machine](recipes.md#hdmi-at-the-frame-rate-of-the-machine) says what to copy and which numbers belong to the C64.
+
+### What neither can do
+
+Both ways need a frame rate that is known when the core is built. A machine that can switch between PAL and NTSC has two such rates, and the C64 core has two clocks for each of them. But a machine whose programs set the frame rate while they run, for example one with the programmable video chip 6845, fits neither. For such a machine there would have to be three frame buffers, with one to two frames of delay and a frame that is shown twice or left out now and then, or a display with a variable frame rate. No core has either. Such a machine has to live with the tear line on HDMI. On VGA it has none.
+
+## The menu in both pictures
+
+The firmware draws the menu into a memory of characters. It does not know which displays are connected. The area that it draws on is called the *canvas* here. It has `VGA_DX` x `VGA_DY` pixels, and a character takes 16 x 16 of them. For 720 x 576 this makes 45 columns and 36 lines.
+
+There are two copies of this memory, because each output reads it with its own clock. QNICE writes both at the same time. In each path the stage `video_overlay.vhd` counts the columns and lines of the picture, and `vga_osm.vhd` decides for each pixel whether the menu covers it and which color it has. The menu is not transparent: where it is, it replaces the picture.
+
+**On VGA** the menu is drawn after the scandoubler, with one canvas pixel for each pulse of `video_ce_ovl_o`. In the 15 kHz modes a line of the picture shows every second line of the canvas. So the menu covers nearly the whole screen of a tube, and the user wants it smaller there.
+
+**On HDMI** the menu is drawn behind the scaler, with one canvas pixel for each pixel of the HDMI mode. It is as sharp as the display allows, and the filters do not touch it. The canvas lies at the right edge of the frame and begins at the top line. In 720p with a canvas of 720 x 576 it covers the columns 560 to 1279.
+
+### The size
+
+The menu can be drawn in nine sizes. `qnice_osm_cfg_scaling_o` has nine bits, and the lowest bit that is `'1'` selects the size:
+
+| Bit | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pixels per character | 16 | 15 | 14 | 13 | 12 | 11 | 10 | 9 | 8 |
+| Size | 100% | 94% | 88% | 81% | 75% | 69% | 63% | 56% | 50% |
+
+The letters are stored with 8 x 8 pixels (`M2M/font/Anikki-8x8-m2m.rom`). At 100% each pixel of a letter becomes a block of 2 x 2, at 50% it is one pixel. For the sizes between, a filter mixes neighboring pixels, so that no stroke of a letter gets lost. `FONT_DX` and `FONT_DY` in `globals.vhd` stay 16 in every size, because they describe the canvas and not the font.
+
+A smaller size does not give you more room. The canvas keeps its number of characters, so the limit for a menu window is the same in all sizes: `OPTM_DX` in `CORE/vhdl/config.vhd` can be at most `VGA_DX/16 - 2`, and `OPTM_DY` at most `VGA_DY/16 - 2`. The 2 is the frame. For 720 x 576 these are 43 columns and 34 lines. If a window is larger, the firmware stops with a fatal error at the start of the core, before the machine runs, and the error code is the largest value that fits. A menu or a submenu with more lines than `OPTM_DY` stops it at the start as well. [The on-screen menu](menu.md) says how to divide a long menu.
+
+### Outputs with fewer lines than the canvas
+
+A canvas of 576 lines does not fit into an HDMI mode with 480 lines. So `video_overlay.vhd` measures the picture, and if the canvas does not fit, it takes the largest size that does: 81% in this example. It also moves the canvas so that every window stays complete. The same happens on VGA when a machine changes to a picture with fewer lines. The size that the user has selected counts only if it is smaller.
+
+This is automatic, and it has one consequence for a new core. If the menu is smaller on VGA than you expect, the template has counted too few pixels in a line or too few lines. It accepts up to 4 fewer than `VGA_DX` and `VGA_DY`. Check `video_ce_ovl_o` first.
+
+## Resets and the picture
+
+The scaler is always reset together with the memory that holds its frame buffer. Its write request must not survive the reset, because the memory would wait for the rest of a block that never comes, and then the menu hangs or the HDMI picture stays black. The template takes care of this, as long as `video_rst_o` of your core does nothing on its own: the scaler takes it as a reset too, and the memory does not. In the demo core it follows only the lock of the clock generator, and yours should do the same. [The scaler forgets its write burst](clocks-and-resets.md#the-scaler-forgets-its-write-burst) has the details.
+
+A long press of the reset button also resets the clock generator of HDMI. `video_out_clock.vhd` first switches to a spare clock of 50 MHz, then programs the generator again, and switches back when the clock is stable. So the pixel clock never stops. The scaler could not recover from a stopped clock, and HDMI would stay black while VGA is fine. See [The HDMI clock never stops](clocks-and-resets.md#the-hdmi-clock-never-stops).
+
+## Which stage made the picture wrong
+
+First look at both connectors and at the menu. The menu is added late in both paths. If it is fine and the picture behind it is wrong or missing, then the clock, the encoder and the display work, and the fault is before the menu stage. Then read the measured values on the serial console (see [What the template measures](#what-the-template-measures)).
+
+| What you see | Where to look first |
+| --- | --- |
+| Wrong on both connectors, menu fine | the signals of the core: polarity of sync and blanking, `video_ce_o` |
+| HDMI black with a menu, VGA fine | the horizontal blanking: if it is always `'0'`, the scaler finds no lines. A blanking signal that is always `'1'` makes both outputs black |
+| HDMI without a signal, VGA fine | the HDMI mode and the display. Try another mode, then `qnice_dvi_o` |
+| VGA without a signal in `Standard`, fine at 15 kHz | the scandoubler and `video_ce_ovl_o`, then the sync pulses (`VGA_STD_SYNC`) |
+| VGA without a signal at 15 kHz | normal for a PC monitor |
+| Wrong colors in `Standard`, right at 15 kHz and on HDMI | the sync pulses: `VGA_STD_SYNC` |
+| Every second column is missing in `Standard` | Hq2x with fewer than four cycles per pixel: `VGA_LINEDOUBLER` |
+| A comb pattern in `Standard`, lines displaced to the side | `video_ce_ovl_o` does not hit the pixels of the scandoubler always at the same place |
+| The menu on VGA has the wrong size or ends far away from the right edge, on HDMI it is fine | the number of pulses of `video_ce_ovl_o` per line, `VGA_DX`, `VGA_DY` |
+| A line wanders through the picture on HDMI every few seconds | the frame rates differ: flicker-free is off, or it is not connected |
+| The same although flicker-free is on | the frame rate of the HDMI mode is not between the two clocks |
+| A tear line that stays in the same part of the screen | HDMI needs less time for the picture than the machine: see [Flicker-free](#flicker-free-the-machine-follows-hdmi), "The bottom of the screen" |
+| VGA flickers now and then | flicker-free changes the clock. Switch it off for VGA |
+| Too wide or too high on HDMI | the shape in `HDMI_VIEW`, or the display stretches the picture itself |
+| Lines are missing all over the picture on HDMI, or its right edge is cut off | more lines or columns than the HDMI rectangle has: the scaler only enlarges |
+| "Zoom-in" shows the wrong part | `HDMI_ZOOM_WINDOWS` still has the numbers of the C64 |
+| Interlaced pictures jump or shimmer on HDMI | `video_fl_o` is not connected, or the HDMI picture has fewer lines than both fields together |
+| Slanted lines look like a saw in an interlaced picture | the two values of `video_fl_o` are the wrong way round |
+| HDMI black or striped after a reset | [Resets and the picture](#resets-and-the-picture) |
+
+## Things that break easily
+
+- `video_ce_o` counts the pixels of the machine, `video_ce_ovl_o` those of the output after the scandoubler. If the second one does not fit `VGA_DX`, the menu on VGA has the wrong size, and if it does not keep step with the scandoubler, monitors lose the signal.
+- Sync and blanking are active high. The scaler takes everything outside of the blanking for the picture, and an inverted blanking signal gives it the border instead.
+- The HDMI mode has to fit the frame rate of the machine. Flicker-free can only reach rates between the two clocks of the core, and a 50 Hz machine in a 60 Hz mode has a tear line ten times per second. HDMI also has to need enough time for the picture, see "The bottom of the screen" in [Flicker-free](#flicker-free-the-machine-follows-hdmi).
+- `VGA_DX` and `VGA_DY` decide three things at once: the canvas of the menu, the largest menu window and the size of the frame buffer. After a change look at all three.
+- Leave the assertion for the size of the frame buffer in `mega65.vhd` in place, and change the constant that it compares with when you rename the regions of the memory. Without it a larger picture can overwrite the memory of the core on R3, and nothing warns you.
+- The two small buffers of the scaler need their constraints. `i_dpram` and `o_dpram` in `ascal.vhd` are written with one clock and read with another. Two lines in `M2M/common.xdc` give Vivado a sensible limit for these paths, and the attribute `ram_style` keeps the buffers in LUTs, where the lines find them. If one half is missing, a build misses its timing by several nanoseconds without any visible reason.
+- Leave `ascal.vhd` and its single frame buffer as they are. [The scaler and its frame buffer](#the-scaler-and-its-frame-buffer) has the reasons and says what has to survive if you replace the file.
+- The names of the modes and the menu lines are not connected. `mega65.vhd` finds a menu line by its number (`C_MENU_...`). If you insert a line above, the wrong HDMI mode is selected and nothing complains.
+
+## How to test a change
+
+`python3 run_tests.py <name>` in the root of the repository runs one suite, and `python3 run_tests.py gate` runs all quick ones. These belong to the picture:
+
+| Suite | What it checks | Time |
+| --- | --- | --- |
+| `hdmi-modes` | selects every HDMI mode and compares clock, timing, rectangle and place of the menu with a list. It also calculates the frame rate, the audio clock and the shape of the picture on the display | seconds |
+| `mmcm-tables` | the tables of the pixel clocks | seconds |
+| `zoom-window` | which pixels reach the scaler with your numbers in `HDMI_ZOOM_WINDOWS` | seconds |
+| `polyphase` | the firmware copies a pair of filter tables into the scaler | seconds |
+| `interlace` | the scaler puts two fields together, and progressive pictures stay as they are | under a minute |
+| `scandoubler` | both scandoublers with 2, 3, 4 and 10 cycles per pixel: every pixel of every line arrives | 1 to 2 minutes |
+| `analog-adjust` | position and edges of the VGA picture, alone and together with the sync reshaper | under a minute |
+| `osm` | the menu in all nine sizes, pixel by pixel, and on pictures that are smaller than the canvas | under a minute |
+| `menu-size` | the firmware stops if a menu window is larger than the screen or a menu is longer than its window. It uses menus of its own and does not look at yours | seconds |
+| `ascal_reset` | a reset in the middle of a write request of the scaler | under a minute |
+| `video_out_clock` | the HDMI pixel clock during a long press of the button | about 35 seconds |
+| `sdram` | the scaler with its frame buffer in the SDRAM, and the wiring of all four boards | about a minute |
+| `framebuffer_budget` | the build stops if the frame buffer is too large | seconds |
+
+Which suite for which change: a new HDMI mode needs `hdmi-modes` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `polyphase`, a change of `video_fl_o` needs `interlace`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust` and `osm`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer.
+
+What no suite covers: the picture behind a filter, the loop of flicker-free with the clocks of a core, and how a real display reacts. On the hardware look at these:
+
+- every HDMI mode that the menu offers, on more than one display,
+- a picture that scrolls sideways for a few minutes with flicker-free on. A tear line or a jump shows at once,
+- the three VGA modes, `Standard` on a PC monitor and the others on a tube if somebody has one,
+- the file browser in every mode, because it uses the whole canvas,
+- ten short and ten long presses of the reset button.
+
+## Where to read next
+
+- [Clocks and resets](clocks-and-resets.md): the clock of the core, the second clock for flicker-free, the chain of resets.
+- [Memory](memory.md): the HyperRAM, the SDRAM and the frame buffer.
+- [The on-screen menu](menu.md): how to add lines and read them in `mega65.vhd`.
+- [Recipes](recipes.md): blanking for a core that has only sync, a picture that the user can move, HDMI at the rate of the machine.
+- [Timing closure](timing-closure.md): constraints and what to do when a build misses its timing.
+
+The files to open first:
+
+| File | What it has |
+| --- | --- |
+| `CORE/vhdl/main.vhd` | the video signals and the two clock enables of the core |
+| `CORE/vhdl/mega65.vhd` | the assignments that turn menu lines into video settings |
+| `CORE/vhdl/globals.vhd` | the constants of the table in [The picture of the whole](#the-picture-of-the-whole), each with a comment |
+| `M2M/vhdl/av_pipeline/av_pipeline.vhd` | both paths, the way of the settings into their clocks, the memory of the menu |
+| `M2M/vhdl/av_pipeline/video_modes_pkg.vhd` | the HDMI modes, the shapes, the presets for the sync pulses |
+| `M2M/vhdl/av_pipeline/digital_pipeline.vhd` | the scaler with all its settings, the rectangle, the encoder |
+| `M2M/vhdl/av_pipeline/analog_pipeline.vhd` | the whole VGA path |
+| `M2M/vhdl/hdmi_flicker_free.vhd` | the measurement of the distance |
