@@ -1,0 +1,8 @@
+{
+  "name": "vhdl-stubs",
+  "about": "GHDL and nvc accept the stubs of the Xilinx libraries, and their models work",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "./run.sh",
+  "timeout": 120
+}

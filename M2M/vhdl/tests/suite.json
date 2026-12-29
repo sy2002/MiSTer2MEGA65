@@ -1,0 +1,8 @@
+{
+  "name": "vdrives",
+  "about": "Mount toggle and port defaults of vdrives.vhd",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "./run_vdrives_test.sh && echo 'RESULT: PASS' || { echo 'RESULT: FAIL see the messages above'; exit 1; }",
+  "timeout": 120
+}
