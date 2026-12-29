@@ -20,7 +20,6 @@ use xpm.vcomponents.all;
 
 entity digital_pipeline is
    generic (
-      G_VIDEO_MODE_VECTOR    : video_modes_vector;   -- Desired video format of HDMI output.
       G_AUDIO_CLOCK_RATE     : natural;
       G_VGA_DX               : natural;              -- Actual format of video from Core (in pixels).
       G_VGA_DY               : natural;
@@ -96,70 +95,35 @@ end entity digital_pipeline;
 
 architecture synthesis of digital_pipeline is
 
-   type hdmi_output_rect_vector_t is array(natural range <>) of hdmi_output_rect_t;
+   type hdmi_output_rect_table_t is array(natural range <>) of hdmi_output_rect_t;
 
-   pure function video_mode_from_index(index : natural) return video_mode_type is
+   pure function make_hdmi_output_rect_table (
+      fit   : hdmi_fit_t;
+      scale : hdmi_scale_t := C_HDMI_SCALE_FULL
+   ) return hdmi_output_rect_table_t is
+      variable result : hdmi_output_rect_table_t(C_VIDEO_MODES'range);
    begin
-      case index is
-         when 0      => return C_VIDEO_HDMI_16_9_50;
-         when 1      => return C_VIDEO_HDMI_16_9_60;
-         when 2      => return C_VIDEO_HDMI_4_3_50;
-         when 3      => return C_VIDEO_HDMI_5_4_50;
-         when 4      => return C_VIDEO_HDMI_640_60;
-         when 5      => return C_VIDEO_HDMI_720_5994;
-         when others => return C_VIDEO_SVGA_800_60;
-      end case;
-   end function video_mode_from_index;
+      for i in C_VIDEO_MODES'range loop
+         assert video_mode_to_index(C_VIDEO_MODES(i).MODE) = i
+            report "digital_pipeline: the rows of C_VIDEO_MODES do not have the order of video_mode_type"
+            severity failure;
 
-   pure function video_mode_to_index(video_mode : video_mode_type) return natural is
-   begin
-      case video_mode is
-         when C_VIDEO_HDMI_16_9_50  => return 0;
-         when C_VIDEO_HDMI_16_9_60  => return 1;
-         when C_VIDEO_HDMI_4_3_50   => return 2;
-         when C_VIDEO_HDMI_5_4_50   => return 3;
-         when C_VIDEO_HDMI_640_60   => return 4;
-         when C_VIDEO_HDMI_720_5994 => return 5;
-         when C_VIDEO_SVGA_800_60   => return 6;
-      end case;
-   end function video_mode_to_index;
-
-   pure function make_hdmi_output_rect_vector (
-      video_modes : video_modes_vector;
-      fit         : hdmi_fit_t;
-      scale       : hdmi_scale_t := C_HDMI_SCALE_FULL
-   ) return hdmi_output_rect_vector_t is
-      variable result : hdmi_output_rect_vector_t(video_modes'range);
-   begin
-      assert video_modes'low = 0 and video_modes'high = 6
-         report "digital_pipeline: G_VIDEO_MODE_VECTOR must use indices 0 to 6"
-         severity failure;
-
-      for i in video_modes'range loop
-         result(i) := make_hdmi_output_rect(video_modes(i), video_mode_from_index(i), fit, scale);
+         result(i) := make_hdmi_output_rect(C_VIDEO_MODES(i).MODE, fit, scale);
       end loop;
 
       return result;
-   end function make_hdmi_output_rect_vector;
+   end function make_hdmi_output_rect_table;
 
-   constant C_HDMI_UNCROPPED_RECTS : hdmi_output_rect_vector_t(G_VIDEO_MODE_VECTOR'range) :=
-      make_hdmi_output_rect_vector(G_VIDEO_MODE_VECTOR, G_HDMI_VIEW.UNCROPPED);
-   constant C_HDMI_CROPPED_RECTS_0 : hdmi_output_rect_vector_t(G_VIDEO_MODE_VECTOR'range) :=
-      make_hdmi_output_rect_vector(
-         G_VIDEO_MODE_VECTOR, G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(0)
-      );
-   constant C_HDMI_CROPPED_RECTS_1 : hdmi_output_rect_vector_t(G_VIDEO_MODE_VECTOR'range) :=
-      make_hdmi_output_rect_vector(
-         G_VIDEO_MODE_VECTOR, G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(1)
-      );
-   constant C_HDMI_CROPPED_RECTS_2 : hdmi_output_rect_vector_t(G_VIDEO_MODE_VECTOR'range) :=
-      make_hdmi_output_rect_vector(
-         G_VIDEO_MODE_VECTOR, G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(2)
-      );
-   constant C_HDMI_CROPPED_RECTS_3 : hdmi_output_rect_vector_t(G_VIDEO_MODE_VECTOR'range) :=
-      make_hdmi_output_rect_vector(
-         G_VIDEO_MODE_VECTOR, G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(3)
-      );
+   constant C_HDMI_UNCROPPED_RECTS : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.UNCROPPED);
+   constant C_HDMI_CROPPED_RECTS_0 : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(0));
+   constant C_HDMI_CROPPED_RECTS_1 : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(1));
+   constant C_HDMI_CROPPED_RECTS_2 : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(2));
+   constant C_HDMI_CROPPED_RECTS_3 : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(3));
 
    -- HDMI PCM sampling rate hardcoded to 48 kHz (should be the most compatible mode)
    -- If this should ever be switchable, don't forget that the signal "select_44100" in
@@ -183,7 +147,9 @@ architecture synthesis of digital_pipeline is
    signal reset_na               : std_logic;            -- Asynchronous reset, active low
 
    signal hdmi_tmds              : slv_9_0_t(0 to 2);    -- parallel TMDS symbol stream x 3 channels
-   signal hdmi_video_mode        : video_modes_t;
+   -- Only a simulator needs the initial value: without it, everything that is calculated from the
+   -- mode is out of range before the first event.
+   signal hdmi_video_mode        : video_modes_t := C_VIDEO_MODES(0).TIMING;
 
    constant C_AVM_ADDRESS_SIZE   : integer := 19;
    constant C_AVM_DATA_SIZE      : integer := 128;
@@ -244,13 +210,7 @@ begin
    sys_info_hdmi_o(47 downto 32) <=
       std_logic_vector(to_unsigned((G_VGA_DX/G_FONT_DX) * 256 + (G_VGA_DY/G_FONT_DY), 16));
 
-   hdmi_video_mode <= G_VIDEO_MODE_VECTOR(6) when hdmi_video_mode_i = C_VIDEO_SVGA_800_60   else
-                      G_VIDEO_MODE_VECTOR(5) when hdmi_video_mode_i = C_VIDEO_HDMI_720_5994 else
-                      G_VIDEO_MODE_VECTOR(4) when hdmi_video_mode_i = C_VIDEO_HDMI_640_60   else
-                      G_VIDEO_MODE_VECTOR(3) when hdmi_video_mode_i = C_VIDEO_HDMI_5_4_50   else
-                      G_VIDEO_MODE_VECTOR(2) when hdmi_video_mode_i = C_VIDEO_HDMI_4_3_50   else
-                      G_VIDEO_MODE_VECTOR(1) when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_60  else
-                      G_VIDEO_MODE_VECTOR(0);                      -- C_VIDEO_HDMI_16_9_50
+   hdmi_video_mode <= C_VIDEO_MODES(video_mode_to_index(hdmi_video_mode_i)).TIMING;
 
    hdmi_htotal     <= hdmi_video_mode.H_PIXELS + hdmi_video_mode.H_FP + hdmi_video_mode.H_PULSE + hdmi_video_mode.H_BP;
    hdmi_hsstart    <= hdmi_video_mode.H_PIXELS + hdmi_video_mode.H_FP;

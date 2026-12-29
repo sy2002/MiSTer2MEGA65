@@ -1,5 +1,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 package video_modes_pkg is
 
@@ -13,7 +14,7 @@ package video_modes_pkg is
                                                    -- 100 =  25.175 MHz
                                                    -- 101 =  27.027 MHz
                                                    -- 110 =  74.176 MHz
-                                                   -- 111 = undefined
+                                                   -- 111 =  40.000 MHz
       CEA_CTA_VIC : integer;                       -- CEA/CTA VIC
       ASPECT      : std_logic_vector(1 downto 0);  -- aspect ratio: 01=4:3, 10=16:9
       PIXEL_REP   : std_logic;                     -- 0=no pixel repetition; 1=pixel repetition
@@ -185,7 +186,73 @@ package video_modes_pkg is
       V_POL       => '1'         -- vertical sync pulse polarity (1 = positive, 0 = negative)
    );
 
-   type video_modes_vector is array(natural range<>) of video_modes_t;
+   --------------------------------------------------------
+   -- The table of the HDMI modes
+   --------------------------------------------------------
+
+   -- This table is the only place that knows the HDMI modes. To add a mode, add a name
+   -- to video_mode_type and a row to C_VIDEO_MODES. Everything else is derived from the
+   -- row: the pixel clock, the timing, the audio clock, the position of the menu and
+   -- the rectangle of the picture. The rows have the order of the names. A missing row
+   -- does not compile, and the suite hdmi-modes finds a wrong order.
+   --
+   -- The bench M2M/vhdl/tests/hdmi prints what comes out for every mode.
+
+   -- Ratios should be reduced to small integers. The bound also keeps every
+   -- product for the supported HDMI modes inside VHDL's integer range.
+   subtype hdmi_aspect_value_t is positive range 1 to 255;
+
+   -- The shape of the display that a mode is made for. It is not always the shape that
+   -- the signal announces (ASPECT in video_modes_t): HDMI has no code for 5:4. A 5:4
+   -- monitor gets a signal that says 4:3 and shows it on its whole screen, so the
+   -- picture has to be drawn a bit flatter to look right.
+   type display_shape_t is record
+      WIDTH  : hdmi_aspect_value_t;
+      HEIGHT : hdmi_aspect_value_t;
+   end record display_shape_t;
+
+   constant C_DISPLAY_16_9 : display_shape_t := (WIDTH => 16, HEIGHT => 9);
+   constant C_DISPLAY_4_3  : display_shape_t := (WIDTH =>  4, HEIGHT => 3);
+   constant C_DISPLAY_5_4  : display_shape_t := (WIDTH =>  5, HEIGHT => 4);
+
+   -- The first mode is also the one that you get for an unused code (slv_to_video_mode)
+   type video_mode_type is (
+      C_VIDEO_HDMI_16_9_50  ,  -- HDMI 1280x720    @ 50 Hz
+      C_VIDEO_HDMI_16_9_60  ,  -- HDMI 1280x720    @ 60 Hz
+      C_VIDEO_HDMI_4_3_50   ,  -- PAL  576p in 4:3 @ 50 Hz
+      C_VIDEO_HDMI_5_4_50   ,  -- PAL  576p in 5:4 @ 50 Hz
+      C_VIDEO_HDMI_640_60   ,  -- HDMI 640x480     @ 60 Hz
+      C_VIDEO_HDMI_720_5994 ,  -- HDMI 720x480     @ 59.94 Hz
+      C_VIDEO_SVGA_800_60      -- SVGA 800x600     @ 60 Hz
+   );
+
+   type video_mode_row_t is record
+      MODE    : video_mode_type;
+      TIMING  : video_modes_t;
+      DISPLAY : display_shape_t;
+   end record video_mode_row_t;
+
+   type video_mode_table_t is array(natural range <>) of video_mode_row_t;
+
+   constant C_VIDEO_MODES : video_mode_table_t(0 to video_mode_type'pos(video_mode_type'high)) := (
+      (MODE => C_VIDEO_HDMI_16_9_50,  TIMING => C_HDMI_720p_50,       DISPLAY => C_DISPLAY_16_9),
+      (MODE => C_VIDEO_HDMI_16_9_60,  TIMING => C_HDMI_720p_60,       DISPLAY => C_DISPLAY_16_9),
+      (MODE => C_VIDEO_HDMI_4_3_50,   TIMING => C_HDMI_576p_50,       DISPLAY => C_DISPLAY_4_3),
+      (MODE => C_VIDEO_HDMI_5_4_50,   TIMING => C_HDMI_576p_50,       DISPLAY => C_DISPLAY_5_4),
+      (MODE => C_VIDEO_HDMI_640_60,   TIMING => C_HDMI_640x480p_60,   DISPLAY => C_DISPLAY_4_3),
+      (MODE => C_VIDEO_HDMI_720_5994, TIMING => C_HDMI_720x480p_5994, DISPLAY => C_DISPLAY_4_3),
+      (MODE => C_VIDEO_SVGA_800_60,   TIMING => C_SVGA_800_600_60,    DISPLAY => C_DISPLAY_4_3)
+   );
+
+   -- The row of a mode in C_VIDEO_MODES
+   pure function video_mode_to_index(video_mode : video_mode_type) return natural;
+
+   -- The code of a mode, for the way through a clock domain crossing
+   subtype video_mode_code_t is std_logic_vector(3 downto 0);
+
+   pure function video_mode_to_slv(video_mode : video_mode_type) return video_mode_code_t;
+
+   pure function slv_to_video_mode(video_mode_slv : video_mode_code_t) return video_mode_type;
 
    --------------------------------------------------------
    -- Analog VGA sync reshaper
@@ -253,16 +320,6 @@ package video_modes_pkg is
       video_clk_hz : positive
    ) return vga_sync_reshaper_cfg_t;
 
-   type video_mode_type is (
-      C_VIDEO_HDMI_16_9_50  ,  -- HDMI 1280x720    @ 50 Hz
-      C_VIDEO_HDMI_16_9_60  ,  -- HDMI 1280x720    @ 60 Hz
-      C_VIDEO_HDMI_4_3_50   ,  -- PAL  576p in 4:3 @ 50 Hz
-      C_VIDEO_HDMI_5_4_50   ,  -- PAL  576p in 5:4 @ 50 Hz
-      C_VIDEO_HDMI_640_60   ,  -- HDMI 640x480     @ 60 Hz
-      C_VIDEO_HDMI_720_5994 ,  -- HDMI 720x480     @ 59.94 Hz
-      C_VIDEO_SVGA_800_60      -- SVGA 800x600     @ 60 Hz
-   );
-
    --------------------------------------------------------
    -- Digital HDMI output fitting
    --------------------------------------------------------
@@ -271,14 +328,9 @@ package video_modes_pkg is
    -- core image. The aspect ratio is the intended physical display aspect,
    -- not necessarily the ratio of encoded pixels (e.g. 720x480 is 4:3).
    type hdmi_fit_mode_t is (
-      HDMI_FIT_MODE_LEGACY,      -- Preserve M2M's historical per-mode rectangle
       HDMI_FIT_MODE_FULL_FRAME,  -- Fill the complete HDMI active area
       HDMI_FIT_MODE_ASPECT       -- Fit a physical aspect ratio inside the frame
    );
-
-   -- Ratios should be reduced to small integers. The bound also keeps every
-   -- product for the supported HDMI modes inside VHDL's integer range.
-   subtype hdmi_aspect_value_t is positive range 1 to 255;
 
    -- Runtime-selectable cropped-view sizes are rational fractions of the
    -- maximum rectangle produced by the selected HDMI fit. Fractions greater
@@ -324,10 +376,11 @@ package video_modes_pkg is
       V_MAX : natural;
    end record hdmi_output_rect_t;
 
+   -- The default of M2M: a 4:3 picture on the display that the mode is made for
    constant C_HDMI_FIT_LEGACY : hdmi_fit_t := (
-      MODE          => HDMI_FIT_MODE_LEGACY,
-      ASPECT_WIDTH  => 1,
-      ASPECT_HEIGHT => 1
+      MODE          => HDMI_FIT_MODE_ASPECT,
+      ASPECT_WIDTH  => 4,
+      ASPECT_HEIGHT => 3
    );
 
    constant C_HDMI_FIT_FULL_FRAME : hdmi_fit_t := (
@@ -367,8 +420,8 @@ package video_modes_pkg is
       cropped_sizes : hdmi_view_sizes_t := C_HDMI_VIEW_SIZES_FULL
    ) return hdmi_view_cfg_t;
 
-   -- Exact backward-compatible default: the normal view uses M2M's
-   -- historical per-mode placement and crop/zoom fills the complete frame.
+   -- The default: a 4:3 picture in the normal view, and crop/zoom fills the
+   -- complete frame.
    constant C_HDMI_VIEW_LEGACY : hdmi_view_cfg_t := (
       UNCROPPED     => C_HDMI_FIT_LEGACY,
       CROPPED       => C_HDMI_FIT_FULL_FRAME,
@@ -378,15 +431,10 @@ package video_modes_pkg is
    -- Intended for elaboration-time use. The returned coordinates are
    -- inclusive as required by ascal's hmin/hmax/vmin/vmax inputs.
    pure function make_hdmi_output_rect (
-      video_mode    : video_modes_t;
-      video_mode_id : video_mode_type;
-      fit           : hdmi_fit_t;
-      scale         : hdmi_scale_t := C_HDMI_SCALE_FULL
+      video_mode : video_mode_type;
+      fit        : hdmi_fit_t;
+      scale      : hdmi_scale_t := C_HDMI_SCALE_FULL
    ) return hdmi_output_rect_t;
-
-   pure function video_mode_to_slv(video_mode : video_mode_type) return std_logic_vector;
-
-   pure function slv_to_video_mode(video_mode_slv : std_logic_vector) return video_mode_type;
 
 end package video_modes_pkg;
 
@@ -466,112 +514,59 @@ package body video_modes_pkg is
    end function make_hdmi_view_cfg;
 
    pure function make_hdmi_output_rect (
-      video_mode    : video_modes_t;
-      video_mode_id : video_mode_type;
-      fit           : hdmi_fit_t;
-      scale         : hdmi_scale_t := C_HDMI_SCALE_FULL
+      video_mode : video_mode_type;
+      fit        : hdmi_fit_t;
+      scale      : hdmi_scale_t := C_HDMI_SCALE_FULL
    ) return hdmi_output_rect_t is
+      constant row           : video_mode_row_t := C_VIDEO_MODES(video_mode_to_index(video_mode));
+      constant h_pixels      : positive         := row.TIMING.H_PIXELS;
+      constant v_pixels      : positive         := row.TIMING.V_PIXELS;
+      constant display       : display_shape_t  := row.DISPLAY;
       variable result        : hdmi_output_rect_t;
-      variable frame_width   : positive := 1;
-      variable frame_height  : positive := 1;
       variable target_width  : natural;
       variable target_height : natural;
    begin
-      assert video_mode.H_PIXELS > 0 and video_mode.V_PIXELS > 0
-         report "make_hdmi_output_rect: HDMI active dimensions must be positive"
-         severity failure;
+      target_width  := h_pixels;
+      target_height := v_pixels;
 
-      result := (
-         H_MIN => 0,
-         H_MAX => natural(video_mode.H_PIXELS - 1),
-         V_MIN => 0,
-         V_MAX => natural(video_mode.V_PIXELS - 1)
-      );
+      if fit.MODE = HDMI_FIT_MODE_ASPECT then
+         -- The display stretches the frame over its whole screen. So the shape of
+         -- the display decides how wide a pixel looks, which also handles modes such
+         -- as 720x480 and 720x576 with non-square encoded pixels.
+         if fit.ASPECT_WIDTH * display.HEIGHT <= fit.ASPECT_HEIGHT * display.WIDTH then
+            target_width := divide_rounded(
+               h_pixels * fit.ASPECT_WIDTH * display.HEIGHT,
+               fit.ASPECT_HEIGHT * display.WIDTH
+            );
+         else
+            target_height := divide_rounded(
+               v_pixels * display.WIDTH * fit.ASPECT_HEIGHT,
+               display.HEIGHT * fit.ASPECT_WIDTH
+            );
+         end if;
 
-      case fit.MODE is
-         when HDMI_FIT_MODE_FULL_FRAME =>
-            null;
+         -- Protect ascal from an empty rectangle if a porter supplies an
+         -- extreme custom ratio, and from rounding one pixel past a frame.
+         if target_width = 0 then
+            target_width := 1;
+         elsif target_width > h_pixels then
+            target_width := h_pixels;
+         end if;
 
-         when HDMI_FIT_MODE_LEGACY =>
-            -- These are the original digital_pipeline equations. Keep them
-            -- literal so C_HDMI_VIEW_LEGACY remains pixel-for-pixel stable.
-            case video_mode_id is
-               when C_VIDEO_HDMI_16_9_50 | C_VIDEO_HDMI_16_9_60 =>
-                  target_width := natural(video_mode.V_PIXELS * 4 / 3);
-                  assert video_mode.H_PIXELS >= target_width
-                     report "make_hdmi_output_rect: legacy 4:3 image exceeds HDMI width"
-                     severity failure;
-                  result.H_MIN := natural((video_mode.H_PIXELS - target_width) / 2);
-                  result.H_MAX := natural((video_mode.H_PIXELS + target_width) / 2 - 1);
+         if target_height = 0 then
+            target_height := 1;
+         elsif target_height > v_pixels then
+            target_height := v_pixels;
+         end if;
+      end if;
 
-               when C_VIDEO_HDMI_5_4_50 =>
-                  target_height := natural(video_mode.H_PIXELS * 3 / 4);
-                  assert video_mode.V_PIXELS >= target_height
-                     report "make_hdmi_output_rect: legacy 5:4 image exceeds HDMI height"
-                     severity failure;
-                  result.V_MIN := natural((video_mode.V_PIXELS - target_height) / 2);
-                  result.V_MAX := natural((video_mode.V_PIXELS + target_height) / 2 - 1);
+      result.H_MIN := (h_pixels - target_width) / 2;
+      result.H_MAX := result.H_MIN + target_width - 1;
+      result.V_MIN := (v_pixels - target_height) / 2;
+      result.V_MAX := result.V_MIN + target_height - 1;
 
-               when others =>
-                  null;
-            end case;
-
-         when HDMI_FIT_MODE_ASPECT =>
-            -- The HDMI InfoFrame describes the physical shape of the active
-            -- frame. Deriving the pixel aspect from it also handles CEA modes
-            -- such as 720x480 and 720x576 with non-square encoded pixels.
-            case video_mode.ASPECT is
-               when "01" =>
-                  frame_width  := 4;
-                  frame_height := 3;
-
-               when "10" =>
-                  frame_width  := 16;
-                  frame_height := 9;
-
-               when others =>
-                  assert false
-                     report "make_hdmi_output_rect: unsupported HDMI frame aspect"
-                     severity failure;
-            end case;
-
-            target_width  := natural(video_mode.H_PIXELS);
-            target_height := natural(video_mode.V_PIXELS);
-
-            if fit.ASPECT_WIDTH * frame_height <= fit.ASPECT_HEIGHT * frame_width then
-               target_width := divide_rounded(
-                  natural(video_mode.H_PIXELS) * fit.ASPECT_WIDTH * frame_height,
-                  fit.ASPECT_HEIGHT * frame_width
-               );
-            else
-               target_height := divide_rounded(
-                  natural(video_mode.V_PIXELS) * frame_width * fit.ASPECT_HEIGHT,
-                  frame_height * fit.ASPECT_WIDTH
-               );
-            end if;
-
-            -- Protect ascal from an empty rectangle if a porter supplies an
-            -- extreme custom ratio, and from rounding one pixel past a frame.
-            if target_width = 0 then
-               target_width := 1;
-            elsif target_width > video_mode.H_PIXELS then
-               target_width := natural(video_mode.H_PIXELS);
-            end if;
-
-            if target_height = 0 then
-               target_height := 1;
-            elsif target_height > video_mode.V_PIXELS then
-               target_height := natural(video_mode.V_PIXELS);
-            end if;
-
-            result.H_MIN := natural((video_mode.H_PIXELS - target_width) / 2);
-            result.H_MAX := result.H_MIN + target_width - 1;
-            result.V_MIN := natural((video_mode.V_PIXELS - target_height) / 2);
-            result.V_MAX := result.V_MIN + target_height - 1;
-      end case;
-
-      -- A 1/1 scale is a deliberate short path: it preserves every legacy
-      -- coordinate exactly instead of recalculating an equivalent rectangle.
+      -- A 1/1 scale is a deliberate short path: it keeps every coordinate
+      -- exactly instead of recalculating an equivalent rectangle.
       if scale.NUMERATOR > scale.DENOMINATOR then
          assert false
             report "make_hdmi_output_rect: scale numerator must not exceed denominator"
@@ -596,40 +591,37 @@ package body video_modes_pkg is
             target_height := 1;
          end if;
 
-         result.H_MIN := natural((video_mode.H_PIXELS - target_width) / 2);
+         result.H_MIN := (h_pixels - target_width) / 2;
          result.H_MAX := result.H_MIN + target_width - 1;
-         result.V_MIN := natural((video_mode.V_PIXELS - target_height) / 2);
+         result.V_MIN := (v_pixels - target_height) / 2;
          result.V_MAX := result.V_MIN + target_height - 1;
       end if;
 
       return result;
    end function make_hdmi_output_rect;
 
-   pure function video_mode_to_slv(video_mode : video_mode_type) return std_logic_vector is
+   pure function video_mode_to_index(video_mode : video_mode_type) return natural is
    begin
-      case video_mode is
-         when C_VIDEO_HDMI_16_9_50  => return "0000";
-         when C_VIDEO_HDMI_16_9_60  => return "0001";
-         when C_VIDEO_HDMI_4_3_50   => return "0010";
-         when C_VIDEO_HDMI_5_4_50   => return "0011";
-         when C_VIDEO_HDMI_640_60   => return "0100";
-         when C_VIDEO_HDMI_720_5994 => return "0101";
-         when C_VIDEO_SVGA_800_60   => return "0110";
-      end case;
+      return video_mode_type'pos(video_mode);
+   end function video_mode_to_index;
+
+   pure function video_mode_to_slv(video_mode : video_mode_type) return video_mode_code_t is
+   begin
+      assert video_mode_type'pos(video_mode_type'high) < 2**video_mode_code_t'length
+         report "video_modes_pkg: too many video modes for video_mode_code_t"
+         severity failure;
+
+      return std_logic_vector(to_unsigned(video_mode_type'pos(video_mode), video_mode_code_t'length));
    end function video_mode_to_slv;
 
-   pure function slv_to_video_mode(video_mode_slv : std_logic_vector) return video_mode_type is
+   pure function slv_to_video_mode(video_mode_slv : video_mode_code_t) return video_mode_type is
    begin
-      case video_mode_slv is
-         when "0000" => return C_VIDEO_HDMI_16_9_50;
-         when "0001" => return C_VIDEO_HDMI_16_9_60;
-         when "0010" => return C_VIDEO_HDMI_4_3_50;
-         when "0011" => return C_VIDEO_HDMI_5_4_50;
-         when "0100" => return C_VIDEO_HDMI_640_60;
-         when "0101" => return C_VIDEO_HDMI_720_5994;
-         when "0110" => return C_VIDEO_SVGA_800_60;
-         when others => return C_VIDEO_HDMI_16_9_50;
-      end case;
+      for i in 0 to video_mode_type'pos(video_mode_type'high) loop
+         if video_mode_slv = std_logic_vector(to_unsigned(i, video_mode_code_t'length)) then
+            return video_mode_type'val(i);
+         end if;
+      end loop;
+      return video_mode_type'low;
    end function slv_to_video_mode;
 
 end package body video_modes_pkg;

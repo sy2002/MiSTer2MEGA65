@@ -240,21 +240,6 @@ end entity framework;
 architecture synthesis of framework is
 
 ---------------------------------------------------------------------------------------------
--- Constants
----------------------------------------------------------------------------------------------
-
-constant VIDEO_MODE_VECTOR    : video_modes_vector(0 to 6) := (
-   C_HDMI_720p_50,        -- HDMI 1280x720   @ 50 Hz
-   C_HDMI_720p_60,        -- 1280x720        @ 60 Hz
-   C_HDMI_576p_50,        -- PAL 576p in 4:3 @ 50 Hz
-   C_HDMI_576p_50,        -- PAL 576p in 5:4 @ 50 Hz
-   C_HDMI_640x480p_60,    -- HDMI 640x480    @ 60 Hz
-   C_HDMI_720x480p_5994,  -- HDMI 720x480    @ 59.94 Hz
-   C_SVGA_800_600_60);    -- SVGA 800x600    @ 60 Hz
-
-signal video_mode : video_modes_t;
-
----------------------------------------------------------------------------------------------
 -- Clocks and active high reset signals for each clock domain
 ---------------------------------------------------------------------------------------------
 
@@ -454,15 +439,7 @@ begin
          sys_pps_o         => sys_pps
       ); -- i_clk_m2m
 
-   video_mode <= C_SVGA_800_600_60    when qnice_video_mode_i = C_VIDEO_SVGA_800_60   else
-                 C_HDMI_720x480p_5994 when qnice_video_mode_i = C_VIDEO_HDMI_720_5994 else
-                 C_HDMI_640x480p_60   when qnice_video_mode_i = C_VIDEO_HDMI_640_60   else
-                 C_HDMI_576p_50       when qnice_video_mode_i = C_VIDEO_HDMI_5_4_50   else
-                 C_HDMI_576p_50       when qnice_video_mode_i = C_VIDEO_HDMI_4_3_50   else
-                 C_HDMI_720p_60       when qnice_video_mode_i = C_VIDEO_HDMI_16_9_60  else
-                 C_HDMI_720p_50;                             -- C_VIDEO_HDMI_16_9_50
-
-   qnice_clk_sel <= video_mode.CLK_SEL;
+   qnice_clk_sel <= C_VIDEO_MODES(video_mode_to_index(qnice_video_mode_i)).TIMING.CLK_SEL;
 
    -- reconfigurable MMCM: 25.2MHz, 27MHz, 74.25MHz or 148.5MHz
    i_video_out_clock : entity work.video_out_clock
@@ -864,7 +841,6 @@ begin
 
    i_av_pipeline : entity work.av_pipeline
       generic map (
-         G_VIDEO_MODE_VECTOR     => VIDEO_MODE_VECTOR,
          G_AUDIO_CLOCK_RATE      => 12_288_000,
          G_VGA_DX                => VGA_DX,
          G_VGA_DY                => VGA_DY,

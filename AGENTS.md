@@ -297,13 +297,15 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
   separate physical output aspect for the uncropped and cropped views. The two-bit
   `qnice_hdmi_view_size_o` signal optionally selects one of four core-configured rational size
   fractions for the cropped view and is ignored for the uncropped view. Common fit presets live in
-  `video_modes_pkg.vhd`; M2M derives the encoded rectangle from the HDMI mode's advertised physical
-  aspect, including non-square-pixel 720×480/576 modes. All rectangle tables are elaboration-time
-  constants, and `C_HDMI_VIEW_LEGACY` makes every selector value reproduce the old placement
-  exactly; when all slots are full-size, the selector CDC and mux are omitted at elaboration.
+  `video_modes_pkg.vhd`; M2M derives the encoded rectangle from the shape of the display that the
+  mode is made for (16:9, 4:3 or 5:4), including non-square-pixel 720×480/576 modes. All rectangle
+  tables are elaboration-time constants. The default `C_HDMI_VIEW_LEGACY` is a 4:3 picture in every
+  mode; when all slots are full-size, the selector CDC and mux are omitted at elaboration.
   HDMI PCM is fixed at 48 kHz.
-- **7 HDMI output modes** (`video_modes_pkg.vhd`, enum `video_mode_type`): `720p@50` (default,
+- **7 HDMI output modes** (`video_modes_pkg.vhd`, table `C_VIDEO_MODES`): `720p@50` (default,
   16:9), `720p@60`, `576p@50` (4:3), `576p@50` (5:4), `640×480@60`, `720×480@59.94`, `800×600@60`.
+  To add a mode, add a name to `video_mode_type` and a row to the table; everything else follows
+  from the row. `M2M/vhdl/tests/hdmi/test_modes.py` checks what comes out.
   The core selects one via `qnice_video_mode_o`. Analog VGA is **not** one of these — it emits the
   core's native (optionally scandoubled) timing.
 - **Flicker-free** (`hdmi_flicker_free.vhd`): the HDMI clock is a *standard* rate; the core's real
@@ -778,7 +780,7 @@ core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the
 | HDMI tearing / flicker-free | `M2M/vhdl/hdmi_flicker_free.vhd`, `av_pipeline/digital_pipeline.vhd`, `ascal.vhd`, `controllers/HDMI/video_out_clock.vhd` |
 | VGA / scandoubler / CSYNC | `av_pipeline/{analog_pipeline,vga_sync_reshaper}.vhd`, `controllers/MiSTer/{scandoubler.v,csync.sv,video_mixer.sv}` |
 | OSM rendering / scaling | `av_pipeline/{video_overlay,vga_osm,vga_recover_counters}.vhd`, `M2M/font/` |
-| Video modes / resolutions | `av_pipeline/video_modes_pkg.vhd`, `framework.vhd` (VIDEO_MODE_VECTOR) |
+| Video modes / resolutions | `av_pipeline/video_modes_pkg.vhd` (`C_VIDEO_MODES`) |
 | Audio | `av_pipeline/audio_out.v`, `globals.vhd` (filter coeffs), `controllers/M65/{audio.vhd,pcm_to_pdm.vhdl}` |
 | HyperRAM PHY / arbiter | `controllers/hyperram/*`, `memory/avm_arbit*.vhd`, `memory/avm_{cache,fifo}.vhd` |
 | Keyboard | `M2M/vhdl/m2m_keyb.vhd`, `controllers/M65/{mega65kbd_to_matrix,matrix_to_keynum}.vhdl`, `CORE/vhdl/keyboard.vhd` |

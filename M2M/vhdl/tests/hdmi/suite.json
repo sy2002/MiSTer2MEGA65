@@ -1,0 +1,10 @@
+[
+  {
+    "name": "hdmi-modes",
+    "about": "Clock, timing, picture rectangle and menu position of every HDMI mode",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_modes.py",
+    "timeout": 180
+  }
+]
