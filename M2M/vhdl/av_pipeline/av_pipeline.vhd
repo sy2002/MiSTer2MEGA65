@@ -224,7 +224,7 @@ component audio_out
       reset       : in  std_logic;
       clk         : in  std_logic;
 
-      -- 0 - 48KHz, 1 - 96KHz
+      -- 0: clk / 512, 1: clk / 256 samples per second (48 kHz and 96 kHz on MiSTer's 24.576 MHz)
       sample_rate : in  std_logic;
 
       flt_rate    : in  std_logic_vector(31 downto 0);
@@ -315,6 +315,10 @@ begin
       ); -- i_qnice2audio
 
 
+   -- audio_out.v was made for MiSTer's audio clock of 24.576 MHz and divides its clock by 512 or by 256
+   -- (sample_rate). HDMI and the DAC take 48,000 samples per second, and on our 12.288 MHz only the divider
+   -- 256 delivers that many. With 512 every sample goes out twice, and you hear mirror tones and less treble.
+   -- If the audio clock changes, sample_rate has to follow. Test: M2M/vhdl/tests/audio_out
    i_audio_out : audio_out
       generic map (
          CLK_RATE => G_AUDIO_CLOCK_RATE
@@ -323,7 +327,7 @@ begin
          reset       => audio_rst_i,
          clk         => audio_clk_i,
 
-         sample_rate => '0', -- 0 - 48KHz, 1 - 96KHz
+         sample_rate => '1', -- clk / 256, which is 48 kHz on our 12.288 MHz
 
          flt_rate    => audio_flt_rate,
          cx          => audio_cx,
