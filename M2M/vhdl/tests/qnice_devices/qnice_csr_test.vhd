@@ -19,7 +19,7 @@ end entity qnice_csr_test;
 
 architecture test of qnice_csr_test is
 
-   -- eight different texts, each with a zero at the end
+   -- a different text for each error code, with a zero at the end
    function make_texts return string_vector is
       variable result : string_vector(0 to 15);
    begin
@@ -119,7 +119,7 @@ begin
       write_reg(16#001#, x"CDEF");
       write_reg(16#002#, x"0056");
 
-      for code in 0 to 7 loop
+      for code in 0 to 15 loop
          resp_error <= std_logic_vector(to_unsigned(code, 4));
          for i in 0 to 4095 loop
             expected := x"0000";
