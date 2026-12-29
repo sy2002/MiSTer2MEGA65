@@ -1,0 +1,8 @@
+{
+  "name": "input-path",
+  "about": "Registers of the Shell and paddles on their way through framework.vhd to the core",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "python3 run.py",
+  "timeout": 180
+}

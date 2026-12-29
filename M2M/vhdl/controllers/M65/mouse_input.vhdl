@@ -68,6 +68,15 @@ architecture behavioural of mouse_input is
   signal potb_x_counter : integer := 0;
   signal potb_y_counter : integer := 0;
 
+  -- Synchronizer of the four comparator outputs (3 downto 0: fb_poty, fb_potx, fa_poty, fa_potx),
+  -- '0' at power-up like a pin during the discharge
+  signal pot_pins_d  : std_logic_vector(3 downto 0) := "0000";
+  signal pot_pins_dd : std_logic_vector(3 downto 0) := "0000";
+
+  attribute async_reg                : string;
+  attribute async_reg of pot_pins_d  : signal is "true";
+  attribute async_reg of pot_pins_dd : signal is "true";
+
   -- Flags for whether we think we have an amiga mouse plugged in or not
   -- If UP+DOWN or LEFT+RIGHT, and pots are open or short circuit, then it is an amiga mouse
   -- If POTs are not open/short circuit, then it must not be an Amiga mouse,
@@ -114,6 +123,14 @@ architecture behavioural of mouse_input is
   signal last_amiga_mouse_enable_b : std_logic := '0';
   
 begin
+
+  pot_sync_proc : process(clk) is
+  begin
+    if rising_edge(clk) then
+      pot_pins_d  <= fb_poty & fb_potx & fa_poty & fa_potx;
+      pot_pins_dd <= pot_pins_d;
+    end if;
+  end process pot_sync_proc;
 
   process(clk) is
     variable joybits : std_logic_vector(3 downto 0);
@@ -359,22 +376,22 @@ begin
             -- Stop draining, begin counting
             pot_drain <= '0';
           elsif (pot_counter > 257) then
-            if fa_potx='0' then
+            if pot_pins_dd(0)='0' then
               if pota_x_counter /= 255 then
                 pota_x_counter <= pota_x_counter + 1;
               end if;
             end if;
-            if fa_poty='0' then
+            if pot_pins_dd(1)='0' then
               if pota_y_counter /= 255 then
                 pota_y_counter <= pota_y_counter + 1;
               end if;
             end if;
-            if fb_potx='0' then
+            if pot_pins_dd(2)='0' then
               if potb_x_counter /= 255 then
                 potb_x_counter <= potb_x_counter + 1;
               end if;
             end if;
-            if fb_poty='0' then
+            if pot_pins_dd(3)='0' then
               if potb_y_counter /= 255 then
                 potb_y_counter <= potb_y_counter + 1;
               end if;
