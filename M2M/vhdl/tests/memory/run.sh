@@ -32,6 +32,13 @@ analyze() {
    "${ghdl}" -a --std=08 "$@" || fail "$* does not compile"
 }
 
+elaborate() {
+   local bench
+   for bench in "$@"; do
+      "${ghdl}" -e --std=08 "${bench}" || fail "${bench} does not elaborate"
+   done
+}
+
 # run <bench> <generics>
 run() {
    local bench=$1
@@ -45,8 +52,7 @@ analyze "${test_dir}/avm_test_pkg.vhd" "${test_dir}/avm_test_memory.vhd" "${test
 case "${1:-}" in
    avm_cache)
       analyze "${memory_dir}/avm_cache.vhd" "${test_dir}/tb_avm_cache.vhd" "${test_dir}/tb_avm_cache_random.vhd"
-      "${ghdl}" -e --std=08 tb_avm_cache || fail "tb_avm_cache does not elaborate"
-      "${ghdl}" -e --std=08 tb_avm_cache_random || fail "tb_avm_cache_random does not elaborate"
+      elaborate tb_avm_cache tb_avm_cache_random
       run tb_avm_cache -gG_CACHE_SIZE=8
       run tb_avm_cache -gG_CACHE_SIZE=8 -gG_ADDRESS_SIZE=22 -gG_LATENCY=0
       run tb_avm_cache -gG_CACHE_SIZE=4 -gG_LATENCY=3
@@ -55,8 +61,19 @@ case "${1:-}" in
       run tb_avm_cache_random -gG_CACHE_SIZE=4 -gG_SEED=3
       run tb_avm_cache_random -gG_CACHE_SIZE=2 -gG_SEED=4 -gG_STALL=60 -gG_GAP=50
       ;;
+   avm_decrease)
+      analyze "${memory_dir}/avm_decrease.vhd" "${test_dir}/avm_decrease_reference.vhd" \
+         "${test_dir}/tb_avm_decrease_compare.vhd" "${test_dir}/tb_avm_decrease_random.vhd"
+      elaborate tb_avm_decrease_compare tb_avm_decrease_random
+      run tb_avm_decrease_compare -gG_SHIFT=3 -gG_SEED=1
+      run tb_avm_decrease_compare -gG_SHIFT=3 -gG_SEED=2 -gG_RESET=0 -gG_STALL=10
+      run tb_avm_decrease_compare -gG_SHIFT=1 -gG_SEED=3 -gG_CYCLES=100000
+      run tb_avm_decrease_random -gG_SHIFT=3 -gG_MAX_BURST=31 -gG_SEED=1
+      run tb_avm_decrease_random -gG_SHIFT=3 -gG_SEED=2 -gG_STALL=0 -gG_GAP=0 -gG_LATENCY=0
+      run tb_avm_decrease_random -gG_SHIFT=1 -gG_SEED=3 -gG_BURST_SIZE=5 -gG_MAX_BURST=15
+      ;;
    *)
-      fail "usage: $0 avm_cache"
+      fail "usage: $0 avm_cache | avm_decrease"
       ;;
 esac
 
