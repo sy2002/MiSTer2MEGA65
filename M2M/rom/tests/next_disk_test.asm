@@ -249,9 +249,9 @@ FATAL           SYSCALL(puts, 1)
                 SYSCALL(exit, 1)
 
 CRTROM_M_GI
+UNLOAD_CRTROM
 CRTROM_CSR_W
 HANDLE_CRTROM_M HALT                            ; only for ROMs
-SELECT_LINE_X
 OPTM_SET
 OPTM_SHOW
 _OPTM_GK_MNT

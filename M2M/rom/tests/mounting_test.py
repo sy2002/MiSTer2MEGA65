@@ -22,9 +22,12 @@ SIZES = [(0xAB00, 2), (0x5000, 0), (0x0000, 0xC)]      # of the images of the dr
 
 # The answers: the SD card can be mounted or not, the user picks a file, leaves
 # the file browser with Run/Stop, there is no file, the SD card is changed, the
-# file is loaded with an image type, or the core refuses it with an error code
+# file is loaded with an image type, or the core refuses it with an error code.
+# Space on a ROM: the core unloads it, it does not know what Space means, or it
+# handles Space and keeps the ROM, for example because a drive is still saving.
 CARD, NO_CARD = ("card", 0), ("card", 0xEE10)
 CANCEL, NOTHING, CHANGED = ("browser", 2), ("browser", 3), ("browser", 1)
+UNLOADED, NOT_HANDLED, KEPT = ("unload", 1), ("unload", 0), ("unload", 2)
 
 
 def pick(name):
@@ -59,14 +62,17 @@ class Shell:
         self.mode, self.number, self.answers = mode, number, list(answers)
         self.direct, self.changed, self.key_read = direct, changed, False
         self.preselected = preselected
+        self.asked = False                      # Space on a ROM, and the core handled it
         file_name = self.select(key, unsaved)
         assert not self.answers, name
         if direct:
-            self.out("HIDE")
+            if not self.asked:                  # no window was open
+                self.out("HIDE")
         else:
             self.out("DRAW MENU")
             self.out("SHOW MENU")
-        self.out("REMEMBER DRIVES")
+        if not self.asked:                      # the core may have unmounted
+            self.out("REMEMBER DRIVES")         # drives, OPT_MENU_GETKEY looks
         self.out("END", self.key_read, self.changed, 0x5555, 0)
         if file_name and mode == DRIVE:
             # VD_NEXT_DISK needs to know the folder of the image and the SD
@@ -109,6 +115,13 @@ class Shell:
                 self.mounted[self.number] = False
                 return None
             self.set(1)
+        if self.mode == ROM and self.rom_loaded[self.number] and key == KEY_SELALT:
+            self.out("UNLOAD", self.number)
+            answer = "unload", *self.answer("unload")
+            if answer != NOT_HANDLED:
+                self.rom_loaded[self.number], self.asked = answer == KEPT, True
+                self.set(int(answer == KEPT))
+                return None
         self.out("HIDE")
         self.out("SHOW WINDOW")
         if self.card and self.changed:
@@ -194,6 +207,11 @@ def sessions():
     s.session("unmount", DRIVE, 0, key=KEY_SELALT)
     s.session("an empty folder", DRIVE, 0, NOTHING)
     s.session("load a ROM", ROM, 1, pick("GAME.CRT"), loaded())
+    s.session("Space on a ROM that the core cannot unload", ROM, 1, NOT_HANDLED, pick("GAME2.CRT"), loaded(),
+              key=KEY_SELALT)
+    s.session("Space on a ROM that the core keeps now", ROM, 1, KEPT, key=KEY_SELALT)
+    s.session("unload a ROM", ROM, 1, UNLOADED, key=KEY_SELALT)
+    s.session("Space on a ROM that is not loaded", ROM, 1, pick("GAME3.CRT"), loaded(), key=KEY_SELALT)
     s.session("a ROM that is refused", ROM, 0, pick("BAD.CRT"), refused(0x17), CANCEL)
     s.session("an image that is refused", DRIVE, 0, pick("BAD.D64"), refused(1), pick("BAD2.D64"), refused(2),
               pick("GOOD.D64"), loaded(3))
@@ -208,6 +226,7 @@ def sessions():
     s.session("shortcut: unmount", DRIVE, 1, key=KEY_SELALT, direct=True)
     s.session("shortcut: refused", DRIVE, 1, pick("BAD.D64"), refused(1), CANCEL, direct=True)
     s.session("shortcut: load a ROM", ROM, 0, pick("GAME.CRT"), loaded(), direct=True)
+    s.session("shortcut: unload a ROM", ROM, 0, UNLOADED, key=KEY_SELALT, direct=True)
     s.session("shortcut: new SD card", ROM, 0, NO_CARD, CARD, CANCEL, direct=True, changed=True)
 
     # VD_NEXT_DISK has already chosen the file

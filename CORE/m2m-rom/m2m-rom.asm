@@ -110,8 +110,37 @@ FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
 ; VD_NEXT_DISK (vdrives.asm) calls this function for each file that comes into
 ; question, also for files that it does not mount afterwards. So do not remember
 ; anything here that is only true for a file that is loaded.
+;
+; For a cartridge or ROM (OPTM_G_LOAD_ROM) the old file is still loaded while
+; this function runs, and it stays loaded if you refuse the new one. But its
+; file handle (HNDL_RM_FILES) already belongs to the new file. A core that
+; writes changes back into such a file finds in
+; doc/upgrading/feature-unload-crtrom.md what it has to do.
 PREP_LOAD_IMAGE XOR     R8, R8                  ; no errors
                 XOR     R9, R9                  ; image type hardcoded to 0
+                RET
+
+; UNLOAD_CRTROM callback function:
+;
+; Called when the user presses Space on the menu line of a cartridge or ROM
+; that is loaded (OPTM_G_LOAD_ROM in config.vhd). Your core decides what Space
+; does. To unload it, call CRTROM_M_UNLD (crts-and-roms.asm) with the same R8
+; and return Carry=1. Your device has to drop the cartridge when QNICE sets
+; its status to idle (CRTROM_CSR_ST_IDLE in sysdef.asm). Only your core knows
+; what else is necessary: a C64, for example, has to be held in reset while
+; its cartridge disappears.
+;
+; If your core has several cartridges or ROMs, CRTROM_G_ID returns the number
+; of the one that belongs to a menu group.
+;
+; Input:
+;   R8: number of the cartridge or ROM: the first OPTM_G_LOAD_ROM line in
+;       config.vhd is 0
+; Output:
+;   Carry: 1=Space is handled: the Shell updates the menu line
+;          0=Space works like Return and opens the file browser
+;   R8, R9: unchanged
+UNLOAD_CRTROM   AND     0xFFFB, SR              ; Carry=0: no unloading
                 RET
 
 ; ----------------------------------------------------------------------------

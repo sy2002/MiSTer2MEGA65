@@ -197,6 +197,31 @@ LOAD_IMAGE      INCRB
 LOAD_IMAGE_RET  DECRB
                 RET
 
+                ; the core: Carry = 1: Space is handled. With the answer 1 the
+                ; ROM is gone, with the answer 2 it stays
+UNLOAD_CRTROM   INCRB
+                MOVE    R8, R0
+                MOVE    R9, R1
+                MOVE    R8, R9
+                MOVE    STR_UNLOAD, R8
+                RSUB    TB_PRINT1V, 1
+                RSUB    TB_ANSWER, 1
+                CMP     0, R8
+                RBRA    UNLOAD_NO, Z
+                CMP     2, R8
+                RBRA    UNLOAD_YES, Z
+                MOVE    CRTROM_MAN_LDF, R2
+                ADD     R0, R2
+                MOVE    0, @R2
+UNLOAD_YES      MOVE    R0, R8
+                MOVE    R1, R9
+                DECRB
+                RBRA    TB_CARRY_1, 1
+UNLOAD_NO       MOVE    R0, R8
+                MOVE    R1, R9
+                DECRB
+                RBRA    TB_CARRY_0, 1
+
 ; ----------------------------------------------------------------------------
 ; Stand-ins that print what they get and remember what matters
 ; ----------------------------------------------------------------------------
@@ -366,6 +391,7 @@ STR_FOLDER      .ASCII_W "FOLDER"
 STR_CARD        .ASCII_W "MOUNT CARD"
 STR_BROWSE      .ASCII_W "BROWSE"
 STR_LOAD        .ASCII_W "LOAD"
+STR_UNLOAD      .ASCII_W "UNLOAD"
 STR_STROBE      .ASCII_W "STROBE"
 STR_SET         .ASCII_W "SET"
 STR_FORGET      .ASCII_W "FORGET FOLDER"
@@ -393,6 +419,7 @@ ERR_FATAL_INST2
 ERR_FATAL_INST3
 ERR_FATAL_INST7
 ERR_FATAL_INSTA
+ERR_FATAL_INSTD
 NEWLINE
 STR_SPACE       .ASCII_W "MESSAGE"
 

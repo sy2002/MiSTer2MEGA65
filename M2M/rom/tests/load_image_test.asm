@@ -2,7 +2,7 @@
 ; MiSTer2MEGA65 (M2M) QNICE ROM
 ;
 ; Test program for LOAD_IMAGE in shell.asm, which copies a disk image from the
-; SD card into the buffer of a virtual drive.
+; SD card into the buffer of a virtual drive, or a ROM into its device.
 ;
 ; The file system is the real one of the Monitor. Behind the address of the
 ; device window there is plain RAM, and the files are smaller than one window.
@@ -48,6 +48,22 @@ TB_TYPE         MOVE    TB_PREP_R8, R1
                 MOVE    0x4321, @R1
                 RSUB    TB_LOAD, 1
 
+                ; The same with a ROM: the core refuses it, then it accepts it
+                MOVE    TB_MODE, R1
+                MOVE    1, @R1
+                RSUB    TB_LOAD, 1
+                MOVE    TB_PREP_R8, R1
+                MOVE    0, @R1
+                RSUB    TB_LOAD, 1
+
+                ; A core that has to drop the ROM before it looks at the file:
+                ; PREP_LOAD_IMAGE sets the state "loading" itself
+                MOVE    TB_PREP_DROP, R1
+                MOVE    1, @R1
+                MOVE    TB_PREP_R8, R1
+                MOVE    0x0017, @R1
+                RSUB    TB_LOAD, 1
+
                 SYSCALL(exit, 1)
 
 ; Clear the device, load the file and print the results of LOAD_IMAGE and the
@@ -60,7 +76,8 @@ TB_LOAD         SYSCALL(enter, 1)
 
                 XOR     R8, R8                  ; drive 0
                 MOVE    TB_FILE, R9
-                XOR     R10, R10                ; 0 = virtual drive
+                MOVE    TB_MODE, R10            ; 0 = virtual drive, 1 = ROM
+                MOVE    @R10, R10
                 RSUB    LOAD_IMAGE, 1
                 MOVE    R9, R0
 
@@ -87,6 +104,7 @@ TB_COUNTED      SYSCALL(puthex, 1)
 
 TB_FILE         .ASCII_W "TEST.IMG"
 TB_BLANK        .ASCII_W " "
+TB_CSR          .ASCII_W "CSR "
 
 ; ----------------------------------------------------------------------------
 ; Code under test and what it needs
@@ -94,7 +112,14 @@ TB_BLANK        .ASCII_W " "
 
 #include "load_image.asm"
 
-PREP_LOAD_IMAGE MOVE    TB_PREP_R9, R9
+PREP_LOAD_IMAGE MOVE    TB_PREP_DROP, R9
+                CMP     0, @R9
+                RBRA    TB_PREP, Z
+                MOVE    0x0105, R8              ; the device of the ROM
+                MOVE    CRTROM_CSR_STATUS, R9
+                MOVE    CRTROM_CSR_ST_LDNG, R10
+                RSUB    CRTROM_CSR_W, 1
+TB_PREP         MOVE    TB_PREP_R9, R9
                 MOVE    @R9, R9
                 MOVE    TB_PREP_R8, R8
                 MOVE    @R8, R8
@@ -106,8 +131,32 @@ SCR$GOTOXY      RET
 SAVE_DEVSEL     RET
 RESTORE_DEVSEL  RET
 FRAME_FULLSCR   RET
-CRTROM_CSR_W    HALT                            ; only for ROMs
-HANDLE_CRTROM_M HALT
+
+; The control register of a ROM: "CSR <device> <value> <first word in there>"
+CRTROM_CSR_W    SYSCALL(enter, 1)
+                MOVE    R8, R0
+                CMP     CRTROM_CSR_STATUS, R9
+                RBRA    FATAL, !Z
+                MOVE    TB_CSR, R8
+                SYSCALL(puts, 1)
+                MOVE    R0, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_BLANK, R8
+                SYSCALL(puts, 1)
+                MOVE    R10, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_BLANK, R8
+                SYSCALL(puts, 1)
+                MOVE    M2M$RAMROM_DATA, R8
+                MOVE    @R8, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                SYSCALL(leave, 1)
+                RET
+
+HANDLE_CRTROM_M XOR     R8, R8                  ; the parser accepts it
+                XOR     R9, R9
+                RET
 FATAL           SYSCALL(puts, 1)
                 HALT
 
@@ -116,20 +165,18 @@ ERR_FATAL_LOAD  .ASCII_W "read error\n"
 LOG_STR_LOADOK  .DW 0
 LOG_STR_ROMOK   .DW 0
 
-CRTROM_CSR_STATUS  .EQU 0
-CRTROM_CSR_ST_LDNG .EQU 0
-CRTROM_CSR_ST_ERR  .EQU 0
-
 VDRIVES_BUFS    .DW 0x0100
-CRTROM_MAN_DEV  .DW 0
+CRTROM_MAN_DEV  .DW 0x0105
 CRTROM_MAN_4KS  .DW 0
 HNDL_VD_FILES   .DW TB_FH
-HNDL_RM_FILES   .DW 0
+HNDL_RM_FILES   .DW TB_FH
 SCR$OSM_M_DX    .DW 45
 SCR$OSM_M_DY    .DW 36
 SF_CONTEXT      .DW 0
 SF_CONTEXT_DATA .DW 0
 
+TB_MODE         .BLOCK 1
+TB_PREP_DROP    .BLOCK 1
 TB_PREP_R8      .BLOCK 1
 TB_PREP_R9      .BLOCK 1
 TB_FH           .BLOCK FAT32$FDH_STRUCT_SIZE

@@ -54,8 +54,9 @@ python3 run_tests.py --list           # what there is
 | `main-loop` | `main_loop_test.asm`, `main_loop_test.py` | the main loop of `shell.asm` offers each key to the shortcuts and then to the menu, and the variables of `HANDLE_MOUNTING` are zero at the start |
 | `menu-update` | `menu_update_test.asm`, `menu_update_test.py` | the menu follows when the core unmounts a drive or loads a ROM, and it is only drawn when it is visible |
 | `mounting` | `mounting_test.asm`, `mounting_test.py` | `HANDLE_MOUNTING` of `shell.asm`: what happens after the user has selected the line of a drive or of a ROM, with all errors on the way |
+| `crt-unload` | `crt_unload_test.asm`, `crt_unload_test.py` | `CRTROM_M_UNLD` and `CRTROM_G_ID` of `crts-and-roms.asm`: unload a cartridge or ROM, also when its device has no parser, and find the one of a menu group |
 | `next-disk` | `next_disk_test.asm`, `next_disk_test.py` | `VD_NEXT_DISK` of `vdrives.asm` together with the real file browser, mounting code, loader and file system: a user mounts images from an SD card and asks for the next one |
-| `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core |
+| `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core. A ROM that the core refuses does not touch the one that is loaded |
 | `handle-io` | `handle_io_test.asm`, `handle_io_test.py` | `HANDLE_IO` of `shell.asm` notices a new SD card, calls the core and serves no, three or fifteen virtual drives |
 | `optm-deps` | `optm_deps_test.asm`, `optm_deps_test.py`, `menu_model.py` | `optm_deps.asm` finds wrong dependencies of menu lines and knows which lines are visible |
 | `menu-start` | `menu_start_test.asm`, `menu_start_test.py`, `menu_model.py` | `HELP_MENU_INIT` of `options.asm` accepts good menus and stops with the right message for bad ones: number of lines, submenus, dependencies, height |
