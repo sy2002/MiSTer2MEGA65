@@ -62,5 +62,13 @@
     "needs": ["qnice", "cc"],
     "run": "python3 load_image_test.py",
     "timeout": 60
+  },
+  {
+    "name": "handle-io",
+    "about": "The heartbeat of the Shell: SD card, core, virtual drives",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 handle_io_test.py",
+    "timeout": 60
   }
 ]

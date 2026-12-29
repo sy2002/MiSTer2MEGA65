@@ -1,0 +1,46 @@
+# A callback for background tasks of the core
+
+- Kind: feature
+- Area: firmware
+- Size: S
+
+## What you get
+
+The Shell calls the routine `HANDLE_CORE_IO` of your core all the time: in its main loop, and also while it waits for a key in the menu, in the file browser and on a help screen. The only exception is the message that the SD card cannot be read (`_HM_KEYLOOP` in `shell.asm`): while it waits for Return, there are no calls. In `HANDLE_CORE_IO` your firmware can do work that must not stop while the menu is open. The Amiga core uses it to write changed floppy tracks back to the SD card, the C64 core to show in the menu what its internal disk drive is doing.
+
+## Who needs it
+
+Cores with storage that does not use `vdrives.vhd`, or with something else to do in the background.
+
+## Does your core have it?
+
+Run this in the root of your core:
+
+```
+grep -rn HANDLE_CORE_IO M2M/rom/shell.asm CORE/m2m-rom/m2m-rom.asm
+```
+
+You need a line with `RSUB` in `shell.asm` and a routine in `m2m-rom.asm`.
+
+## Files
+
+- `M2M/rom/shell.asm`, the call in `HANDLE_IO`
+- `CORE/m2m-rom/m2m-rom.asm`, the routine, with the rules in the comment above it
+- `M2M/rom/tests/handle_io_test.asm` and `handle_io_test.py`
+
+## How to take it over
+
+1. Add the call in `HANDLE_IO`, behind the part that notices a change of the SD card. Move the label `_HANDLE_IO_0` to this line.
+2. Add the routine with its comment to `m2m-rom.asm`. A core without a background task needs it as well, with a single `RET`. Without it the firmware does not assemble.
+
+The rules in the comment matter: return quickly, keep all registers, and initialize your variables in `START_FIRMWARE`. The first call can come before `PREP_START`.
+
+If your code writes to the SD card: `SD_CHANGED` does not tell you about every change of the card. When the user switches the card with F1 or F3 in the file browser, it stays 0. So remember the bit `M2M$CSR_SD_ACTIVE` of the register `M2M$CSR` when you open a file, and compare it before every write. Otherwise you write into whatever lies at the same place of the other card.
+
+## Test
+
+`python3 run_tests.py handle-io`
+
+## Origin
+
+The Amiga core (AExp), commit `2dece73`, and C64MEGA65, commit `92c5f742`, both by sy2002. In the Amiga core it is marked with `M2M-UPSTREAM core-io-hook`.

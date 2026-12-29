@@ -937,8 +937,17 @@ HANDLE_IO       SYSCALL(enter, 1)
                 MOVE    R1, @R0                 ; remember new status
                 MOVE    1, @R2                  ; set "changed" flag
 
+                ; HANDLE_CORE_IO: callback of the core that gets a time slice
+                ; in every call of HANDLE_IO, i.e. in the main loop and in the
+                ; wait loops of the OSM, the file browser and the help screens.
+                ; The one exception is _HM_KEYLOOP: there the Shell waits for
+                ; Return, because it cannot read the SD card. Contract: keep
+                ; all registers and return quickly; it may change the device
+                ; selection. SD_CHANGED is up to date at this point.
+_HANDLE_IO_0    RSUB    HANDLE_CORE_IO, 1
+
                 ; Loop through all VDRIVES (if any) and check for requests
-_HANDLE_IO_0    XOR     R0, R0                  ; R0: number of virtual drive
+                XOR     R0, R0                  ; R0: number of virtual drive
                 MOVE    VDRIVES_NUM, R1
                 MOVE    @R1, R1                 ; R1: amount of vdrives
                 RBRA    _HANDLE_IO_RET, Z       ; skip, if no VDRIVES

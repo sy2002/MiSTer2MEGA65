@@ -170,6 +170,33 @@ OSM_SEL_PRE     INCRB
                 RET
 
 ; ----------------------------------------------------------------------------
+; Core specific callback functions: Background tasks
+; ----------------------------------------------------------------------------
+
+; HANDLE_CORE_IO callback function:
+;
+; Gives your core a time slice for tasks that need to run all the time, for
+; example to write changed data back to the SD card or to update a status line
+; in the menu. The Shell calls it in every pass of its main loop and also while
+; it waits for a key in the menu, in the file browser and on a help screen.
+;
+; Rules:
+; * Return quickly. While your code runs, no virtual drive is served and no key
+;   is read. Split long tasks into small steps, one per call.
+; * Keep all registers: SYSCALL(enter, 1) and SYSCALL(leave, 1) do this.
+; * You may change the device selection (M2M$RAMROM_DEV and M2M$RAMROM_4KWIN).
+; * The first call can come before PREP_START, while the welcome screen is
+;   shown. So if you need variables here, initialize them in START_FIRMWARE.
+; * Never write to a file that you opened on another SD card. SD_CHANGED does
+;   not tell you everything: it becomes 1 when the card changes, but the file
+;   browser clears it, and it stays 0 when the user switches the card there with
+;   F1 or F3. So remember the bit M2M$CSR_SD_ACTIVE of M2M$CSR when you open the
+;   file, and compare it before every write.
+;
+; Input/Output: none; all registers are preserved
+HANDLE_CORE_IO  RET
+
+; ----------------------------------------------------------------------------
 ; Core specific callback functions: Custom messages
 ; ----------------------------------------------------------------------------
 

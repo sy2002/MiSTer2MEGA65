@@ -450,12 +450,11 @@ discipline; `R8=0` conventionally means "default/OK"):
 | `PREP_START` | one-time prep before the core leaves reset (fatal on error) | `shell.asm` (`PREP_CONNECT`) |
 | `OSM_SEL_PRE` | hook before a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
 | `OSM_SEL_POST` | hook after a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
+| `HANDLE_CORE_IO` | time slice for background tasks of the core, for example write-back caches | `shell.asm` (`HANDLE_IO`) |
 | `CUSTOM_MSG` | supply a custom message string for a browser situation | `selectfile.asm` |
 
-> Note: AExp (§9) adds a proposed **8th** callback `HANDLE_CORE_IO` (a per-iteration time slice for
-> background tasks like write-back caches) — that is a V2.1.0 upstream candidate, **not yet in this
-> repo's Shell**. `START_FIRMWARE` (`m2m-rom.asm:43`) is the hook a core could use to replace the
-> Shell entirely.
+> Note: `START_FIRMWARE` (`m2m-rom.asm:43`) is the hook a core could use to replace the Shell entirely,
+> and the place to initialize variables that `HANDLE_CORE_IO` needs.
 
 **Behavior worth knowing.** Startup inits libraries in a strict order (`SCR$INIT`, `FRAME_FULLSCR`,
 `VD_INIT`, `CRTROM_INIT`, `KEYB$INIT`, `HELP_MENU_INIT`, `CRTROM_AUTOLOAD`); `RP_SYSTEM_START` must run
@@ -691,7 +690,7 @@ already in `M2M/`; grep before claiming (only the QNICE bump has landed):
   polyphase loader as a stopgap, flagged for deletion at V2.1+), **file-browser algorithmic speedup**
   (C64MEGA65 #228 — the `llist.asm` mergesort; ✅ DONE), and moves of
   C64MEGA65 #229/#230.
-- **AExp upstreams:** the `HANDLE_CORE_IO` core-io-hook + the `m2m-rom.asm` polling extension for
+- **AExp upstreams:** the `HANDLE_CORE_IO` core-io-hook (✅ DONE) + the `m2m-rom.asm` polling extension for
   writeable disks, and the debounce hack (AExp #4).
 - **Generic release packager** — ✅ DONE: the canonical root `make_release.py` plus a usable stock-demo
   `CORE/release.toml` are now part of the framework template. Core-specific extensions stay in an optional
