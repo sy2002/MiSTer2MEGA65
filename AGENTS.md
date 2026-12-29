@@ -110,7 +110,7 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   │   ├── reset_manager.vhd   reset button → short=core reset, long(≥1.5 s)=full M2M reset
 │   │   ├── m2m_keyb.vhd        MEGA65 keyboard → (a) core key matrix, (b) fixed qnice_keys_n for Shell
 │   │   ├── vdrives.vhd         virtual-drive / MiSTer-mount engine (RAM-disk cache, dirty interlock)
-│   │   ├── ram_init.vhd, tdp_ram.vhd, 2port2clk_ram*.vhd   dual-port BRAM/ROM primitives
+│   │   ├── tdp_ram.vhd, 2port2clk_ram*.vhd   dual-port BRAM/ROM primitives
 │   │   ├── cdc_{pulse,slow,stable}.vhd, debounce*.vhd, clock_counter.vhd   CDC + helpers
 │   │   ├── qnice_wrapper.vhd, qnice_arbit.vhd, qnice_csr.vhd, qnice2hyperram.vhd  QNICE bus glue
 │   │   ├── QNICE/              M2M's QNICE SoC: qnice.vhd, qnice_mmio.vhd, qnice_globals.vhd, sdmux.vhd
@@ -133,7 +133,7 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   ├── tools/                  make_config.sh (SD settings file), asm_strrom.sh (assembles the
 │   │                           firmware and moves its messages into the string ROM), optm_heap.py, bin2qnice.py
 │   ├── video_filters/          polyphase FIR coefficient sources + convert.py (+ append-only README)
-│   └── font/                   Anikki-16x16-m2m.* OSM font (.rom is the synthesizable artifact)
+│   └── font/                   OSM font: Anikki-8x8-m2m.rom is synthesized, Anikki-16x16-m2m.* its source
 │
 ├── CORE/                ← THE TEMPLATE (core-dependent, board-independent). A porter replaces this.
 │   ├── vhdl/

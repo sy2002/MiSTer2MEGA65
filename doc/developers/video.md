@@ -617,7 +617,7 @@ The menu can be drawn in nine sizes. `qnice_osm_cfg_scaling_o` has nine bits, an
 | Pixels per character | 16 | 15 | 14 | 13 | 12 | 11 | 10 | 9 | 8 |
 | Size | 100% | 94% | 88% | 81% | 75% | 69% | 63% | 56% | 50% |
 
-The letters are stored with 8 x 8 pixels (`M2M/font/Anikki-8x8-m2m.rom`). At 100% each pixel of a letter becomes a block of 2 x 2, at 50% it is one pixel. For the sizes between, a filter mixes neighboring pixels, so that no stroke of a letter gets lost. `FONT_DX` and `FONT_DY` in `globals.vhd` stay 16 in every size, because they describe the canvas and not the font.
+The letters are stored with 8 x 8 pixels (`M2M/font/Anikki-8x8-m2m.rom`). At 100% each pixel of a letter becomes a block of 2 x 2, at 50% it is one pixel. For the sizes between, a filter mixes neighboring pixels, so that no stroke of a letter gets lost. At 15 kHz this works for 88, 75, 63 and 50% only: with 94, 81, 69 and 56% the upper stroke of a letter can fall between two lines of the screen, and a `T` looks like an `I`. Recommend the other sizes to users of a tube. `FONT_DX` and `FONT_DY` in `globals.vhd` stay 16 in every size, because they describe the canvas and not the font.
 
 A smaller size does not give you more room. The canvas keeps its number of characters, so the limit for a menu window is the same in all sizes: `OPTM_DX` in `CORE/vhdl/config.vhd` can be at most `VGA_DX/16 - 2`, and `OPTM_DY` at most `VGA_DY/16 - 2`. The 2 is the frame. For 720 x 576 these are 43 columns and 34 lines. If a window is larger, the firmware stops with a fatal error at the start of the core, before the machine runs, and the error code is the largest value that fits. A menu or a submenu with more lines than `OPTM_DY` stops it at the start as well. [The on-screen menu](menu.md) says how to divide a long menu.
 
@@ -690,7 +690,8 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `interlace` | the scaler puts two fields together, and progressive pictures stay as they are | under a minute |
 | `scandoubler` | both scandoublers with 2, 3, 4 and 10 cycles per pixel: every pixel of every line arrives | 1 to 2 minutes |
 | `analog-adjust` | position and edges of the VGA picture, alone and together with the sync reshaper | under a minute |
-| `osm` | the menu in all nine sizes, pixel by pixel, and on pictures that are smaller than the canvas | under a minute |
+| `osm` | the menu in several sizes, pixel by pixel. `osm-full` takes all nine sizes | under a minute |
+| `av-wiring` | the size of the menu arrives in the two pipelines | seconds |
 | `menu-size` | the firmware stops if a menu window is larger than the screen or a menu is longer than its window. It uses menus of its own and does not look at yours | seconds |
 | `ascal_reset` | a reset in the middle of a write or read request of the scaler, with the HyperRAM | under a minute |
 | `video_out_clock` | the HDMI pixel clock during a long press of the button | about 35 seconds |

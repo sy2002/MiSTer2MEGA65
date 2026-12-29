@@ -102,8 +102,11 @@ constant HDMI_ZOOM_WINDOWS    : zoom_windows_t := (
    0 => (LEFT => 19, TOP => 31, WIDTH => 348, HEIGHT => 208),
    1 => (LEFT => 19, TOP => 31, WIDTH => 348, HEIGHT => 208));
 
---    FONT_*  size of one OSM character
-constant FONT_FILE            : string  := "../font/Anikki-16x16-m2m.rom";
+--    FONT_*  size of one OSM character on the canvas of VGA_DX x VGA_DY pixels.
+--    The font file holds letters of 8x8 pixels, the menu renderer draws them in
+--    the size that qnice_osm_cfg_scaling_o selects (see mega65.vhd). FONT_DX and
+--    FONT_DY have to stay 16.
+constant FONT_FILE            : string  := "../font/Anikki-8x8-m2m.rom";
 constant FONT_DX              : natural := 16;
 constant FONT_DY              : natural := 16;
 

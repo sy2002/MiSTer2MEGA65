@@ -551,6 +551,11 @@ begin
    --    "Retro 15 kHz with CSync"           qnice_retro15kHz_o=1 and qnice_csync_o=1
    qnice_retro15kHz_o         <= '0';
    qnice_csync_o              <= '0';
+
+   -- Size of the On-Screen-Menu: the lowest bit that is '1' selects it, from bit 0 = 100%
+   -- in steps of one pixel per character (94%, 88%, 81%, 75%, 69%, 63%, 56%) to bit 8 = 50%.
+   -- While no bit is '1' the menu keeps its size.
+   -- To let the user choose, connect nine consecutive menu items of one group.
    qnice_osm_cfg_scaling_o    <= (others => '1');
 
    -- ascal filters that are applied while processing the input

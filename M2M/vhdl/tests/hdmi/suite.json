@@ -30,5 +30,13 @@
     "needs": ["nvc"],
     "run": "python3 test_interlace.py",
     "timeout": 600
+  },
+  {
+    "name": "av-wiring",
+    "about": "Settings that VGA and HDMI share arrive in both pipelines",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_av_wiring.py",
+    "timeout": 300
   }
 ]

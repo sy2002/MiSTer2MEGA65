@@ -178,6 +178,7 @@ signal video_crop_vblank      : std_logic;
 
 -- On-Screen-Menu (OSM) for VGA
 signal video_osm_cfg_scaling  : std_logic_vector(8 downto 0);
+signal video_osm_size         : natural range 0 to 8 := 0;
 signal video_osm_cfg_enable   : std_logic;
 signal video_osm_cfg_xy       : std_logic_vector(15 downto 0);
 signal video_osm_cfg_dxdy     : std_logic_vector(15 downto 0);
@@ -203,6 +204,7 @@ signal video_h_freq           : std_logic_vector(15 downto 0); -- horizontal syn
 
 -- On-Screen-Menu (OSM) for HDMI
 signal hdmi_osm_cfg_scaling   : std_logic_vector(8 downto 0);
+signal hdmi_osm_size          : natural range 0 to 8 := 0;
 signal hdmi_osm_cfg_enable    : std_logic;
 signal hdmi_osm_cfg_xy        : std_logic_vector(15 downto 0);
 signal hdmi_osm_cfg_dxdy      : std_logic_vector(15 downto 0);
@@ -303,6 +305,17 @@ begin
          dest_out(36)           => video_zoom_crop,
          dest_out(45 downto 37) => video_osm_cfg_scaling
       ); -- i_qnice2video
+
+   -- The size of the menu. When the user selects another one, the firmware first clears the old bit
+   -- and sets the new one some microseconds later. No bit is set between them: keep the last size.
+   p_video_osm_size : process (video_clk_i)
+   begin
+      if rising_edge(video_clk_i) then
+         if first_nonzero_bit(video_osm_cfg_scaling) <= 8 then
+            video_osm_size <= first_nonzero_bit(video_osm_cfg_scaling);
+         end if;
+      end if;
+   end process p_video_osm_size;
 
    -- Clock domain crossing: QNICE to AUDIO
    i_qnice2audio: xpm_cdc_array_single
@@ -449,7 +462,7 @@ begin
          vdac_blankn_o           => vdac_blank_n,
 
          -- Connect to QNICE and Video RAM
-         video_osm_cfg_scaling_i => first_nonzero_bit(video_osm_cfg_scaling),
+         video_osm_cfg_scaling_i => video_osm_size,
          video_osm_cfg_enable_i  => video_osm_cfg_enable,
          video_osm_cfg_xy_i      => video_osm_cfg_xy,
          video_osm_cfg_dxdy_i    => video_osm_cfg_dxdy,
@@ -515,6 +528,16 @@ begin
          dest_out(37)           => hdmi_zoom_crop,
          dest_out(46 downto 38) => hdmi_osm_cfg_scaling
       ); -- i_qnice2hdmi
+
+   -- The size of the menu, see p_video_osm_size
+   p_hdmi_osm_size : process (hdmi_clk_i)
+   begin
+      if rising_edge(hdmi_clk_i) then
+         if first_nonzero_bit(hdmi_osm_cfg_scaling) <= 8 then
+            hdmi_osm_size <= first_nonzero_bit(hdmi_osm_cfg_scaling);
+         end if;
+      end if;
+   end process p_hdmi_osm_size;
 
    -- Keep the legacy CDC structurally unchanged unless the core configures at
    -- least one non-full cropped-view size. This makes the feature disappear
@@ -626,7 +649,7 @@ begin
          hdmi_video_mode_i        => slv_to_video_mode(hdmi_video_mode),
          hdmi_crop_mode_i         => hdmi_zoom_crop,
          hdmi_view_size_i         => hdmi_view_size,
-         hdmi_osm_cfg_scaling_i   => first_nonzero_bit(hdmi_osm_cfg_scaling),
+         hdmi_osm_cfg_scaling_i   => hdmi_osm_size,
          hdmi_osm_cfg_enable_i    => hdmi_osm_cfg_enable,
          hdmi_osm_cfg_xy_i        => hdmi_osm_cfg_xy,
          hdmi_osm_cfg_dxdy_i      => hdmi_osm_cfg_dxdy,
