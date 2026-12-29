@@ -91,6 +91,10 @@ signal osm_key_a_n         : std_logic := '1';
 signal osm_key_b_n         : std_logic := '1';
 signal osm_key_b_used      : std_logic := '0';                         -- key B is pressed as a part of the pair
 
+-- left and right Shift key (low active); qnice_keys_n_o reports Shift if either of them is pressed
+signal shift_left_n        : std_logic := '1';
+signal shift_right_n       : std_logic := '1';
+
 begin
    -- output the keyboard interface for the core
    key_num_o         <= key_num;
@@ -192,12 +196,16 @@ begin
    end process;
 
    -- make qnice_keys_o a register and fill it
-   -- see sysdef.asm for the key-to-bit mapping      
+   -- see sysdef.asm for the key-to-bit mapping (M2M$KEY_* constants)
    --
    -- Bit 7 is the menu key. With a pair of keys, key B can have a meaning of its own in the Shell: Run/Stop
    -- closes the menu. So as soon as key B is pressed together with key A, it does not count as a key of its
    -- own until it is released. Otherwise the menu would close and open again at once, or it would close when
    -- the user lets go of key A a moment earlier than of key B.
+   --
+   -- F9, F11 and F13 are the physical keys; F10, F12 and F14 are Shift+F9, Shift+F11 and Shift+F13.
+   -- The keyboard shortcuts of the Shell (M2M/rom/shortcuts.asm) use the bits 10 to 13.
+   -- Bits 14 and 15 are unused and stay '1'.
    handle_qnice_keys : process(clk_main_i)
       variable status_n : std_logic;
    begin
@@ -242,8 +250,16 @@ begin
             when 63        => keys_n(6) <= status_n;         -- Run/Stop
             when 4         => keys_n(8) <= status_n;         -- F1
             when 5         => keys_n(9) <= status_n;         -- F3
+            when 68        => keys_n(10) <= status_n;        -- F9
+            when 69        => keys_n(11) <= status_n;        -- F11
+            when 70        => keys_n(12) <= status_n;        -- F13
+            when 15        => shift_left_n  <= status_n;     -- left Shift
+            when 52        => shift_right_n <= status_n;     -- right Shift
             when others    => null;
          end case;
+
+         -- bit 13: Shift, i.e. the left or the right Shift key (or both) is pressed
+         keys_n(13) <= shift_left_n and shift_right_n;
       end if;
-   end process;   
+   end process;
 end beh;

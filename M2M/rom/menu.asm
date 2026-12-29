@@ -1223,12 +1223,15 @@ _OPTM_SELECT_R  SYSCALL(leave, 1)
                 RET
 
 ; ----------------------------------------------------------------------------
-; OPTM_SET: Sets or unsets a menu item "from the outside", i.e. while
-; OPTM_RUN is running. If you call this function without OPTM_RUN beeing
-; active, then the system goes fatal. The same happens while OPTM_RUN is active
-; and the file browser is open, because the browser has a stack of its own.
-; While a help page is open, the function paints into the page. So a background
-; task calls it only while OPTM_FOREGROUND is 1.
+; OPTM_SET: Sets or unsets a menu item "from the outside", for example in a
+; callback of OPTM_RUN. While OPTM_RUN is not running, only the data of the
+; menu changes and nothing is drawn. It needs OPTM_DATA, so do not call it
+; before the menu was opened for the first time.
+;
+; While OPTM_RUN is active and the file browser is open, the system goes fatal,
+; because the browser has a stack of its own. While a help page is open, the
+; function paints into the page. So a background task calls it only while
+; OPTM_FOREGROUND is 1.
 ;
 ; Input:
 ;  R8: Index of menu item / cursor position in flat coordinates
@@ -1362,9 +1365,13 @@ _OPTM_SET_1D    ADD     1, R5                   ; next menu group item
                 MOVE    R3, R9                  ; went wrong: go fatal
                 RBRA    _OPTM_CALL, 1
 
-                ; Transform the menu index from flat coordinates to
-                ; screen coordinates
-_OPTM_SET_S     MOVE    R0, R8
+                ; Transform the menu index from flat coordinates to screen
+                ; coordinates. Without OPTM_RUN (e.g. in the invisible session
+                ; of a keyboard shortcut) there is nothing to draw.
+_OPTM_SET_S     MOVE    OPTM_STRUCT, R8
+                CMP     0, @R8
+                RBRA    _OPTM_SET_R, Z
+                MOVE    R0, R8
                 MOVE    OPTM_F_MS_SET1, R9
                 RSUB    _OPTM_R_F2M_O, 1
                 RBRA    _OPTM_SET_OLD, C        ; not visible: nothing to print

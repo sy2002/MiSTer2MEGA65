@@ -22,7 +22,7 @@ calls through a register. The table INDIRECT says where such a call can lead to,
 and the test tracks the constants in the registers that select the target.
 
 It prints the level for the start of the Shell, the main loop, the menu, the
-debug Monitor. The test fails
+debug Monitor and each keyboard shortcut of the core. The test fails
 
 - if fewer than MIN_MARGIN banks stay free,
 - if a routine returns at another level than it was called at (EXPECTED_EXITS
@@ -91,11 +91,24 @@ INDIRECT = {
     # menu.asm _OPTM_CALL: R7 on entry is an index (OPTM_FP_* or OPTM_CLBK_* of
     # menu.asm) into the record of the menu, which is a copy of OPT_MENU_DATA
     # (options.asm).
+    # SC$PRESS_IN (shortcuts.asm) replaces OPTM_FP_GETKEY by _SC_GETKEY while it
+    # runs OPTM_RUN invisibly.
     ('_OPTM_CALL', 'ASUB', 'R7'): {
         'kind': 'dispatch', 'reg': 'R7', 'record': 'OPT_MENU_DATA',
         'prefixes': ('OPTM_FP_', 'OPTM_CLBK_'),
+        'patch': {'OPTM_FP_GETKEY': ['_SC_GETKEY']},
         'note': 'menu init record OPT_MENU_DATA (options.asm) indexed by '
-                'OPTM_FP_*/OPTM_CLBK_*'},
+                'OPTM_FP_*/OPTM_CLBK_*; GETKEY patched to _SC_GETKEY by '
+                'SC$PRESS_IN (shortcuts.asm)'},
+    # shortcuts.asm SC$IN_SESSION: the routine that the caller of SC$SESSION hands
+    # over. SC$PRESS hands over SC$PRESS_IN; add the routines of your core.
+    ('SC$IN_SESSION', 'ASUB', 'R0'): {
+        'kind': 'targets', 'targets': ['SC$PRESS_IN'],
+        'note': 'routine in R8 of SC$SESSION'},
+    # shortcut_keys.asm SC_KEY: one routine per function key
+    ('SC_KEY', 'ABRA', 'R0'): {
+        'kind': 'table', 'table': 'SC_KEY_ACTIONS',
+        'note': 'jump table SC_KEY_ACTIONS (shortcut_keys.asm)'},
     # fat32_library.asm FAT32$CALL_DEV: "ASUB @R0" through the device handle.
     # The only code that fills a device handle is FAT32$MOUNT_SD, which stores
     # the five SD$ functions (the Shell never calls FAT32$MOUNT directly).
@@ -185,10 +198,22 @@ EXPECTED_EXITS = {
 
 # The boot scenario ends where the main loop starts.
 MAIN_LOOP = 'MAIN_LOOP'
-# Branches that select a scenario: no Help key, debug key combination.
-# Key: (nearest label, mnemonic, target, condition).
+# Branches of HELP_MENU (options.asm) and CHECK_DEBUG (shell.asm) that select
+# a scenario: no Help key, visible menu or invisible shortcut session, debug
+# key combination. Key: (nearest label, mnemonic, target, condition).
 BR_NO_HELP_KEY = ('HELP_MENU', 'RBRA', '_HLP_RET_DIRECT', '!Z')
+BR_DIRECT_SESSION = ('_HLP_HEAP2_OK', 'RBRA', '_HLP_DIRECT', '!Z')
 BR_DEBUG_KEYS = ('CHECK_DEBUG', 'RBRA', 'START_MONITOR', 'Z')
+# Keyboard shortcuts: the jump table with one action per key, the place that uses
+# it, and the place that calls the routine of a session.
+SC_TABLE = 'SC_KEY_ACTIONS'
+SC_TABLE_SITE = ('SC_KEY', 'ABRA', 'R0')
+SC_SESSION_SITE = ('SC$IN_SESSION', 'ASUB', 'R0')
+SC_ENTRY = 'SC$MAIN'
+# The key function of the menu: the keyboard, or the script of an invisible session
+GETKEY_INDEX = 'OPTM_FP_GETKEY'
+GETKEY_MENU = 'OPT_MENU_GETKEY'
+GETKEY_SESSION = '_SC_GETKEY'
 
 # ---------------------------------------------------------------------------
 # Assembler syntax
@@ -1046,10 +1071,20 @@ class Result:
 
         scen('start of the Shell', ROOTS[0], 0, {'stop_at': [MAIN_LOOP]})
         scen('main loop, no key', MAIN_LOOP, B, {
+            'exclude_calls': ['SC_KEY'],
             'force': {BR_NO_HELP_KEY: True, BR_DEBUG_KEYS: False}})
         scen('menu (Help key)', 'HELP_MENU',
-             B + level_at_call(an, MAIN_LOOP, 'HELP_MENU'), {})
+             B + level_at_call(an, MAIN_LOOP, 'HELP_MENU'), {
+                 'force': {BR_DIRECT_SESSION: False},
+                 'dispatch_override': {GETKEY_INDEX: [GETKEY_MENU]}})
         scen('debug Monitor', 'QMON$SOFTMON', self.mon_base, {})
+        lv_sc = B + level_at_call(an, MAIN_LOOP, SC_ENTRY)
+        for lab in dict.fromkeys(dw_words(items, labels, SC_TABLE) or []):
+            scen('shortcut %s' % lab, SC_ENTRY, lv_sc, {
+                'indirect': {
+                    SC_TABLE_SITE: {'kind': 'targets', 'targets': [lab]}},
+                'dispatch_override': {GETKEY_INDEX: [GETKEY_SESSION]},
+                'force': {BR_DIRECT_SESSION: True, BR_NO_HELP_KEY: False}})
         return self.rows
 
 
@@ -1115,16 +1150,21 @@ def check(res, banks):
         if n not in labels:
             fail('EXPECTED_EXITS names %s, which does not exist any more' % n,
                  'remove the entry in this file')
-    needed = [MAIN_LOOP, MONITOR_CALLER, 'HELP_MENU'] + ROOTS + EXTRA_ROOTS
+    needed = [MAIN_LOOP, MONITOR_CALLER, 'HELP_MENU', SC_ENTRY, SC_TABLE,
+              GETKEY_MENU, GETKEY_SESSION] + ROOTS + EXTRA_ROOTS
     for n in needed:
         if n not in labels:
             fail('label %s used by the scenarios does not exist any more' % n,
                  'update the scenario constants in this file')
     bkeys = {branch_key(it) for it in items if it.mnem in MNEM_BRANCH
              and it.ops}
-    for k in [BR_NO_HELP_KEY, BR_DEBUG_KEYS]:
+    for k in [BR_NO_HELP_KEY, BR_DIRECT_SESSION, BR_DEBUG_KEYS]:
         if k not in bkeys:
             fail('scenario branch %s matches no instruction any more' % (k,),
+                 'update the scenario constants in this file')
+    for k in (SC_TABLE_SITE, SC_SESSION_SITE):
+        if k not in INDIRECT:
+            fail('scenario site %s is not in INDIRECT' % (k,),
                  'update the scenario constants in this file')
 
     # paths that were not followed

@@ -225,6 +225,9 @@ _HLP_HEAP1_OK   MOVE    MENU_HEAP_SIZE, R8
 
                 ; run the menu
 _HLP_HEAP2_OK   RSUB    ROSM_REM_OLD, 1         ; remember current settings
+                MOVE    OPTM_DIRECT, R8         ; invisible session of a
+                CMP     0, @R8                  ; keyboard shortcut?
+                RBRA    _HLP_DIRECT, !Z         ; yes (see shortcuts.asm)
                 RSUB    OPTM_SHOW, 1            ; fill VRAM
                 RSUB    SCR$OSM_O_ON, 1         ; make overlay visible
                 MOVE    OPTM_SELECTED, R9       ; use recently selected line
@@ -245,6 +248,20 @@ _HLP_HEAP2_OK   RSUB    ROSM_REM_OLD, 1         ; remember current settings
                 RBRA    _HLP_RET, 1
 _HLP_RESETPOS   MOVE    OPTM_START, R0
                 MOVE    @R0, @R9
+                RBRA    _HLP_RET, 1
+
+                ; Invisible menu session of a keyboard shortcut:
+                ; SC$IN_SESSION runs the shortcut instead of OPTM_RUN. Saving
+                ; and reconnecting work as after a normal session. We only
+                ; need to wait before the reconnect if the session read a key
+                ; of the user (HM_KEYREAD). The last selected line of the user
+                ; stays as it is.
+_HLP_DIRECT     RSUB    SC$IN_SESSION, 1
+                RSUB    SCR$OSM_OFF, 1          ; hide a file browser, if any
+                RSUB    ROSM_SAVE, 1            ; save settings if appropriate
+                MOVE    HM_KEYREAD, R0          ; no key of the user read:
+                CMP     0, @R0                  ; no key to keep away from
+                RBRA    _HLP_RECONN, Z          ; the core, no waiting time
 
                 ; when the menu was exited via "Close" + Return or via
                 ; Run/Stop, make sure that the Return key press is not
@@ -254,7 +271,7 @@ _HLP_RET        RSUB    WAIT333MS, 1
                 ; Unpause (in case the core was at pause state due to
                 ; OPTM_PAUSE in config.vhd) and reactivate keyboard and
                 ; joysticks in case they were inactive
-                MOVE    M2M$CSR, R0
+_HLP_RECONN     MOVE    M2M$CSR, R0
                 AND     M2M$CSR_UN_PAUSE, @R0
                 OR      M2M$CSR_KBD_JOY, @R0
 
@@ -883,15 +900,24 @@ _ROSMS_0        MOVE    R1, R8                  ; VD_DRV_READ destroys R8, so
 
 _ROSMS_NOWR     MOVE    LOG_STR_CFG_NO, R8
                 SYSCALL(puts, 1)
+                MOVE    ROSM_FORCE, R8          ; a forced save of a keyboard
+                CMP     0, @R8                  ; shortcut tries again later
+                RBRA    _ROSMS_RET, Z
+                MOVE    2, @R8
                 RBRA    _ROSMS_RET, 1
 
-_ROSMS_1        ; Iterate through the 16 windows of M2M$CFM_DATA to detect
-                ; changes because we only save if there are changes
+_ROSMS_1        ; We only save if there are changes. ROSM_CHANGES compares
+                ; with the state at the start of the menu, so a keyboard
+                ; shortcut that changed settings while the menu was closed
+                ; forces the save instead (ROSM_FORCE, see shortcuts.asm).
+                MOVE    ROSM_FORCE, R8
+                CMP     0, @R8
+                RBRA    _ROSMS_1F, !Z
                 RSUB    ROSM_CHANGES, 1
                 RBRA    _ROSMS_RET, !C
 
                 ; Start at the beginning of the config file
-                MOVE    CONFIG_FILE, R8
+_ROSMS_1F       MOVE    CONFIG_FILE, R8
                 XOR     R9, R9                  ; restart reading from byte 0
                 XOR     R10, R10
                 SYSCALL(f32_fseek, 1)
@@ -1293,7 +1319,16 @@ _OPTM_GK_MNT_5  ADD     1, R0
                 ; a core-reset unmounts some or all drives: redraw menu to
                 ; make sure that the drives are not shown as mounted any more
                 ; (this routine is also used by _OPTM_GK_CRTROM)
-_OPTM_GK_MNT_S  RSUB    OPTM_SHOW, 1
+                ;
+                ; No redraw in the invisible session of a keyboard shortcut
+                ; (OPTM_DIRECT), where HANDLE_MOUNTING calls this routine after
+                ; loading a CRT/ROM: the OSM is off, and the next opening of
+                ; the menu draws everything anew. The updates above are done
+                ; in both cases.
+_OPTM_GK_MNT_S  MOVE    OPTM_DIRECT, R8         ; invisible session of a
+                CMP     0, @R8                  ; keyboard shortcut?
+                RBRA    _OPTM_GK_MNT_R, !Z      ; yes: no redraw
+                RSUB    OPTM_SHOW, 1
 
                 ; re-show the currently selected item
                 MOVE    OPTM_CUR_SEL, R8

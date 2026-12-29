@@ -110,6 +110,7 @@ START_SHELL     MOVE    LOG_M2M, R8             ; M2M start message
                 RSUB    VD_INIT, 1              ; virtual drive system
                 RSUB    CRTROM_INIT, 1          ; CRT/ROM loader system
                 RSUB    KEYB$INIT, 1            ; keyboard library
+                RSUB    SC$INIT, 1              ; keyboard shortcuts
                 RSUB    HELP_MENU_INIT, 1       ; menu library
                 RSUB    CRTROM_AUTOLOAD, 1      ; auto-load ROMs
 
@@ -181,6 +182,7 @@ MAIN_LOOP       RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
                 RSUB    KEYB$GETKEY, 1
 
                 RSUB    CHECK_DEBUG, 1          ; (Run/Stop+Cursor Up) + Help
+                RSUB    SC$MAIN, 1              ; keyboard shortcuts F9..F14
                 RSUB    HELP_MENU, 1            ; check/manage help menu
                 RSUB    LOG_COREINFO, 1         ; once: log core info
 
@@ -213,6 +215,10 @@ MAIN_LOOP       RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
 ;  R10=Mode selector:
 ;      0: Virtual drives
 ;      1: Manually loadable CRTs/ROMs
+;
+; OPTM_DIRECT and HM_KEYREAD (shell_vars.asm) serve the keyboard shortcuts:
+; If OPTM_DIRECT is not zero, the menu stays hidden at the end, but its data is
+; updated as always. HM_KEYREAD tells whether we waited for a key of the user.
 HANDLE_MOUNTING SYSCALL(enter, 1)
 
                 MOVE    R8, R7                  ; R7: drive or CRT/ROM number
@@ -268,6 +274,8 @@ _HM_SDUNMOUNTED MOVE    1, R9                   ; partition #1 hardcoded
                 MOVE    ERR_MOUNT_RET, R8
                 RSUB    SCR$PRINTSTR, 1
                 RSUB    WAIT333MS, 1
+                MOVE    HM_KEYREAD, R8          ; Return is read below (see
+                MOVE    1, @R8                  ; shell_vars.asm)
 _HM_KEYLOOP     MOVE    M2M$KEYBOARD, R8
                 AND     M2M$KEY_RETURN, @R8
                 RBRA    _HM_KEYLOOP, !Z         ; wait for return; low-active
@@ -326,7 +334,9 @@ _HM_SDMOUNTEDXS MOVE    SF_CONTEXT, R8
                 MOVE    CTX_MOUNT_DISKIMG, @R8
                 RBRA    _HM_SDMOUNTEDX2, 1
 _HM_SDMOUNTEDX1 MOVE    CTX_LOAD_ROM, @R8 
-_HM_SDMOUNTEDX2 RSUB    SELECT_FILE, 1
+_HM_SDMOUNTEDX2 MOVE    HM_KEYREAD, R9          ; the file browser reads keys
+                MOVE    1, @R9                  ; (see shell_vars.asm)
+                RSUB    SELECT_FILE, 1
 
                 ; No error and no special status
                 CMP     0, R9
@@ -480,6 +490,8 @@ _HM_SDMOUNTED5  MOVE    SCR$OSM_O_DX, R8        ; set "%s is replaced" flag
                 RSUB    SCR$CLRINNER, 1         ; print error message
                 MOVE    R8, R0
                 MOVE    R9, R1
+                MOVE    HM_KEYREAD, R8          ; Space is read below (see
+                MOVE    1, @R8                  ; shell_vars.asm)
                 MOVE    ERR_CODE, R8
                 RSUB    SCR$PRINTSTR, 1
                 MOVE    R0, R8
@@ -583,8 +595,13 @@ _HM_SDMOUNTED6C MOVE    R9, R8                  ; R8: menu index
                 ; to we need to check for that and act accordingly
                 RSUB    _OPTM_GK_MNT, 1
 
-                ; 6. Redraw and show the OSM
-_HM_SDMOUNTED7  RSUB    OPTM_SHOW, 1            
+                ; 6. Redraw and show the OSM; all exits pass this point.
+                ; In an invisible session (OPTM_DIRECT) hide it instead. This
+                ; also hides the full-screen window of the file browser.
+_HM_SDMOUNTED7  MOVE    OPTM_DIRECT, R8
+                MOVE    @R8, R8
+                RBRA    _HM_DIRECT, !Z
+                RSUB    OPTM_SHOW, 1
                 RSUB    SCR$OSM_O_ON, 1
                 RBRA    _HM_RET, 1
 
@@ -648,6 +665,7 @@ _HM_MOUNTED_1   MOVE    R9, R8                  ; menu index
                 RSUB    OPTM_SET, 1
                 RBRA    _HM_START_MOUNT, 1      ; show browser and mount
 
+_HM_DIRECT      RSUB    SCR$OSM_OFF, 1          ; direct mode: OSM stays off
 _HM_RET         RSUB    VD_MNT_ST_SET, 1        ; remember mount status
                 SYSCALL(leave, 1)
                 RET
@@ -1553,6 +1571,7 @@ FRAME_FULLSCR   SYSCALL(enter, 1)
 #include "gencfg.asm"
 #include "options.asm"
 #include "selectfile.asm"
+#include "shortcuts.asm"
 #include "strings.asm"
 #include "vdrives.asm"
 #include "whs.asm"

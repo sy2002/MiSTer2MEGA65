@@ -126,7 +126,7 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   │   ├── main.asm shell.asm  bootstrap + trunk (menu, browser, mounting, IO loop)
 │   │   ├── menu.asm menu_struct.asm optm_deps.asm options.asm  the options menu
 │   │   ├── selectfile.asm dirbrowse.asm llist.asm vdrives.asm
-│   │   ├── keyboard.asm screen.asm whs.asm filters.asm gencfg.asm crts-and-roms.asm
+│   │   ├── keyboard.asm shortcuts.asm screen.asm whs.asm filters.asm gencfg.asm crts-and-roms.asm
 │   │   ├── coreinfo.asm tools.asm strings.asm  *_vars.asm
 │   │   ├── tests/              emulator testbeds with their checkers (README.md there)
 │   │   └── sysdef.asm          THE software↔hardware register contract (mirrors the VHDL MMIO map)
@@ -143,7 +143,8 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   │   ├── globals.vhd   constants: firmware switch, clock speeds, video res, vdrives, ROMs, HyperRAM map
 │   │   └── keyboard.vhd  MEGA65 keyboard → core-key adapter (template mirrors all 80 keys)
 │   ├── m2m-rom/         core-side QNICE firmware: m2m-rom.asm (#includes the Shell + callback stubs),
-│   │                    make_rom.sh (builds m2m-rom.rom), synth_pre.tcl (Vivado pre-synth hook)
+│   │                    shortcut_keys.asm (what F9 to F14 do), make_rom.sh (builds m2m-rom.rom),
+│   │                    synth_pre.tcl (Vivado pre-synth hook)
 │   ├── CORE-R{3,4,5,6}.xpr  one Vivado project per board (+ generated .cache/.runs/.hw/.sim dirs)
 │   ├── CORE.xdc         optional core-specific constraints
 │   ├── release.toml     release identity, naming, metadata, and artifact policies
@@ -440,7 +441,7 @@ everything core-specific enters through `config.vhd`/`globals.vhd` data and thro
 **Build & entry.** The ROM is assembled from the *core* side: `CORE/m2m-rom/m2m-rom.asm` is the top
 file; it `#include`s the framework's `main.asm` then `shell.asm`, and jumps `START_FIRMWARE →
 START_SHELL`. `shell.asm` is the trunk and `#include`s the outsourced units (`options selectfile
-dirbrowse vdrives crts-and-roms filters gencfg whs menu screen keyboard tools coreinfo strings`;
+dirbrowse vdrives crts-and-roms filters gencfg whs menu screen shortcuts keyboard tools coreinfo strings`;
 `llist.asm` is pulled in transitively by `dirbrowse.asm`, not by `shell.asm` directly).
 `make_rom.sh` **auto-generates** `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm` from the
 VDRIVES/CRTROM counts in `CORE/vhdl/globals.vhd` (they say "DO NOT MANUALLY EDIT"). It also generates
@@ -462,13 +463,14 @@ discipline; `R8=0` conventionally means "default/OK"):
 | `OSM_SEL_PRE` | hook before a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
 | `OSM_SEL_POST` | hook after a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
 | `HANDLE_CORE_IO` | time slice for background tasks of the core, for example write-back caches | `shell.asm` (`HANDLE_IO`) |
+| `SC_KEY` | what the keyboard shortcuts F9 to F14 do; in `shortcut_keys.asm` | `shortcuts.asm` (`SC$MAIN`) |
 | `CUSTOM_MSG` | supply a custom message string for a browser situation | `selectfile.asm` |
 
 > Note: `START_FIRMWARE` (`m2m-rom.asm:43`) is the hook a core could use to replace the Shell entirely,
 > and the place to initialize variables that `HANDLE_CORE_IO` needs.
 
 **Behavior worth knowing.** Startup inits libraries in a strict order (`SCR$INIT`, `FRAME_FULLSCR`,
-`VD_INIT`, `CRTROM_INIT`, `KEYB$INIT`, `HELP_MENU_INIT`, `CRTROM_AUTOLOAD`); `RP_SYSTEM_START` must run
+`VD_INIT`, `CRTROM_INIT`, `KEYB$INIT`, `SC$INIT`, `HELP_MENU_INIT`, `CRTROM_AUTOLOAD`); `RP_SYSTEM_START` must run
 *after* `HELP_MENU_INIT` (menu defaults must already populate `M2M$CFM_DATA`). Settings load if
 `config.vhd`'s `SAVE_SETTINGS` is true and the on-SD file exists and matches `OPTM_SIZE`; otherwise
 factory defaults from `OPTM_G_STDSEL`. Write-back (`FLUSH_CACHE`) is deliberately lazy/iterated

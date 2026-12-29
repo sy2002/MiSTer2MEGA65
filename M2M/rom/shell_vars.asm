@@ -13,6 +13,7 @@
 #include "screen_vars.asm"
 
 #include "menu_vars.asm"
+#include "shortcuts_vars.asm"
 
 ; reset handling
 WELCOME_SHOWN   .BLOCK 1                        ; we need to trust that this
@@ -163,6 +164,24 @@ VDRIVES_FLUSH_L .BLOCK  VDRIVES_MAX
 VDRIVES_ITERSIZ .BLOCK  VDRIVES_MAX
 VDRIVES_FL_4K   .BLOCK  VDRIVES_MAX
 VDRIVES_FL_OFS  .BLOCK  VDRIVES_MAX
+
+; Mount handling, see HANDLE_MOUNTING in shell.asm:
+;
+; OPTM_DIRECT:      Non-zero: HANDLE_MOUNTING leaves the OSM hidden on every
+;                   exit path instead of showing the menu again (keyboard
+;                   shortcuts that open the file browser), and so does
+;                   HANDLE_HELP after a help page. VD_INIT zeroes it.
+; HM_KEYREAD:       Non-zero: HANDLE_MOUNTING waited for a key of the user
+;                   (file browser, error window), or WHS_SHOW_PAGES did (help
+;                   page). SC$SESSION clears it before the invisible menu
+;                   session of a keyboard shortcut. At the
+;                   end of such a session HELP_MENU waits before it reconnects
+;                   the keyboard to the core only if it is set, so that the
+;                   last key of the user does not reach the core. Not
+;                   initialized: it only matters between SC$SESSION and the
+;                   end of HELP_MENU.
+OPTM_DIRECT     .BLOCK  1
+HM_KEYREAD      .BLOCK  1
 
 ; System to handle manually and automatically loaded cartridges and ROMs
 ; See also globals.vhd: There are multiple types of "byte streaming devices"

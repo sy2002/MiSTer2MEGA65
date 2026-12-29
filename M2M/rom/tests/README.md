@@ -48,6 +48,11 @@ python3 run_tests.py --list           # what there is
 | `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
 | `menu-nav` | `menu_nav_test.asm`, `menu_nav_test.py`, `menu_model.py` | the navigation of `menu.asm`: scripts press keys and look where the cursor lands, which line is highlighted and what is selected |
 | `menu-keys` | `menu_keys_test.asm`, `menu_keys_test.py` | `OPT_MENU_GETKEY` of `options.asm` translates the keys of the MEGA65 for the menu and ignores all others |
+| `shortcuts` | `shortcuts_test.asm`, `shortcuts_test.py`, `menu_model.py` | `shortcuts.asm`: the keys F9 to F14, key repeat, messages, saving a while later, and menu lines that are selected while the menu is invisible |
+| `shortcut-actions` | `shortcut_keys_test.asm`, `shortcut_keys_test.py` | what these keys do in the demo core (`CORE/m2m-rom/shortcut_keys.asm`). When you change the keys, change this test as well |
+| `main-loop` | `main_loop_test.asm`, `main_loop_test.py` | the main loop of `shell.asm` offers each key to the shortcuts and then to the menu, and the variables of `HANDLE_MOUNTING` are zero at the start |
+| `menu-update` | `menu_update_test.asm`, `menu_update_test.py` | the menu follows when the core unmounts a drive or loads a ROM, and it is only drawn when it is visible |
+| `mounting` | `mounting_test.asm`, `mounting_test.py` | `HANDLE_MOUNTING` of `shell.asm`: what happens after the user has selected the line of a drive or of a ROM, with all errors on the way |
 | `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core |
 | `handle-io` | `handle_io_test.asm`, `handle_io_test.py` | `HANDLE_IO` of `shell.asm` notices a new SD card, calls the core and serves no, three or fifteen virtual drives |
 | `optm-deps` | `optm_deps_test.asm`, `optm_deps_test.py`, `menu_model.py` | `optm_deps.asm` finds wrong dependencies of menu lines and knows which lines are visible |
@@ -57,7 +62,7 @@ python3 run_tests.py --list           # what there is
 | `drive-block` | `drive_block_test.asm`, `drive_block_test.py` | `HANDLE_DRV_RD` and `HANDLE_DRV_WR` of `shell.asm` move a block to a virtual drive and back without damage |
 | `system-start` | `system_start_test.asm`, `system_start_test.py` | `START_SHELL` of `shell.asm` with `RP_SYSTEM_START` of `gencfg.asm`: when the core leaves the reset and when it sees keyboard and joysticks, as `config.vhd` says |
 | `fatal` | `fatal_test.asm`, `fatal_test.py` | `FATAL` and `FATAL_IDX` of `shell.asm` print a complete error message, and no message of the Shell or the core repeats a line that the Shell adds itself |
-| `rosm-save` | `rosm_save_test.asm`, `rosm_save_test.py` | `ROSM_SAVE` of `options.asm` does not save the settings while one of up to 15 virtual drives has unsaved data, and it always comes to an end |
+| `rosm-save` | `rosm_save_test.asm`, `rosm_save_test.py` | `ROSM_SAVE` of `options.asm` does not save the settings while one of up to 15 virtual drives has unsaved data, and it always comes to an end. A keyboard shortcut can force it to save |
 
 `dirbrowse` does not test every order. The browser compares two names that are
 numbers by their length and all other names by their characters, and these rules

@@ -323,6 +323,9 @@ OSM_SEL_POST    XOR     R9, R9
 SUBMENU_SUMMARY XOR     R8, R8
                 RET
 
+; There are no keyboard shortcuts
+SC$IN_SESSION   HALT
+
 ; No help lines and no ROMs: Carry = 0
 HANDLE_HELP
 CRTROM_ACTIVE

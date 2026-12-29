@@ -72,6 +72,46 @@
     "timeout": 60
   },
   {
+    "name": "shortcuts",
+    "about": "F9 to F14 run menu actions while the menu is closed",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 shortcuts_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "shortcut-actions",
+    "about": "What F9 to F14 do in the demo core",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 shortcut_keys_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "main-loop",
+    "about": "The Shell starts the shortcuts and calls them in its main loop",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 main_loop_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-update",
+    "about": "The menu follows when a drive or a ROM changes in the background",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_update_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "mounting",
+    "about": "Mount a disk image or load a ROM: file browser, errors, SD card",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 mounting_test.py",
+    "timeout": 60
+  },
+  {
     "name": "load-image",
     "about": "A disk image is loaded completely and its type reaches the drive",
     "groups": ["gate"],
@@ -145,7 +185,7 @@
   },
   {
     "name": "rosm-save",
-    "about": "Closing the menu asks every virtual drive for unsaved data",
+    "about": "Saving the settings waits for unsaved data of the virtual drives",
     "groups": ["gate"],
     "needs": ["qnice", "cc"],
     "run": "python3 rosm_save_test.py",

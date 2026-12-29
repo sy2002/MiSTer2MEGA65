@@ -18,6 +18,9 @@
 ; and an array of RAM buffers for the disk images
 VD_INIT         SYSCALL(enter, 1)
 
+                MOVE    OPTM_DIRECT, R0         ; HANDLE_MOUNTING: show the
+                MOVE    0, @R0                  ; menu at the end
+
                 ; initialize the double-indirectly located file handles for
                 ; the virtual drive system
                 MOVE    HNDL_VD_FILES, R8

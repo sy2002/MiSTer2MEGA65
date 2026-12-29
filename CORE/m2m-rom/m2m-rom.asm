@@ -204,6 +204,13 @@ OSM_SEL_PRE     INCRB
 HANDLE_CORE_IO  RET
 
 ; ----------------------------------------------------------------------------
+; Core specific callback functions: Keyboard shortcuts
+; ----------------------------------------------------------------------------
+
+; The callback function SC_KEY and the actions of the keys F9 to F14
+#include "shortcut_keys.asm"
+
+; ----------------------------------------------------------------------------
 ; Core specific callback functions: Custom messages
 ; ----------------------------------------------------------------------------
 

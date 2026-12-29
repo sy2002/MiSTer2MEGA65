@@ -82,10 +82,15 @@ _HH_7           ADD     M2M$WHS_HELP_INDEX, R1
 
                 ; step 4: show the menu again and clean it up: the help menu
                 ; item can never be selected, so we need to "hack" the toggle
-                ; mechanism of single-select menu items
+                ; mechanism of single-select menu items.
+                ; In the invisible session of a keyboard shortcut the menu
+                ; stays hidden (OPTM_DIRECT, see shell_vars.asm)
+                MOVE    OPTM_DIRECT, R8
+                CMP     0, @R8
+                RBRA    _HH_8, !Z
                 RSUB    OPTM_SHOW, 1            
                 RSUB    SCR$OSM_O_ON, 1
-                MOVE    R2, R8
+_HH_8           MOVE    R2, R8
                 XOR     R9, R9
                 RSUB    OPTM_SET, 1
                 RBRA    _HH_C1, 1
@@ -147,7 +152,8 @@ WHS_SHOW_PAGES  SYSCALL(enter, 1)
                 XOR     R1, R1                  ; R1: current page id
 
                 RSUB    SCR$OSM_M_ON, 1         ; switch on main OSM
-
+                MOVE    HM_KEYREAD, R2          ; keys are read below (see
+                MOVE    1, @R2                  ; shell_vars.asm)
 
                 ; clear screen and draw frame (changes QNICE device registers)
 _WHS_SP_0       RSUB    FRAME_FULLSCR, 1

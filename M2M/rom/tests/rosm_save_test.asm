@@ -8,7 +8,10 @@
 ;
 ; The program tries all numbers of drives: with no unsaved data, and with unsaved
 ; data in exactly one of them. "SAVE" means that ROSM_SAVE goes on and looks for
-; changes, "WAIT" that it does not.
+; changes, "WAIT" that it does not. It does all of this a second time with
+; ROSM_FORCE, which keyboard shortcuts use: "FORCED" means that ROSM_SAVE opens
+; the config file without looking for changes. The number behind it is
+; ROSM_FORCE after the call.
 ;
 ; rosm_save_test.py cuts ROSM_SAVE out of options.asm, runs this program and
 ; judges what it prints:
@@ -27,8 +30,11 @@
 TB_DRIVES       MOVE    VDRIVES_NUM, R2
                 MOVE    R0, @R2
                 MOVE    0xFFFF, R1              ; R1: dirty drive, FFFF = none
-TB_DIRTY        MOVE    DIRTY, R2
+TB_DIRTY        XOR     R3, R3                  ; R3: 1 = a shortcut forces it
+TB_FORCE        MOVE    DIRTY, R2
                 MOVE    R1, @R2
+                MOVE    ROSM_FORCE, R2
+                MOVE    R3, @R2
                 MOVE    SAVES, R2
                 MOVE    0, @R2
                 MOVE    READS, R2
@@ -36,7 +42,8 @@ TB_DIRTY        MOVE    DIRTY, R2
 
                 RSUB    ROSM_SAVE, 1
 
-                MOVE    R0, R8                  ; "<drives> <dirty> <result>"
+                MOVE    R0, R8                  ; "<drives> <dirty> <result>
+                                                ; <ROSM_FORCE>"
                 SYSCALL(puthex, 1)
                 MOVE    STR_BLANK, R8
                 SYSCALL(puts, 1)
@@ -46,10 +53,18 @@ TB_DIRTY        MOVE    DIRTY, R2
                 MOVE    SAVES, R2
                 CMP     1, @R2
                 RBRA    TB_RESULT, Z
+                MOVE    STR_FORCED, R8
+                CMP     2, @R2
+                RBRA    TB_RESULT, Z
                 MOVE    STR_WAIT, R8
 TB_RESULT       SYSCALL(puts, 1)
+                MOVE    ROSM_FORCE, R2
+                MOVE    @R2, R8
+                SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
 
+                XOR     1, R3
+                RBRA    TB_FORCE, !Z
                 ADD     1, R1
                 CMP     R0, R1
                 RBRA    TB_DIRTY, !Z
@@ -85,11 +100,21 @@ ROSM_CHANGES    INCRB
                 AND     0xFFFB, SR              ; clear Carry
                 RET
 
-FATAL           HALT
+; The first access to the config file. It fails, so that the test ends here
+TB_SEEK         INCRB
+                MOVE    SAVES, R0
+                ADD     2, @R0
+                DECRB
+                MOVE    1, R9
+                RET
+
+FATAL           SYSCALL(leave, 1)               ; back to the caller of
+                RET                             ; ROSM_SAVE
 
 STR_BLANK       .ASCII_W " "
-STR_SAVE        .ASCII_W " SAVE"
-STR_WAIT        .ASCII_W " WAIT"
+STR_SAVE        .ASCII_W " SAVE "
+STR_FORCED      .ASCII_W " FORCED "
+STR_WAIT        .ASCII_W " WAIT "
 STR_ENDLESS     .ASCII_W "ENDLESS LOOP\n"
 
 LOG_STR_CFG_NO  .DW 0
@@ -102,6 +127,7 @@ OPTM_ICOUNT     .DW 0
 
 #include "rosm_save_code.asm"
 
+ROSM_FORCE      .BLOCK 1
 VDRIVES_NUM     .BLOCK 1
 DIRTY           .BLOCK 1
 SAVES           .BLOCK 1
