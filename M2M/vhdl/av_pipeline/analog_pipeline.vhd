@@ -21,7 +21,10 @@ entity analog_pipeline is
       G_FONT_DX               : natural;
       G_FONT_DY               : natural;
       -- Optional sync-pulse reshaping for analog VGA Standard mode.
-      G_VGA_STD_SYNC          : vga_sync_reshaper_cfg_t := C_VGA_SYNC_RESHAPER_OFF
+      G_VGA_STD_SYNC          : vga_sync_reshaper_cfg_t := C_VGA_SYNC_RESHAPER_OFF;
+      -- How the scandoubler doubles the lines: true = plain line doubler, needs a video_clk_i of
+      -- at least 2 x the pixel rate; false = MiSTer's Hq2x, needs at least 4 x.
+      G_VGA_LINEDOUBLER       : boolean
    );
    port (
       -- Input from Core (video and audio)
@@ -102,6 +105,9 @@ architecture synthesis of analog_pipeline is
    signal sync_reshape_en    : std_logic;
 
    component video_mixer is
+      generic (
+         LINEDOUBLER : integer := 0
+      );
       port (
          CLK_VIDEO   : in  std_logic;
          CE_PIXEL    : out std_logic;
@@ -140,6 +146,9 @@ begin
    --------------------------------------------------------------------------------------------------
 
    i_video_mixer : video_mixer
+      generic map (
+         LINEDOUBLER => boolean'pos(G_VGA_LINEDOUBLER)
+      )
       port map (
          CLK_VIDEO   => video_clk_i,
          CE_PIXEL    => open,

@@ -68,6 +68,17 @@ constant VGA_DY               : natural := 576;
 --    make_vga_sync_reshaper_cfg(C_VGA_SYNC_DMT_640X480_60, CORE_CLK_SPEED);
 constant VGA_STD_SYNC         : vga_sync_reshaper_cfg_t := C_VGA_SYNC_RESHAPER_OFF;
 
+-- How the scandoubler makes 31 kHz lines out of the core's 15 kHz lines (only used while
+-- qnice_scandoubler_o is high):
+--    true  = plain line doubler: shows every line twice. It needs a video clock of at least two
+--            times the pixel rate of video_ce_o, a regular video_ce_o (also during the vertical
+--            blanking), and at most 1023 visible pixels per line.
+--    false = MiSTer's Hq2x: needs a video clock of at least four times the pixel rate, otherwise
+--            pixels get lost, at most 768 visible pixels per line, and five to eight block RAMs.
+--            The picture is the same as long as nobody switches on its smoothing filter (port hq2x
+--            in analog_pipeline.vhd).
+constant VGA_LINEDOUBLER      : boolean := true;
+
 -- Optional digital HDMI output fitting. UNCROPPED is selected while the
 -- core's qnice_zoom_crop_o signal is low; CROPPED is selected while it is
 -- high. The aspect presets describe the intended physical picture shape, so

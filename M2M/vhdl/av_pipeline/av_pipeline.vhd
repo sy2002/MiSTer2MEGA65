@@ -32,7 +32,9 @@ entity av_pipeline is
       -- Optional digital HDMI output fitting.
       G_HDMI_VIEW             : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY;
       -- The two windows of the zoomed-in view.
-      G_ZOOM_WINDOWS          : zoom_windows_t
+      G_ZOOM_WINDOWS          : zoom_windows_t;
+      -- Analog VGA scandoubler: true = plain line doubler, false = MiSTer's Hq2x.
+      G_VGA_LINEDOUBLER       : boolean
    );
    port (
       -- From CORE
@@ -422,7 +424,8 @@ begin
          G_FONT_FILE             => G_FONT_FILE,
          G_FONT_DX               => G_FONT_DX,
          G_FONT_DY               => G_FONT_DY,
-         G_VGA_STD_SYNC          => G_VGA_STD_SYNC
+         G_VGA_STD_SYNC          => G_VGA_STD_SYNC,
+         G_VGA_LINEDOUBLER       => G_VGA_LINEDOUBLER
       )
       port map (
          -- Input from Core (video and audio)

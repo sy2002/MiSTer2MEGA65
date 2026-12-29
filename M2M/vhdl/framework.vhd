@@ -1064,7 +1064,8 @@ begin
          G_FONT_DY               => FONT_DY,
          G_VGA_STD_SYNC          => VGA_STD_SYNC,
          G_HDMI_VIEW             => HDMI_VIEW,
-         G_ZOOM_WINDOWS          => HDMI_ZOOM_WINDOWS
+         G_ZOOM_WINDOWS          => HDMI_ZOOM_WINDOWS,
+         G_VGA_LINEDOUBLER       => VGA_LINEDOUBLER
       )
       port map (
          -- Input from Core

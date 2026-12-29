@@ -188,17 +188,13 @@ The scandoubler stores a line of the core and sends it twice in the time of one 
 | | Plain line doubler (`true`, the default) | MiSTer's Hq2x (`false`) |
 | --- | --- | --- |
 | Video clock | at least 2 cycles per pixel | at least 4 cycles per pixel |
+| Visible pixels in a line | at most 1,023 | at most 768 |
 | Memory | LUTs, the small memory cells of the logic | five to eight block RAMs, the large memory cells of the FPGA (see [Memory](memory.md)) |
 | What it can do in addition | nothing | a filter that smooths edges. It is switched off (`hq2x => '0'` in `analog_pipeline.vhd`) |
 
 As long as the filter is off, both show the same picture. The difference matters for a machine with fast pixels. The Amiga has a clock of 28.4 MHz, and in its high resolution a pixel takes two cycles. Hq2x takes only every second pixel then and shows it twice. The sign of this fault is that every second column is missing in the mode `Standard`, while HDMI and the 15 kHz modes are perfect, because they do not use the scandoubler.
 
-The plain line doubler has limits of its own:
-
-- `video_ce_o` has to be regular, and it must not stop during the vertical blanking, because the doubler measures the length of a pixel there.
-- A line has at most 1,024 pixels, the horizontal blanking included.
-
-A core that cannot keep these two rules sets `VGA_LINEDOUBLER` to `false`.
+The plain line doubler has a rule of its own: `video_ce_o` has to be regular, and it must not stop during the vertical blanking, because the doubler measures the length of a pixel there. A core that cannot keep this rule sets `VGA_LINEDOUBLER` to `false`.
 
 ### Wrong colors on a PC monitor: the sync pulses
 

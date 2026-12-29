@@ -289,7 +289,8 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
 `M2M/vhdl/av_pipeline/av_pipeline.vhd` splits it into **two simultaneous outputs**:
 
 - **Analog VGA** (`analog_pipeline.vhd`): optional MiSTer **scandoubler** (`hq2x` and gamma are
-  disabled here), OSM overlay, optional composite sync; RGB forced to 0 during blanking (MEGA65
+  disabled here; `VGA_LINEDOUBLER` in `globals.vhd` selects a plain line doubler or MiSTer's Hq2x),
+  OSM overlay, optional composite sync; RGB forced to 0 during blanking (MEGA65
   VDAC requirement); output registers clock on `falling_edge(video_clk)` for a clean sample. The
   optional `vga_sync_reshaper.vhd` can replace only the Standard-mode HS/VS pulse widths and
   polarities after the analog/digital split. Core porters select its record-valued
