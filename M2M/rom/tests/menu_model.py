@@ -17,7 +17,7 @@ OPEN = 0xC000           # opens a submenu: OPTM_G_SUBMENU
 CLOSE = 0xC0FF          # closes it: OPTM_G_SUBMENU + OPTM_G_CLOSE
 QUIT = 0x00FF           # closes the menu
 
-KEY_UP, KEY_DOWN, KEY_SELECT, KEY_CLOSE, KEY_SELALT, KEY_MENUUP = 1, 2, 3, 4, 5, 6
+KEY_UP, KEY_DOWN, KEY_SELECT, KEY_CLOSE, KEY_SELALT, KEY_MENUUP, KEY_FIRST, KEY_LAST = 1, 2, 3, 4, 5, 6, 7, 8
 REDRAW = 0x8000         # added to a key: the menu is drawn anew in the background
 CORE = 0x4000           # no key: the core sets a line in the background
 
@@ -263,6 +263,11 @@ class Session:
             if words[self.cursor] & 0x8000 and self.selectable(self.cursor):
                 return
 
+    def jump(self, lines):
+        """To the first of these lines that is visible and can be selected."""
+        words = self.structure()["words"]
+        self.cursor = next(i for i in lines if words[i] & 0x8000 and self.selectable(i))
+
     def leave(self):
         now = self.structure()
         self.level, self.cursor = now["parent"], now["opener"]
@@ -353,6 +358,10 @@ class Session:
                 self.move(-1)
             elif key == KEY_DOWN:
                 self.move(1)
+            elif key == KEY_FIRST:
+                self.jump(range(len(self.groups)))
+            elif key == KEY_LAST:
+                self.jump(reversed(range(len(self.groups))))
             elif key == KEY_CLOSE or key == KEY_MENUUP and self.level == 0:
                 closed = True
             elif key == KEY_MENUUP:

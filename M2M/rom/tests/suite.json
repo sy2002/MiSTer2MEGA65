@@ -64,6 +64,14 @@
     "timeout": 60
   },
   {
+    "name": "menu-keys",
+    "about": "The keys of the menu reach the menu engine",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_keys_test.py",
+    "timeout": 60
+  },
+  {
     "name": "load-image",
     "about": "A disk image is loaded completely and its type reaches the drive",
     "groups": ["gate"],

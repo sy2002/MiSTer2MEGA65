@@ -47,6 +47,7 @@ python3 run_tests.py --list           # what there is
 | `polyphase` | `polyphase_test.asm`, `polyphase_test.exp` | `M2M$LOAD_POLYPHASE` of `tools.asm` copies a pair of filters into the scaler |
 | `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
 | `menu-nav` | `menu_nav_test.asm`, `menu_nav_test.py`, `menu_model.py` | the navigation of `menu.asm`: scripts press keys and look where the cursor lands, which line is highlighted and what is selected |
+| `menu-keys` | `menu_keys_test.asm`, `menu_keys_test.py` | `OPT_MENU_GETKEY` of `options.asm` translates the keys of the MEGA65 for the menu and ignores all others |
 | `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core |
 | `handle-io` | `handle_io_test.asm`, `handle_io_test.py` | `HANDLE_IO` of `shell.asm` notices a new SD card, calls the core and serves no, three or fifteen virtual drives |
 | `optm-deps` | `optm_deps_test.asm`, `optm_deps_test.py`, `menu_model.py` | `optm_deps.asm` finds wrong dependencies of menu lines and knows which lines are visible |

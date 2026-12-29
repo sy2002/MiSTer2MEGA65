@@ -8,8 +8,8 @@ has to happen.
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
-from menu_model import (CORNERS, DRIVES, KEY_CLOSE, KEY_DOWN, KEY_MENUUP, KEY_SELALT, KEY_SELECT, KEY_UP, REDRAW,
-                        SAMPLE, SINGLE, Session, Stopped, items, source, table, words)
+from menu_model import (CORNERS, DRIVES, KEY_CLOSE, KEY_DOWN, KEY_FIRST, KEY_LAST, KEY_MENUUP, KEY_SELALT, KEY_SELECT,
+                        KEY_UP, REDRAW, SAMPLE, SINGLE, Session, Stopped, items, source, table, words)
 from testbed import compare, report, run
 
 
@@ -204,6 +204,60 @@ def already():
     return s
 
 
+def first_last():
+    """Cursor left and right go to the first and to the last line."""
+    s = Session(SAMPLE)
+    s.press(KEY_LAST)
+    s.at(0, " Close Menu")
+    s.press(KEY_LAST)                               # it is there already
+    s.at(0, " Close Menu")
+    s.press(KEY_FIRST)                              # skips title and separator
+    s.at(0, " Drive 8: %s")
+    s.press(KEY_FIRST)
+    s.at(0, " Drive 8: %s")
+    s.go(KEY_DOWN, " Volume: %s")                   # from the middle
+    s.press(KEY_FIRST)
+    s.at(0, " Drive 8: %s")
+    s.go(KEY_DOWN, " Display: %s")
+    s.press(KEY_SELECT, KEY_LAST)                   # stays inside of the submenu
+    s.at(1, " Back from display")
+    s.press(REDRAW | KEY_FIRST)
+    s.at(1, " 16:9")
+    s.go(KEY_DOWN, " Filter: %s")
+    s.press(KEY_SELECT, KEY_DOWN, KEY_LAST)         # and of the one in there
+    s.at(2, " Back from filter")
+    s.press(KEY_FIRST)
+    s.at(2, " Sharp")
+    s.press(KEY_SELECT, KEY_MENUUP, KEY_MENUUP, KEY_MENUUP)
+    return s
+
+
+def first_hidden():
+    """The first line is hidden, then it is visible, and so is a later one."""
+    s = Session(DRIVES)
+    s.press(KEY_LAST, KEY_FIRST)
+    s.at(0, " Drives: %s")
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " A is an image")
+    s.press(KEY_SELECT, KEY_LAST)
+    s.at(1, " Back from drives")
+    s.press(KEY_FIRST)
+    s.at(1, " One drive")
+    s.press(KEY_MENUUP, KEY_LAST, KEY_FIRST)
+    s.at(0, " A: %s")
+    s.go(KEY_UP, " Display: %s")
+    s.press(KEY_SELECT, KEY_LAST, KEY_FIRST)
+    s.at(2, " 50 Hz")
+    s.press(KEY_MENUUP)
+    s.go(KEY_UP, " Turbo")
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " Display: %s")
+    s.press(KEY_SELECT, KEY_LAST, KEY_FIRST)
+    s.at(2, " 60 Hz")
+    s.press(KEY_CLOSE)
+    return s
+
+
 def forbidden():
     """The core deselects an item of a group, although it is not selected. This
     is a mistake, so it stops the core. No script can follow after this one."""
@@ -217,7 +271,7 @@ def forbidden():
     raise AssertionError("this has to be an error")
 
 
-SCRIPTS = [sample, corners, drives, turbo, core, mother, background, already, forbidden]
+SCRIPTS = [sample, corners, first_last, drives, turbo, first_hidden, core, mother, background, already, forbidden]
 
 
 def test():
