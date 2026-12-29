@@ -6,5 +6,21 @@
     "needs": [],
     "run": "python3 run_tests_test.py",
     "timeout": 60
+  },
+  {
+    "name": "firmware-carry",
+    "about": "No 32-bit addition in the firmware loses its carry",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 ../check_firmware.py",
+    "timeout": 30
+  },
+  {
+    "name": "check-firmware",
+    "about": "check_firmware.py finds additions that lose their carry",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 check_firmware_test.py",
+    "timeout": 60
   }
 ]
