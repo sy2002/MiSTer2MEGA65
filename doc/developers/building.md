@@ -512,6 +512,8 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | `CORE/build_all.sh` | `build-all` | 9 seconds | runs the script with a program that only acts like Vivado, and compares every form of the summary |
 | `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, a clock, a constraint file | `build-tcl` | 3 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, and compares the gates with the constraint files and with `CORE/vhdl/clk.vhd` |
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |
+| a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board |
+| a Verilog file, or a file list | `project-verilog` | less than a second, needs `iverilog` | reads every Verilog file of the projects |
 | `CORE/m2m-rom/make_rom.sh` | `make-rom` | 10 to 15 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse |
 | `M2M/tools/make_filter_rom.sh`, `M2M/video_filters/convert.py`, a filter table | `video-filters` | 2 seconds | makes the tables of the folder again and compares them, collects them for the block RAM, and tries wrong tables that both tools have to refuse |
 

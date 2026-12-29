@@ -19,7 +19,7 @@ CORE/CORE-R*.xpr:
   the Xilinx libraries. This finds a new file that is missing in all projects.
 
 What it does not see: a file that only Verilog files use, and constraint or Tcl files that
-are missing in all projects.
+are missing in all projects. check_sources.py finds the missing Verilog files.
 
 The board list has one file per line: the boards, separated by commas, and the path from the
 root of the repository. "#" starts a comment. The list of the template is
@@ -146,7 +146,7 @@ def units_of(source, root):
         if extension in (".vhd", ".vhdl"):
             code = cut_entity.blank_comments(text).lower()
             units = set(re.findall(r"^\s*(?:entity|package|configuration|context)\s+(\w+)\s+(?:is|of)\b", code, re.M))
-            used = set(re.findall(r"\b(?:entity|use|configuration|context)\s+work\.(\w+)", code))
+            used = set(re.findall(r"(?<![\w.])work\.(\w+)", code))
             components = {i.unit for i in vhdl_reader.instances(code) if i.kind == "component"}
         else:
             units = set(re.findall(r"^\s*(?:module|package)\s+(?:automatic\s+)?(\w+)", text.lower(), re.M))

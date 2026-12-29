@@ -15,7 +15,7 @@ A script that compares `CORE/CORE-R3.xpr` to `CORE-R6.xpr` in less than a second
 - a design source that synthesis does not use, or that somebody has disabled,
 - a wrong top unit.
 
-It does not find a file that only Verilog files use and that is missing in all projects.
+It does not find a file that only Verilog files use and that is missing in all projects. `check_sources.py` does, see `tool-source-check.md`.
 
 ## Who needs it
 

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "check-sources",
+    "about": "check_sources.py finds each mistake in a small repository, with nvc",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_check_sources.py nvc",
+    "timeout": 120
+  },
+  {
+    "name": "check-sources-verilog",
+    "about": "check_sources.py finds each mistake in a small repository, with Icarus Verilog",
+    "groups": ["gate"],
+    "needs": ["iverilog"],
+    "run": "python3 test_check_sources.py iverilog",
+    "timeout": 60
+  },
+  {
+    "name": "check-sources-ghdl",
+    "about": "check_sources.py finds each mistake in a small repository, with GHDL",
+    "groups": ["long"],
+    "needs": ["ghdl"],
+    "run": "python3 test_check_sources.py ghdl",
+    "timeout": 120
+  }
+]

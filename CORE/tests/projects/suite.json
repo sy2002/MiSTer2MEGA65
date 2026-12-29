@@ -1,8 +1,34 @@
-{
-  "name": "vivado-projects",
-  "about": "The Vivado projects of all boards list the same files, and nothing is missing in them",
-  "groups": ["gate"],
-  "needs": [],
-  "run": "python3 ../../../M2M/tools/check_xpr.py boards.txt",
-  "timeout": 60
-}
+[
+  {
+    "name": "vivado-projects",
+    "about": "The Vivado projects of all boards list the same files, and nothing is missing in them",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 ../../../M2M/tools/check_xpr.py boards.txt",
+    "timeout": 60
+  },
+  {
+    "name": "project-vhdl",
+    "about": "nvc analyzes every VHDL file of the projects and elaborates the design of each board",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 ../../../M2M/tools/check_sources.py unchecked.txt --tool nvc",
+    "timeout": 120
+  },
+  {
+    "name": "project-vhdl-ghdl",
+    "about": "GHDL analyzes every VHDL file of the projects",
+    "groups": ["long"],
+    "needs": ["ghdl"],
+    "run": "python3 ../../../M2M/tools/check_sources.py unchecked.txt --tool ghdl",
+    "timeout": 300
+  },
+  {
+    "name": "project-verilog",
+    "about": "Icarus Verilog reads every Verilog file of the projects",
+    "groups": ["gate"],
+    "needs": ["iverilog"],
+    "run": "python3 ../../../M2M/tools/check_sources.py unchecked.txt --tool iverilog",
+    "timeout": 60
+  }
+]
