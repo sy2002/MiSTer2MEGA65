@@ -24,10 +24,11 @@ FLAGS = ["--std=08", "-frelaxed", "-P."]
 PACKAGES = ["M2M/QNICE/vhdl/tools.vhd", "M2M/vhdl/controllers/HDMI/types_pkg.vhd",
             "M2M/vhdl/av_pipeline/video_modes_pkg.vhd", "M2M/vhdl/QNICE/qnice_globals.vhd"]
 
-# the entities of the input path, with the files that they need
+# the entities of the input path, with the files that they need, in the order of their dependencies
 REAL = {"qnice_wrapper": ["qnice_wrapper.vhd"],
         "cdc_stable": ["cdc_stable.vhd"],
-        "debouncer": ["debounce.vhd", "amiga_mouse.vhd", "debouncer.vhd"]}
+        "debouncer": ["debounce.vhd", "amiga_mouse.vhd", "debouncer.vhd"],
+        "reset_manager": ["reset_manager.vhd"]}
 
 
 def fail(text):
@@ -123,8 +124,9 @@ def run(work, joy_filter):
 
     children = children_of(framework) + children_of(files["qnice_wrapper"])
     sources = [os.path.join(ROOT, name) for name in PACKAGES]
-    # a core clock of 20 MHz makes the simulation faster
-    sources += [globals_with(work, CORE_CLK_SPEED="20_000_000", JOY_FILTER=joy_filter),
+    # A core clock of 20 MHz makes the simulation faster. The reset manager counts milliseconds of a board
+    # clock of 200 kHz, but it gets 100 MHz: a long press of the reset button takes 3 ms instead of 1.5 s.
+    sources += [globals_with(work, CORE_CLK_SPEED="20_000_000", BOARD_CLK_SPEED="200_000", JOY_FILTER=joy_filter),
                 os.path.join(HERE, "input_path_pkg.vhd")]
     for child in sorted(set(children) - set(REAL)):
         sources.append(write(os.path.join(work, child + ".vhd"), cut_entity.cut(read(files[child]), child)))

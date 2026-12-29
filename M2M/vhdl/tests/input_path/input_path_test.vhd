@@ -15,6 +15,8 @@
 --    During the reset of the core the board pulls nothing.
 --  * Amiga mouse: a mouse at each connector moves the paddle values of the right port, its lines do not
 --    look like a joystick, and its button is a right click while the MEGA key is held.
+--  * reset button: a short press resets the core only, a long press both. While the core reports unsaved
+--    data, a short press does nothing.
 --
 -- run.py completes the port map of framework: inputs that are not named here get '0'.
 --
@@ -45,6 +47,11 @@ architecture sim of input_path_test is
    signal main_rst      : std_logic := '1';
    signal qnice_clk     : std_logic;
 
+   signal board_clk     : std_logic := '0';
+   signal button_active : boolean   := false;                                -- the clock runs only when needed
+   signal button_n      : std_logic := '1';
+   signal prevent       : std_logic := '0';
+   signal resets        : std_logic_vector(1 downto 0);                       -- m2m, core
    signal main_reset    : std_logic;
    signal main_pause    : std_logic;
    signal main_osm      : std_logic_vector(G_OSM_BITS - 1 downto 0);
@@ -70,13 +77,19 @@ architecture sim of input_path_test is
 
 begin
 
-   main_clk <= not main_clk after C_MAIN_HALF when running;
+   main_clk  <= not main_clk after C_MAIN_HALF when running;
+   board_clk <= not board_clk after 5 ns when running and button_active else '0';
 
    i_framework : entity work.framework
       generic map (
          G_BOARD => "MEGA65_R6"
       )
       port map (
+         clk_i                => board_clk,
+         reset_n_i            => button_n,
+         main_reset_m2m_o     => resets(1),
+         main_reset_core_o    => resets(0),
+         main_prevent_reset_i => prevent,
          qnice_clk_o          => qnice_clk,
          main_clk_i           => main_clk,
          main_rst_i           => main_rst,
@@ -330,6 +343,26 @@ begin
                rclick     <= "00";
             end loop;
          end loop;
+      end if;
+
+      if not G_JOY_FILTER then
+         report "reset button";
+         button_active <= true;
+         wait for 0.3 ms;                                          -- the reset after power-on
+         for p in std_logic range '0' to '1' loop
+            prevent <= p;
+            wait for 1 us;
+            assert resets = "00" report "reset button: a reset without a press" severity failure;
+            button_n <= '0';
+            wait for 1 ms;
+            assert resets = std_logic_vector'('0' & (not p))
+               report "reset button: a short press gives " & to_string(resets) & ", unsaved data " & to_string(p) severity failure;
+            wait for 2.2 ms;
+            assert resets = "11" report "reset button: a long press gives " & to_string(resets) severity failure;
+            button_n <= '1';
+            wait for 0.3 ms;
+         end loop;
+         button_active <= false;
       end if;
 
       report "input_path_test: done";

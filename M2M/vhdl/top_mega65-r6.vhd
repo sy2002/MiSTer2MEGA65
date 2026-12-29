@@ -277,6 +277,7 @@ architecture synthesis of mega65_r6 is
 
    signal main_reset_m2m         : std_logic;
    signal main_reset_core        : std_logic;
+   signal main_prevent_reset     : std_logic;
 
    -- keyboard handling (incl. drive led)
    signal main_key_num           : integer range 0 to 79;
@@ -648,6 +649,7 @@ begin
       main_qnice_pause_o      => main_qnice_pause,
       main_reset_m2m_o        => main_reset_m2m,
       main_reset_core_o       => main_reset_core,
+      main_prevent_reset_i    => main_prevent_reset,
       main_key_num_o          => main_key_num,
       main_key_pressed_n_o    => main_key_pressed_n,
       main_capslock_n_o       => main_capslock_n,
@@ -836,6 +838,7 @@ begin
          -- reset button. Do not add it to main_reset_m2m_i: a core may unmount disks or drop a cartridge there.
          main_reset_m2m_i        => main_reset_m2m  or main_rst,
          main_reset_core_i       => main_reset_core or main_qnice_reset,
+         main_prevent_reset_o    => main_prevent_reset,
          main_pause_core_i       => main_qnice_pause,
 
          -- On-Screen-Menu selections (in main clock domain)

@@ -123,6 +123,10 @@ port (
    main_reset_m2m_i        : in  std_logic;
    main_reset_core_i       : in  std_logic;
 
+   -- '1' while a virtual drive holds unsaved data: a short press of the reset button is ignored. A core with
+   -- write access to disk images connects this to cache_dirty_o of vdrives.vhd, otherwise it is '0'.
+   main_prevent_reset_o    : out std_logic;
+
    main_pause_core_i       : in  std_logic;
 
    -- On-Screen-Menu selections
@@ -310,6 +314,9 @@ constant C_MENU_IMPROVE_AUDIO  : natural := 32;
 signal qnice_demo_vd_data_o   : std_logic_vector(15 downto 0);
 signal qnice_demo_vd_ce       : std_logic;
 signal qnice_demo_vd_we       : std_logic;
+
+-- Core clock domain: one bit per virtual drive, '1' while it holds unsaved data
+signal main_demo_cache_dirty  : std_logic_vector(C_VDNUM - 1 downto 0);
 
 begin
 
@@ -591,6 +598,9 @@ begin
    main_drive_led_o     <= '0';
    main_drive_led_col_o <= x"00FF00";  -- 24-bit RGB value for the led
 
+   -- No reset by the reset button while any drive holds unsaved data
+   main_prevent_reset_o <= '0' when main_demo_cache_dirty = (main_demo_cache_dirty'range => '0') else '1';
+
    i_vdrives : entity work.vdrives
       generic map (
          VDNUM       => C_VDNUM
@@ -613,11 +623,12 @@ begin
          img_mounted_toggle_o => open,
 
          -- Cache output signals: The dirty flags can be used to enforce data consistency
-         -- (for example by ignoring/delaying a reset or delaying a drive unmount/mount, etc.)
+         -- (main_prevent_reset_o does it for the reset button; a core may also ignore or delay other resets,
+         -- and delay a drive unmount/mount, etc.)
          -- The flushing flags can be used to signal the fact that the caches are currently
          -- flushing to the user, for example using a special color/signal for example
          -- at the drive led
-         cache_dirty_o     => open,
+         cache_dirty_o     => main_demo_cache_dirty,
          cache_flushing_o  => open,
 
          -- QNICE clock domain

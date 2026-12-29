@@ -111,6 +111,7 @@ port (
    main_qnice_pause_o      : out   std_logic;
    main_reset_m2m_o        : out   std_logic;
    main_reset_core_o       : out   std_logic;
+   main_prevent_reset_i    : in    std_logic;                 -- '1' while a virtual drive holds unsaved data
    main_key_num_o          : out   integer range 0 to 79;
    main_key_pressed_n_o    : out   std_logic;
    main_capslock_n_o       : out   std_logic;                 -- '0' while Caps Lock is engaged (LED on)
@@ -272,6 +273,7 @@ signal hdmi_rst               : std_logic;
 
 signal reset_core_n           : std_logic;
 signal reset_m2m_n            : std_logic;
+signal sys_prevent_reset      : std_logic;   -- main_prevent_reset_i in the clock domain of clk_i
 
 --------------------------------------------------------------------------------------------
 -- main_clk_i (MiSTer core's clock)
@@ -486,10 +488,11 @@ begin
          BOARD_CLK_SPEED => BOARD_CLK_SPEED
       )
       port map (
-         CLK            => clk_i,
-         RESET_N        => reset_n_i,
-         reset_m2m_n_o  => reset_m2m_n,
-         reset_core_n_o => reset_core_n
+         CLK               => clk_i,
+         RESET_N           => reset_n_i,
+         hold_core_reset_i => sys_prevent_reset,
+         reset_m2m_n_o     => reset_m2m_n,
+         reset_core_n_o    => reset_core_n
       ); -- i_reset_manager
 
    ---------------------------------------------------------------------------------------------------------------
@@ -760,6 +763,19 @@ begin
          dest_out(0) => main_reset_m2m_o,
          dest_out(1) => main_reset_core_o
       ); -- i_sys2main
+
+   -- Clock domain crossing: CORE to SYS. The signal can be the output of logic, so the crossing registers it
+   -- in the core clock domain first (SRC_INPUT_REG).
+   i_main2sys: xpm_cdc_single
+      generic map (
+         SRC_INPUT_REG => 1
+      )
+      port map (
+         src_clk  => main_clk_i,
+         src_in   => main_prevent_reset_i,
+         dest_clk => clk_i,
+         dest_out => sys_prevent_reset
+      ); -- i_main2sys
 
    -- Clock domain crossing: SYS to QNICE
    i_sys2qnice : entity work.cdc_pulse

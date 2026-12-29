@@ -183,6 +183,8 @@ begin
          -- Important: The HyperRAM needs to be reset when ascal is being reset! The Avalon memory interface
          -- assumes that both ends maintain state information and agree on this state information. Therefore,
          -- one side can not be reset in the middle of e.g. a burst transaction, without the other end becoming confused.
+         -- core_rstn_i is low during a short and a long press of the reset button, but not during a short press while
+         -- a virtual drive holds unsaved data: see reset_manager.vhd.
          src_arst  => not (qnice_locked and sys_rstn_i and core_rstn_i),
          dest_clk  => hr_clk_o,         -- 1-bit input: Destination clock.
          dest_arst => hr_rst_o          -- 1-bit output: src_rst synchronized to the destination clock domain.

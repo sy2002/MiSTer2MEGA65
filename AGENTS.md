@@ -235,7 +235,8 @@ Declared in `CORE/vhdl/mega65.vhd:21-219`. One generic `G_BOARD : string`
   delayed 100 MHz), the audio clock (**12.288 MHz** — note two stale in-code comments say
   "30 MHz"/"60 MHz"; the real value is 12.288 MHz, `clk_m2m.vhd:36`, `framework.vhd:867`), and
   the reconfigurable HDMI pixel/TMDS clocks.
-- **Reset semantics.** `reset_manager.vhd`: a short reset-button press = **core-only** reset;
+- **Reset semantics.** `reset_manager.vhd`: a short reset-button press = **core-only** reset
+  (ignored while the core reports unsaved disk data with `main_prevent_reset_o`);
   a **long press (≥1500 ms)** = full M2M reset (power LED turns blue during the long reset).
   The final reset OR-ing happens **in the board top, not the framework** (identical R3–R6),
   see the port map of `CORE` in `top_mega65-r3.vhd`:
