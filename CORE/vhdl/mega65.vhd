@@ -178,6 +178,22 @@ port (
    iec_srq_n_i             : in  std_logic;
    iec_srq_n_o             : out std_logic;
 
+   -- Internal floppy drive (drive A of the 34-pin connector). All signals are low active. They are
+   -- connected to the pins directly, so the inputs are asynchronous and need a synchronizer.
+   f_rdata_i               : in  std_logic;  -- read data pulses
+   f_index_i               : in  std_logic;
+   f_track0_i              : in  std_logic;
+   f_writeprotect_i        : in  std_logic;
+   f_diskchanged_i         : in  std_logic;
+   f_motora_o              : out std_logic;
+   f_selecta_o             : out std_logic;
+   f_side1_o               : out std_logic;
+   f_stepdir_o             : out std_logic;
+   f_step_o                : out std_logic;
+   f_density_o             : out std_logic;
+   f_wdata_o               : out std_logic;  -- write data pulses
+   f_wgate_o               : out std_logic;  -- write gate: while it is low, the drive writes
+
    -- C64 Expansion Port (aka Cartridge Port)
    cart_en_o               : out std_logic;  -- Enable port, active high
    cart_phi2_o             : out std_logic;
@@ -313,6 +329,18 @@ begin
    iec_data_n_o         <= '1';
    iec_srq_en_o         <= '0';
    iec_srq_n_o          <= '1';
+
+   -- The demo core does not use the internal floppy drive. Never delete these lines without a
+   -- replacement: the signals are low active, and synthesis may tie an output without a driver to '0'.
+   -- Then the drive is selected with motor and write gate on, and it can erase the disk inside of it.
+   f_motora_o           <= '1';
+   f_selecta_o          <= '1';
+   f_side1_o            <= '1';
+   f_stepdir_o          <= '1';
+   f_step_o             <= '1';
+   f_density_o          <= '1';
+   f_wdata_o            <= '1';
+   f_wgate_o            <= '1';
 
    main_joy_1_up_n_o    <= '1';
    main_joy_1_down_n_o  <= '1';

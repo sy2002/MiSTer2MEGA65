@@ -89,6 +89,8 @@ generic (
 port (
    clk_i         : in  std_logic;
    main_data_i   : in  std_logic_vector(7 downto 0);
+   f_wdata_o     : out std_logic;
+   f_wgate_o     : out std_logic;
    main_ready_o  : out std_logic;
    main_led_o    : out std_logic
 );
@@ -96,6 +98,8 @@ end entity MEGA65_Core;
 
 architecture synthesis of MEGA65_Core is
 begin
+   f_wdata_o  <= '1';
+   f_wgate_o  <= '1';
    main_led_o <= main_data_i(0);
    p_ready : process (clk_i)
    begin
@@ -122,6 +126,8 @@ port (
    Button_i      : in    std_logic;
    sda_io        : inout std_logic;
    leds_o        : out   std_logic_vector(3 downto 0);
+   f_wdata_o     : out   std_logic;
+   f_wgate_o     : out   std_logic;
    spare_o       : out   std_logic := '0'
 );
 end entity mega65_r3;
@@ -166,6 +172,8 @@ architecture synthesis of mega65_r3 is
       port map (
          clk_i         => clk_i,
          main_data_i   => main_data,
+         f_wdata_o     => f_wdata_o,
+         f_wgate_o     => F_WGATE_O,
          main_ready_o  => main_ready,
          main_led_o    => main_led
       );
@@ -205,6 +213,8 @@ set_property -dict {PACKAGE_PIN B1  IOSTANDARD LVCMOS33} [get_ports "leds_o[1]"]
 set_property -dict {PACKAGE_PIN B2  IOSTANDARD LVCMOS33} [get_ports {leds_o[2]}]
 set_property -dict {PACKAGE_PIN B3  IOSTANDARD LVCMOS33} [get_ports {leds_o[3]}]
 set_property -dict {PACKAGE_PIN C1  IOSTANDARD LVCMOS33} [get_ports {spare_o}]
+set_property -dict {PACKAGE_PIN C2  IOSTANDARD LVCMOS33} [get_ports {f_wdata_o}]
+set_property -dict {PACKAGE_PIN C3  IOSTANDARD LVCMOS33} [get_ports {f_wgate_o}]
 """
 
 COMMON = """create_clock -period 10.000 -name clk [get_ports {clk_i}]
@@ -227,6 +237,8 @@ STATIC = (
     ("constant instead of a signal", R3, "main_ready_i  => main_ready", "main_ready_i  => '1'", "nothing reads the signal main_ready"),
     ("wrong board", R5, "G_BOARD       => \"MEGA65_R5\"\n      )\n      port map (\n         clk_i         => clk_i,\n         sda_io",
      "G_BOARD       => \"MEGA65_R4\"\n      )\n      port map (\n         clk_i         => clk_i,\n         sda_io", "G_BOARD of i_framework"),
+    ("two floppy pins swapped", R6, "f_wdata_o     => f_wdata_o,\n         f_wgate_o     => F_WGATE_O",
+     "f_wdata_o     => f_wgate_o,\n         f_wgate_o     => f_wdata_o", "CORE connects the floppy port f_wdata_o to f_wgate_o"),
     ("inout became out", R4, "sda_io        : inout", "sda_io        : out  ", "sda_io has the direction out"),
     ("inout became out in the framework", FW, "sda_io        : inout", "sda_io        : out  ", "sda_io has the direction out"),
     ("name without a direction", CO, "main_led_o    :", "main_led      :", "main_led has the direction out"),

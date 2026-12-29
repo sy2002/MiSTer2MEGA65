@@ -11,7 +11,7 @@ has a default value. This script looks at all four boards within seconds:
 1. Every instance of an entity in the tops and in framework.vhd names every port. A port
    that is not used is connected to "open". The generic G_BOARD names the right board.
    In the tops, framework and MEGA65_Core the name of a port ends with its direction:
-   _i, _o or _io.
+   _i, _o or _io. The floppy ports f_* of the core go to the pins of the same name.
 2. In the tops and in framework.vhd every signal has a driver and a reader, and
    framework.vhd reads all its inputs. The tops, framework.vhd and mega65.vhd drive all
    their outputs, and nothing in them has two drivers.
@@ -170,6 +170,17 @@ def check_port_maps(sources, path, board=None):
             value = read(path)[start:end].strip()
             if value != "\"MEGA65_{0}\"".format(board.upper()):
                 error("{0}: G_BOARD of {1} is {2}".format(name, instance.label, value))
+
+
+def check_floppy_pins(sources, path):
+    """Each floppy port of the core belongs to one pin: two swapped ones can make the drive write."""
+    name = os.path.basename(path)
+    for instance in sources.entity_instances(path):
+        for port, actuals in instance.ports.items() if instance.unit == "mega65_core" else ():
+            for start, end in actuals if str(port).startswith("f_") else ():
+                actual = sources.code[path][start:end].strip()
+                if actual.lower() != port:
+                    error("{0}: {1} connects the floppy port {2} to {3}".format(name, instance.label, port, actual))
 
 
 def check_directions(sources, entity):
@@ -389,6 +400,7 @@ def main():
     print("port maps, drivers and readers")
     for board, path in tops.items():
         check_port_maps(sources, path, board)
+        check_floppy_pins(sources, path)
         check_directions(sources, "mega65_" + board)
         check_signals(sources, path, board)
     for entity in ("framework", "mega65_core"):
