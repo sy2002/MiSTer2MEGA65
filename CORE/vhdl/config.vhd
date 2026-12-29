@@ -303,7 +303,9 @@ constant OPTM_G_HEADLINE   : integer := 16#01000#;        -- like OPTM_G_TEXT bu
 constant OPTM_G_SINGLESEL  : integer := 16#08000#;        -- single select item
 constant OPTM_G_MOUNT_DRV  : integer := 16#08800#;        -- line item means: mount drive; first occurance = drive 0, second = drive 1, ...
 constant OPTM_G_HELP       : integer := 16#0A000#;        -- line item means: help screen; first occurance = WHS(1), second = WHS(2), ...
-constant OPTM_G_SUBMENU    : integer := 16#0C000#;        -- starts/ends a section that is treated as submenu
+constant OPTM_G_SUBMENU    : integer := 16#0C000#;        -- starts/ends a section that is treated as submenu: the line that starts
+                                                          -- it is its label in the parent menu, the line that ends it needs
+                                                          -- OPTM_G_SUBMENU + OPTM_G_CLOSE. A submenu can contain other submenus.
 constant OPTM_G_LOAD_ROM   : integer := 16#18000#;        -- line item means: load ROM; first occurance = rom 0, second = rom 1, ...
 
 constant OPTM_GTC          : natural := 17;                -- Amount of significant bits in OPTM_G_* constants
@@ -335,7 +337,8 @@ constant OPTM_SIZE         : natural := 35;  -- amount of items including empty 
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
 
 -- Net size of the Options menu on the screen in characters (excluding the frame, which is hardcoded to two characters)
--- Without submenus: Use OPTM_SIZE as height, otherwise count how large the actually visible main menu is.
+-- Without submenus: Use OPTM_SIZE as height, otherwise the height of the largest view, which is the main menu or one
+-- of the submenus: Count its lines including one line per submenu label, but not the contents of the submenus inside.
 -- CAUTION: The menu window including the frame needs to fit on the screen, which is VGA_DX/16 x VGA_DY/16 characters
 -- large (see globals.vhd), so make sure that OPTM_DX + 2 <= VGA_DX/16 and OPTM_DY + 2 <= VGA_DY/16 and that no menu
 -- level (main menu or submenu) contains more visible lines than OPTM_DY. The firmware checks both and shows a fatal

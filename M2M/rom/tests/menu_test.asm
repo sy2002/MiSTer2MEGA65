@@ -241,8 +241,8 @@ TB_CASES        ; window equals screen: fits: expect PASS
                 .DW     1, 0, 0, 20, 5, 1, 6, TB_GRP_SUB
                 ; ditto in a 4 high window (2 usable): exp. FIT code 0x0003
                 .DW     1, 0, 0, 20, 4, 1, 6, TB_GRP_SUB
-                ; regression: unbalanced submenu: the already existing check
-                ; in _OPTM_STRUCT still works: expect SUB code 0x0000
+                ; unbalanced submenu: the check in _OPTM_STRUCT comes first:
+                ; expect SUB code 0x0001, the line that opens the submenu
                 .DW     1, 0, 0, 20, 12, 0, 3, TB_GRP_BAD
                 ; regression: headline handling: 3 visible items incl. a
                 ; headline in a 5 high window: expect PASS

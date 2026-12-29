@@ -90,7 +90,7 @@ LOG_STR_LOADOK  .ASCII_W "Successfully loaded disk image to buffer RAM.\n"
 LOG_STR_MOUNT   .ASCII_W "Mounted disk image for drive #"
 LOG_STR_CONFIG  .ASCII_W "Configuration: Remember settings: "
 LOG_STR_CFG_ON  .ASCII_W "ON  "
-LOG_STR_CFG_OFF .ASCII_W "OFF  " 
+LOG_STR_CFG_OFF .ASCII_W "OFF  "
 LOG_STR_CFG_E1  .ASCII_W "Unable to mount SD card.  "
 LOG_STR_CFG_E2  .ASCII_W "Config file not found: "
 LOG_STR_CFG_E3  .ASCII_W "New config file found: "
@@ -168,8 +168,15 @@ ERR_F_MENUSIZE  .ASCII_P "config.vhd: Illegal menu size (OPTM_SIZE):\n"
                 .ASCII_W "Must be between 1 and 254\n"
 ERR_F_MENUSTART .ASCII_P "config.vhd: No start menu item tag\n"
                 .ASCII_W "(OPTM_G_START) found in OPTM_GROUPS\n"
-ERR_F_MENUSUB   .ASCII_P "config.vhd: One or more submenu is not\n"
-                .ASCII_W "having an ending OPTM_G_SUBMENU.\n"
+ERR_F_MENUSTRT2 .ASCII_P "config.vhd: OPTM_G_START must be on a menu\n"
+                .ASCII_P "item that is visible in the main menu and\n"
+                .ASCII_P "not on an item inside a submenu.\n"
+                .ASCII_W "Item index = error code.\n"
+ERR_F_MENUSUB   .ASCII_P "config.vhd: The submenus in OPTM_GROUPS\n"
+                .ASCII_P "are not balanced: every OPTM_G_SUBMENU\n"
+                .ASCII_P "needs a matching ending\n"
+                .ASCII_P "OPTM_G_SUBMENU + OPTM_G_CLOSE.\n"
+                .ASCII_W "Item index = error code.\n"
 ERR_F_MENUNGRP  .ASCII_P "config.vhd: No selected menu group item\n"
                 .ASCII_W "found within submenu.\n"
 ERR_F_NEWLINE   .ASCII_P "config.vhd: Each line in OPTM_ITEMS needs\n"
@@ -219,7 +226,7 @@ ERR_FATAL_TS    .ASCII_W "tools.asm: M2M$SET_SETTING: Illegal index.\n"
 ERR_FATAL_INST  .ASCII_W "Instable system state.\n"
 
 ; Error codes for ERR_FATAL_INST: They will help to debug the situation,
-; because we will at least know, where the instable system state occured
+; because we will at least know, where the instable system state occurred
 ERR_FATAL_INST1 .EQU 1  ; options.asm:       OPTM_CB_SHOW
 ERR_FATAL_INST2 .EQU 2  ; shell.asm:         _HM_MOUNTED
 ERR_FATAL_INST3 .EQU 3  ; shell.asm:         _HM_SDMOUNTED2A

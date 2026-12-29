@@ -44,6 +44,8 @@ python3 run_tests.py --list           # what there is
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
 | `polyphase` | `polyphase_test.asm`, `polyphase_test.exp` | `M2M$LOAD_POLYPHASE` of `tools.asm` copies a pair of filters into the scaler |
+| `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
+| `menu-nav` | `menu_nav_test.asm`, `menu_nav_test.py`, `menu_model.py` | the navigation of `menu.asm`: scripts press keys and look where the cursor lands and what is selected |
 
 `dirbrowse` does not test every order. The browser compares two names that are
 numbers by their length and all other names by their characters, and these rules
@@ -106,7 +108,10 @@ The checker is one of these:
   from what the code should do. A copy of today's output proves nothing.
 - A Python script that computes the expected output, when there is too much of
   it to write it down. `llist_test.py` is a short example. It uses `run()`,
-  `compare()` and `report()` of `testbed.py`.
+  `compare()` and `report()` of `testbed.py`. A script can also generate the
+  data for the test program: see `menu_struct_test.py`. The tests of the menu
+  share the file `menu_model.py`, which knows how the menu has to behave. When
+  you change the menu engine, change the model as well.
 
 Add the test to `suite.json`. The head of `run_tests.py` explains the format.
 

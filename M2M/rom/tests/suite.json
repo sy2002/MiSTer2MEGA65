@@ -38,5 +38,21 @@
     "needs": ["qnice", "cc"],
     "run": "python3 testbed.py polyphase_test",
     "timeout": 60
+  },
+  {
+    "name": "menu-struct",
+    "about": "Submenus inside of submenus, broken brackets, the summary of a submenu",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_struct_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-nav",
+    "about": "Walk through the menu with the keys of a script",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_nav_test.py",
+    "timeout": 60
   }
 ]

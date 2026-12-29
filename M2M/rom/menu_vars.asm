@@ -3,7 +3,7 @@
 ;
 ; Variables for Options Menu (menu.asm): Need to be located in RAM
 ;
-; done by sy2002 in 2023 and licensed under GPL v3
+; done by sy2002 in 2023 - 2026 and licensed under GPL v3
 ; ****************************************************************************
 
 ; screen coordinates
@@ -15,8 +15,11 @@ OPTM_DY         .BLOCK 1
 ; currently active (sub)menu level; 0 means main menu
 OPTM_MENULEVEL  .BLOCK 1
 
-; selected menu item in main menu before diving into a submenu
-OPTM_MAINSEL    .BLOCK 1
+; written by _OPTM_STRUCT: region id of the parent of the current menu level
+; (0 = main menu) and flat index of the opener of the current level;
+; _OPTM_RUN_SM_L needs them to go up one level
+OPTM_LVL_PARENT .BLOCK 1
+OPTM_LVL_OPENER .BLOCK 1
 
 ; currently selected menu item (real-time)
 OPTM_CUR_SEL    .BLOCK 1

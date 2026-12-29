@@ -29,13 +29,19 @@ class TestbedError(Exception):
     pass
 
 
-def assemble(name, folder):
-    """Assemble <name>.asm of this folder into the given one, return the .out file."""
+def assemble(name, folder, files={}):
+    """Assemble <name>.asm of this folder into the given one, return the .out file.
+
+    files holds generated sources that the test program includes: {name: text}.
+    """
     source = os.path.join(HERE, name + ".asm")
     plain = os.path.join(folder, name + "-pre.asm")
     out = os.path.join(folder, name + ".out")
+    for file_name, text in files.items():
+        with open(os.path.join(folder, file_name), "w") as f:
+            f.write(text)
     compiler = shutil.which("cc") or "gcc"
-    done = subprocess.run([compiler, "-xc", "-E", source], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    done = subprocess.run([compiler, "-xc", "-E", "-I", folder, source], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if done.returncode != 0:
         raise TestbedError("the C preprocessor failed on %s.asm:\n%s" % (name, done.stderr.decode()))
     with open(plain, "wb") as f:
@@ -47,14 +53,14 @@ def assemble(name, folder):
     return out
 
 
-def run(name, typed="", card=None):
+def run(name, typed="", card=None, files={}):
     """Run <name>.asm from 0x8000 on until it returns to the Monitor.
 
     typed is what the program reads from the keyboard, card is the file name of
-    an SD card image.
+    an SD card image, files see assemble().
     """
     with tempfile.TemporaryDirectory() as folder:
-        out = assemble(name, folder)
+        out = assemble(name, folder, files)
         command = [os.path.join(QNICE, "emulator", "qnice")]
         if card:
             command += ["-a", card]
