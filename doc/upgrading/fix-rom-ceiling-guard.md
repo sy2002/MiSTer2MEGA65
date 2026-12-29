@@ -1,0 +1,46 @@
+# The build stops when the firmware does not fit into the ROM
+
+- Kind: fix
+- Area: build
+- Size: M
+
+## What goes wrong without it
+
+The ROM of QNICE ends at `0x7000`, because the window to the devices starts there. A larger firmware assembles without an error. On the machine, the CPU then reads the content of a device instead of the code, and the Shell fails in strange ways.
+
+`make_rom.sh` now stops when the firmware has more than 28,672 words, when the assembler or the C preprocessor reports an error, and when something stands behind `END_OF_ROM`. It prints the size, for example `Shell ROM: 23136/28672 words.` It removes the variables from the end of `m2m-rom.rom`, where they only made the ROM larger. A machine without a clipboard can build the firmware as well.
+
+## Who needs it
+
+Every core. The firmware grows with every feature that you take over, and the Amiga core has already used 96 percent of the ROM.
+
+## Does your core have it?
+
+Run this in the root of your core:
+
+```
+grep -c ROM_MAX_WORDS CORE/m2m-rom/make_rom.sh
+```
+
+A 0 means that you do not have it.
+
+## Files
+
+- `CORE/m2m-rom/make_rom.sh`, everything from the comment "Assemble and generate various output files" to the end
+- `M2M/rom/tests/make_rom_test.py`
+
+## How to take it over
+
+1. In your `make_rom.sh`, replace the call of `../../M2M/QNICE/assembler/asm` and everything behind it by the end of the template's script. Keep the parts above it, where your core generates its own files.
+2. Make sure that the line with `END_OF_ROM` in your `m2m-rom.asm` is the last one before the variables. Code, strings and include files of your core belong above it. If they do not, the build stops and says so.
+3. Compare the new `m2m-rom.rom` with the old one. The new file is shorter, and all lines that it has are the same.
+
+A core that counts the lines of `m2m-rom.rom` to find the size, as the Game Boy core does, can drop that check. It counts the variables too and reports a full ROM too early.
+
+## Test
+
+`python3 M2M/rom/tests/make_rom_test.py` builds the firmware of your core and then small ones that are too large, have a gap, have code behind `END_OF_ROM` or do not assemble. It takes about ten seconds and needs the QNICE assembler (`CORE/make_qasm.sh`).
+
+## Origin
+
+C64MEGA65 (`d232525c`, `d9f33076`), taken over by the Amiga core (`b110b18`), issue #81. Written by sy2002.

@@ -1,0 +1,10 @@
+[
+  {
+    "name": "make-rom",
+    "about": "make_rom.sh stops when the firmware is too large or broken",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 make_rom_test.py",
+    "timeout": 120
+  }
+]

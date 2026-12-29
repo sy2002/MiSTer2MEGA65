@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
 
+##############################################################################
+# MiSTer2MEGA65: build the firmware of QNICE
+#
+# Generates the files that bring constants of the VHDL into the firmware
+# (globals.asm, shell_fhandles.asm, shell_fh_ptrs.asm) and assembles
+# m2m-rom.asm into the firmware ROM m2m-rom.rom. Run it in this folder. Vivado
+# runs it before every synthesis (synth_pre.tcl).
+#
+# done by MJoergen and sy2002 in 2021 - 2026 and licensed under GPL v3
+##############################################################################
+
 # Whatever goes wrong below, Vivado must not find the firmware of an earlier run
 rm -f m2m-rom.rom
 
@@ -103,6 +114,152 @@ print_file_handles "HNDL_RM_FILES" "HANDLE_RM_FILE" $crtrom_man_max
 #   m2m-rom.lis: List file containing the complete listing & assembled code
 #   m2m-rom.out: File that can be loaded in the QNICE Monitor using M/L
 #   m2m-rom.rom: Vivado ROM compatible 16-bit binary
+#
+# This does the same as the "asm" wrapper of QNICE. We do not call the wrapper,
+# because it reports a missing clipboard as an error and hides an error of the
+# C preprocessor.
 ##############################################################################
 
-../../M2M/QNICE/assembler/asm m2m-rom.asm
+QNICE_ASM_DIR=../../M2M/QNICE/assembler
+FW_SRC=__m2m-rom__.asm
+
+# All tools read the sources byte by byte
+export LC_ALL=C
+
+# m2m-rom.rom only exists if everything went well, so that a failed run cannot
+# pass an old or an unusable firmware on to Vivado.
+fw_fail() {
+    echo "ERROR: $1"
+    rm -f m2m-rom.rom
+    exit 1
+}
+
+rm -f m2m-rom.out m2m-rom.lis m2m-rom.def
+trap 'rm -f "$FW_SRC" m2m-rom.rom.tmp' EXIT
+trap 'fw_fail "interrupted."' HUP INT TERM
+
+if command -v cc > /dev/null 2>&1; then
+    FW_CPP=cc
+elif command -v gcc > /dev/null 2>&1; then
+    FW_CPP=gcc
+else
+    fw_fail "neither cc nor gcc has been found; the C preprocessor is needed to assemble m2m-rom.asm."
+fi
+
+"$FW_CPP" -xc -E m2m-rom.asm | sed '/^#.*/d' > "$FW_SRC"
+FW_PIPE=("${PIPESTATUS[@]}")
+if [ "${FW_PIPE[0]}" -ne 0 ] || [ "${FW_PIPE[1]}" -ne 0 ]; then
+    fw_fail "the C preprocessor failed on m2m-rom.asm."
+fi
+
+if ! "$QNICE_ASM_DIR/qasm" "$FW_SRC" m2m-rom.out || [ ! -f m2m-rom.out ] || [ ! -f m2m-rom.lis ]; then
+    fw_fail "assembling m2m-rom.asm failed."
+fi
+
+if ! "$QNICE_ASM_DIR/qasm2rom" m2m-rom.out m2m-rom.rom || [ ! -f m2m-rom.rom ]; then
+    fw_fail "converting m2m-rom.out to m2m-rom.rom failed."
+fi
+
+# Offer the result for pasting it into the QNICE Monitor (M/L). It does not
+# matter if there is no clipboard.
+case "$OSTYPE" in
+    linux*)  if command -v xclip  > /dev/null 2>&1; then xclip -selection clipboard < m2m-rom.out > /dev/null 2>&1; fi ;;
+    darwin*) if command -v pbcopy > /dev/null 2>&1; then pbcopy < m2m-rom.out > /dev/null 2>&1; fi ;;
+esac
+
+##############################################################################
+# Trim the variables off the ROM image and check that the firmware fits.
+#
+# The ROM is 0x0000-0x6FFF = 28672 words, 0x7000 and up is I/O. The assembler
+# does not check this, and an overflow would only fail later in Vivado.
+#
+# qasm2rom writes every word of m2m-rom.out in source order and ignores the
+# addresses, so the variables behind ".ORG 0x8000" and ".ORG 0xFEE0" end up as
+# zero words at the end of the image. Line N of m2m-rom.rom is ROM address
+# N - 1 (M2M/QNICE/vhdl/block_rom.vhd), so the ROM image is the leading run of
+# .out records whose address equals their line number minus one. Everything
+# after it has to be a variable (address >= 0x7000), else we stop.
+#
+# END_OF_ROM, the last ROM label, has to give the same size. If not, a module
+# was included behind it, and the free ROM that the Shell logs would be wrong.
+##############################################################################
+ROM_MAX_WORDS=28672
+
+# A firmware that is built to run in RAM (RELEASE is not defined in
+# m2m-rom.asm) starts at 0x8000. It is loaded via the QNICE Monitor and there
+# is no ROM image to trim or to guard.
+case "$(head -n 1 m2m-rom.out)" in
+    0x[89A-Fa-f]*)
+        echo "Firmware for RAM: $(wc -l < m2m-rom.out | tr -d ' ') words including the variables; load m2m-rom.out via the QNICE Monitor."
+        exit 0 ;;
+esac
+
+# The ROM image size, derived from the addresses that qasm2rom serialized.
+# Plain POSIX awk: it has no strtonum() and reads 0x7000 as 0. An error is
+# printed on stdout, because /dev/stderr may not exist, and reported below.
+if ! ROM_WORDS=$(awk '
+function hex(s,   i, c, v, d) {
+    v = 0; s = toupper(s); sub(/^0X/, "", s)
+    for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1); d = index("0123456789ABCDEF", c) - 1
+        if (d < 0) return -1
+        v = v * 16 + d
+    }
+    return v
+}
+{ sub(/\r$/, "") }
+{
+    a = hex($1)
+    if (a < 0)                { err = "unparsable address in line " NR ": " $1; exit 1 }
+    if (!done && a == NR - 1) { n = NR; next }
+    done = 1
+    if (a < 28672)            { err = "address " $1 " (line " NR ") is inside the ROM but outside the contiguous image"; exit 1 }
+}
+END {
+    if (err != "")  { print "m2m-rom.out cannot be trimmed: " err; exit 1 }
+    if (n + 0 == 0) { print "m2m-rom.out contains no ROM words."; exit 1 }
+    print n + 0
+}' m2m-rom.out); then
+    fw_fail "$ROM_WORDS"
+fi
+
+# The same number according to the END_OF_ROM marker in the listing.
+EOR_ADDR=$(awk '
+{ sub(/\r$/, "") }
+/^Label-list:/ { inlist = 1; next }
+inlist {
+    line = $0
+    gsub(/:/, " ", line)
+    n = split(line, t, /[ \t]+/)
+    for (i = 1; i < n; i++)
+        if (t[i] == "END_OF_ROM") { print t[i + 1]; exit }
+}' m2m-rom.lis)
+
+case "$EOR_ADDR" in
+    0x[0-9A-Fa-f]*) ;;
+    *)  fw_fail "END_OF_ROM not found in the label list of m2m-rom.lis.
+       It has to stay the last ROM item, directly before the
+       variables section (.ORG 0x8000) in m2m-rom.asm." ;;
+esac
+
+EOR_WORDS=$(( EOR_ADDR + 1 ))
+if [ "$EOR_WORDS" -ne "$ROM_WORDS" ]; then
+    fw_fail "the ROM image is ${ROM_WORDS} words but END_OF_ROM (${EOR_ADDR}) says
+       ${EOR_WORDS}. Something is emitted into ROM after the END_OF_ROM marker.
+       Move it before the marker."
+fi
+
+if [ "$(wc -l < m2m-rom.out | tr -d ' ')" -ne "$(wc -l < m2m-rom.rom | tr -d ' ')" ]; then
+    fw_fail "m2m-rom.out and m2m-rom.rom differ in length; cannot map words to addresses."
+fi
+
+if [ "$ROM_WORDS" -gt "$ROM_MAX_WORDS" ]; then
+    fw_fail "the firmware is ${ROM_WORDS} words, which exceeds the ${ROM_MAX_WORDS} words of the
+       ROM (0x0000-0x6FFF; 0x7000 and up is I/O)."
+fi
+
+if ! head -n "$ROM_WORDS" m2m-rom.rom > m2m-rom.rom.tmp || ! mv m2m-rom.rom.tmp m2m-rom.rom; then
+    fw_fail "cannot write m2m-rom.rom."
+fi
+
+echo "Shell ROM: ${ROM_WORDS}/${ROM_MAX_WORDS} words."

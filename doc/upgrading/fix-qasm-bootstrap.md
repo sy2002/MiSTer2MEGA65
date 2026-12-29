@@ -41,7 +41,9 @@ The script needs a C compiler and Perl, and the path of the clone must not conta
 
 ## Test
 
-There is no automatic test. Rename `M2M/QNICE/assembler/qasm`, run `./make_rom.sh; echo $?` in `CORE/m2m-rom` and expect a 1. Then run `../make_qasm.sh` and build again.
+`python3 M2M/rom/tests/make_rom_test.py` tests the build of the firmware. One of its cases is the missing assembler.
+
+There is no automatic test for `make_qasm.sh`. Rename `M2M/QNICE/assembler/qasm`, run the script and build the firmware.
 
 ## Origin
 
