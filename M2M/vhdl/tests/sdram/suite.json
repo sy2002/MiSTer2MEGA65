@@ -1,0 +1,26 @@
+[
+  {
+    "name": "sdram",
+    "about": "The HDMI scaler with its frame buffer in the SDRAM, and who uses which memory on each board",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "./run.py quick",
+    "timeout": 300
+  },
+  {
+    "name": "sdram_full",
+    "about": "The scaler with the picture of the demo core in five HDMI modes, from and to the SDRAM",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "./run.py full",
+    "timeout": 3600
+  },
+  {
+    "name": "sdram_mutants",
+    "about": "The benches of the SDRAM find broken versions of the controller, the scaler and the wiring",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "./run.py mutants",
+    "timeout": 3600
+  }
+]

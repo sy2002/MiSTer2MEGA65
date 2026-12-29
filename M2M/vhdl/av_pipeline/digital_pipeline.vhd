@@ -79,7 +79,7 @@ entity digital_pipeline is
       qnice_poly_a_i           : in  unsigned(6+3 downto 0);    -- FRAC+3 downto 0, if we change FRAC below, we need to change quite some code, also in the M2M Firmware
       qnice_poly_wr_i          : in  std_logic;
 
-      -- Connect to HyperRAM controller
+      -- Connect to the frame buffer (HyperRAM on R3, SDRAM on R4, R5 and R6)
       hr_clk_i                 : in  std_logic;
       hr_rst_i                 : in  std_logic;
       hr_write_o               : out std_logic;
@@ -466,7 +466,7 @@ begin
       generic map (
          G_SLAVE_ADDRESS_SIZE  => C_AVM_ADDRESS_SIZE,
          G_SLAVE_DATA_SIZE     => C_AVM_DATA_SIZE,
-         G_MASTER_ADDRESS_SIZE => 22,  -- HyperRAM size is 4 MWords = 8 MBytes.
+         G_MASTER_ADDRESS_SIZE => 22,  -- 4 MWords = 8 MBytes: the size of the HyperRAM (R3). The SDRAM (R4, R5, R6) is bigger.
          G_MASTER_DATA_SIZE    => 16
       )
       port map (

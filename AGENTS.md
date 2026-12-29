@@ -175,7 +175,8 @@ locally at `../MiSTer2MEGA65.wiki/`. Its status is mixed — see §10.
   │     ├── reset_manager     short press → core reset, long press → full M2M reset
   │     ├── m2m_keyb          keyboard → core matrix + fixed qnice_keys_n for the Shell
   │     ├── qnice_wrapper     QNICE SoC (Shell), UART, 2× SD, paddles, CSR, framework device bus
-  │     ├── avm_arbit_general 3-master HyperRAM arbiter:  [2] ascal · [1] core · [0] QNICE
+  │     ├── sdram_gen         R3: 3-master HyperRAM arbiter:  [2] ascal · [1] core · [0] QNICE
+  │     │                     R4-R6: HyperRAM arbiter for core and QNICE, SDRAM controller for ascal
   │     ├── av_pipeline       scaler + OSM overlay + HDMI + VGA + audio
   │     ├── hyperram          HyperRAM PHY/controller (+ ISSI rev-D errata fix)
   │     └── rtc_wrapper       I2C master + real-time clock
@@ -295,8 +296,8 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
   `make_vga_sync_reshaper_cfg`, which converts their physical HS duration to the core's
   `video_clk` frequency. These presets never change raster geometry or frame timing.
 - **Digital HDMI** (`digital_pipeline.vhd`): `crop` (optional zoom) → **`ascal.vhd`** (temlib
-  polyphase scaler, ~2900 lines — don't edit) which writes input frames into **HyperRAM** and
-  reads them out at the chosen fixed HDMI mode → OSM overlay → `vga_to_hdmi` (Tyto2) → TMDS
+  polyphase scaler, ~2900 lines — don't edit) which writes input frames into its frame
+  buffer (R3: **HyperRAM**, R4-R6: **SDRAM**) and reads them out at the chosen fixed HDMI mode → OSM overlay → `vga_to_hdmi` (Tyto2) → TMDS
   serialisers. The core-owned `HDMI_VIEW` record in `CORE/vhdl/globals.vhd` optionally selects a
   separate physical output aspect for the uncropped and cropped views. The two-bit
   `qnice_hdmi_view_size_o` signal optionally selects one of four core-configured rational size
@@ -314,7 +315,7 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
   The core selects one via `qnice_video_mode_o`. Analog VGA is **not** one of these — it emits the
   core's native (optionally scandoubled) timing.
 - **Flicker-free** (`hdmi_flicker_free.vhd`): the HDMI clock is a *standard* rate; the core's real
-  frame rate rarely matches, so ascal write/read chase each other in HyperRAM. The framework
+  frame rate rarely matches, so ascal write/read chase each other in the frame buffer. The framework
   measures the address gap and pulses `hr_high_o`/`hr_low_o` (→ core `hr_high_i`/`hr_low_i`) so the
   core can nudge its clock to stay phase-aligned. **The template/democore does NOT consume these**
   — to actually get flicker-free a porter wires them to a dynamic (reconfigurable) core clock.
@@ -332,17 +333,18 @@ contract at `CORE/vhdl/main.vhd:109-118`):
 
 ### 3.7 Memory & HyperRAM
 
-- **HyperRAM is the framework's only real memory** (SDRAM exists on R4+ but the framework does
-  **not** use it yet — `C_CRTROMTYPE_SDRAM` is reserved; SDRAM support is a V2.1.0 item, §9).
+- **HyperRAM is the memory of the core.** The SDRAM of R4-R6 holds only the frame buffer of the HDMI
+  scaler; the core and QNICE have no path to it (`C_CRTROMTYPE_SDRAM` is reserved and not
+  implemented). R3 has no SDRAM: there the frame buffer is at the start of the HyperRAM.
 - The framework exposes a **core-facing Avalon-MM slave `hr_core_*`** in the 100 MHz `hr_clk`
-  domain; internally it is one of three fairly-arbitrated masters (ascal · core · QNICE).
+  domain; internally it is one of the fairly-arbitrated masters (core · QNICE, on R3 also ascal).
 - **HyperRAM is 16-bit, word-addressed, and `avm_address_i(31)=1` selects the HyperRAM register
   space, not RAM** — the single most common trip-up when driving `hr_core_*` directly.
 - **Standard "core → HyperRAM" pattern:** a core whose logic is in a different clock domain
   instantiates an `avm_fifo` (async CDC) and usually an `avm_cache` (read-burst efficiency) in
   front of `hr_core_*`. `avm_cache` is provided but instantiated nowhere in *this* repo (real
   cores add it; the democore doesn't touch HyperRAM). The C64 core's REU chain is the reference.
-- `M2M/vhdl/memory/` building blocks: `avm_arbit` (2→1), `avm_arbit_general` (3–4→1), `avm_cache`,
+- `M2M/vhdl/memory/` building blocks: `avm_arbit` (2→1), `avm_arbit_general` (2–4→1), `avm_cache`,
   `avm_fifo` (CDC; requires `G_DATA_SIZE > 8`), `avm_decrease`/`avm_increase` (width converters),
   `axi_fifo` (Xilinx `xpm_fifo_axis`). **Sim-only models (never synthesize these):** `avm_memory`,
   `avm_rom`, `avm_memory_pause`, `avm_pause`.
@@ -640,7 +642,8 @@ The framework entity is board-agnostic; **all board variance lives in the tops
 - **Audio:** R3 does not use its onboard DAC (SSM2518, held in power-down via `audio_pdn_n_o <= '0'`) and
   drives the 3.5 mm jack with **analog PDM** (`pcm_to_pdm.vhdl`); R4/R5/R6 drive an **AK4432VT I2S DAC**
   (`controllers/M65/audio.vhd`, needs the 12.288 MHz clock).
-- **SDRAM:** present on R4/R5/R6, **tied off / unused by the framework** (reserved for V2.1.0).
+- **SDRAM:** present on R4/R5/R6, holds the frame buffer of the HDMI scaler (`sdram_gen` in
+  `framework.vhd`, `controllers/SDRAM/sdram.vhd`, tests in `M2M/vhdl/tests/sdram`). R3 has none.
 - **Cartridge / joystick ports:** joystick output-enables (`fa_*_o`/`fb_*_o`) are present on **R4/R5/R6**;
   only R3 is joystick-input-only (its `joy_*_o` map to `open`). R5/R6 additionally expose more
   bidirectional cartridge lines (13 inout vs 8 on R3/R4) plus extra direction controls. `cart_en_o <= '1'`
@@ -703,9 +706,8 @@ task, not this session** — but they define where the framework is going. Do **
 already in `M2M/`; grep before claiming (only the QNICE bump has landed):
 
 - **QNICE → `dev-V1.61`** — ✅ DONE on `develop` (commit `80cbba3`).
-- **New SDRAM support** — on R6 the framework hands the core **two independent memory interfaces**
-  (HyperRAM ~200 MB/s shared with ascal; SDRAM ~332 MB/s, otherwise idle) so a core can use both at once
-  (C64 R6: SIMCRT on HyperRAM, SIMREU on SDRAM). From C64 `6a33db8`.
+- **New SDRAM support** — ✅ DONE: on R4-R6 the frame buffer of the HDMI scaler is in the SDRAM, and the
+  HyperRAM belongs to the core and QNICE (§3.7). The core gets no second memory interface.
 - **Reset fix** (C64MEGA65 #226), **video filter improvements** (C64MEGA65 #223 — AExp backported a
   polyphase loader as a stopgap, flagged for deletion at V2.1+), **file-browser algorithmic speedup**
   (C64MEGA65 #228 — the `llist.asm` mergesort; ✅ DONE), and moves of

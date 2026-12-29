@@ -35,8 +35,8 @@ array set prop {
     run:impl_1,STEPS.ROUTE_DESIGN.ARGS.DIRECTIVE    Explore
 }
 
-# The objects of the design. "name count": get_cells and get_pins find the exact
-# name of a constraint file that many times. "name period" for the clocks, in ns.
+# The objects of the design. "name count": get_cells, get_pins and get_ports find the
+# exact name of a constraint file that many times. "name period" for the clocks, in ns.
 # test_build_tcl.py fills both from the constraint files.
 array set found {}
 array set clocks {}
@@ -103,7 +103,7 @@ proc get_objects {args} {
     if {![info exists ::found($name)]} { return {} }
     return [lrepeat $::found($name) $name]
 }
-foreach command {get_cells get_pins} {
+foreach command {get_cells get_pins get_ports} {
     interp alias {} $command {} get_objects
 }
 

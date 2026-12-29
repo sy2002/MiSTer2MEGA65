@@ -143,6 +143,13 @@ proc signoff_gates {} {
     if {[llength [get_cells -quiet $cell]] > 0 && $n < 57} {
         lappend gate "date and time: $pins resolves to $n pins instead of 57 to 65 (common.xdc, cdc_stable.vhd)"
     }
+
+    # SDRAM: the controller in its placement block next to the pins
+    # (MEGA65-R?.xdc). R3 has no SDRAM and no such pins.
+    set cell {i_framework/sdram_gen.sdram_inst}
+    if {[llength [get_ports -quiet sdram_clk_o]] > 0 && [llength [get_cells -quiet $cell]] != 1} {
+        lappend gate "SDRAM: $cell missing (MEGA65-R?.xdc)"
+    }
     return $gate
 }
 

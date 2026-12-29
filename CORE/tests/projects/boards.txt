@@ -15,3 +15,7 @@ R6        M2M/vhdl/top_mega65-r6.vhd
 R3        M2M/vhdl/controllers/M65/max10.vhdl
 R3        M2M/vhdl/controllers/M65/pcm_to_pdm.vhdl
 R4,R5,R6  M2M/vhdl/controllers/M65/audio.vhd
+
+# R3 has no SDRAM
+R4,R5,R6  M2M/vhdl/controllers/SDRAM/sdram.vhd
+R4,R5,R6  M2M/vhdl/axi_fifo_small.vhd

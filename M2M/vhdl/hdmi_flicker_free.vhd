@@ -3,10 +3,11 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.numeric_std_unsigned.all;
 
--- This module monitors the read and write accesses to the HyperRAM by the ascaler.
+-- This module monitors the read and write accesses to the frame buffer by the ascaler.
+-- The frame buffer is in the HyperRAM on R3 and in the SDRAM on R4, R5 and R6.
 --
--- The input stream from the CORE creates writes to the HyperRAM.
--- The output stream to the HDMI creates reads from the HyperRAM.
+-- The input stream from the CORE creates writes to the frame buffer.
+-- The output stream to the HDMI creates reads from the frame buffer.
 -- The goal is to ensure that the writes occur just before the reads, specifically
 -- to ensure they do not "cross over".
 --
@@ -66,11 +67,11 @@ begin
    begin
       if rising_edge(hr_clk_i) then
          if hr_write_i = '1' then
-            last_core_address <= hr_address_i; -- The CORE is writing to HyperRAM
+            last_core_address <= hr_address_i; -- The CORE is writing to the frame buffer
          end if;
 
          if hr_read_i = '1' then
-            last_hdmi_address <= hr_address_i; -- The HDMI is reading from HyperRAM
+            last_hdmi_address <= hr_address_i; -- The HDMI is reading from the frame buffer
          end if;
       end if;
    end process p_last_address;

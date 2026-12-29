@@ -101,7 +101,7 @@ entity av_pipeline is
       sys_clk_i               : in  std_logic;
       sys_pps_i               : in  std_logic;
 
-      -- HyperRAM access for framebuffer
+      -- Frame buffer of the scaler (HyperRAM on R3, SDRAM on R4, R5 and R6)
       hr_clk_i                : in  std_logic;
       hr_rst_i                : in  std_logic;
       hr_write_o              : out std_logic;
@@ -642,7 +642,7 @@ begin
          qnice_poly_a_i           => unsigned(qnice_poly_a_i),
          qnice_poly_wr_i          => qnice_poly_wr_i,
 
-         -- Connect to HyperRAM controller
+         -- Connect to the frame buffer
          hr_clk_i                 => hr_clk_i,
          hr_rst_i                 => hr_rst_i,
          hr_write_o               => hr_write_o,
@@ -656,7 +656,7 @@ begin
          hr_waitrequest_i         => hr_waitrequest_i
       ); -- i_digital_pipeline
 
-   -- Monitor the read and write accesses to the HyperRAM by the ascaler.
+   -- Monitor the read and write accesses to the frame buffer by the ascaler.
    i_hdmi_flicker_free : entity work.hdmi_flicker_free
       generic map (
          G_THRESHOLD_LOW  => X"0000_1000",  -- @TODO: Optimize these threshold values

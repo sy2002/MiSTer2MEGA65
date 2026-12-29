@@ -38,11 +38,11 @@ def check(case, what, ok, detail=""):
         print(f"  FAIL {what}" + (f"\n{detail}" if detail else ""))
 
 
-def object_names(text):
+def object_names(text, kinds="cells|pins"):
     """The names in all [get_cells ..] and [get_pins ..] of a constraint file.
     Searches with -hierarchical, -of and so on name no single object."""
     names = []
-    for start in re.finditer(r"\[get_(?:cells|pins)\s", text):
+    for start in re.finditer(rf"\[get_(?:{kinds})\s", text):
         depth, end = 1, start.end()
         while depth:                            # up to the bracket that closes it
             depth += {"[": 1, "]": -1}.get(text[end], 0)
@@ -52,6 +52,10 @@ def object_names(text):
         if not any(w.startswith("-") for w in words if w not in ("-quiet", "-include_replicated")):
             names += [w for w in words if not w.startswith("-")]
     return names
+
+
+# What the gates have to look at, apart from the clocks
+GATED_CELLS = ("i_framework/i_hyperram", "i_framework/sdram_gen")
 
 
 def constraint_text(board):
@@ -138,6 +142,7 @@ def design(board):
     tcl = [f"set clocks({c}) 10.000" for c in clocks]
     tcl += [f"set clocks(main_clk) {main_clk_period():.3f}"]
     tcl += [f"set {{found({n})}} {8 if '[*]' in n else 1}" for n in names]
+    tcl += [f"set {{found({n})}} 1" for n in object_names(constraint_text(board), "ports")]
     tcl += ["set objects {%s}" % "\n".join(scaler_objects())]
     for cell, (pins, number) in crossings(board).items():
         tcl += [f"set {{found({cell})}} 1"] + [f"set {{found({pins})}} {number}"] * (number > 0)
@@ -196,8 +201,8 @@ def case_gates_match_constraints(name, box):
         looked = {c.split(None, 1)[1] for c in box.calls
                   if c.startswith(("look ", "clock "))}
         clocks, names = constraints(board)
-        wanted = set(clocks) | {n for n in names if n.startswith("i_framework/i_hyperram")}
-        check(name, f"{board}: a gate for every clock and every name of the HyperRAM",
+        wanted = set(clocks) | {n for n in names if n.startswith(GATED_CELLS)}
+        check(name, f"{board}: a gate for every clock and every name of the HyperRAM and the SDRAM",
               len(clocks) > 5 and wanted <= looked, str(sorted(wanted - looked)))
         searched = {c.split(None, 1)[1] for c in box.calls if c.startswith("search ")}
         wanted = set(searches(board))
@@ -307,7 +312,8 @@ def case_gates_find_a_loss(name, box):
     clocks, names = constraints("R6")
     lost = [(f"unset {{clocks({c})}}", c) for c in clocks]
     lost += [(f"unset {{found({n})}}", n) for n in names
-             if n.startswith("i_framework/i_hyperram") or "clk_mux" in n]
+             if n.startswith(GATED_CELLS) or "clk_mux" in n]
+    check(name, "the SDRAM is one of them", any("sdram" in what for _, what in lost), str(lost))
     for scenario, what in lost:
         box.run("build_bitstream.tcl", "R6", scenario=scenario)
         expect(name, box, f"{what} is lost", 3, GATED)

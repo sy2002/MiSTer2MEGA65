@@ -393,7 +393,7 @@ R3 and R3A have no SDRAM. A core that needs the shorter waiting times of the new
 
 - The words of a write burst have to come without a gap.
 - A burst must stay inside a page of 1,024 words. At the end of the page the chip starts again at the beginning of the same page.
-- A read has at most 252 words, a longer one gets no data. A write has at least 2 words.
+- A read has at most 252 words, a longer one gets no data. A write has at most 255 words.
 
 ## How the firmware loads a file into memory
 

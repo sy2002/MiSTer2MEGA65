@@ -552,6 +552,18 @@ begin
       hr_reset_o              => hr_reset_o,
       hr_clk_p_o              => hr_clk_p_o,
       hr_cs0_o                => hr_cs0_o,
+      -- R3 has no SDRAM
+      sdram_clk_o             => open,
+      sdram_cke_o             => open,
+      sdram_ras_n_o           => open,
+      sdram_cas_n_o           => open,
+      sdram_we_n_o            => open,
+      sdram_cs_n_o            => open,
+      sdram_ba_o              => open,
+      sdram_a_o               => open,
+      sdram_dqml_o            => open,
+      sdram_dqmh_o            => open,
+      sdram_dq_io             => open,
 
       -- Connect to CORE
       qnice_clk_o             => qnice_clk,
