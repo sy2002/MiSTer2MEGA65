@@ -126,5 +126,13 @@
     "needs": ["qnice", "cc"],
     "run": "python3 fatal_test.py",
     "timeout": 60
+  },
+  {
+    "name": "rosm-save",
+    "about": "Closing the menu asks every virtual drive for unsaved data",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 rosm_save_test.py",
+    "timeout": 60
   }
 ]

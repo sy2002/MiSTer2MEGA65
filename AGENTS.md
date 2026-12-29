@@ -703,7 +703,7 @@ already in `M2M/`; grep before claiming (only the QNICE bump has landed):
   `CORE/release_hooks.py`; do not fork the shared engine for one core.
 - **Port `config.vhd` comments** that point to the new Wiki articles into the framework.
 - **More than one drive 8** — issue #63 also links C64MEGA65 #93 (supporting more than just "drive 8").
-- **Bugfixes (would be V2.0.2):** keyboard dies after leaving the menu (#58); vdrive `sd_lba_i[]` array
+- **Bugfixes (would be V2.0.2):** keyboard dies after leaving the menu (#58, ✅ DONE); vdrive `sd_lba_i[]` array
   swap (#57); `XOR 0, R9` bug in `shell.asm` (#52, ✅ DONE).
 
 ---
