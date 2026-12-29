@@ -6,9 +6,10 @@ The scripts run in a plain tclsh with stubs for the Vivado commands
 at the RESULT line, the exit status and the commands that were called.
 
 The design of these builds has exactly the clocks, cells and pins that the
-constraint files name, and main_clk has the period that the MMCM in clk.vhd
-makes. So the sign-off gates pass only if signoff_gates.tcl, the constraint
-files, clk.vhd and CORE_CLK_SPEED in globals.vhd agree.
+constraint files name, main_clk has the period that the MMCM in clk.vhd makes,
+and the two buffers of the scaler are in LUTRAM if ascal.vhd says so. So the
+sign-off gates pass only if signoff_gates.tcl, the constraint files, clk.vhd,
+ascal.vhd and CORE_CLK_SPEED in globals.vhd agree.
 
 Run it without arguments. The last line is "RESULT: PASS" or "RESULT: FAIL ..".
 """
@@ -51,14 +52,26 @@ def object_names(text):
     return names
 
 
-def constraints(board):
-    """The clocks and the other names in the constraint files of a board."""
+def constraint_text(board):
+    """The constraint files of a board without their comments."""
     lines = []
     for path in (ROOT / "M2M" / "common.xdc", ROOT / "M2M" / f"MEGA65-{board}.xdc",
                  CORE / "CORE.xdc"):
         lines += [line for line in path.read_text().splitlines()
                   if not line.lstrip().startswith("#")]
-    text = "\n".join(lines)
+    return "\n".join(lines).replace("\\\n", " ")
+
+
+def searches(board):
+    """The searches with -regexp {..} in the set_max_delay lines of a board."""
+    return [s for line in constraint_text(board).splitlines()
+            if line.startswith("set_max_delay")
+            for s in re.findall(r"-regexp\s+\{([^{}]*)\}", line)]
+
+
+def constraints(board):
+    """The clocks and the other names in the constraint files of a board."""
+    text = constraint_text(board)
     clocks = re.findall(r"^\s*create(?:_generated)?_clock\b.*?-name\s+(\S+)", text, re.M)
     return clocks, object_names(text)
 
@@ -79,6 +92,23 @@ def main_clk_period():
             / setting("CLKFBOUT_MULT"))
 
 
+def scaler_objects():
+    """The pins and cells of ascal.vhd that the timing of its two buffers needs. In a
+    block RAM a buffer has no pin CLK, and its output register is a part of it."""
+    folder = ROOT / "M2M" / "vhdl" / "av_pipeline"
+    vhdl = re.sub(r"--.*", "", (folder / "ascal.vhd").read_text(encoding="latin-1"))
+    width = int(re.search(r"constant\s+C_AVM_DATA_SIZE\s*:\s*integer\s*:=\s*(\d+)",
+                          (folder / "digital_pipeline.vhd").read_text(), re.I).group(1))
+    path = "i_framework/i_av_pipeline/i_digital_pipeline/i_ascal/"
+    objects = []
+    for register, ram in re.findall(r"^\s*(\w+)\s*<=\s*([io]_dpram)\(", vhdl, re.M):
+        if re.search(rf'attribute\s+ram_style\s+of\s+{ram}\s*:\s*signal\s+is\s+"distributed"',
+                     vhdl, re.I):
+            objects += [f"{path}{ram}_reg_0_15_{i}_{i + 5}/CLK" for i in range(0, width, 6)]
+            objects += [f"{path}{register}_reg[{i}]" for i in range(width)]
+    return objects
+
+
 def design(board):
     """The design as Tcl for the stub: one object per name, and eight for [*], as
     many as the HyperRAM has data lines."""
@@ -86,6 +116,7 @@ def design(board):
     tcl = [f"set clocks({c}) 10.000" for c in clocks]
     tcl += [f"set clocks(main_clk) {main_clk_period():.3f}"]
     tcl += [f"set {{found({n})}} {8 if '[*]' in n else 1}" for n in names]
+    tcl += ["set objects {%s}" % "\n".join(scaler_objects())]
     return "\n".join(tcl) + "\n"
 
 
@@ -144,6 +175,10 @@ def case_gates_match_constraints(name, box):
         wanted = set(clocks) | {n for n in names if n.startswith("i_framework/i_hyperram")}
         check(name, f"{board}: a gate for every clock and every name of the HyperRAM",
               len(clocks) > 5 and wanted <= looked, str(sorted(wanted - looked)))
+        searched = {c.split(None, 1)[1] for c in box.calls if c.startswith("search ")}
+        wanted = set(searches(board))
+        check(name, f"{board}: a gate for both ends of every set_max_delay line with -regexp",
+              len(wanted) > 3 and wanted <= searched, str(sorted(wanted - searched)))
 
 
 def case_build_ok(name, box):
@@ -254,6 +289,14 @@ def case_gates_find_a_loss(name, box):
         expect(name, box, f"{what} is lost", 3, GATED)
         check(name, f"one GATE line about {what}",
               len(box.gates) == 1 and what in box.gates[0], box.out)
+    for what in ("i_dpram_reg", "avl_dr_reg", "o_dpram_reg", "o_dr_reg"):
+        box.run("build_bitstream.tcl", "R6", scenario="set objects"
+                f" [lsearch -all -inline -not -regexp $objects {{/{what}}}]")
+        expect(name, box, f"{what} of the scaler is lost", 3, GATED)
+        check(name, f"one GATE line about {what} of the scaler",
+              len(box.gates) == 1 and what in box.gates[0], box.out)
+    box.run("build_bitstream.tcl", "R6", scenario="set objects [lrange $objects 0 end-1]")
+    expect(name, box, "127 of 128 registers of the scaler", 3, GATED)
     box.run("build_bitstream.tcl", "R6", scenario="""
         set {found(i_framework/i_hyperram/hyperram_rx_inst/iddr_dq_gen[*].iddr_dq_inst)} 7""")
     expect(name, box, "7 of 8 input flip-flops", 3, GATED)

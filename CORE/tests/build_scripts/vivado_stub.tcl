@@ -41,6 +41,9 @@ array set prop {
 array set found {}
 array set clocks {}
 
+# The full names of the objects that a search with -hierarchical -regexp looks at
+set objects {}
+
 # The text of report_bus_skew
 set bus_skew "Bus Skew Report\n\nNo bus skew constraints\n"
 
@@ -92,6 +95,10 @@ proc get_runs {name} { return run:$name }
 
 proc get_objects {args} {
     set name [lindex $args end]
+    if {[lsearch $args -regexp] >= 0} {
+        note search $name
+        return [lsearch -all -inline -regexp $::objects "^(?:$name)\$"]
+    }
     note look $name
     if {![info exists ::found($name)]} { return {} }
     return [lrepeat $::found($name) $name]

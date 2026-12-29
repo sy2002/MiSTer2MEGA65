@@ -73,6 +73,7 @@ A constraint that names a renamed object constrains nothing, and Vivado only war
 | `main_clk` exists and has the period of `CORE_CLK_SPEED` | the core has to be timed at the clock that it is made for |
 | the select pin of the HDMI clock multiplexer exists | `set_case_analysis` tells Vivado which of the two clocks counts |
 | the HyperRAM controller, its flip-flops and its I/O primitives exist | they hold the placement block, the I/O flip-flops and the delay limits of the read path |
+| the two clock-crossing buffers of the HDMI scaler are in LUTRAM, and their 128 output registers exist | the delay limits of these paths start and end there |
 | the bus skew report can be read, and no constraint in it is violated | a bus skew violation shows neither in WNS nor in WHS |
 
 A failed gate ends the board with `SIGNOFF-FAILED` and one line `GATE R3: ...` per problem. If you rename something that a constraint names, change the constraint and `signoff_gates.tcl` in the same commit. The header of that file says how to add the constraints of your own core, and what a core with several clocks does.

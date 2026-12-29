@@ -39,7 +39,7 @@ No output means no. AExp and gbc4mega65 have a short list inside `CORE/build_bit
 
 1. Copy `CORE/signoff_gates.tcl`, and take over the lines with `signoff` in `CORE/build_bitstream.tcl` and the line with `GATE` in `CORE/build_all.sh`.
 2. `main_clk` needs no change if your core has one clock: the gate takes its period from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. If your core switches between several clocks, for example for PAL and NTSC, Vivado times it at the fastest of them. Write the period of that one into `signoff_main_clk_period`. For C64MEGA65 this is 30.497, for AExp 35.165 and for gbc4mega65 29.644.
-3. The rest of the list fits the stock template. Compare the names with your `M2M/common.xdc` and `M2M/MEGA65-R6.xdc`. C64MEGA65, for example, has two more clocks in `common.xdc`.
+3. The rest of the list fits the stock template. Compare the names with your `M2M/common.xdc` and `M2M/MEGA65-R6.xdc`. C64MEGA65, for example, has two more clocks in `common.xdc`. The two loops with `scaler` belong to `fix-ascal-lutram-cdc.md`: take that fix as well, or leave them out.
 4. Add a gate for each constraint of your own in `CORE/CORE.xdc` whose loss would not show in the timing report: other clocks, `set_case_analysis`, `set_false_path`, `set_max_delay`, `set_bus_skew`. `CORE/signoff_gates.tcl` of C64MEGA65 has examples of each kind.
 
 A gate that names a wrong object fails every build. So build one board first.

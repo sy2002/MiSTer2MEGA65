@@ -110,6 +110,27 @@ proc signoff_gates {} {
     if {[llength [get_pins -quiet $pin]] == 0} {
         lappend gate "HyperRAM: pin $pin missing (common.xdc)"
     }
+
+    # The two clock-crossing buffers of the HDMI scaler: both ends of their
+    # set_max_delay lines (common.xdc). The start points exist only as long as
+    # ram_style in ascal.vhd keeps the buffers in LUTRAM.
+    foreach pins {
+        {.*/i_ascal/i_dpram_reg.*/CLK}
+        {.*/i_ascal/o_dpram_reg.*/CLK}
+    } {
+        if {[llength [get_pins -quiet -hierarchical -regexp $pins]] == 0} {
+            lappend gate "scaler: no pin $pins, is the buffer still in LUTRAM? (ascal.vhd, common.xdc)"
+        }
+    }
+    foreach cells {
+        {.*/i_ascal/avl_dr_reg\[[0-9]+\]}
+        {.*/i_ascal/o_dr_reg\[[0-9]+\]}
+    } {
+        set n [llength [get_cells -quiet -hierarchical -regexp $cells]]
+        if {$n != 128} {
+            lappend gate "scaler: $cells resolves to $n cells instead of 128 (common.xdc)"
+        }
+    }
     return $gate
 }
 

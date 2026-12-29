@@ -116,6 +116,21 @@ set_false_path -quiet -from [get_pins -hierarchical -regexp ".*/i_ascal/avl_.*_r
 set_false_path -quiet -from [get_pins -hierarchical -regexp ".*/i_ascal/o_.*_reg.*/C"]   -to [get_pins -hierarchical -regexp ".*/i_ascal/i_.*_reg.*/D"]
 set_false_path -quiet -from [get_pins -hierarchical -regexp ".*/i_ascal/o_.*_reg.*/C"]   -to [get_pins -hierarchical -regexp ".*/i_ascal/avl_.*_reg.*/D"]
 
+# The scaler hands its data from one clock domain to the next through two small double buffers:
+#    i_dpram : written with the Core clock, read into avl_dr with the HyperRAM clock
+#    o_dpram : written with the HyperRAM clock, read into o_dr with the HDMI clock
+# They are in LUTRAM (ram_style in ascal.vhd). A LUTRAM starts its paths at the pin CLK, so the false
+# paths above, which start at the pin C of registers, do not cover them. Without the following two lines
+# Vivado times these paths between unrelated clocks, which leaves them some 40 ps. That is impossible, and
+# the detours that the router makes for the hold time spoil the real paths of the HyperRAM clock as well.
+# The limits are one period of the clock that reads: 100 MHz and 74.25 MHz (rounded down).
+set_max_delay -datapath_only 10.000 \
+   -from [get_pins  -hierarchical -regexp {.*/i_ascal/i_dpram_reg.*/CLK}] \
+   -to   [get_cells -hierarchical -regexp {.*/i_ascal/avl_dr_reg\[[0-9]+\]}]
+set_max_delay -datapath_only 13.400 \
+   -from [get_pins  -hierarchical -regexp {.*/i_ascal/o_dpram_reg.*/CLK}] \
+   -to   [get_cells -hierarchical -regexp {.*/i_ascal/o_dr_reg\[[0-9]+\]}]
+
 set_false_path -from [get_clocks hdmi_clk]  -to [get_clocks audio_clk]
 set_false_path -from [get_clocks audio_clk] -to [get_clocks hdmi_clk]
 set_false_path -from [get_clocks qnice_clk] -to [get_clocks hdmi_clk]
