@@ -25,9 +25,8 @@
                 MOVE    UNSORTED_STR, R8        ; output UNSORTED
                 RSUB    PRINT_SEPARATOR, 1
 
-                ; create the elements of the sorted linked list on the heap
-                ; and use the sorted-insert function to actually create the
-                ; sorted linked list
+                ; create the elements of the linked list on the heap and
+                ; append them to the list
 INSERT_LOOP     MOVE    R0, R8                  ; R8: string
                 RSUB    NEW_ELM, 1              ; R8: new created elm. on heap
 
@@ -40,15 +39,19 @@ INSERT_LOOP     MOVE    R0, R8                  ; R8: string
 
                 MOVE    R8, R9                  ; R9: newly created heap elm
                 MOVE    R2, R8                  ; R8: head of linked list
-                MOVE    CMP_FUNC, R10           ; R10: compare function
-                XOR     R11, R11                ; R11 = 0: no filter
-                ;MOVE    FILTER_FUNC, R11        ; R11: filter function
-                RSUB    SLL$S_INSERT, 1         ; linked list sorted insert
+                XOR     R10, R10                ; R10 = 0: no filter
+                RSUB    SLL$APPEND, 1
                 MOVE    R8, R2                  ; new head of linked list
 
                 ADD     TEST_STR_LEN, R0        ; next test string
                 SUB     1, R1                   ; one less string to go
                 RBRA    INSERT_LOOP, !Z         ; done? no: loop
+
+                ; sort the complete list
+                MOVE    R2, R8
+                MOVE    CMP_FUNC, R9
+                RSUB    SLL$SORT, 1
+                MOVE    R8, R2                  ; R2: new head
 
                 MOVE    ASCENDING_STR, R8       ; output SORTED (ASCENDING)
                 RSUB    PRINT_SEPARATOR, 1
@@ -82,9 +85,38 @@ PRINT_LOOP_DESC MOVE    R2, R0                  ; R2: current element
                 SYSCALL(puts, 1)
                 SYSCALL(crlf, 1)
                 MOVE    @R0, R0                 ; R0: ptr to prev. element
-                RBRA    END, Z                  ; end of list! end program
+                RBRA    FILTERED, Z             ; end of list!
                 MOVE    R0, R2
                 RBRA    PRINT_LOOP_DESC, 1
+
+                ; build a second list from the same strings, but with a filter
+FILTERED        MOVE    FILTERED_STR, R8
+                RSUB    PRINT_SEPARATOR, 1
+                MOVE    TEST_DATA_START, R0
+                MOVE    TEST_STR_COUNT, R1
+                XOR     R2, R2                  ; 0 = start a new list
+FILTERED_LOOP   MOVE    R0, R8
+                RSUB    NEW_ELM, 1
+                MOVE    R8, R9
+                MOVE    R2, R8
+                MOVE    FILTER_FUNC, R10
+                RSUB    SLL$APPEND, 1
+                MOVE    R8, R2
+                ADD     TEST_STR_LEN, R0
+                SUB     1, R1
+                RBRA    FILTERED_LOOP, !Z
+
+                MOVE    R2, R8
+                MOVE    CMP_FUNC, R9
+                RSUB    SLL$SORT, 1
+PRINT_LOOP_FLT  MOVE    R8, R0                  ; R0: current element
+                ADD     SLL$DATA, R8
+                MOVE    @R8, R8
+                SYSCALL(puts, 1)
+                SYSCALL(crlf, 1)
+                ADD     SLL$NEXT, R0
+                MOVE    @R0, R8
+                RBRA    PRINT_LOOP_FLT, !Z
 
 END             SYSCALL(crlf, 1)
                 SYSCALL(exit, 1)
@@ -131,13 +163,14 @@ NEW_ELM         INCRB
                 DECRB
                 RET
 
-; SLL$S_INSERT compare function that returns negative if (S0 < S1),
+; SLL$SORT compare function that returns negative if (S0 < S1),
 ; zero if (S0 == S1), positive if (S0 > S1). These semantic are
 ; basically compatible with STR$CMP, but instead of expecting pointers
 ; to two strings, this compare function is expecting two pointers to
 ; SLL records, while the pointer to the first one is given in R8 and
 ; treated as "S0" and the second one in R9 and treated as "S1".
 ; Also, this compare function compares case-insensitive.
+; It must preserve R11: SLL$SORT keeps the pointer to this function there.
 
 CMP_FUNC        INCRB
                 MOVE    R8, R0 
@@ -189,7 +222,7 @@ CMP_FUNC        INCRB
                 DECRB
                 RET
 
-; SLL$S_INSERT filter function that filters out some values, i.e. does not
+; SLL$APPEND filter function that filters out some values, i.e. does not
 ; insert them into the linked list. Returns 1 for all values that shall be
 ; filtered and 0 for all values that are OK.
 ; R8 contains the element-pointer and R8 is also used as return value, i.e.
@@ -242,6 +275,7 @@ SEPARATOR_STR   .ASCII_W "======================================================
 UNSORTED_STR    .ASCII_W "     UNSORTED\n"
 ASCENDING_STR   .ASCII_W "     SORTED IN ASCENDING ORDER: 0..9 then A..Z\n"
 DESCENDING_STR  .ASCII_W "     SORTED IN DESCENDING ORDER: Z..A then 9..0\n"
+FILTERED_STR    .ASCII_W "     SECOND LIST: WITHOUT THE TWO FILTERED STRINGS\n"
 
 ; ----------------------------------------------------------------------------
 ; Sample strings to be sorted
@@ -755,5 +789,8 @@ TEST_DATA_START .ASCII_W "co4G5GEQDp06cyTWfsmb"
                 .ASCII_W "yYv6HFeGV5l1cfEI6zXy"
 
 
+; The heap has no size of its own and grows from HEAP_START on, so every other
+; variable needs to be in front of it
+_SLL_TAIL        .BLOCK 1                       ; see end of llist.asm
 HEAP_HEAD        .BLOCK 1
 HEAP_START       .BLOCK 1

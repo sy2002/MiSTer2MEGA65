@@ -1,0 +1,49 @@
+# Large folders open much faster in the file browser
+
+- Kind: feature
+- Area: firmware
+- Size: S
+
+## What you get
+
+The file browser reads all entries of a folder first and sorts them once at the end. Without this change it searches the right place for every entry while it reads, and that takes longer and longer with every file. In the C64 core, a folder with 3,546 files opened in 1.5 instead of 18.8 seconds.
+
+The memory that the entries need stays the same, and so does their order, with one exception. The compare function of the file browser has no clear order for folders that mix names that are numbers with other names, for example `9`, `10` and `10 small`. In such a folder the order depends on how the names are sorted, so it can be another one than before.
+
+## Who needs it
+
+Every core that uses the file browser. Users notice it from a few hundred files on.
+
+## Does your core have it?
+
+Run this in the root of your core:
+
+```
+grep -c 'SLL.SORT' M2M/rom/dirbrowse.asm
+```
+
+A 0 means that you do not have it.
+
+## Files
+
+- `M2M/rom/llist.asm`
+- `M2M/rom/dirbrowse.asm`
+- `M2M/rom/dirbrowse_vars.asm`
+- `M2M/rom/tests/llist_test.asm` and `llist_test.py`
+
+## How to take it over
+
+Copy the three files if you did not change them. All cores that are based on V2.0.1 have the same old version of them.
+
+- `SLL$S_INSERT` is gone. If your core has a list of its own, call `SLL$APPEND` for every element and `SLL$SORT` at the end.
+- The compare function must not change `R11`, because `SLL$SORT` keeps the address of that function there.
+- The sort is not stable: if your compare function calls two elements equal, they can change their order. `SLL$S_INSERT` kept it.
+- Only one list can be built at a time: the word `_SLL_TAIL` in `dirbrowse_vars.asm` remembers its end. You can iterate backward only after the list was sorted.
+
+## Test
+
+`python3 run_tests.py llist dirbrowse`. The first suite sorts 500 strings, the second one reads folders from an image of an SD card.
+
+## Origin
+
+C64MEGA65, issue #228, commits `5d74f21b` and `83586e93` by sy2002.

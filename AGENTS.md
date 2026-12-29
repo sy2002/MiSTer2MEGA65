@@ -465,9 +465,8 @@ factory defaults from `OPTM_G_STDSEL`. Write-back (`FLUSH_CACHE`) is deliberatel
 (`VD_ITERATION_SIZE` bytes per call) to avoid timing out strict cores. **Debug backdoor:** hold
 **Run/Stop + Cursor-Up, then press Help** to drop into the QNICE Monitor over UART.
 
-**⚠ The V6 "mergesort" is NOT on this branch.** `llist.asm` uses an O(n²) sorted-insert
-(`SLL$S_INSERT`, one per directory entry). The file-browser speedup is a genuine V2.1.0 to-do (§9),
-not something already present — verified: no mergesort anywhere in `M2M/rom/`.
+**The file browser sorts once.** `dirbrowse.asm` appends all entries of a directory to a linked list
+(`SLL$APPEND`) and then sorts the list with a mergesort (`SLL$SORT`, both in `llist.asm`).
 
 ### 4.9 `CORE/vhdl/config.vhd` — the Shell config ROM
 
@@ -690,7 +689,7 @@ already in `M2M/`; grep before claiming (only the QNICE bump has landed):
   (C64 R6: SIMCRT on HyperRAM, SIMREU on SDRAM). From C64 `6a33db8`.
 - **Reset fix** (C64MEGA65 #226), **video filter improvements** (C64MEGA65 #223 — AExp backported a
   polyphase loader as a stopgap, flagged for deletion at V2.1+), **file-browser algorithmic speedup**
-  (C64MEGA65 #228 — the `llist.asm` mergesort rewrite; not yet present here, §4.5), and moves of
+  (C64MEGA65 #228 — the `llist.asm` mergesort; ✅ DONE), and moves of
   C64MEGA65 #229/#230.
 - **AExp upstreams:** the `HANDLE_CORE_IO` core-io-hook + the `m2m-rom.asm` polling extension for
   writeable disks, and the debounce hack (AExp #4).
