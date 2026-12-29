@@ -1,0 +1,10 @@
+[
+   {
+      "name": "qnice2hyperram",
+      "about": "QNICE and the HyperRAM: a reset while QNICE waits for a read",
+      "groups": ["gate"],
+      "needs": ["ghdl"],
+      "run": "./run.sh",
+      "timeout": 240
+   }
+]

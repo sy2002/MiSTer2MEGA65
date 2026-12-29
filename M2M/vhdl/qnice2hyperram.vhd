@@ -6,8 +6,23 @@ use ieee.numeric_std_unsigned.all;
 -- device (normally the HyperRAM device of the MEGA65).
 --
 -- This module runs in the QNICE clock domain.
+--
+-- A read stops QNICE until the data is there. As long as QNICE stands still, there is no
+-- menu and no keyboard. The reset button resets the HyperRAM and everything in its clock
+-- domain, while QNICE keeps running (see hr_rst in clk_m2m.vhd). A read that is under way
+-- loses its answer then. So a watchdog sends the read again when there is no answer after
+-- G_TIMEOUT_CYCLES. While the HyperRAM is still in reset, the watchdog simply strikes again.
+--
+-- The watchdog cannot know whether the answer is lost or the command still waits in the
+-- queue of avm_fifo. In the second case there will be more than one answer. An answer is
+-- only taken while a read is waiting.
 
 entity qnice2hyperram is
+   generic (
+      -- Watchdog: QNICE clock cycles without an answer before a read is sent again.
+      -- 32768 cycles are 655 us at 50 MHz, much longer than any access to the HyperRAM.
+      G_TIMEOUT_CYCLES      : natural := 32768
+   );
    port (
       -- This is the QNICE clock
       clk_i                 : in  std_logic;
@@ -41,6 +56,7 @@ architecture synthesis of qnice2hyperram is
 
    signal reading               : std_logic;
    signal m_avm_readdatavalid_d : std_logic;
+   signal watchdog              : natural range 0 to G_TIMEOUT_CYCLES;
 
 begin
 
@@ -67,15 +83,32 @@ begin
             reading <= not s_qnice_write_i;
          end if;
 
-         if m_avm_readdatavalid_i = '1' then
+         -- An answer that nobody waits for must not touch the data of the last read
+         if m_avm_readdatavalid_i = '1' and reading = '1' then
             s_qnice_readdata_o <= m_avm_readdata_i;
             reading       <= '0';
+         end if;
+
+         -- The watchdog, see above. A command that still waits for m_avm_waitrequest_i needs no
+         -- help. Address, byte enables and burst count are still in their registers.
+         if s_qnice_wait_o = '1' then
+            if watchdog = G_TIMEOUT_CYCLES then
+               watchdog <= 0;
+               if reading = '1' and m_avm_read_o = '0' and m_avm_write_o = '0' then
+                  m_avm_read_o <= '1';
+               end if;
+            else
+               watchdog <= watchdog + 1;
+            end if;
+         else
+            watchdog <= 0;
          end if;
 
          if rst_i = '1' then
             m_avm_write_o <= '0';
             m_avm_read_o  <= '0';
             reading       <= '0';
+            watchdog      <= 0;
          end if;
       end if;
    end process convert_proc;
