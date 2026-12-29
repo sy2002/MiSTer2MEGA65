@@ -22,5 +22,21 @@
     "needs": [],
     "run": "python3 check_firmware_test.py",
     "timeout": 60
+  },
+  {
+    "name": "upgrade-cards",
+    "about": "Every card in doc/upgrading is complete and well formed",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 ../upgrading.py check",
+    "timeout": 30
+  },
+  {
+    "name": "upgrading-tool",
+    "about": "upgrading.py rejects wrong cards, writes the index and finds the start of a core",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 upgrading_test.py",
+    "timeout": 120
   }
 ]
