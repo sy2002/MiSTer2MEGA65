@@ -1,7 +1,7 @@
 ----------------------------------------------------------------------------------
 -- MiSTer2MEGA65 Framework
 --
--- Adversarial regression test for virtual-drive image event handling
+-- Test of the image events and the block count registers of vdrives.vhd
 --
 -- This framework is based on the MiSTer project
 -- Powered by MiSTer2MEGA65
@@ -22,6 +22,7 @@ end entity vdrives_test;
 
 architecture test of vdrives_test is
    constant C_VDNUM : natural := 2;
+   constant C_MAX_BLKSZ : natural := 7;
    type natural_array is array(natural range <>) of natural;
 
    signal clk_qnice  : std_logic := '0';
@@ -55,6 +56,10 @@ architecture test of vdrives_test is
 
    signal img_mounted_toggle_d : std_logic_vector(C_VDNUM - 1 downto 0) := (others => '0');
    signal toggle_transitions   : natural_array(C_VDNUM - 1 downto 0) := (others => 0);
+
+   -- Block counts and QNICE data of the instances that differ in their block size
+   signal blk_cnt  : vd_vec_array(C_VDNUM - 1 downto 0)(5 downto 0) := (others => (others => '0'));
+   signal blk_dout : vd_vec_array(0 to C_MAX_BLKSZ)(15 downto 0);
 begin
    clk_qnice <= not clk_qnice after 10 ns;
    clk_core  <= not clk_core after 35 ns;
@@ -91,6 +96,41 @@ begin
          qnice_we_i        => qnice_we,
          img_mounted_toggle_o => img_mounted_toggle
       );
+
+   -- One instance per block size, only to read the block count registers
+   g_blksz : for blksz in 0 to C_MAX_BLKSZ generate
+      i_dut_blksz : entity work.vdrives
+         generic map (
+            VDNUM => C_VDNUM,
+            BLKSZ => blksz
+         )
+         port map (
+            clk_qnice_i       => clk_qnice,
+            clk_core_i        => clk_core,
+            reset_core_i      => reset_core,
+            img_mounted_o     => open,
+            img_readonly_o    => open,
+            img_size_o        => open,
+            img_type_o        => open,
+            drive_mounted_o   => open,
+            cache_dirty_o     => open,
+            cache_flushing_o  => open,
+            sd_lba_i          => sd_lba,
+            sd_blk_cnt_i      => blk_cnt,
+            sd_rd_i           => sd_rd,
+            sd_wr_i           => sd_wr,
+            sd_ack_o          => open,
+            sd_buff_addr_o    => open,
+            sd_buff_dout_o    => open,
+            sd_buff_din_i     => sd_buff_din,
+            sd_buff_wr_o      => open,
+            qnice_addr_i      => qnice_addr,
+            qnice_data_i      => qnice_din,
+            qnice_data_o      => blk_dout(blksz),
+            qnice_ce_i        => qnice_ce,
+            qnice_we_i        => qnice_we
+         );
+   end generate g_blksz;
 
    count_toggle_transitions : process(clk_core)
    begin
@@ -183,8 +223,43 @@ begin
             severity failure;
       end procedure check_state;
 
+      -- The drive asks for "blocks minus one" in 6 bits. QNICE reads the number of
+      -- blocks (register 2 of the window of the drive) and of bytes (register 5).
+      procedure check_block_counts is
+         variable blocks : natural;
+      begin
+         for drive in 0 to C_VDNUM - 1 loop
+            for encoded in 0 to 63 loop
+               blk_cnt        <= (others => std_logic_vector(to_unsigned(63 - encoded, 6)));
+               blk_cnt(drive) <= std_logic_vector(to_unsigned(encoded, 6));
+               blocks         := encoded + 1;
+
+               qnice_addr <= std_logic_vector(to_unsigned((drive + 1) * 4096 + 2, 28));
+               wait for 1 ns;
+               for blksz in 0 to C_MAX_BLKSZ loop
+                  assert unsigned(blk_dout(blksz)) = blocks
+                     report "block count: drive " & integer'image(drive) & " asks for " &
+                            integer'image(blocks) & " blocks, QNICE reads 0x" & to_hstring(blk_dout(blksz))
+                     severity failure;
+               end loop;
+
+               qnice_addr <= std_logic_vector(to_unsigned((drive + 1) * 4096 + 5, 28));
+               wait for 1 ns;
+               for blksz in 0 to C_MAX_BLKSZ loop
+                  assert unsigned(blk_dout(blksz)) = (blocks * 2 ** (7 + blksz)) mod 65536
+                     report "block count: " & integer'image(blocks) & " blocks of " &
+                            integer'image(2 ** (7 + blksz)) & " bytes, QNICE reads 0x" &
+                            to_hstring(blk_dout(blksz)) & " bytes"
+                     severity failure;
+               end loop;
+            end loop;
+         end loop;
+      end procedure check_block_counts;
+
       variable mount_data : std_logic_vector(15 downto 0) := (others => '0');
    begin
+      check_block_counts;
+
       -- Allow both clock domains to observe reset.
       wait_core_cycles(6);
       check_state("00", "00", 0, 0, "reset");

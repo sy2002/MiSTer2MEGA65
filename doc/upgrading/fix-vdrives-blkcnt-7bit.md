@@ -1,0 +1,40 @@
+# A drive can transfer 64 blocks in one request
+
+- Kind: fix
+- Area: drives
+- Size: S
+
+## What goes wrong without it
+
+A MiSTer drive tells `vdrives.vhd` how many blocks it wants as "blocks minus one" in 6 bits. The highest value 63 means 64 blocks, but the result was kept in 6 bits as well, so the Shell read 0 blocks and 0 bytes.
+
+For a read request the Shell then acknowledges without sending anything, and the drive works with old data. For a write request it is worse: the copy loop of the Shell counts up to the number of bytes, and with 0 it runs through all 65,536 values. It writes 64 kB over the disk image.
+
+## Who needs it
+
+Every core with a drive that asks for 64 blocks at once. MiSTer allows at most 16 kB per request, so this can only happen when the generic `BLKSZ` of `vdrives` is 0 or 1, which means blocks of 128 or 256 bytes. With the default of 512 bytes a drive never asks for more than 32 blocks.
+
+## Does your core have it?
+
+```
+grep -n "signal sd_blk_cnt_i_corrected" M2M/vhdl/vdrives.vhd
+```
+
+The line has to end with `(6 downto 0);`. If it ends with `(5 downto 0);`, your core does not have it.
+
+## Files
+
+- `M2M/vhdl/vdrives.vhd`
+- `M2M/vhdl/tests/vdrives_test.vhd` (the test)
+
+## How to take it over
+
+Search `vdrives.vhd` for `sd_blk_cnt_i_corrected` and `sd_blk_cnt_bytes` and take these lines: the signal, the calculation, the number of bytes with its unused upper bits, and register `0x0002`. The ports do not change, and the firmware does not change.
+
+## Test
+
+`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL, and nvc when it is installed, a few seconds). It reads both registers for all 64 counts and all 8 block sizes.
+
+## Origin
+
+Reported by muse5150, issue #73 of MiSTer2MEGA65. Fixed in C64MEGA65, commit `ba886b4`.
