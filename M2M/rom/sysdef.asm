@@ -165,7 +165,7 @@ M2M$KEY_RIGHT       .EQU 0x0008
 M2M$KEY_RETURN      .EQU 0x0010
 M2M$KEY_SPACE       .EQU 0x0020
 M2M$KEY_RUNSTOP     .EQU 0x0040
-M2M$KEY_HELP        .EQU 0x0080
+M2M$KEY_HELP        .EQU 0x0080             ; the menu key: Help or what the core chose (osm_key_a_o in mega65.vhd)
 M2M$KEY_F1          .EQU 0x0100
 M2M$KEY_F3          .EQU 0x0200
 

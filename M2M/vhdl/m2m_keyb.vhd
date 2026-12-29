@@ -41,6 +41,11 @@ entity m2m_keyb is
       key_num_o            : out integer range 0 to 79;        -- cycles through all keys with SCAN_FREQUENCY
       key_pressed_n_o      : out std_logic;                    -- low active: debounced feedback: is kb_key_num_o pressed right now?
 
+      -- The key that opens and closes the menu. The core chooses it: see the comment at osm_key_a_o in mega65.vhd
+      osm_key_a_i          : in integer range 0 to 79;
+      osm_key_b_i          : in integer range 0 to 79;
+      osm_combo_i          : in std_logic;                     -- 0 = key A alone, 1 = keys A and B at the same time
+
       -- control the drive led on the MEGA65 keyboard
       power_led_i          : in std_logic;
       power_led_col_i      : in std_logic_vector(23 downto 0); -- RGB color of power led      
@@ -59,6 +64,12 @@ signal matrix_col_idx      : integer range 0 to 9 := 0;
 signal key_num             : integer range 0 to 79;
 signal key_status_n        : std_logic;
 signal keys_n              : std_logic_vector(15 downto 0) := x"FFFF"; -- low active, "no key pressed"
+
+-- keys A and B of the menu key, low active
+signal osm_key_a           : integer range 0 to 79 := 67;              -- the choice of key A one clock cycle ago
+signal osm_key_a_n         : std_logic := '1';
+signal osm_key_b_n         : std_logic := '1';
+signal osm_key_b_used      : std_logic := '0';                         -- key B is pressed as a part of the pair
 
 begin
    -- output the keyboard interface for the core
@@ -129,20 +140,55 @@ begin
    
    -- make qnice_keys_o a register and fill it
    -- see sysdef.asm for the key-to-bit mapping      
+   --
+   -- Bit 7 is the menu key. With a pair of keys, key B can have a meaning of its own in the Shell: Run/Stop
+   -- closes the menu. So as soon as key B is pressed together with key A, it does not count as a key of its
+   -- own until it is released. Otherwise the menu would close and open again at once, or it would close when
+   -- the user lets go of key A a moment earlier than of key B.
    handle_qnice_keys : process(clk_main_i)
+      variable status_n : std_logic;
    begin
       if rising_edge(clk_main_i) then      
+         status_n := key_status_n;
+
+         if key_num = osm_key_a_i then
+            osm_key_a_n <= key_status_n;
+         end if;
+
+         if key_num = osm_key_b_i then
+            osm_key_b_n <= key_status_n;
+            if osm_combo_i = '1' and key_status_n = '0' and (osm_key_a_n = '0' or osm_key_b_used = '1') then
+               status_n       := '1';
+               osm_key_b_used <= '1';
+            else
+               osm_key_b_used <= '0';
+            end if;
+         end if;
+
+         if osm_combo_i = '1' then
+            keys_n(7) <= osm_key_a_n or osm_key_b_n;
+         else
+            keys_n(7) <= osm_key_a_n;
+         end if;
+
+         -- With a new choice of key A, the state of the old key means nothing. If the user still holds the old
+         -- one, the menu would close.
+         osm_key_a <= osm_key_a_i;
+         if osm_key_a /= osm_key_a_i then
+            osm_key_a_n <= '1';
+            keys_n(7)   <= '1';
+         end if;
+
          case key_num is
-            when 73        => keys_n(0) <= key_status_n;     -- Cursor up
-            when 7         => keys_n(1) <= key_status_n;     -- Cursor down
-            when 74        => keys_n(2) <= key_status_n;     -- Cursor left
-            when 2         => keys_n(3) <= key_status_n;     -- Cursor right
-            when 1         => keys_n(4) <= key_status_n;     -- Return
-            when 60        => keys_n(5) <= key_status_n;     -- Space
-            when 63        => keys_n(6) <= key_status_n;     -- Run/Stop
-            when 67        => keys_n(7) <= key_status_n;     -- Help
-            when 4         => keys_n(8) <= key_status_n;     -- F1
-            when 5         => keys_n(9) <= key_status_n;     -- F3
+            when 73        => keys_n(0) <= status_n;         -- Cursor up
+            when 7         => keys_n(1) <= status_n;         -- Cursor down
+            when 74        => keys_n(2) <= status_n;         -- Cursor left
+            when 2         => keys_n(3) <= status_n;         -- Cursor right
+            when 1         => keys_n(4) <= status_n;         -- Return
+            when 60        => keys_n(5) <= status_n;         -- Space
+            when 63        => keys_n(6) <= status_n;         -- Run/Stop
+            when 4         => keys_n(8) <= status_n;         -- F1
+            when 5         => keys_n(9) <= status_n;         -- F3
             when others    => null;
          end case;
       end if;

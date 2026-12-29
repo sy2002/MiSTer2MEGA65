@@ -129,9 +129,25 @@ port (
    main_audio_left_o       : out signed(15 downto 0);
    main_audio_right_o      : out signed(15 downto 0);
 
-   -- M2M Keyboard interface (incl. power led and drive led)
+   -- M2M Keyboard interface
    main_kb_key_num_i       : in  integer range 0 to 79;  -- cycles through all MEGA65 keys
    main_kb_key_pressed_n_i : in  std_logic;              -- low active: debounced feedback: is kb_key_num_i pressed right now?
+
+   -- The key that opens and closes the menu. The numbers are those of keyboard.vhd, for example 67 = Help,
+   -- 69 = F11, 70 = F13. With osm_combo_o = '0' it is osm_key_a_o alone. With osm_combo_o = '1' it is a pair:
+   -- the user holds osm_key_a_o and presses osm_key_b_o, for example MEGA (61) and Run/Stop (63).
+   -- A core can use constants, or decode menu items, so that the user chooses. Things to know:
+   --  * The core still sees these keys while the menu is closed. So choose a key that the core does not need.
+   --    The function keys are often wanted twice, for example F9 to F13 for keyboard shortcuts.
+   --  * The Shell itself uses the cursor keys, Return, Space, Run/Stop, F1 and F3. They only work as
+   --    osm_key_b_o of a pair.
+   --  * The debug mode of the Shell (hold Run/Stop and Cursor Up, then press the menu key) cannot be reached
+   --    while a pair with Run/Stop is selected.
+   osm_key_a_o             : out integer range 0 to 79;
+   osm_key_b_o             : out integer range 0 to 79;  -- only used if osm_combo_o = '1'
+   osm_combo_o             : out std_logic;
+
+   -- Power led and drive led
    main_power_led_o        : out std_logic;
    main_power_led_col_o    : out std_logic_vector(23 downto 0);
    main_drive_led_o        : out std_logic;
@@ -377,6 +393,11 @@ begin
    -- We switch it to blue when a long reset is detected and as long as the user keeps pressing the preset button
    main_power_led_o     <= '1';
    main_power_led_col_o <= x"0000FF" when main_reset_m2m_i else x"00FF00";
+
+   -- The Help key opens and closes the menu
+   osm_key_a_o          <= 67;
+   osm_key_b_o          <= 67;
+   osm_combo_o          <= '0';
 
    -- main.vhd contains the actual MiSTer core
    i_main : entity work.main
