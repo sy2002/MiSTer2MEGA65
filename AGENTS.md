@@ -346,6 +346,9 @@ contract at `CORE/vhdl/main.vhd:109-118`):
   `avm_fifo` (CDC; requires `G_DATA_SIZE > 8`), `avm_decrease`/`avm_increase` (width converters),
   `axi_fifo` (Xilinx `xpm_fifo_axis`). **Sim-only models (never synthesize these):** `avm_memory`,
   `avm_rom`, `avm_memory_pause`, `avm_pause`.
+- `M2M/vhdl/hyperram_mount_buffer.vhd` is a ready QNICE device for a disk image in the HyperRAM, one
+  instance per virtual drive; the demo core does not use it, so it is in no `.xpr`, and its header
+  shows how a core adds it.
 
 ### 3.8 Virtual drives (`vdrives.vhd`)
 
