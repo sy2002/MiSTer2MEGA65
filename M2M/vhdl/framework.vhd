@@ -122,7 +122,7 @@ port (
    main_power_led_col_i    : in    std_logic_vector(23 downto 0);
    main_drive_led_i        : in    std_logic;
    main_drive_led_col_i    : in    std_logic_vector(23 downto 0);
-   main_osm_control_m_o    : out   std_logic_vector(255 downto 0);
+   main_osm_control_m_o    : out   std_logic_vector(511 downto 0);
    main_qnice_gp_reg_o     : out   std_logic_vector(255 downto 0);
    main_audio_l_i          : in    signed(15 downto 0);
    main_audio_r_i          : in    signed(15 downto 0);
@@ -205,7 +205,7 @@ port (
    qnice_flip_joyports_i   : in    std_logic;
    qnice_zoom_window_i     : in    std_logic := '0';
    qnice_paddle_atari_i    : in    std_logic_vector(1 downto 0);   -- '1': Atari CX30 paddles; 0 = port 1, 1 = port 2
-   qnice_osm_control_m_o   : out   std_logic_vector(255 downto 0);
+   qnice_osm_control_m_o   : out   std_logic_vector(511 downto 0);
    qnice_gp_reg_o          : out   std_logic_vector(255 downto 0);
 
    -- QNICE device management
@@ -816,7 +816,7 @@ begin
    -- Clock domain crossing: QNICE to CORE
    i_qnice2main: xpm_cdc_array_single
       generic map (
-         WIDTH => 518
+         WIDTH => 774
       )
       port map (
          src_clk                    => qnice_clk,
@@ -826,8 +826,8 @@ begin
          src_in(3)                  => qnice_csr_joy1_on,
          src_in(4)                  => qnice_csr_joy2_on,
          src_in(5)                  => qnice_flip_joyports_i,
-         src_in(261 downto 6)       => qnice_osm_control_m_o,
-         src_in(517 downto 262)     => qnice_gp_reg_o,
+         src_in(517 downto 6)       => qnice_osm_control_m_o,
+         src_in(773 downto 518)     => qnice_gp_reg_o,
          dest_clk                   => main_clk_i,
          dest_out(0)                => main_qnice_reset_o,
          dest_out(1)                => main_qnice_pause_o,
@@ -835,8 +835,8 @@ begin
          dest_out(3)                => main_csr_joy1_on,
          dest_out(4)                => main_csr_joy2_on,
          dest_out(5)                => main_flip_joyports,
-         dest_out(261 downto 6)     => main_osm_control_m_o,
-         dest_out(517 downto 262)   => main_qnice_gp_reg_o
+         dest_out(517 downto 6)     => main_osm_control_m_o,
+         dest_out(773 downto 518)   => main_qnice_gp_reg_o
       ); -- i_qnice2main
 
    -- Clock domain crossing: QNICE to CORE, the four paddle values. cdc_stable takes a value only when two

@@ -347,7 +347,7 @@ NT_REC          .DW     NT_CLEAR, NT_NOTHING, NT_NOTHING, NT_PRINTXY
                 .DW     0, 0, 0                 ; size, items, groups: above
                 .DW     NT_STATE, NT_NO_LINES, NT_DEPS
 
-NT_ROWS         .EQU    30                      ; height of the window
+NT_ROWS         .EQU    60                      ; height of the window
 
 STR_MENU        .ASCII_W "MENU"
 STR_K           .ASCII_W "K L="
@@ -378,9 +378,9 @@ STR_X           .ASCII_W "THE SCRIPT IS TOO SHORT"
 #include "../menu_vars.asm"
 NT_KEYS         .BLOCK 1                        ; next key of the script
 NT_KEYS_END     .BLOCK 1
-NT_STATE        .BLOCK 256                      ; state of the lines
-NT_NO_LINES     .BLOCK 256                      ; no separator lines
-NT_DEPS         .BLOCK 256                      ; resolved dependencies
+NT_STATE        .BLOCK 512                      ; state of the lines
+NT_NO_LINES     .BLOCK 512                      ; no separator lines
+NT_DEPS         .BLOCK 512                      ; resolved dependencies
 NT_CORE         .BLOCK 1                        ; reactions of the core
 NT_MARKS        .BLOCK NT_ROWS                  ; per row: 1 = there is a mark
 NT_COLORS       .BLOCK NT_ROWS                  ; per row: OPTM_SEL_*

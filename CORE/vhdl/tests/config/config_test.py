@@ -4,8 +4,9 @@ the firmware.
 
 The script reads OPTM_GROUPS and RESET_KEEP out of config.vhd, calculates which
 words the firmware has to see, and compares them with the ones of a simulation.
-It does this twice: with config.vhd as it is, and with a copy in which some
-lines have a dependency and RESET_KEEP has the other value.
+It does this three times: with config.vhd as it is, with a copy in which some
+lines have a dependency and RESET_KEEP has the other value, and with a copy that
+has 512 lines, which is the maximum.
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
@@ -82,11 +83,21 @@ def changed(source):
     return source[:begin] + ",\n".join(entries) + ")" + source[end:]
 
 
+def with_512_lines(source):
+    """Repeat the first line until there are 512. The text of the menu does not matter here."""
+    begin, end, entries = find_groups(source)
+    source = source[:begin] + ",\n".join([entries[0]] * (512 - len(entries)) + entries) + ")" + source[end:]
+    source, found = re.subn(r"(constant\s+OPTM_SIZE\s*:\s*natural\s*:=\s*)\d+", r"\g<1>512", source)
+    assert found == 1
+    return source
+
+
 def main():
     with open(CONFIG) as f:
         source = f.read()
     failed = []
-    for name, text in (("config.vhd", source), ("config.vhd with dependencies", changed(source))):
+    for name, text in (("config.vhd", source), ("config.vhd with dependencies", changed(source)),
+                       ("config.vhd with a large menu", with_512_lines(source))):
         count, wanted = expected(text)
         got = simulate(text, count)
         print("%-4s %s: %d lines" % ("ok" if got == wanted else "FAIL", name, count))

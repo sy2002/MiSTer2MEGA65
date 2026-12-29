@@ -9,7 +9,7 @@ done by sy2002 in 2026 and licensed under GPL v3
 """
 
 from menu_model import (CORNERS, DRIVES, KEY_CLOSE, KEY_DOWN, KEY_FIRST, KEY_LAST, KEY_MENUUP, KEY_SELALT, KEY_SELECT,
-                        KEY_UP, REDRAW, SAMPLE, SINGLE, Session, Stopped, items, source, table, words)
+                        KEY_UP, LARGE, REDRAW, SAMPLE, SINGLE, Session, Stopped, items, source, table, words)
 from testbed import compare, report, run
 
 
@@ -258,6 +258,32 @@ def first_hidden():
     return s
 
 
+def large():
+    """512 lines, with mothers in the lines 255, 256, 400 and 510."""
+    s = Session(LARGE)
+    s.press(KEY_UP, KEY_UP)
+    s.at(0, " Switch 510")
+    s.press(KEY_SELECT, KEY_UP)                     # hides a line
+    s.at(0, " First or third")
+    s.press(KEY_DOWN, KEY_SELECT, KEY_UP)           # and shows it again
+    s.at(0, " While 510 is on")
+    s.press(KEY_FIRST)
+    s.go(KEY_DOWN, " Page 5: %s")
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " Switch 255")
+    s.press(KEY_SELECT, KEY_DOWN, KEY_SELECT, KEY_LAST, KEY_SELECT)
+    s.go(KEY_DOWN, " While 256 is on")
+    s.press(KEY_SELECT, KEY_UP)
+    s.at(0, " While 255 is on")
+    s.go(KEY_UP, " Page 8: %s")
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " Second of three")
+    s.press(KEY_SELECT, KEY_MENUUP)
+    s.go(KEY_DOWN, " While 510 is on")              # goes over the hidden line
+    s.press(KEY_CLOSE)
+    return s
+
+
 def forbidden():
     """The core deselects an item of a group, although it is not selected. This
     is a mistake, so it stops the core. No script can follow after this one."""
@@ -271,7 +297,8 @@ def forbidden():
     raise AssertionError("this has to be an error")
 
 
-SCRIPTS = [sample, corners, first_last, drives, turbo, first_hidden, core, mother, background, already, forbidden]
+SCRIPTS = [sample, corners, first_last, drives, turbo, first_hidden, core, mother, background, already, large,
+           forbidden]
 
 
 def test():

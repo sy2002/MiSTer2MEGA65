@@ -23,8 +23,8 @@
 ;   bits  7-0 : group id of the mother (1..254)
 ; Resolved word (made by OPTM_DEPS_RESOLVE):
 ;   bit 15    : 1 = this line is dependent
-;   bits 11-8 : item mask
-;   bits  7-0 : flat index of the first member of the mother group
+;   bits 12-9 : item mask (bits 11-8 of the raw word, moved up by one)
+;   bits  8-0 : flat index of the first member of the mother group (0..511)
 ;
 ; done by sy2002 in 2026 and licensed under GPL v3
 ; ****************************************************************************
@@ -69,9 +69,9 @@ OPTM_DEP_OK     INCRB
                 MOVE    @R5, R5
 
                 MOVE    R1, R6                  ; R6: first member of the mother
-                AND     0x00FF, R6
+                AND     0x01FF, R6
                 MOVE    R1, R7                  ; R7: item mask (bits 3..0)
-                SHR     8, R7
+                SHR     9, R7
                 AND     0x000F, R7
 
                 MOVE    R4, R2                  ; R2: GROUPS[first member]
@@ -163,7 +163,7 @@ _ODA_LOOP       CMP     R3, R4                  ; all lines scanned?
                 MOVE    R5, R6
                 AND     0x8000, R6              ; is line R4 dependent?
                 RBRA    _ODA_NEXT, Z            ; no
-                AND     0x00FF, R5              ; R5: its controlling line index
+                AND     0x01FF, R5              ; R5: its controlling line index
                 MOVE    R2, R6                  ; R6: GROUPS[controlling line]
                 ADD     R5, R6
                 CMP     @R6, R8                 ; same group as the change?
@@ -219,8 +219,9 @@ _RES_LOOP       CMP     R2, R3                  ; all lines done?
 
 _RES_DEP        MOVE    R8, R4                  ; R4: mother group id
                 AND     0x00FF, R4
-                MOVE    R8, R5                  ; R5: item mask, stays in
-                AND     0x0F00, R5              ; bits 11-8
+                MOVE    R8, R5                  ; R5: item mask, moved from
+                AND     0x0F00, R5              ; bits 11-8 of the raw word to
+                ADD     R5, R5                  ; bits 12-9 (shift left by one)
 
                 XOR     R6, R6                  ; R6: inner index j
                 XOR     R7, R7                  ; R7: member count

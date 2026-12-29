@@ -166,4 +166,4 @@ STR_BLANK       .ASCII_W " "
 #include "menu_struct_menus.asm"
 
 #include "../menu_vars.asm"
-BUFFER          .BLOCK 256
+BUFFER          .BLOCK 513

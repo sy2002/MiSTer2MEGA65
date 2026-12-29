@@ -211,5 +211,5 @@ STR_BLANK       .ASCII_W " "
 
 #include "../menu_vars.asm"
 REC             .BLOCK OPTM_STRUCTSIZE
-DEPS            .BLOCK 256
-BUFFER          .BLOCK 256
+DEPS            .BLOCK 512
+BUFFER          .BLOCK 513

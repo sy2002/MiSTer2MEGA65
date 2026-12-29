@@ -72,6 +72,14 @@
     "timeout": 60
   },
   {
+    "name": "menu-bits",
+    "about": "The register with one bit per menu line, on the simulated QNICE",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 menu_bits_test.py",
+    "timeout": 240
+  },
+  {
     "name": "shortcuts",
     "about": "F9 to F14 run menu actions while the menu is closed",
     "groups": ["gate"],

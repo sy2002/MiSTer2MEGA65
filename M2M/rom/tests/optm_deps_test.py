@@ -10,7 +10,7 @@ done by sy2002 in 2026 and licensed under GPL v3
 
 import random
 
-from menu_model import (CLOSE, DEPENDENT, DRIVES, HEADLINE, OPEN, QUIT, SAMPLE, SINGLE, always_hidden, build, dep,
+from menu_model import (CLOSE, DEPENDENT, DRIVES, HEADLINE, LARGE, OPEN, QUIT, SAMPLE, SINGLE, always_hidden, build, dep,
                         members, not_hidden, number_of_submenus, source, summary, table, validate_dependencies)
 from testbed import compare, report, run
 
@@ -42,7 +42,7 @@ def menus():
         return words(GROUPS, {**DEPENDS, **{int(line[1:]): word for line, word in changes.items()}})
 
     good = [(GROUPS, words(GROUPS, DEPENDS)), (MANY, words(MANY, MANY_DEPENDS)), (SWAP, words(SWAP, SWAP_DEPENDS)),
-            (DRIVES.groups, DRIVES.depends), (SAMPLE.groups, SAMPLE.depends),
+            (DRIVES.groups, DRIVES.depends), (SAMPLE.groups, SAMPLE.depends), (LARGE.groups, LARGE.depends),
             (GROUPS, broken(_0=dep(22, 1), _11=dep(14, 0))),
             (GROUPS, broken(_7=dep(22, 1))),                        # a group with two different items
             (GROUPS, broken(_2=dep(14, 1), _3=dep(14, 1)))]         # the mother has a mother
@@ -109,7 +109,7 @@ def expected():
         if verdict[0] == "ERR":
             lines.append(hexadecimal("V ERR", *verdict[1:]))
         else:
-            resolved = [0x8000 | word & 0x0F00 | members(groups, word & 0xFF)[0] if word & DEPENDENT else 0
+            resolved = [0x8000 | (word & 0x0F00) << 1 | members(groups, word & 0xFF)[0] if word & DEPENDENT else 0
                         for word in depends]
             lines.append(hexadecimal("V OK", always_hidden(groups, depends)) + hexadecimal(" :", *resolved))
     for level, opener, groups, depends, selected in states():

@@ -22,6 +22,25 @@
 
                 .ORG    0x8000
 
+                ; The number of lines: HELP_MENU_INIT stops if it is wrong
+                MOVE    SIZES, R0
+TB_SIZE_NEXT    MOVE    @R0++, R7               ; R7: number of lines
+                CMP     0xFFFF, R7
+                RBRA    TB_MENUS, Z
+                MOVE    R0, R6
+                MOVE    TB_SP, R1
+                MOVE    SP, @R1
+                RBRA    TB_SIZE, 1
+_HLP_ITEM       MOVE    STR_OK, R8              ; the check goes on here
+                SYSCALL(puts, 1)
+                MOVE    R7, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+TB_SIZE_DONE    MOVE    R6, R0
+                RBRA    TB_SIZE_NEXT, 1
+
+TB_MENUS        MOVE    TB_NEXT, R1
+                MOVE    1, @R1
                 MOVE    MENUS, R0               ; table of menus
                 MOVE    TB_NEXT, R1
                 MOVE    R0, @R1
@@ -115,10 +134,13 @@ TB_FTL_PRINT    SYSCALL(puts, 1)
                 MOVE    R9, R8
                 SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
-                MOVE    TB_SR, R8
-                MOVE    @R8, SR
                 MOVE    TB_SP, R8
                 MOVE    @R8, SP
+                MOVE    TB_NEXT, R8             ; still the number of lines?
+                CMP     0, @R8
+                RBRA    TB_SIZE_DONE, Z
+                MOVE    TB_SR, R8
+                MOVE    @R8, SR
                 RBRA    TB_LOOP, 1
 
 STR_OK          .ASCII_W "OK "

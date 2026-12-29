@@ -196,7 +196,7 @@ TB_GRP_HEAD     .DW     0x1000, 1, 1
                 ; switch (resolved words, see optm_deps.asm): one is visible
                 ; while it is on, the other one while it is off
 TB_GRP_DEP      .DW     0x8001, 2, 3, 4
-TB_DEPS         .DW     0, 0x8200, 0x8100, 0
+TB_DEPS         .DW     0, 0x8400, 0x8200, 0
 TB_ZEROS        .DW     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 .DW     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 

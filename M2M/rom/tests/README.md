@@ -48,6 +48,7 @@ python3 run_tests.py --list           # what there is
 | `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
 | `menu-nav` | `menu_nav_test.asm`, `menu_nav_test.py`, `menu_model.py` | the navigation of `menu.asm`: scripts press keys and look where the cursor lands, which line is highlighted and what is selected |
 | `menu-keys` | `menu_keys_test.asm`, `menu_keys_test.py` | `OPT_MENU_GETKEY` of `options.asm` translates the keys of the MEGA65 for the menu and ignores all others |
+| `menu-bits` | `menu_bits_test.asm`, `menu_bits_test.py`, `menu_bits_tb.vhd` | the register with one bit per menu line and the routines that use it, for 512 lines, also loading and saving the settings file. The emulator does not have this register, so the program runs on the real CPU in a simulation with GHDL |
 | `shortcuts` | `shortcuts_test.asm`, `shortcuts_test.py`, `menu_model.py` | `shortcuts.asm`: the keys F9 to F14, key repeat, messages, saving a while later, and menu lines that are selected while the menu is invisible |
 | `shortcut-actions` | `shortcut_keys_test.asm`, `shortcut_keys_test.py` | what these keys do in the demo core (`CORE/m2m-rom/shortcut_keys.asm`). When you change the keys, change this test as well |
 | `main-loop` | `main_loop_test.asm`, `main_loop_test.py` | the main loop of `shell.asm` offers each key to the shortcuts and then to the menu, and the variables of `HANDLE_MOUNTING` are zero at the start |
@@ -56,7 +57,7 @@ python3 run_tests.py --list           # what there is
 | `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core |
 | `handle-io` | `handle_io_test.asm`, `handle_io_test.py` | `HANDLE_IO` of `shell.asm` notices a new SD card, calls the core and serves no, three or fifteen virtual drives |
 | `optm-deps` | `optm_deps_test.asm`, `optm_deps_test.py`, `menu_model.py` | `optm_deps.asm` finds wrong dependencies of menu lines and knows which lines are visible |
-| `menu-start` | `menu_start_test.asm`, `menu_start_test.py`, `menu_model.py` | `HELP_MENU_INIT` of `options.asm` accepts good menus and stops with the right message for bad ones: submenus, dependencies, height |
+| `menu-start` | `menu_start_test.asm`, `menu_start_test.py`, `menu_model.py` | `HELP_MENU_INIT` of `options.asm` accepts good menus and stops with the right message for bad ones: number of lines, submenus, dependencies, height |
 | `help-menu` | `help_menu_test.asm`, `help_menu_test.py`, `menu_model.py` | `HELP_MENU` of `options.asm` with the complete menu engine: the window as text after every key, changes by the core and by a drive while the menu is open, and the message when the window is larger than the screen |
 | `optm-live` | `optm_live_test.asm`, `optm_live_test.exp` | `OPTM_LIVE_TEXT` of `menu.asm` changes a part of a menu line while the menu is open, and paints it only when the menu owns the screen |
 | `drive-block` | `drive_block_test.asm`, `drive_block_test.py` | `HANDLE_DRV_RD` and `HANDLE_DRV_WR` of `shell.asm` move a block to a virtual drive and back without damage |

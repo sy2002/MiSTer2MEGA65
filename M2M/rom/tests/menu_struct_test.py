@@ -10,7 +10,7 @@ done by sy2002 in 2026 and licensed under GPL v3
 
 import random
 
-from menu_model import (CLOSE, CORNERS, HEADLINE, OPEN, QUIT, SAMPLE, SINGLE, build, number_of_submenus,
+from menu_model import (CLOSE, CORNERS, HEADLINE, LARGE, OPEN, QUIT, SAMPLE, SINGLE, build, number_of_submenus,
                         source, summary, table, validate)
 from testbed import compare, report, run
 
@@ -23,6 +23,7 @@ def menus():
         (SAMPLE.start, SAMPLE.groups),
         (SAMPLE.find(" Scaling: %s"), SAMPLE.groups),   # start line in a submenu
         (CORNERS.start, CORNERS.groups),
+        (LARGE.start, LARGE.groups),
         (1, [HEADLINE, 5, OPEN, 6, CLOSE, OPEN, 7, CLOSE, 8]),
         (3, [OPEN, 5, CLOSE, 7]),                       # begins with a submenu
         (0, [7, OPEN, 5, CLOSE]),                       # ends with one
@@ -76,6 +77,7 @@ def summaries():
         sample(" Advanced"),
         sample(" Scaling: %s", Small=0, Large=1),
         (2, [OPEN, 1, CLOSE], [0, 0, 0]),               # end of the menu
+        (LARGE.find(" Page 9: %s"), LARGE.groups, LARGE.selected),
     ]
     dice = random.Random(66)
     for _, words in menus():

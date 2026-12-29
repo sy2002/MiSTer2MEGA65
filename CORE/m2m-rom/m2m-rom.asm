@@ -306,6 +306,11 @@ HEAP            .BLOCK 1
 ; B_STACK_SIZE: Size of local stack of the the file- and directory browser. It
 ; should also have a minimum size of 768 words. If you are not using the
 ; Shell, then B_STACK_SIZE is not used.
+; STACK_SIZE does not reserve anything, only the log at the start uses it. The
+; global stack gets what is left between the heap and 0xFEE0, minus
+; B_STACK_SIZE. Mind the menu: OPTM_RUN and OPTM_SHOW each take one word of the
+; global stack per menu line. So when a menu with hundreds of lines needs a
+; larger MENU_HEAP_SIZE, lower HEAP_SIZE by the same number of words.
 STACK_SIZE      .EQU    1536
 B_STACK_SIZE    .EQU    768
 

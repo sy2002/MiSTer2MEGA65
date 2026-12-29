@@ -197,7 +197,7 @@ Declared in `CORE/vhdl/mega65.vhd:21-219`. One generic `G_BOARD : string`
 "Framework provides" = a core *input*; "core provides" = a core *output*.
 
 - **QNICE clock domain** (50 MHz) `mega65.vhd:31-64` — framework provides `qnice_clk/rst_i`,
-  the 256-bit OSM state `qnice_osm_control_i`, `qnice_gp_reg_i`, and the QNICE MMIO device
+  the 512-bit OSM state `qnice_osm_control_i`, `qnice_gp_reg_i`, and the QNICE MMIO device
   bus (`qnice_dev_{id,addr,data}_i`, `_ce_i`, `_we_i`). Core provides the AV-*mode* config
   outputs (`qnice_dvi_o`, `qnice_video_mode_o`, `qnice_scandoubler_o`, `qnice_audio_mute/filter_o`,
   `qnice_zoom_crop_o`, `qnice_zoom_window_o`, `qnice_hdmi_view_size_o`,
@@ -370,7 +370,7 @@ MiSTer drive wires straight to it. It is instantiated **on the core side** (in t
 
 ### 3.9 OSM / config.vhd menu model
 
-- The 256-bit `M2M$CFM_DATA` register **is** the live menu state: **bit N ↔ menu line N**, 1:1
+- The 512-bit `M2M$CFM_DATA` register **is** the live menu state: **bit N ↔ menu line N**, 1:1
   with `OPTM_ITEMS`/`OPTM_GROUPS` in `config.vhd`. It reaches VHDL as `qnice_osm_control_i` (QNICE
   domain) and CDC'd `main_osm_control_i` (core domain).
 - In `mega65.vhd` the `C_MENU_*` natural constants are **zero-based line indices** into

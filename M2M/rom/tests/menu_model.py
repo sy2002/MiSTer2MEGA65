@@ -477,6 +477,33 @@ DRIVES = Menu([
 ], start=1)
 
 
+def large_menu():
+    """A menu of 512 lines, which is the maximum: ten submenus with 45 items each
+    and 42 lines in the main menu. Some lines have mothers around line 256 and
+    far behind it."""
+    lines = []
+    for page in range(10):
+        lines += [(" Page %d: %%s" % page, OPEN)]
+        lines += [(" Item %d.%d" % (page, i), page + 1, int(i == 7)) for i in range(45)]
+        lines += [(" Back from page %d" % page, CLOSE)]
+    lines += [(" Line %d" % (len(lines) + i), 0) for i in range(41)] + [(" Close Menu", QUIT)]
+    lines[255] = " Switch 255", SINGLE | 101
+    lines[256] = " Switch 256", SINGLE | 102
+    lines[300] = " On page 6", SINGLE | 103, 0, dep(101, 0)
+    lines[400] = " First of three", 104, 1
+    lines[401] = " Second of three", 104
+    lines[402] = " Third of three", 104
+    lines[480] = " While 255 is on", SINGLE | 105, 0, dep(101, 1)
+    lines[481] = " While 256 is on", SINGLE | 106, 0, dep(102, 1)
+    lines[482] = " First or third", SINGLE | 107, 0, dep(104, 0, 2)
+    lines[483] = " While 510 is on", SINGLE | 108, 1, dep(109, 1)
+    lines[510] = " Switch 510", SINGLE | 109, 1
+    return Menu(lines)
+
+
+LARGE = large_menu()
+
+
 # ---------------------------------------------------------------------------
 # Assembly
 # ---------------------------------------------------------------------------
