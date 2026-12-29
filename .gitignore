@@ -6,6 +6,9 @@ CORE/.Xil
 CORE/vivado*.jou
 CORE/vivado*.log
 CORE/vivado_pid*
+CORE/build_*.log
+CORE/build_*.jou
+CORE/build_all.out
 CORE/*ip_user_files
 CORE/webtalk*.*
 CORE/m2m-rom/*.def

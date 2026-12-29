@@ -1,0 +1,64 @@
+# Build the bitstream of one board straight from its Vivado project.
+#
+# Everything about the build comes from the .xpr: file list, target part,
+# strategies, XDC order and the synth_pre.tcl hook. This script only drives the
+# runs, so it builds what the Vivado IDE builds.
+#
+# Normally called by build_all.sh, but usable standalone:
+#
+#   vivado -mode batch -source build_bitstream.tcl -tclargs <R3|R4|R5|R6> [jobs]
+#
+# Positional -tclargs:
+#   1  board   R3 | R4 | R5 | R6                              (required)
+#   2  jobs    number of parallel Vivado jobs                (default 4)
+#
+# The bitstream is written to CORE-<board>.runs/impl_1/mega65_<board>.bit, where
+# make_release.py looks for it. The last line is "RESULT <board> ...", and the
+# exit code is 0 (OK), 1 (build failed) or 2 (timing failed).
+#
+# done by sy2002 in 2026 and licensed under GPL v3
+
+# ---------------------------------------------------------------------------
+# Arguments
+# ---------------------------------------------------------------------------
+set board [lindex $argv 0]
+set jobs  [expr {[llength $argv] > 1 ? [lindex $argv 1] : 4}]
+
+if {![regexp {^R[3456]$} $board]} {
+    puts "RESULT ? FAILED bad board '$board' (expected R3|R4|R5|R6)"
+    exit 1
+}
+set bit CORE-${board}.runs/impl_1/mega65_[string tolower $board].bit
+
+open_project CORE-${board}.xpr
+
+# ---------------------------------------------------------------------------
+# Synthesis (project run -> uses the .xpr file list, part and synth strategy)
+# ---------------------------------------------------------------------------
+reset_run synth_1                       ;# force a clean rebuild; invalidates impl_1
+launch_runs synth_1 -jobs $jobs
+wait_on_run synth_1
+if {[get_property PROGRESS [get_runs synth_1]] ne "100%"} {
+    puts "RESULT $board FAILED synth_1: [get_property STATUS [get_runs synth_1]]"
+    exit 1
+}
+
+# ---------------------------------------------------------------------------
+# Implementation and bitstream: impl_1 applies the strategy of the .xpr
+# ---------------------------------------------------------------------------
+launch_runs impl_1 -to_step write_bitstream -jobs $jobs
+wait_on_run impl_1
+if {[get_property STATUS [get_runs impl_1]] ne "write_bitstream Complete!"} {
+    puts "RESULT $board FAILED impl_1: [get_property STATUS [get_runs impl_1]]"
+    exit 1
+}
+
+set wns [get_property STATS.WNS [get_runs impl_1]]
+set whs [get_property STATS.WHS [get_runs impl_1]]
+if {$wns eq "" || $whs eq "" || $wns < 0 || $whs < 0} {
+    puts "RESULT $board TIMING-FAILED WNS=$wns WHS=$whs"
+    exit 2
+}
+
+puts "RESULT $board OK WNS=$wns WHS=$whs bit=$bit"
+close_project
