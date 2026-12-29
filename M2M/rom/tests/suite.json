@@ -6,5 +6,29 @@
     "needs": ["qnice", "cc"],
     "run": "python3 make_rom_test.py",
     "timeout": 120
+  },
+  {
+    "name": "menu-size",
+    "about": "The menu has to fit into its window and the window onto the screen",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 testbed.py menu_test",
+    "timeout": 60
+  },
+  {
+    "name": "llist",
+    "about": "The sorted linked list of the file browser",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 llist_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "dirbrowse",
+    "about": "The file browser reads and sorts the folders of an SD card",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 dirbrowse_test.py",
+    "timeout": 60
   }
 ]

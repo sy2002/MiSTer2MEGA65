@@ -10,10 +10,8 @@
 ; fatal callback prints the type of the fatal error plus the error code and
 ; then continues with the next test case instead of halting.
 ;
-; Assemble and run it in the QNICE emulator using batch mode:
-;    cd M2M/rom && ../QNICE/assembler/asm menu_test.asm
-;    ../QNICE/emulator/qnice -b 0x8000 ../QNICE/monitor/monitor.out \
-;                            menu_test.out < /dev/null
+; Run it and compare its output with menu_test.exp:
+;    python3 M2M/rom/tests/testbed.py menu_test
 ;
 ; Expected output: see comments at the test case table below. Each test case
 ; prints one line "CASE <number>: <result>" and the run ends with "DONE".
@@ -21,8 +19,8 @@
 ; done by sy2002 in 2026 and licensed under GPL v3
 ; ****************************************************************************
 
-#include "../../M2M/QNICE/dist_kit/sysdef.asm"
-#include "../../M2M/QNICE/dist_kit/monitor.def"
+#include "../../QNICE/dist_kit/sysdef.asm"
+#include "../../QNICE/dist_kit/monitor.def"
 
                 .ORG    0x8000
 
@@ -253,6 +251,9 @@ TB_CASES        ; window equals screen: fits: expect PASS
                 .DW     1, 0, 0, 20, 3, 0, 1, TB_GRP_PLAIN
                 ; 2 items in a 3 high window (1 usable): exp. FIT code 0x0002
                 .DW     1, 0, 0, 20, 3, 0, 2, TB_GRP_PLAIN
+                ; 5 items in a 12 high window: a menu may leave lines of the
+                ; window empty: expect PASS
+                .DW     1, 0, 0, 20, 12, 0, 5, TB_GRP_PLAIN
 
                 .DW     0xFFFF                  ; end of test cases
 
@@ -282,5 +283,5 @@ TB_CALLS        .BLOCK 1                        ; amount of stub invocations
 ; Production code under test plus its variables
 ; ----------------------------------------------------------------------------
 
-#include "menu_vars.asm"
-#include "menu.asm"
+#include "../menu_vars.asm"
+#include "../menu.asm"

@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Assembles a QNICE test program, runs it in the emulator and judges its output.
+
+As a program:   python3 testbed.py menu_test
+                runs menu_test.asm and compares the output with menu_test.exp
+
+As a module:    run(name) returns the output of a test program as a list of
+                lines, compare() and report() do the rest. See llist_test.py.
+
+Everything happens in a temporary folder.
+
+done by sy2002 in 2026 and licensed under GPL v3
+"""
+
+import difflib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+QNICE = os.path.join(HERE, "..", "..", "QNICE")
+TIMEOUT = 60            # a program that runs away never ends by itself
+
+
+class TestbedError(Exception):
+    pass
+
+
+def assemble(name, folder):
+    """Assemble <name>.asm of this folder into the given one, return the .out file."""
+    source = os.path.join(HERE, name + ".asm")
+    plain = os.path.join(folder, name + "-pre.asm")
+    out = os.path.join(folder, name + ".out")
+    compiler = shutil.which("cc") or "gcc"
+    done = subprocess.run([compiler, "-xc", "-E", source], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if done.returncode != 0:
+        raise TestbedError("the C preprocessor failed on %s.asm:\n%s" % (name, done.stderr.decode()))
+    with open(plain, "wb") as f:
+        f.writelines(line for line in done.stdout.splitlines(True) if not line.startswith(b"#"))
+    done = subprocess.run([os.path.join(QNICE, "assembler", "qasm"), plain, out],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if done.returncode != 0 or not os.path.exists(out):
+        raise TestbedError("%s.asm does not assemble:\n%s" % (name, done.stdout.decode("latin-1")))
+    return out
+
+
+def run(name, typed="", card=None):
+    """Run <name>.asm from 0x8000 on until it returns to the Monitor.
+
+    typed is what the program reads from the keyboard, card is the file name of
+    an SD card image.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        out = assemble(name, folder)
+        command = [os.path.join(QNICE, "emulator", "qnice")]
+        if card:
+            command += ["-a", card]
+        command += ["-b", "0x8000", os.path.join(QNICE, "monitor", "monitor.out"), out]
+        try:
+            done = subprocess.run(command, input=typed.encode("latin-1"), stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, cwd=folder, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise TestbedError("%s.asm did not end within %d seconds" % (name, TIMEOUT))
+
+    text = done.stdout.decode("latin-1").replace("\r", "")
+    program, prompt, _ = text.partition("\nQMON> ")
+    if done.returncode != 0 or not prompt:
+        raise TestbedError("%s.asm did not return to the Monitor (status %d):\n%s"
+                           % (name, done.returncode, text[-1000:]))
+    return program.rstrip("\n").split("\n")
+
+
+def compare(what, expected, got):
+    """Print one line, and the differences if there are any. Return True if equal."""
+    same = expected == got
+    print("%-4s %s" % ("ok" if same else "FAIL", what))
+    if not same:
+        for line in difflib.unified_diff(expected, got, "expected", "got", lineterm="", n=1):
+            print("     | " + line)
+    return same
+
+
+def report(test):
+    """Call test(), which returns a list of the results of compare(), and end the program."""
+    try:
+        results = test()
+        failed = results.count(False)
+        reason = "%d of %d comparisons" % (failed, len(results)) if failed else None
+        if not results:
+            reason = "nothing was compared"
+    except TestbedError as e:
+        print(e)
+        reason = str(e).split("\n")[0].rstrip(":")
+    print("RESULT: FAIL " + reason if reason else "RESULT: PASS")
+    sys.exit(1 if reason else 0)
+
+
+def main():
+    if len(sys.argv) != 2 or not re.match(r"\w+$", sys.argv[1]):
+        sys.exit("usage: testbed.py <name of a test program that has a file .exp>")
+    name = sys.argv[1]
+    with open(os.path.join(HERE, name + ".exp")) as f:
+        expected = f.read().rstrip("\n").split("\n")
+    report(lambda: [compare(name, expected, run(name))])
+
+
+if __name__ == "__main__":
+    main()

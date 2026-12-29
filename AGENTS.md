@@ -126,7 +126,8 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   │   ├── main.asm shell.asm  bootstrap + trunk (menu, browser, mounting, IO loop)
 │   │   ├── menu.asm options.asm selectfile.asm dirbrowse.asm llist.asm vdrives.asm
 │   │   ├── keyboard.asm screen.asm whs.asm filters.asm gencfg.asm crts-and-roms.asm
-│   │   ├── coreinfo.asm tools.asm strings.asm  *_vars.asm  *_test.asm (emulator testbeds)
+│   │   ├── coreinfo.asm tools.asm strings.asm  *_vars.asm
+│   │   ├── tests/              emulator testbeds with their checkers (README.md there)
 │   │   └── sysdef.asm          THE software↔hardware register contract (mirrors the VHDL MMIO map)
 │   ├── tools/                  make_config.sh (SD settings file), optm_heap.py, bin2qnice.py
 │   ├── video_filters/          polyphase FIR coefficient sources + convert.py (+ append-only README)
@@ -549,13 +550,16 @@ no Vivado. The `dev-V1.61` emulator has a headless batch mode:
 
 ```bash
 # assemble a testbed
-( cd M2M/rom && ../QNICE/assembler/asm llist_test.asm )
+( cd M2M/rom/tests && ../../QNICE/assembler/asm llist_test.asm )
 # run it: -b loads the .out(s), sets SP like the monitor cold start, sets PC to the hex entry addr,
 #         runs to HALT / error / EOF. Exit codes: 0=HALT/EOF, 1=error, 130=CTRL-C.
-M2M/QNICE/emulator/qnice -b 0x8000  M2M/QNICE/monitor/monitor.out  M2M/rom/llist_test.out < /dev/null
+M2M/QNICE/emulator/qnice -b 0x8000  M2M/QNICE/monitor/monitor.out  M2M/rom/tests/llist_test.out < /dev/null
 ```
 
-Testbed style (see `M2M/rom/{llist,dirbrowse,keyboard}_test.asm`): `.ORG 0x8000`, `#include` the
+`python3 run_tests.py gate` runs all quick tests with their checkers. `M2M/rom/tests/README.md` explains
+how to write a new one.
+
+Testbed style (see `M2M/rom/tests/{llist,dirbrowse,menu}_test.asm`): `.ORG 0x8000`, `#include` the
 module under test, feed fixed data, print with `SYSCALL(puts/puthex)`, `SYSCALL(exit,1)`, then
 validate stdout with a script rather than eyeballing it. Gotchas: programs using syscalls must also
 load `monitor.out`; a runaway program that never reads stdin spins forever (wrap in a `timeout`; macOS
@@ -766,7 +770,7 @@ core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the
 | Clocks / resets | `CORE/vhdl/clk.vhd`, `M2M/vhdl/clk_m2m.vhd`, `reset_manager.vhd`, board-top reset-OR |
 | OSM menu / help text | `CORE/vhdl/config.vhd` (OPTM_ITEMS/GROUPS/WHS), `C_MENU_*` in `mega65.vhd` |
 | Shell behavior / menu engine | `M2M/rom/{shell,options,menu}.asm`; callbacks in `CORE/m2m-rom/m2m-rom.asm` |
-| File / directory browser, sort | `M2M/rom/{selectfile,dirbrowse,llist}.asm` (emulator testbeds alongside) |
+| File / directory browser, sort | `M2M/rom/{selectfile,dirbrowse,llist}.asm` (tests in `M2M/rom/tests/`) |
 | Disk mount / vdrive / write-back | `M2M/vhdl/vdrives.vhd`, `M2M/rom/vdrives.asm`, `shell.asm` (`HANDLE_IO`/`FLUSH_CACHE`) |
 | ROM / cartridge loading | `M2M/rom/crts-and-roms.asm`, `qnice_csr.vhd`, `globals.vhd` (`C_CRTROMS_*`) |
 | QNICE hardware / MMIO map | `M2M/vhdl/QNICE/{qnice,qnice_mmio,qnice_globals}.vhd`, `M2M/rom/sysdef.asm` |

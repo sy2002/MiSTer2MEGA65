@@ -1,0 +1,122 @@
+# Firmware tests
+
+The tests in this folder check the Shell, the firmware of QNICE that draws the
+menu and the file browser and talks to the SD card. They run the real assembly
+code on your computer, in the QNICE emulator. You need no MEGA65 and no Vivado.
+
+Most tests have two parts. A small program in QNICE assembly includes the code
+under test, calls it with fixed data and prints what comes back. A checker on
+your computer runs this program and compares the output with what it expects:
+the program prints, the checker decides.
+
+```text
+   ../menu.asm  --included by-->  menu_test.asm  --assembler, emulator-->  output
+                                                                             |
+   menu_test.exp, or a small model in Python  ---------------------------  compare
+```
+
+## Setup
+
+The programs of QNICE are not in git, so every clone builds its own. The tests
+need a C compiler, Perl and Python 3.9 or newer. In the root of the repository:
+
+```bash
+CORE/make_qasm.sh
+( cd M2M/QNICE/emulator && bash make.bash )
+```
+
+The first line builds the assembler and the Monitor of QNICE, the second one
+the emulator, which needs a file of the Monitor. After you have copied a clone
+to another computer, build again.
+
+## Running the tests
+
+```bash
+python3 run_tests.py gate             # all quick tests of the repository
+python3 run_tests.py menu-size llist  # single suites
+python3 run_tests.py --list           # what there is
+```
+
+| Suite | Files | What it checks |
+|---|---|---|
+| `make-rom` | `make_rom_test.py` | `CORE/m2m-rom/make_rom.sh` stops when the firmware is too large or does not assemble |
+| `menu-size` | `menu_test.asm`, `menu_test.exp` | `menu.asm` stops with an error when the menu is larger than its window or the window larger than the screen |
+| `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
+| `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
+
+`dirbrowse` does not test every order. The browser compares two names that are
+numbers by their length and all other names by their characters, and these rules
+do not fit together: a folder `1990` lands behind a file `7`, and the order of
+`9`, `10` and `10 small` depends on their order on the card. The test keeps
+names that are numbers in folders of their own.
+
+## Running a test program by hand
+
+This is useful while you write one:
+
+```bash
+( cd M2M/rom/tests && ../../QNICE/assembler/asm llist_test.asm )
+M2M/QNICE/emulator/qnice -b 0x8000 \
+    M2M/QNICE/monitor/monitor.out M2M/rom/tests/llist_test.out < /dev/null
+```
+
+Do this with one program at a time. `asm` writes a temporary file with a fixed
+name into the current folder. The suites do not use `asm` and work in temporary
+folders.
+
+`-b` loads the `.out` files, starts at the given address and runs until `HALT`,
+an error, CTRL-C or the end of the input. A program that uses `SYSCALL` needs
+`monitor.out`. The option `-a` with the name of an image in front of `-b`
+attaches an SD card.
+
+## Writing a new test
+
+A test program starts at `0x8000`, prints its results with `SYSCALL(puts, 1)`
+or `SYSCALL(puthex, 1)` and ends with `SYSCALL(exit, 1)`. This one checks the
+function `M2M$CHK_EXT`, which looks for the extension of a file name:
+
+```text
+#include "../../QNICE/dist_kit/sysdef.asm"
+#include "../../QNICE/dist_kit/monitor.def"
+
+                .ORG    0x8000
+
+                MOVE    NAME, R8
+                MOVE    EXT, R9
+                RSUB    M2M$CHK_EXT, 1          ; the code under test
+                MOVE    SR, R8                  ; print the Carry flag (bit 2)
+                AND     0x0004, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                SYSCALL(exit, 1)                ; back to the Monitor
+
+NAME            .ASCII_W "GAME.D64"
+EXT             .ASCII_W ".D64"
+```
+
+The code under test comes in with an `#include` at the end. If its file needs
+half of the Shell, as `tools.asm` does, define stand-ins for the missing labels
+in the test program, or let the checker cut the function out of the file.
+
+The checker is one of these:
+
+- A file with the expected output, `<name>.exp`. Then
+  `python3 testbed.py <name>` is the complete test. Write the expected lines
+  from what the code should do. A copy of today's output proves nothing.
+- A Python script that computes the expected output, when there is too much of
+  it to write it down. `llist_test.py` is a short example. It uses `run()`,
+  `compare()` and `report()` of `testbed.py`.
+
+Add the test to `suite.json`. The head of `run_tests.py` explains the format.
+
+Break the code under test once on purpose and look whether the test notices.
+
+Some rules that save time:
+
+- No apostrophe and no single double quote in a comment of an `.asm` file. The
+  sources go through the C preprocessor, which takes them for the beginning of
+  a text.
+- The emulator has no menu, no keyboard and no screen of the MEGA65. Give the
+  code under test stand-ins for the functions that use them, as `menu_test.asm`
+  does.
+- A program that runs away never ends. `testbed.py` stops it after a minute.

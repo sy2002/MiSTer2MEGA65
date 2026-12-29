@@ -3,11 +3,16 @@
 ;
 ; Directory Browser: Test program and development testbed
 ;
-; done by sy2002 in 2021 and licensed under GPL v3
+; Mounts the SD card, asks for a path and whether to hide .TXT files, and
+; prints the sorted directory: one line per entry, which starts with the
+; directory flag (0000 = file, 0001 = directory). dirbrowse_test.py builds the
+; SD card and judges the output.
+;
+; done by sy2002 in 2021 - 2026 and licensed under GPL v3
 ; ****************************************************************************
 
-#include "../../M2M/QNICE/dist_kit/sysdef.asm"
-#include "../../M2M/QNICE/dist_kit/monitor.def"
+#include "../../QNICE/dist_kit/sysdef.asm"
+#include "../../QNICE/dist_kit/monitor.def"
 
                 .ORG    0x8000                  ; start at 0x8000
 
@@ -35,8 +40,25 @@ MOUNT_OK        MOVE    STARTPATH_STR, R8       ; user enters start path
                 SYSCALL(gets_s, 1)
                 SYSCALL(crlf, 1)
 
+                MOVE    FILTER_STR, R8          ; filter function: y or n
+                SYSCALL(puts, 1)
+                MOVE    FILTERBUFFER, R8
+                MOVE    FILTERBUF_SIZE, R9
+                SYSCALL(gets_s, 1)
+                SYSCALL(crlf, 1)
+                XOR     R12, R12                ; R12: 0 = no filter function
+                CMP     0x0079, @R8             ; ASCII of "y"
+                RBRA    READ_DIR, !Z
+                MOVE    HIDE_TXT, R12
+
+                ; dirbrowse.asm hands these two over to the filter function
+                MOVE    SF_CONTEXT, R8
+                MOVE    CONTEXT, @R8
+                MOVE    SF_CONTEXT_DATA, R8
+                MOVE    CONTEXT_DATA, @R8
+
                 ; load sorted directory list into memory
-                MOVE    R8, R9                  ; start path
+READ_DIR        MOVE    INPUTBUFFER, R9         ; start path
                 MOVE    HEAP, R10               ; start address of heap   
                 MOVE    HEAP_SIZE, R11          ; maximum memory available
                                                 ; for storing the linked list
@@ -55,6 +77,14 @@ LOAD_OK         MOVE    R10, R0
                 ADD     SLL$NEXT, R0                
                 MOVE    R10, R1
                 ADD     SLL$DATA, R1
+                MOVE    R1, R8                  ; the directory flag is..
+                SYSCALL(strlen, 1)              ; ..behind the zero terminator
+                ADD     R9, R8
+                ADD     1, R8
+                MOVE    @R8, R8
+                SYSCALL(puthex, 1)
+                MOVE    SPACE_STR, R8
+                SYSCALL(puts, 1)
                 MOVE    R1, R8
                 SYSCALL(puts, 1)
                 SYSCALL(crlf, 1)
@@ -79,9 +109,43 @@ ERR_PNF         MOVE    ERR_PATH_STR, R8
                 SYSCALL(crlf, 1)
                 RBRA    END, 1
 
-ERR_UNKNOWN     MOVE    ERR_PATH_STR, R8
+ERR_UNKNOWN     MOVE    ERR_UNKNOWN_STR, R8
                 SYSCALL(puts, 1)
                 RBRA    END, 1                
+
+; ----------------------------------------------------------------------------
+; Filter function: hide files (and not folders) with .TXT in their name
+; Input:
+;   R8: name in upper case
+;   R9: 0 = file, 1 = directory
+;  R10: SF_CONTEXT
+;  R11: SF_CONTEXT_DATA
+; Output:
+;   R8: 1 = hide the entry, 0 = show it
+; ----------------------------------------------------------------------------
+
+CONTEXT         .EQU 0x1234
+CONTEXT_DATA    .EQU 0x5678
+
+HIDE_TXT        INCRB
+                MOVE    1, R0                   ; hide everything if the..
+                CMP     CONTEXT, R10            ; ..context is wrong
+                RBRA    _HIDE_TXT_RET, !Z
+                CMP     CONTEXT_DATA, R11
+                RBRA    _HIDE_TXT_RET, !Z
+
+                XOR     R0, R0
+                CMP     0, R9                   ; file?
+                RBRA    _HIDE_TXT_RET, !Z       ; no: show it
+                MOVE    TXT_STR, R9
+                SYSCALL(strstr, 1)
+                CMP     0, R10
+                RBRA    _HIDE_TXT_RET, Z
+                MOVE    1, R0
+
+_HIDE_TXT_RET   MOVE    R0, R8
+                DECRB
+                RET
 
 ; ----------------------------------------------------------------------------
 ; Strings
@@ -89,6 +153,9 @@ ERR_UNKNOWN     MOVE    ERR_PATH_STR, R8
 
 TITLE_STR       .ASCII_W "Directory Browser Development Testbed done by sy2002 in February 2021\n\n"
 STARTPATH_STR   .ASCII_W "Enter start path: "
+FILTER_STR      .ASCII_W "Hide .TXT files (y/n): "
+TXT_STR         .ASCII_W ".TXT"
+SPACE_STR       .ASCII_W " "
 ERR_MNT_STR     .ASCII_W "Error mounting device: SD Card. Error code: "
 ERR_PATH_STR    .ASCII_W "Path not found: "
 ERR_UNKNOWN_STR .ASCII_W "Unknown error.\n"
@@ -100,13 +167,21 @@ WRN_MAX_STR     .ASCII_W "Warning: More files in this path than memory permits.\
 
 INPUTBUFFER    .BLOCK  161
 INPUTBUF_SIZE  .EQU 161
+FILTERBUFFER   .BLOCK  8
+FILTERBUF_SIZE .EQU 8
 SD_DEVHANDLE   .BLOCK  FAT32$DEV_STRUCT_SIZE   ; SD card device handle
+
+#include "../dirbrowse_vars.asm"
+
+; variables of the Shell that dirbrowse.asm needs
+SF_CONTEXT      .BLOCK 1
+SF_CONTEXT_DATA .BLOCK 1
 
 ; ----------------------------------------------------------------------------
 ; Directory browser including heap for storing the sorted structure
 ; ----------------------------------------------------------------------------
 
-#include "dirbrowse.asm"
+#include "../dirbrowse.asm"
 
 HEAP_SIZE      .EQU 4096        
 HEAP           .BLOCK 1
