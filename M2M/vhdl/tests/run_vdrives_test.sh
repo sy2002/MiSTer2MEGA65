@@ -21,7 +21,7 @@ nvc=${NVC:-nvc}
 test_workdir=$(mktemp -d "${TMPDIR:-/tmp}/m2m-vdrives-test.XXXXXX") || exit 1
 trap 'rm -rf -- "${test_workdir}"' EXIT
 
-sources=("${test_dir}/globals_stub.vhd" "${vdrives}" "${test_dir}/vdrives_test.vhd")
+sources=("${test_dir}/globals_stub.vhd" "${vdrives}" "${test_dir}/vdrives_test.vhd" "${test_dir}/vdrives_transfer_test.vhd")
 stub="${test_dir}/xpm_cdc_array_single_stub.vhd"
 
 fail() {
@@ -39,16 +39,22 @@ simulate() {
 
 run_ghdl() {
    "${ghdl}" -a --std=08 --work=xpm "${stub}" && "${ghdl}" -a --std=08 -P. "${sources[@]}" || fail "GHDL: analysis"
-   for unit in vdrives_legacy_port_test vdrives_test; do
+   for unit in vdrives_legacy_port_test vdrives_test vdrives_transfer_test; do
       "${ghdl}" -e --std=08 -P. "${unit}" || fail "GHDL: elaboration of ${unit}"
    done
    simulate "vdrives_test: PASS" "${ghdl}" -r --std=08 -P. vdrives_test --assert-level=error
+   for blksz in 1 2; do
+      simulate "vdrives_transfer_test: PASS" "${ghdl}" -r --std=08 -P. vdrives_transfer_test -gG_BLKSZ=${blksz} --assert-level=error
+   done
 }
 
 run_nvc() {
    "${nvc}" --std=2008 --work=xpm -a "${stub}" && "${nvc}" --std=2008 -L . -a "${sources[@]}" || fail "nvc: analysis"
    "${nvc}" --std=2008 -L . -e --no-save vdrives_legacy_port_test || fail "nvc: elaboration of vdrives_legacy_port_test"
    simulate "vdrives_test: PASS" "${nvc}" --std=2008 -L . -e --no-save vdrives_test -r --exit-severity=error
+   for blksz in 1 2; do
+      simulate "vdrives_transfer_test: PASS" "${nvc}" --std=2008 -L . -e --no-save -gG_BLKSZ=${blksz} vdrives_transfer_test -r --exit-severity=error
+   done
 }
 
 done=0
