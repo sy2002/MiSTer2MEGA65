@@ -984,22 +984,54 @@ _HANDLE_IO_NXT2 ADD     1, R0                   ; next drive
                 CMP     R0, R1                  ; done?
                 RBRA    _HANDLE_IO_2, !Z        ; no, continue
 
-                ; any cache dirty => handle background writing
+                ; Any cache dirty => handle background writing, but only for
+                ; one drive. All drives share the 512-byte sector buffer of
+                ; the FAT32 library. If two drives took turns, each change
+                ; would cost a write and a read of a complete sector: about
+                ; five times the traffic on the SD card, and longer waiting
+                ; times for the read and write requests of the core.
+                ;
+                ; A drive that is already flushing goes first. When it is done,
+                ; or when the core writes to it again (vdrives.vhd then clears
+                ; its flushing flag), the next drive gets its turn.
                 XOR     R0, R0                  ; R0: number of virtual drive
 _HANDLE_IO_3    MOVE    R0, R8
                 MOVE    VD_CACHE_DIRTY, R9
                 RSUB    VD_DRV_READ, 1
                 CMP     1, R8                   ; cache dirty?
                 RBRA    _HANDLE_IO_NXT3, !Z     ; no: next drive, if any
-
-                ; handle dirty cache and background writing (aka flushing)
                 MOVE    R0, R8
-                RSUB    FLUSH_CACHE, 1
+                MOVE    VD_CACHE_FLUSHING, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     1, R8                   ; flushing already in progress?
+                RBRA    _HANDLE_IO_FLSH, Z      ; yes: continue with this drive
 
-                ; next drive, if applicable
 _HANDLE_IO_NXT3 ADD     1, R0                   ; next drive
                 CMP     R0, R1                  ; done?
                 RBRA    _HANDLE_IO_3, !Z        ; no, continue
+
+                ; No drive is currently flushing: start the first one whose
+                ; anti-thrashing delay is over
+                XOR     R0, R0                  ; R0: number of virtual drive
+_HANDLE_IO_4    MOVE    R0, R8
+                MOVE    VD_CACHE_DIRTY, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     1, R8                   ; cache dirty?
+                RBRA    _HANDLE_IO_NXT4, !Z     ; no: next drive, if any
+                MOVE    R0, R8
+                MOVE    VD_CACHE_FLUSH_ST, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     1, R8                   ; allowed to start flushing?
+                RBRA    _HANDLE_IO_FLSH, Z      ; yes: start with this drive
+
+_HANDLE_IO_NXT4 ADD     1, R0                   ; next drive
+                CMP     R0, R1                  ; done?
+                RBRA    _HANDLE_IO_4, !Z        ; no, continue
+                RBRA    _HANDLE_IO_RET, 1       ; nothing to flush at all
+
+                ; handle dirty cache and background writing (aka flushing)
+_HANDLE_IO_FLSH MOVE    R0, R8
+                RSUB    FLUSH_CACHE, 1
 
 _HANDLE_IO_RET  SYSCALL(leave, 1)
                 RET
@@ -1195,6 +1227,8 @@ _HDW_RET        SYSCALL(leave, 1)
 ;    intervals between sd_wr_i and sd_ack_o.
 ;
 ; 4. The state between iterations is saved in VDRIVES_* variables.
+;
+; 5. Only one drive is flushed at a time, see HANDLE_IO.
 ; ----------------------------------------------------------------------------
 
 ; FLUSH_CACHE

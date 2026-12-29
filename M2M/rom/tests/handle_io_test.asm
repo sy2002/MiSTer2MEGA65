@@ -102,7 +102,8 @@ VD_DRV_READ     INCRB
                 MOVE    R8, R1
                 ADD     R1, R1
                 ADD     R1, R1
-                ADD     R1, R0                  ; four words per drive
+                ADD     R8, R1
+                ADD     R1, R0                  ; five words per drive
                 ADD     R9, R0
                 MOVE    @R0, R8
                 DECRB
@@ -113,6 +114,7 @@ VD_RD             .EQU 0
 VD_WR             .EQU 1
 VD_CACHE_DIRTY    .EQU 2
 VD_CACHE_FLUSHING .EQU 3
+VD_CACHE_FLUSH_ST .EQU 4
 
 M2M$CSR           .EQU 0x7000                   ; plain RAM
 M2M$CSR_SD_ACTIVE .EQU 0x0010
