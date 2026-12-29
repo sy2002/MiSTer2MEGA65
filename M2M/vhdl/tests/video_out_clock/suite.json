@@ -1,0 +1,8 @@
+{
+  "name": "video_out_clock",
+  "about": "The HDMI pixel clock keeps running during a long press of the reset button",
+  "groups": ["gate"],
+  "needs": ["nvc"],
+  "run": "./run.sh",
+  "timeout": 180
+}

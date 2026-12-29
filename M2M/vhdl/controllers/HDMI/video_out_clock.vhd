@@ -67,6 +67,7 @@ end entity video_out_clock;
 architecture synth of video_out_clock is
 
   signal sel_s        : std_logic_vector(2 downto 0);  -- sel, synchronised to clki
+  signal rsti_s       : std_logic;                     -- rsti, seen by all registers in the same clock
 
   signal rsto_req     : std_logic;                     -- rsto request, synchronous to clki
 
@@ -81,13 +82,15 @@ architecture synth of video_out_clock is
   signal clko_b       : std_logic;                     -- buffered pixel clock
   signal clko_u_x5    : std_logic;                     -- unbuffered serializer clock
 
-  signal clki_div     : std_logic;                     -- Input clock divided by 2
+  -- clki_div, cfg_rst and clk_mux start at '0', as the flip-flops do in the hardware. A simulation
+  -- needs this to come out of the power-up.
+  signal clki_div     : std_logic := '0';              -- Input clock divided by 2
 
   signal cfg_tbl_addr : std_logic_vector(7 downto 0);  -- 8 x 32 entries
   signal cfg_tbl_data : std_logic_vector(39 downto 0); -- 8 bit address + 16 bit write data + 16 bit read mask
 
   signal cfg_cnt      : std_logic_vector(1 downto 0);  -- Delay reset
-  signal cfg_rst      : std_logic;                     -- DRP reset
+  signal cfg_rst      : std_logic := '0';              -- DRP reset
   signal cfg_daddr    : std_logic_vector(6 downto 0);  -- DRP register address
   signal cfg_den      : std_logic;                     -- DRP enable (pulse)
   signal cfg_dwe      : std_logic;                     -- DRP write enable
@@ -107,7 +110,7 @@ architecture synth of video_out_clock is
     lock_wait                                          -- wait for reconfig to complete
   );
   signal cfg_state    : cfg_state_t;
-  signal clk_mux      : std_logic;
+  signal clk_mux      : std_logic := '0';
 
 
 begin
@@ -438,15 +441,21 @@ begin
           end if;
       end case;
 
-      if rsti = '1' then                                   -- full reset
+      if rsti_s = '1' then                                 -- full reset
 
+        -- A reset takes the same route as a change of the video mode: first the multiplexer
+        -- switches to the backup clock, then the MMCM is reset and programmed again. The pixel
+        -- clock keeps running all the time. This is important for the scaler: it leaves its reset
+        -- long before the MMCM is locked again, and it does not recover from a pixel clock that
+        -- stops or runs wild.
         sel_prev  <= (others => '1');                      -- force reconfig
-        cfg_rst   <= '1';
         cfg_daddr <= (others => '0');
         cfg_den   <= '0';
         cfg_dwe   <= '0';
         cfg_di    <= (others => '0');
-        cfg_state <= RESET;
+        clk_mux   <= '0';                                  -- Switch to alternate clock
+        cfg_cnt   <= "11";
+        cfg_state <= RESET_WAIT;
 
         rsto_req <= '1';
 
@@ -457,9 +466,12 @@ begin
 
   -- clock domain crossing
 
+  -- rsti goes through SYNC1, too: the false path from the reset manager in common.xdc leaves its
+  -- delay open. Without SYNC1 the registers of MAIN could see it in different clocks and skip the
+  -- wait in RESET_WAIT. rsti has to last at least two clocks of clki; the reset manager makes 50 ms.
   SYNC1 : entity work.cdc_stable
     generic map (
-      G_DATA_SIZE => 4
+      G_DATA_SIZE => 5
     )
     port map (
       dst_clk_i     => clki,
@@ -467,10 +479,12 @@ begin
       src_data_i(1) => sel(0),
       src_data_i(2) => sel(1),
       src_data_i(3) => sel(2),
+      src_data_i(4) => rsti,
       dst_data_o(0) => locked_s,
       dst_data_o(1) => sel_s(0),
       dst_data_o(2) => sel_s(1),
-      dst_data_o(3) => sel_s(2)
+      dst_data_o(3) => sel_s(2),
+      dst_data_o(4) => rsti_s
     );
 
   SYNC2 : entity work.cdc_stable
@@ -483,7 +497,8 @@ begin
       dst_data_o(0) => rsto
     );
 
-  mmcm_rst <= cfg_rst or rsti;
+  -- Do not add rsti here: the MMCM may only stop after the multiplexer has left its output.
+  mmcm_rst <= cfg_rst;
 
   -- For Static Timing Analysis it is necessary
   -- that the default configuration corresponds to the fastest clock speed.
