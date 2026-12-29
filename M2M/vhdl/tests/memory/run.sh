@@ -47,6 +47,17 @@ run() {
    "${ghdl}" -r --std=08 "${bench}" --ieee-asserts=disable-at-0 "$@" || fail "${bench} $*"
 }
 
+# run_and_stop <message> <bench> <generics>: the bench has to end with this message
+run_and_stop() {
+   local message=$1 bench=$2
+   shift 2
+   echo "== ${bench} $* (has to stop with: ${message})"
+   if "${ghdl}" -r --std=08 "${bench}" --ieee-asserts=disable-at-0 "$@" > stop.log 2>&1; then
+      fail "${bench} $* does not stop"
+   fi
+   grep -qF "${message}" stop.log || { cat stop.log; fail "${bench} $* stops for another reason"; }
+}
+
 analyze "${test_dir}/avm_test_pkg.vhd" "${test_dir}/avm_test_memory.vhd" "${test_dir}/avm_test_master.vhd"
 
 case "${1:-}" in
@@ -72,8 +83,21 @@ case "${1:-}" in
       run tb_avm_decrease_random -gG_SHIFT=3 -gG_SEED=2 -gG_STALL=0 -gG_GAP=0 -gG_LATENCY=0
       run tb_avm_decrease_random -gG_SHIFT=1 -gG_SEED=3 -gG_BURST_SIZE=5 -gG_MAX_BURST=15
       ;;
+   avm_increase)
+      analyze "${m2m_vhdl}/axi_fifo_small.vhd" "${memory_dir}/avm_increase.vhd" \
+         "${test_dir}/tb_avm_increase_random.vhd" "${test_dir}/tb_avm_increase_abandoned.vhd"
+      elaborate tb_avm_increase_random tb_avm_increase_abandoned
+      run tb_avm_increase_random -gG_SHIFT=3 -gG_SEED=1
+      run tb_avm_increase_random -gG_SHIFT=3 -gG_SEED=2 -gG_STALL=0 -gG_GAP=0 -gG_LATENCY=0
+      run tb_avm_increase_random -gG_SHIFT=1 -gG_SEED=3 -gG_GAP=60 -gG_MAX_BURST=255 -gG_REQUESTS=1000
+      run tb_avm_increase_random -gG_SHIFT=2 -gG_SEED=4 -gG_BURST_SIZE=4 -gG_MAX_BURST=15
+      run tb_avm_increase_abandoned -gG_SHIFT=2
+      run tb_avm_increase_abandoned -gG_SHIFT=1 -gG_STALL=0 -gG_GAP=0
+      run_and_stop "Simultaneous read+write not allowed inside a write burst" \
+         tb_avm_increase_abandoned -gG_READ_AND_WRITE=true
+      ;;
    *)
-      fail "usage: $0 avm_cache | avm_decrease"
+      fail "usage: $0 avm_cache | avm_decrease | avm_increase"
       ;;
 esac
 

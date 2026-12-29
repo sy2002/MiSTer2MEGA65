@@ -14,5 +14,13 @@
       "needs": ["ghdl"],
       "run": "./run.sh avm_decrease",
       "timeout": 180
+   },
+   {
+      "name": "avm_increase",
+      "about": "Width converter to a wider bus: late read data, abandoned write bursts",
+      "groups": ["gate"],
+      "needs": ["ghdl"],
+      "run": "./run.sh avm_increase",
+      "timeout": 180
    }
 ]
