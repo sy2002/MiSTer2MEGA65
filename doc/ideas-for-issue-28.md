@@ -729,7 +729,7 @@ video_green_i           : in    std_logic_vector(7 downto 0);
 video_blue_i            : in    std_logic_vector(7 downto 0);
 ```
 
-There is deliberately no second clock. As MJoergen put it in `doc/temp/video_pipeline.md`, M2M uses one clock plus a clock enable rather than two clocks, so that no clock-domain crossing exists inside the core-to-framework path and static timing analysis stays trivial. For the C64 core, `video_clk` is the 31.5 MHz main clock and `video_ce` fires once every four cycles, giving the 7.88 MHz dot clock (`CORE/vhdl/main.vhd:1669-1680`):
+There is deliberately no second clock. As MJoergen put it, M2M uses one clock plus a clock enable rather than two clocks, so that no clock-domain crossing exists inside the core-to-framework path and static timing analysis stays trivial. For the C64 core, `video_clk` is the 31.5 MHz main clock and `video_ce` fires once every four cycles, giving the 7.88 MHz dot clock (`CORE/vhdl/main.vhd:1669-1680`):
 
 ```vhdl
 video_ce_o      <= '1' when video_ce = 0 else '0';

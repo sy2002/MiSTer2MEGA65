@@ -149,8 +149,10 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   ├── make_qasm.sh, load_bitstream.sh
 │
 └── doc/
-    ├── m2m/             framework conventions: example-file-headers.md, exceptions.md, m2m_migration.md
-    ├── temp/            scratch/design notes (NON-authoritative; verify against source)
+    ├── m2m/             framework conventions: example-file-headers.md, exceptions.md
+    ├── developers/      one chapter per topic
+    ├── upgrading/       one card per fix, feature and tool, for cores that take over single changes
+    ├── ideas-for-issue-28.md   design study for issue #28
     └── wiki/            image assets used by README/wiki
 ```
 
@@ -756,7 +758,6 @@ core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the
 - **`crop.vhd` zoom borders are hardcoded to a 320×200 (C64) image** — per-core if you change native res.
 - **`av_pipeline/vga_controller.vhd` and `av_pipeline/frame_buffer.vhd` are DEAD CODE** (not in the build);
   the live `vga_controller` is `M2M/vhdl/democore/vga_controller.vhd`.
-- **`doc/temp/*` are non-authoritative scratch notes** — verify against source before trusting them.
 - Generated firmware files and `m2m-rom.rom` are build artifacts — regenerate, never hand-edit.
 - Every `globals.vhd` device/vdrive/CRT array must terminate with `x"EEEE"`.
 
@@ -785,7 +786,7 @@ core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the
 | I2C / RTC | `M2M/vhdl/i2c/*` (per-board device tables in `rtc_master.vhd`) |
 | Per-board pinout / bring-up | `M2M/MEGA65-RX.xdc`, `M2M/common.xdc`, `M2M/vhdl/top_mega65-rX.vhd`, `controllers/M65/max10.vhdl` (R3) |
 | Build / ROM / settings / release | `CORE/m2m-rom/{make_rom.sh,synth_pre.tcl}`, `M2M/tools/make_config.sh`, `M2M/QNICE/tools/make-toolchain.sh`, `make_release.py`, `CORE/release.toml` |
-| Framework conventions | `doc/m2m/{example-file-headers,exceptions,m2m_migration}.md` |
+| Framework conventions | `doc/m2m/{example-file-headers,exceptions}.md` |
 
 ---
 

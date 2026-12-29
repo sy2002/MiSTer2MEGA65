@@ -60,5 +60,5 @@ is very comprehensive - if you miss something or have questions, contact us on D
 The [Commodore 64 for MEGA65](https://github.com/MJoergen/C64MEGA65) is the reference implementation
 of the M2M framework and [The Ultimate MiSTer2MEGA65 Porting Guide](https://github.com/sy2002/MiSTer2MEGA65/wiki/The-Ultimate-MiSTer2MEGA65-Porting-Guide) uses it heavily to provide you with examples. Don't hesitate to take code snippets from the
 [Commodore 64 for MEGA65](https://github.com/MJoergen/C64MEGA65) for your own projects.
-nd join the
+And join the
 [friendly MEGA65 community on Discord](https://discord.com/channels/719326990221574164/1177364456896999485).
