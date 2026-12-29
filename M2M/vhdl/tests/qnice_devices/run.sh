@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# QNICE puts every address on its bus, also while it reads nothing. A device that uses the address
+# as an index has to check it, otherwise a simulation stops. This suite walks through all addresses
+# of the system info device (qnice_wrapper.vhd) and of the file loading registers (qnice_csr.vhd)
+# and checks the answers.
+#
+# Needs GHDL ($GHDL or ghdl on the path) and Python 3. Runs for a few seconds.
+#
+# MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
+
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../../../.." && pwd)
+ghdl=${GHDL:-ghdl}
+flags="--std=08 -frelaxed"
+work=$(mktemp -d "${TMPDIR:-/tmp}/m2m-qnice-devices.XXXXXX") || exit 1
+trap 'rm -rf -- "$work"' EXIT
+
+fail() {
+   echo "RESULT: FAIL $1"
+   exit 1
+}
+
+# run_quiet <name> <command>: show the output of the command only if it fails
+run_quiet() {
+   local log="$work/$1.log"
+   shift
+   "$@" > "$log" 2>&1 || { sed 's/^/   /' "$log" | tail -20; return 1; }
+}
+
+# simulate <folder> <top unit> <last words of the test> [options]
+simulate() {
+   local lib=$1 unit=$2 words=$3
+   shift 3
+   run_quiet elaborate bash -c "cd '$lib' && '$ghdl' -e $flags $unit" || return 1
+   run_quiet run bash -c "cd '$lib' && '$ghdl' -r $flags $unit $* --stop-time=100ms" || return 1
+   grep -q "$words" "$work/run.log" || { sed 's/^/   /' "$work/run.log" | tail -20; return 1; }
+   sed -n "s/.*(report note): /   /p" "$work/run.log"
+}
+
+command -v "$ghdl" > /dev/null || fail "GHDL not found"
+
+m2m="$repo/M2M/vhdl"
+cut="$work/cut"
+mkdir -p "$cut"
+
+# The wrapper is the real one. The entities inside of it have empty bodies, and
+# QNICE gets the body that contains the test.
+parts=()
+while IFS= read -r entity; do
+   # relative paths, because the repository itself may lie below a folder named "tests"
+   file=$(cd "$repo" && grep -rliE "^[[:space:]]*entity[[:space:]]+$entity[[:space:]]+is" M2M/vhdl CORE/vhdl |
+          grep -v -e '/test/' -e '/tests/' | head -1)
+   [ -n "$file" ] || fail "no source file for the entity $entity"
+   python3 "$repo/M2M/tools/cut_entity.py" "$repo/$file" "$entity" "$cut/$entity.vhd" || fail "cannot cut the entity $entity"
+   parts+=("$cut/$entity.vhd")
+done < <(sed -n -E 's/^[^-]*:[[:space:]]*entity[[:space:]]+work\.([A-Za-z0-9_]+).*/\1/p' "$m2m/qnice_wrapper.vhd" | sort -u)
+
+# The demo core has no automatically loaded ROM. The second run gives it two of them.
+python3 - "$repo/CORE/vhdl/globals.vhd" "$cut/globals_roms.vhd" <<'PYTHON' || fail "cannot change globals.vhd"
+import re, sys
+text = open(sys.argv[1], encoding="latin-1").read()
+values = {
+    "C_CRTROMS_AUTO_NAMES": '"/m2m/kernal.rom" & ENDSTR & "/m2m/a;b--c.rom" & ENDSTR',
+    "C_CRTROMS_AUTO_NUM": "2",
+    "C_CRTROMS_AUTO": '(x"0000", x"0101", x"0003", x"0000", x"0001", x"0040", x"0004", x"0011", x"EEEE")',
+}
+for name, value in values.items():
+    # a string may contain a semicolon
+    pattern = r'(constant\s+' + name + r'\s*:[^;]*?:=)(?:"[^"\n]*"|--[^\n]*|[^;"])*;'
+    text, count = re.subn(pattern, lambda m: m.group(1) + " " + value + ";", text)
+    if count != 1:
+        sys.exit("constant " + name + " not found")
+open(sys.argv[2], "w", encoding="latin-1").write(text)
+PYTHON
+
+for run in demo roms; do
+   lib="$work/$run"
+   globals="$repo/CORE/vhdl/globals.vhd"
+   [ $run = roms ] && globals="$cut/globals_roms.vhd"
+   mkdir -p "$lib"
+   # shellcheck disable=SC2086
+   run_quiet analyze "$ghdl" -a $flags --workdir="$lib" \
+      "$repo/M2M/QNICE/vhdl/tools.vhd" "$m2m/QNICE/qnice_globals.vhd" \
+      "$m2m/controllers/HDMI/types_pkg.vhd" "$m2m/av_pipeline/video_modes_pkg.vhd" "$globals" \
+      "${parts[@]}" "$here/qnice_bus_test.vhd" "$m2m/qnice_wrapper.vhd" || fail "analysis of qnice_wrapper.vhd"
+   echo "system info device, globals.vhd: $run"
+   simulate "$lib" qnice_wrapper "qnice_bus_test: done" -gG_BOARD=MEGA65_R6 || fail "qnice_wrapper.vhd ($run)"
+done
+
+lib="$work/csr"
+mkdir -p "$lib"
+# shellcheck disable=SC2086
+run_quiet analyze "$ghdl" -a $flags --workdir="$lib" "$m2m/qnice_csr.vhd" "$here/qnice_csr_test.vhd" ||
+   fail "analysis of qnice_csr.vhd"
+echo "file loading registers"
+simulate "$lib" qnice_csr_test "qnice_csr_test: done" || fail "qnice_csr.vhd"
+
+echo "RESULT: PASS"

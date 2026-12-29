@@ -1,0 +1,8 @@
+{
+  "name": "qnice-devices",
+  "about": "System info device and file loading registers answer to every address",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "./run.sh",
+  "timeout": 120
+}
