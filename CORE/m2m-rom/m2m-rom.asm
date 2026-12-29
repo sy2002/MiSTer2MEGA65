@@ -229,6 +229,11 @@ CUSTOM_MSG      XOR     R8, R8
 ; Core specific constants and strings
 ; ----------------------------------------------------------------------------
 
+; Names for the menu lines (OSM_*), the menu groups (OPTM_G_*) and the devices
+; (DEV_*) of the core: make_rom.sh takes them from the VHDL files. Use them
+; instead of numbers, because a new menu line moves all lines behind it.
+#include "osm_const.asm"
+
 ; Add your core specific constants and strings here
 
 ; This needs to be the last thing before the "Variables" sections starts

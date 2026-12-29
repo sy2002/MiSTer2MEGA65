@@ -85,6 +85,67 @@ class Tree:
         check(name, status == 1 and text in out and not os.path.exists(self.path("m2m-rom.rom")), out)
 
 
+def names_test(tree):
+    """The firmware gets names for the menu and for the devices."""
+    vhdl = os.path.join(tree.rom_dir, "..", "vhdl")
+    texts = {}
+    for name in ("mega65.vhd", "config.vhd", "globals.vhd"):
+        with open(os.path.join(vhdl, name), encoding="latin-1") as f:
+            texts[name] = f.read()
+
+    expected = {}
+    for file, old, new in (("mega65.vhd", "C_MENU_", "OSM_"), ("config.vhd", "OPTM_G_", "OPTM_G_"),
+                           ("globals.vhd", "C_DEV_", "DEV_")):
+        for name, value in re.findall(r"^constant %s(\w+)\s*:.*?:=\s*(.*?);" % old, texts[file], re.M):
+            if not value.startswith("16#"):
+                expected[new + name] = int(value.strip('x"'), 16 if '"' in value else 10)
+
+    def names():
+        with open(tree.path("osm_const.asm")) as f:
+            return {name: int(value, 0) for name, value in re.findall(r"^(\w+)\s+\.EQU\s+(\w+)$", f.read(), re.M)}
+
+    check("menu lines, menu groups and devices get names", len(expected) > 3 and names() == expected)
+
+    def change(name, file, add, error, remove=None, **more):
+        """Add a line to a VHDL file or remove all lines that contain a text."""
+        with open(os.path.join(vhdl, file), "w", encoding="latin-1") as f:
+            f.write(re.sub(r".*%s.*\n" % remove, "", texts[file]) if remove else texts[file] + add)
+        status, out = tree.build_stand_in()
+        if error:
+            check(name, status == 1 and error in out and not os.path.exists(tree.path("m2m-rom.rom")), out)
+        else:
+            check(name, status == 0 and names() == dict(expected, **more), out)
+        with open(os.path.join(vhdl, file), "w", encoding="latin-1") as f:
+            f.write(texts[file])
+
+    change("other ways to write a constant", "mega65.vhd",
+           "   Constant\tc_menu_A_B:natural:=99 ; -- x\n-- constant C_MENU_C : natural := 5;\n", None, OSM_A_B=99)
+    change("a constant on two lines is an error", "mega65.vhd", "constant C_MENU_LONG : natural :=\n   7;\n",
+           "constant C_MENU_LONG in line %d" % (texts["mega65.vhd"].count("\n") + 1))
+    change("a constant that has to be calculated is an error", "config.vhd",
+           "constant OPTM_G_NEXT : integer := OPTM_G_OTHER + 1;\n", "constant OPTM_G_NEXT")
+    change("constants in comments get no name", "mega65.vhd",
+           "/* text\nconstant C_MENU_A : natural := 5;\n */ constant C_MENU_B : natural := 6; /* x */ -- /*\n"
+           "constant C_MENU_C : natural := 7;\n", None, OSM_B=6, OSM_C=7)
+    change("a group in hex gets a name, a flag does not", "config.vhd",
+           "constant OPTM_G_A : integer := 16#000FE#;\nconstant OPTM_G_B : integer := 16#00100#;\n", None,
+           OPTM_G_A=0xFE)
+    for what, text in (("two constants on one line", "constant C_MENU_A : natural := 5; constant C_MENU_LOST : natural := 6;"),
+                       ("two names in one constant", "constant C_MENU_A, C_MENU_LOST : natural := 5;"),
+                       ("the name on the next line", "constant\n   C_MENU_LOST : natural := 5;"),
+                       ("a constant behind a signal", "signal x : bit; constant C_MENU_LOST : natural := 5;")):
+        change("%s: an error" % what, "mega65.vhd", text + "\n", "constant C_MENU_LOST in line")
+
+    # The author of a core may have a name with a letter that is not ASCII
+    locale, tree.env["LC_ALL"] = tree.env.get("LC_ALL"), "en_US.UTF-8"
+    change("a Latin-1 letter in a comment is no error", "config.vhd", "-- f\374r\n", None)
+    tree.env.pop("LC_ALL")
+    if locale is not None:
+        tree.env["LC_ALL"] = locale
+
+    change("a core without names for its menu is an error", "mega65.vhd", "", "no constant C_MENU_", remove="C_MENU_")
+
+
 def run(folder):
     tree = Tree(folder)
 
@@ -101,6 +162,8 @@ def run(folder):
                                    for address, (word, record) in enumerate(zip(rom, image))))
     check("everything behind the ROM is a variable",
           len(image) > size and all(int(record[0], 16) >= 0x8000 for record in image[size:]))
+
+    names_test(tree)
 
     # START and END_OF_ROM are two words of the stand-in
     status, out = tree.build_stand_in(fill=ROM_MAX - 2)

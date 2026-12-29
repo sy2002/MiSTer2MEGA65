@@ -443,7 +443,11 @@ START_SHELL`. `shell.asm` is the trunk and `#include`s the outsourced units (`op
 dirbrowse vdrives crts-and-roms filters gencfg whs menu screen keyboard tools coreinfo strings`;
 `llist.asm` is pulled in transitively by `dirbrowse.asm`, not by `shell.asm` directly).
 `make_rom.sh` **auto-generates** `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm` from the
-VDRIVES/CRTROM counts in `CORE/vhdl/globals.vhd` (they say "DO NOT MANUALLY EDIT").
+VDRIVES/CRTROM counts in `CORE/vhdl/globals.vhd` (they say "DO NOT MANUALLY EDIT"). It also generates
+`osm_const.asm`, which gives the firmware names instead of numbers: `OSM_<name>` for the menu lines
+(`C_MENU_<name>` in `mega65.vhd`), `OPTM_G_<name>` for the menu groups (`config.vhd`) and `DEV_<name>` for
+the devices (`C_DEV_<name>` in `globals.vhd`). Each of these constants has to stand on a line of its own
+with a plain number; otherwise the build stops. The flags of `config.vhd` (values above `16#FF#`) get no name.
 
 **The core↔Shell callback contract.** A porter overrides these labelled stubs in
 `CORE/m2m-rom/m2m-rom.asm` (args/returns in `R8..R12`; keep the `INCRB`/`DECRB` register-bank
@@ -608,7 +612,7 @@ has none — use a Python `subprocess(..., timeout=...)`); in the interactive `Q
   - QNICE has 64 register banks (`SHADOW_REGFILE_SIZE` in `M2M/vhdl/QNICE/qnice_globals.vhd`). `INCRB` takes one,
     `SYSCALL(enter,1)` two. A call chain that needs more silently overwrites registers on the hardware, and
     the emulator does not show it. The suite `bank-depth` computes the deepest chain.
-  - Generated `*.asm` files (`globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`) and `m2m-rom.rom`
+  - Generated `*.asm` files (`globals.asm`, `osm_const.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`) and `m2m-rom.rom`
     are build products — never hand-edit; re-run `make_rom.sh`.
 - **Append-only, newest-on-top READMEs** (e.g. `M2M/video_filters/README.md`): add a new dated section
   at the top for new work; never rewrite historical sections.

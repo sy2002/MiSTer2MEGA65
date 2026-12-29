@@ -39,7 +39,7 @@ python3 run_tests.py --list           # what there is
 
 | Suite | Files | What it checks |
 |---|---|---|
-| `make-rom` | `make_rom_test.py` | `CORE/m2m-rom/make_rom.sh` stops when the firmware is too large or does not assemble |
+| `make-rom` | `make_rom_test.py` | `CORE/m2m-rom/make_rom.sh` stops when the firmware is too large or does not assemble, and it gives the firmware the names of the menu lines, menu groups and devices |
 | `bank-depth` | `bankdepth_test.py` | the deepest call chain of the firmware needs fewer register banks than `qnice_globals.vhd` provides. This test reads the sources and runs nothing. When you add a jump table or a call through a register, add its targets to the table `INDIRECT` in there |
 | `menu-size` | `menu_test.asm`, `menu_test.exp` | `menu.asm` stops with an error when the menu is larger than its window or the window larger than the screen |
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |

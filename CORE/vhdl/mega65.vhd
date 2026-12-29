@@ -300,7 +300,7 @@ signal main_rst               : std_logic;
 -- Democore & example stuff: Delete before starting to port your own core
 ---------------------------------------------------------------------------------------------
 
--- Democore menu items
+-- Democore menu items; the firmware gets them as OSM_* (see CORE/m2m-rom/make_rom.sh)
 constant C_MENU_HDMI_16_9_50   : natural := 12;
 constant C_MENU_HDMI_16_9_60   : natural := 13;
 constant C_MENU_HDMI_4_3_50    : natural := 14;
