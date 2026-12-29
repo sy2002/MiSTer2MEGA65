@@ -1,0 +1,602 @@
+# Drives and loading: disk images, ROMs, cartridges
+
+Read this chapter if your core gets data from the SD card: a disk image that the user mounts, a ROM that the machine needs to start, a cartridge, a savegame. It shows the three ways that data can take, follows a mount, a read and a write through all layers, and explains the rules that protect the disk images of your users.
+
+Two terms come up in every section. *QNICE* is the small CPU that the template puts next to your core. The *Shell* is the firmware that runs on it: it draws the menu, shows the file browser and reads the SD card. A MiSTer core expects Linux on an ARM processor to do this work. More about both is in [The firmware](firmware.md), and about the two sides `M2M/` and `CORE/` in [Architecture](architecture.md).
+
+## Three ways from the SD card into a core
+
+QNICE reads the SD card with a FAT32 library in software, byte by byte. That is far too slow to answer a machine that waits for its data. So all three ways have one thing in common: the Shell copies the whole file into a memory first, and the machine works with this copy. The memory is either block RAM, which is inside the FPGA and fast but small, or the HyperRAM, a chip of 8 MB next to it. They differ in who reads the copy, and in whether changes go back to the file.
+
+**A virtual drive.** The user mounts a disk image, and the Shell copies it into a buffer, the *mount buffer*. The disk drive of the MiSTer core asks for blocks of the disk, and the Shell copies each block from the mount buffer to the drive. If the drive changes a block, the change goes into the mount buffer, and the Shell writes it back to the file a little later. The drives 8 and 9 of the C64 core work like this.
+
+```
+  +-----------+                +--------------+            +-------------+        +---------------+
+  | SD card   | -- mount ----> | mount buffer |-- blocks ->| vdrives.vhd |        | drive of the  |
+  | GAME.D64  |                | the image in |            | requests of | <sd_*> | MiSTer core   |
+  |           |<- write-back --| HyperRAM     |<- blocks --| the drives  |        |               |
+  +-----------+                +--------------+            +-------------+        +---------------+
+```
+
+**A ROM or a cartridge.** The Shell copies the file once into a memory of the machine: at the start (the Amiga core loads its Kickstart ROM like this) or when the user picks it in the menu (the cartridge of the Game Boy core, the `.crt` and `.prg` files of the C64 core). Nothing is written back.
+
+```
+  +-----------+                +--------------------------+        +-------------+
+  | SD card   | --- load ----> | memory of the machine    |        | the machine |
+  | kick.rom  |                | block RAM or HyperRAM    | <----> | reads it    |
+  +-----------+                +--------------------------+        +-------------+
+```
+
+**An engine of the core's own.** The floppy controller of an Amiga does not ask for blocks. It wants the raw magnetic signal of a whole track. So the Amiga core loads its disk images like a ROM, reads and writes the copy with its own VHDL, and writes changed tracks back with its own firmware, which the Shell calls regularly (`HANDLE_CORE_IO`).
+
+```
+  +-----------+                +--------------+            +---------------------+
+  | SD card   | --- load ----> | image pool   |            | engine of the core  |
+  | DISK.ADF  |                | in HyperRAM  | <--------> | in VHDL, serves     |
+  |           |<- write-back --|              |            | the machine         |
+  +-----------+                +--------------+            +---------------------+
+```
+
+Which way fits your core? Look into the MiSTer core that you port. The table names the signals to search for.
+
+| The MiSTer core has | Way | Sections of this chapter |
+| --- | --- | --- |
+| ports `sd_lba`, `sd_rd`, `sd_wr`, `img_mounted` at its drive | virtual drive | from "The pieces of a virtual drive" to "More than one drive" |
+| `ioctl_download`, `ioctl_addr`, `ioctl_dout` for ROMs and cartridges | load into a memory | "Loading ROMs and cartridges" |
+| a floppy or tape that talks to the ARM through a channel of its own | your own engine | "Recipes" |
+
+### What the virtual drives are not
+
+A virtual drive connects a MiSTer drive with an image **file** on the SD card. It is no general disk buffer, and it is no path for a physical drive. If a core fills the mount buffer from the floppy drive of the MEGA65 and lets its machine write to it, the Shell tries to write the change back to a file that does not exist, and stops the core with the fatal error `Write disk: Seek failed.` (issue #76). That stop is intended: the data has no place to go to, and a silent loss would be worse.
+
+A physical drive gets its own controller and its own buffers in the core, and while it is selected, the requests of the drive do not reach `vdrives.vhd`. The section "Recipes" names two cores that do this.
+
+## How the Shell reaches a memory of your core
+
+Everything that the Shell loads, it writes into a *QNICE device*. A device is a memory or a set of registers with a 16-bit number. Your core gives the numbers from `0x0100` upward to its own devices and connects them in the process `core_specific_devices` of `CORE/vhdl/mega65.vhd`. The numbers below `0x0100` belong to the template.
+
+The firmware selects a device and then sees 4096 of its addresses at a time, the *4k window*. The hardware puts window and offset together into one address of 28 bits, which arrives at your device as `qnice_dev_addr_i`. When the Shell loads a file, it writes one byte per address, in the lower 8 bits of the 16-bit data word. So byte `n` of the file is in window `n / 4096` at offset `n mod 4096`, and your device sees address `n`.
+
+Three rules for such a device:
+
+- QNICE reads and writes on the falling edge of its clock. A dual-clock block RAM (`dualport_2clk_ram`) gets `FALLING_A` or `FALLING_B` set to `true` for the port that QNICE uses.
+- A device that cannot answer at once, for example because its data is in the HyperRAM, raises `qnice_dev_wait_o` until it can. QNICE stands still meanwhile.
+- A device that is smaller than the file has to ignore the addresses behind its end. Otherwise the upper address bits are lost, and the rest of a file that is too long overwrites its beginning.
+
+[Memory](memory.md) explains the memories themselves, and which of them fits which size.
+
+## The pieces of a virtual drive
+
+A virtual drive consists of five pieces, and all of them have to agree:
+
+1. constants in `CORE/vhdl/globals.vhd`: how many drives there are and which devices belong to them,
+2. one instance of `M2M/vhdl/vdrives.vhd` for all drives together: the translator between the drives and the Shell,
+3. one mount buffer per drive, as large as the largest image that you accept,
+4. one menu line per drive in `CORE/vhdl/config.vhd`,
+5. the callback `PREP_LOAD_IMAGE` in `CORE/m2m-rom/m2m-rom.asm`, which accepts or refuses the file that the user picked. A *callback* is a routine of your core that the Shell calls at a fixed point.
+
+The demo core of the template has the pieces 1, 2 and 4 for three drives, "Drive X" to "Drive Z". They are connected to nothing: you can mount any file, its name appears in the menu, and its bytes go to a device number that does not exist (`C_DEV_DEMO_NOBUFFER`). This is enough to try the file browser. A real core replaces it.
+
+### The constants
+
+This is the C64 core with its two drives (`C64MEGA65: CORE/vhdl/globals.vhd`):
+
+```vhdl
+constant C_DEV_C64_VDRIVES       : std_logic_vector(15 downto 0) := x"0101";     -- Virtual Device Management System
+constant C_DEV_C64_MOUNT         : std_logic_vector(15 downto 0) := x"0102";     -- RAM to buffer disk images
+constant C_DEV_C64_MOUNT2        : std_logic_vector(15 downto 0) := x"0109";     -- RAM to buffer disk images: drive 9 (issue #93)
+
+constant C_VDNUM              : natural := 2;                                          -- amount of virtual drives, maximum is 15
+constant C_VD_DEVICE          : std_logic_vector(15 downto 0) := C_DEV_C64_VDRIVES;    -- device number of vdrives.vhd device
+constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_C64_MOUNT,
+                                                   C_DEV_C64_MOUNT2,
+                                                   x"EEEE");                           -- Always finish the array using x"EEEE"
+```
+
+`C_VD_DEVICE` is the device number under which the Shell reaches the registers of `vdrives.vhd`. `C_VD_BUFFER` lists the mount buffers in the order of the drives, and the value `x"EEEE"` marks its end. A core without virtual drives sets `C_VDNUM` to 0, `C_VD_DEVICE` to `x"EEEE"` and `C_VD_BUFFER` to `(x"EEEE", x"EEEE")`.
+
+`CORE/m2m-rom/make_rom.sh` reads `C_VDNUM` as well and reserves one file handle per drive in the firmware. A *file handle* is the block of variables with which the FAT32 library remembers an open file. So a new number of drives needs a new build of the firmware. Vivado does that by itself before each synthesis.
+
+### The mount buffer
+
+The buffer is a QNICE device that holds the image, one byte per address, for reading and writing. Only the Shell uses it: the drive never sees it. The C64 core accepts D81 images, the disks of the 3.5 inch drive 1581, with 819,200 bytes. That would be 200 of the 365 block RAMs of the FPGA (RAMB36, 4 KB each) for a single drive, so the images are in the HyperRAM, 100 windows of 8 KB for each drive. The template has a ready device for this, `M2M/vhdl/hyperram_mount_buffer.vhd`: it turns each byte access of QNICE into an access to a 16-bit word of the HyperRAM and holds QNICE with the wait signal until the HyperRAM has answered. You need one instance per drive, each with its own start address. Small images fit into a dual-clock block RAM, which is simpler.
+
+The Shell does not know how large your buffer is. It copies the file until the file ends. In the HyperRAM a file that is too large runs into the memory of its neighbor, for example the image of the next drive. Refusing such a file is the job of `PREP_LOAD_IMAGE`.
+
+### `vdrives.vhd`: the side of the drive
+
+In a MiSTer core, the module `hps_io.sv` connects the drives with the ARM processor. `vdrives.vhd` has the same signals, so the drive of a MiSTer core can be connected to it directly. The names in the table are those of `hps_io.sv`, except `img_type`: that is an input of the C64 drives (`iec_drive.sv`), so do not expect it in another core. The ports of `vdrives.vhd` add `_o` or `_i`.
+
+| Signal | From | Meaning |
+| --- | --- | --- |
+| `img_mounted` | Shell | one bit per drive. A short pulse says: your disk has changed, look at the next three signals |
+| `img_size` | Shell | size of the image in bytes. 0 means: the disk was taken out |
+| `img_readonly` | Shell | write protection. The Shell mounts every image for reading and writing, so this is always 0 |
+| `img_type` | Shell | 2 bits that `PREP_LOAD_IMAGE` returned, for drives that know more than one format |
+| `sd_rd`, `sd_wr` | drive | one bit per drive: I want to read or write blocks. Stays high until the drive sees `sd_ack` |
+| `sd_lba` | drive | number of the first block (*logical block address*), counted from 0 |
+| `sd_blk_cnt` | drive | number of blocks **minus one**. 0 means one block |
+| `sd_ack` | Shell | one bit per drive: your request is being served. The falling edge ends the request |
+| `sd_buff_addr` | Shell | address inside the buffer of the drive, 14 bits |
+| `sd_buff_dout` | Shell | data byte for the drive. The name is meant from the view of `hps_io.sv` |
+| `sd_buff_wr` | Shell | write enable for this byte |
+| `sd_buff_din` | drive | the byte that the drive has at `sd_buff_addr`, when the drive writes |
+
+The size of a block is a property of the drive. The generic `BLKSZ` of `vdrives.vhd` sets it for all drives together: 0 stands for 128 bytes, 1 for 256, 2 for 512 (the default), and so on up to 7 for 16,384. One request may ask for at most 16,384 bytes, because the buffer address has 14 bits.
+
+`drive_mounted_o` is an addition of the template: a level that stays high as long as an image is mounted. The C64 core uses it to hold a drive in reset while it has no disk, if the user has chosen the mode "If mounted" for this drive. `cache_dirty_o` and `cache_flushing_o` belong to the write-back, see "Following a write".
+
+Four differences to a MiSTer system decide whether an unmodified drive works:
+
+- **The `sd_*` signals run on the clock of QNICE**, 50 MHz, not on the clock of your core. The `img_*` signals, `drive_mounted_o` and the cache signals run on the core clock. In MiSTer, both sides of a drive often share one clock that is called `clk_sys`. In your core, the clock input of the drive that belongs to its `sd_*` side gets `qnice_clk_i`. The buffer between the two sides has to be a RAM with two clocks, and every other signal that crosses inside the drive needs a synchronizer ([Clocks and resets](clocks-and-resets.md)). Search for `clk_sys` in the MiSTer drive before you connect anything: some drives have the two clocks already, others have to be changed.
+- **`sd_buff_wr` is long.** QNICE sets it with one write to a register and clears it with another one, so it stays high for many clock cycles. For a RAM this makes no difference. A drive that counts bytes, or that has a FIFO, must react to the rising edge.
+- **The acknowledge of a write comes at the end.** On MiSTer `sd_ack` is high while the data travels, in both directions. The Shell does this for a read only. For a write it copies all bytes first and then pulses `sd_ack`. So the drive has to show the right byte on `sd_buff_din` for each `sd_buff_addr` while its `sd_ack` is still low.
+- **An answer takes longer.** QNICE copies byte by byte, and while it copies a file from the SD card it does not answer at all. A drive with a timeout of a few milliseconds gives up.
+
+The option "WIDE" of `hps_io.sv`, with 16 bits per transfer, does not exist here, and `img_size` has 32 bits instead of 64.
+
+### `vdrives.vhd`: the side of the Shell
+
+The Shell sees `vdrives.vhd` as a device with two kinds of windows. Window 0 holds the registers that all drives share, window 1 belongs to drive 0, window 2 to drive 1, and so on.
+
+| Window 0 | Register | Windows 1 and up | Register |
+| --- | --- | --- | --- |
+| `0x0` | `img_mounted`, one bit per drive | `0x0`, `0x1` | `sd_lba`, low and high word |
+| `0x1` | `img_readonly` | `0x2` | number of blocks |
+| `0x2`, `0x3` | `img_size`, low and high word | `0x3`, `0x4` | `sd_lba` in bytes, low and high word |
+| `0x4` | `img_type` | `0x5` | number of bytes |
+| `0x5` | `sd_buff_addr` | `0x6`, `0x7` | `sd_lba` as 4k window and offset |
+| `0x6` | `sd_buff_dout` | `0x8`, `0x9` | `sd_rd`, `sd_wr` |
+| `0x7` | `sd_buff_wr` | `0xA` | `sd_ack` |
+| `0x8` | number of drives | `0xB` | `sd_buff_din` |
+| `0x9` | block size in bytes | `0xC`, `0xD` | dirty flag, flushing flag |
+| `0xA` | `drive_mounted`, one bit per drive | `0xE`, `0xF` | write-back may start, delay in milliseconds |
+
+The registers hang on the device bus of QNICE, in the process `core_specific_devices` of `CORE/vhdl/mega65.vhd`. The demo core has a complete example with its instance `i_vdrives`. The address and the data of the bus go straight to `qnice_addr_i` and `qnice_data_i`, and the branch for the device number connects the rest:
+
+```vhdl
+         when C_DEV_DEMO_VD =>
+            qnice_demo_vd_ce     <= qnice_dev_ce_i;
+            qnice_demo_vd_we     <= qnice_dev_we_i;
+            qnice_dev_data_o     <= qnice_demo_vd_data_o;
+```
+
+Above the `case`, the process sets `qnice_demo_vd_ce` and `qnice_demo_vd_we` to 0. Keep these defaults when you rename the signals: `vdrives.vhd` takes every write as its own while `qnice_we_i` is 1, so without them a write to another device changes a register of the drives.
+
+The hardware does the arithmetic (bytes, window, offset), because it costs nothing there and a 16-bit CPU would need many instructions per request.
+
+The firmware knows these registers under names like `VD_LBA_L` in `M2M/rom/sysdef.asm`, and uses them in `M2M/rom/vdrives.asm` and `M2M/rom/shell.asm`. Nothing checks that the two lists agree. If you add or move a register, change `vdrives.vhd` and `sysdef.asm` in the same commit.
+
+### The strobe, the level and the toggle
+
+A mount reaches the drive as a pulse on `img_mounted`, the *mount strobe*. The drive takes size, write protection and type at its rising edge. These three exist once for all drives, so two drives can never be mounted by the same strobe with different images.
+
+`vdrives.vhd` offers the same event in three forms:
+
+```
+  the Shell                mount       other image      unmount       mount
+  img_mounted_o         ___|--|________|--|_____________|--|__________|--|____________
+  drive_mounted_o       ____|----------------------------|_____________|--------------
+  img_mounted_toggle_o  ____|-----------|________________|-------------|______________
+
+                           mount            reset       unmount by vdrives.vhd
+  reset_core_i          ____________________|-------|_________________________________
+  img_mounted_o         ___|--|_________________________|--|__________________________
+  drive_mounted_o       ____|----------------|________________________________________
+  img_mounted_toggle_o  ____|------------------------------|__________________________
+```
+
+The length of the strobe is the time that QNICE needs between two writes to a register. It is not one clock cycle of your core. Some cores need a flag that changes once per event instead of a pulse. If a core built this flag itself by inverting it in every clock cycle in which `img_mounted` is high, the result would be random, because the number of cycles is. For this case there is `img_mounted_toggle_o`: the bit of a drive changes exactly once for each mount and each unmount. Compare it with a registered copy of itself, and a difference is a disk change. No reset clears the bit, only power-on does, because a jump back to 0 would look like a new disk.
+
+A reset of the core unmounts all drives (input `reset_core_i`). The second group of waveforms shows how the drive learns about it: a few clock cycles after the reset has ended, `vdrives.vhd` sends a strobe with `img_size` 0 to each drive that had an image. Without this strobe, a drive that keeps running while no disk is mounted would go on reading the old image.
+
+### The menu line
+
+A menu line becomes a mount line by the attribute `OPTM_G_MOUNT_DRV`. In the demo core the text of the first drive is `" Drive X:%s\n"` in `OPTM_ITEMS`, and its entry in `OPTM_GROUPS` is `OPTM_G_Drive_X + OPTM_G_MOUNT_DRV`.
+
+The Shell replaces `%s` by `<Mount Drive>`, by the name of the mounted file, or by `<Saving>` while the drive holds data that is not on the SD card yet. The first and the last of these texts are the constants `OPTM_S_MOUNT` and `OPTM_S_SAVING` in `config.vhd`.
+
+The first line with this attribute is drive 0, the second is drive 1. The position alone decides, so exchanging two lines exchanges the drives. Every drive needs its line, and every line needs its drive. With more lines than `C_VDNUM`, the Shell stops with a fatal error as soon as it draws the menu. With fewer lines the error comes later: when a reset unmounts a drive while the menu is open, or after a ROM was loaded. A short test does not find it, so count the lines. How menu lines and groups work is explained in [The on-screen menu](menu.md).
+
+## Following a mount
+
+The user opens the menu, puts the cursor on a mount line and presses Return. `OPTM_CB_SEL` in `M2M/rom/options.asm` sees that the line belongs to a drive and calls `HANDLE_MOUNTING` in `M2M/rom/shell.asm`. From there:
+
+1. If the drive holds unsaved data, nothing happens. The image stays mounted until it is saved.
+2. If the drive has an image and the user pressed Space instead of Return, the Shell unmounts it: a mount strobe with size 0. Return goes on with step 3 and replaces the image, without switching the drive off in between.
+3. The Shell opens the file browser. For each file and folder it asks the callback `FILTER_FILES` whether to show it.
+4. The user picks a file. `LOAD_IMAGE` opens it with a file handle that is only used for this check, and asks the callback `PREP_LOAD_IMAGE`. If the core refuses the file, the Shell shows the message of the core, waits for Space and goes back to the file browser.
+5. If the core accepts the file, `LOAD_IMAGE` opens it once more, now with the file handle of the drive. This handle stays open as long as the image is mounted, because the write-back needs it. Then the Shell copies the file into the mount buffer, byte by byte, with a progress bar.
+6. The name of the file goes into the menu line. `VD_STROBE_IM` in `vdrives.asm` writes size, write protection and type into the registers of `vdrives.vhd`, then sets and clears the bit of the drive in `img_mounted`.
+7. The drive sees the strobe and has a new disk. `drive_mounted_o` goes high.
+
+The machine keeps running during all of this, unless your core pauses it while the menu is open. But in step 5 no drive gets an answer, see "Things that break easily".
+
+### `FILTER_FILES`: what the user sees
+
+The Shell calls `FILTER_FILES` with the name of a file in capital letters (`R8`), a flag for folders (`R9`), the context (`R10`) and the menu group (`R11`), which is the number that `config.vhd` gives to the menu line that opened the file browser. The context is `CTX_MOUNT_DISKIMG` for a disk image and `CTX_LOAD_ROM` for a ROM or a cartridge. The callback returns 0 in `R8` to show the file and any other value to hide it. The helper `M2M$CHK_EXT` compares the end of a name with an extension. The C64 core shows `.D64` and `.D81` for its drives, and `.CRT` or `.PRG` depending on the menu group.
+
+Always show folders. Otherwise the user cannot get to files that are not in the root folder.
+
+### `PREP_LOAD_IMAGE`: accept or refuse
+
+The extension of a file says nothing about its content. `PREP_LOAD_IMAGE` gets the open file (`R8`), the context (`R9`) and the menu group (`R10`), and looks at the size and, if necessary, at the first bytes. It returns 0 in `R8` and the image type in `R9`, or an error code in `R8` and in `R9` the address of a message (or 0 for none).
+
+The image type is a number from 0 to 3 that your core defines. It arrives at the drive as `img_type`. The C64 core decides by the size alone:
+
+| Size in bytes | Image | Image type |
+| --- | --- | --- |
+| 174,848 | D64 with 35 tracks | 0, the drive becomes a 1541 |
+| 196,608 | D64 with 40 tracks | 0 |
+| 819,200 | D81 | 2, the drive becomes a 1581 |
+| anything else | refused | |
+
+Four rules for this callback:
+
+- **Refuse everything that does not fit into the mount buffer.** Nobody else checks it.
+- **Leave the read pointer of a disk image at the first byte.** You may read a header, but go back to the start afterwards: `SYSCALL(f32_fseek, 1)` with the file handle in `R8` and the position 0 in `R9` (low word) and `R10` (high word). It returns 0 in `R9`, or an error code. `LOAD_IMAGE` copies from the read pointer to the end, while the write-back writes the buffer to the file from its first byte on. If the buffer started behind a header, the first save would shift the whole file. For a ROM, which is never written back, skipping a header is fine.
+- **Do nothing but check.** For a disk image the callback runs twice, once in step 4 and once in step 5.
+- **Always return a message, and end it without a prompt.** The Shell prints `Error code: ` with your code, then your message, then its own line that asks for Space. Without a message it prints neither and waits for Space all the same, so the user looks at a bare number. Start the message with `\n\n` and end it with `\n`, and the three parts are separated by empty lines.
+
+Why does step 4 use a file handle of its own? The write-back goes through the handle of the drive. If a refused file had already taken over this handle, the old image would still be in the buffer, and the next save of the machine would write it over the file that was refused.
+
+## Following a read
+
+Example: drive 8 of the C64 core has a D64 image, a disk of the 5.25 inch drive 1541, and a program starts to load from track 17. `BLKSZ` is 1, so a block has 256 bytes.
+
+1. The simulated 1541 needs the whole track. Tracks 1 to 17 have 21 blocks each, so track 17 starts at block 16 x 21 = 336. The drive sets `sd_lba` to 336 and `sd_blk_cnt` to 20, which means 21 blocks, and raises `sd_rd`.
+2. `vdrives.vhd` calculates what the Shell needs: block 336 is byte 86,016 of the image, and that is window 21, offset 0. 21 blocks are 5,376 bytes.
+3. The Shell calls `HANDLE_IO` all the time, in its main loop and in the loops that wait for a key. `HANDLE_IO` finds `sd_rd` of drive 0 set and calls `HANDLE_DRV_RD`.
+4. `HANDLE_DRV_RD` sets `sd_ack` of this drive. For each of the 5,376 bytes it reads the mount buffer, writes `sd_buff_addr` and `sd_buff_dout`, and sets and clears `sd_buff_wr`. All drives get the same byte stream. Only the drive whose `sd_ack` is high stores it.
+5. It clears `sd_ack`. The falling edge tells the drive that its track is complete.
+
+```
+  machine          drive                  vdrives.vhd                   Shell            mount buffer
+     |----- load --->|                         |                          |                    |
+     |               |-- sd_rd, sd_lba = 336 ->|                          |                    |
+     |               |                         |<----- any request? ------|                    |
+     |               |                         |----- drive 0, read ----->|                    |
+     |               |                         |<------ sd_ack = 1 -------|                    |
+     |               |<------ sd_ack = 1 ------|                          |                    |
+     |               |                         |                          |<--- next byte -----|
+     |               |                         |<-- address, byte, wr ----|                    |
+     |               |<-- sd_buff_*, 5,376 x --|                          |                    |
+     |               |                         |<------ sd_ack = 0 -------|                    |
+     |               |<------ sd_ack = 0 ------|                          |                    |
+     |<---- data ----|                         |                          |                    |
+```
+
+`vdrives.vhd` sets no time limit for a request. The drive keeps `sd_rd` high until it is served, and the machine waits for the drive as it would wait for a slow mechanical one. Whether the drive itself gives up after some time, you find in its source.
+
+## Following a write: the write-back cache
+
+The machine saves a file, and the drive writes a block. The way back has two halves. The first one is as fast as a read and ends in the mount buffer. The second one brings the change to the SD card, and it starts later.
+
+1. The drive sets `sd_lba` and `sd_blk_cnt` and raises `sd_wr`.
+2. `HANDLE_IO` sees the request and calls `HANDLE_DRV_WR`. For each byte it sets `sd_buff_addr`, reads `sd_buff_din` and writes the byte into the mount buffer. Then it pulses `sd_ack`, and the drive is done.
+3. The acknowledge of a write sets the *dirty flag* of the drive in `vdrives.vhd`. Dirty means: the mount buffer is newer than the file. The flag also starts a delay of two seconds, and every further write starts the delay again.
+4. When two seconds have passed without a write, `vdrives.vhd` reports that the write-back may start. `HANDLE_IO` calls `FLUSH_CACHE`, which goes to the first byte of the file and writes the complete image back, 100 bytes per call.
+5. After the last byte, `FLUSH_CACHE` empties the sector buffer of the FAT32 library (`f32_fflush`) and clears the dirty flag.
+
+```
+  the machine           saves a file
+  sd_wr                 __|-|____|-|______________________________________________________________
+  dirty flag            ____|-----------------------------------------------------------------|___
+  delay                     |-2 s  |------- 2 s -------| (the second write starts it again)
+  write-back            ________________________________|-------------------------------------|___
+  menu line             name <Saving>                                                         name
+  reset of the core     works held back                                                       works
+```
+
+**Why the delay?** Saving one file means several writes: the data, the table of used blocks, the directory. Each of them would stop a write-back that is running and start it again from the beginning, because the part that is already on the card may be out of date. Two seconds of silence are a good sign that the machine has finished.
+
+**Why 100 bytes at a time?** While QNICE writes to the card, it answers no drive. In small pieces, a drive waits for one piece at most. The constant `VD_ITERATION_SIZE` in `config.vhd` sets the size. A D64 image needs 1,749 such calls, a D81 image 8,192.
+
+**Why the complete image?** The mount buffer keeps no record of which parts have changed. For images of a few hundred kilobytes that is fast enough. The Amiga core, whose images have 880 KB, built its own write-back that knows the changed tracks.
+
+A new write in the middle of a write-back stops it. It starts again from the first byte, two seconds after the last write.
+
+The two seconds are set in the reset branch of the process `write_qnice_registers` in `vdrives.vhd` (`cache_flush_de_r_qnice`, in milliseconds). If your core needs another delay, change the number there. The constant `VD_ANTI_THRASHING_DELAY` in `config.vhd` has no effect on the drives: the Shell writes it into its register at the start (`VD_INIT`), when the core is still in reset, and `vdrives.vhd` ignores every write during a reset.
+
+### What the FAT32 library can do
+
+The library can overwrite bytes of a file that exists. It cannot create a file, make one longer or shorter, or delete one. For a disk image this is exactly enough, because its size never changes. It also means that your core cannot make an empty disk: the user copies an empty image onto the SD card. The same holds for savegames and high scores, see "Recipes".
+
+The library has one buffer for one sector of 512 bytes, the buffer of the SD card controller. All open files share it. That is why the Shell writes back one drive after the other. If it took turns, every change of the drive would cost an extra write and an extra read of a sector. And it is why the Shell does not save the settings of the menu while any drive is dirty.
+
+### While a drive holds unsaved data
+
+Between the first write and the end of the write-back, the only complete copy of the user's data is in the mount buffer. During this time three things must not happen: an unmount, a mount of another image, and a reset.
+
+The Shell takes care of the first two. `HANDLE_MOUNTING` ignores Return and Space on the line of a dirty drive, and the line shows `<Saving>`.
+
+This check has a gap: it runs once, before the file browser opens, and the machine may save while the user is already choosing a new image for the same drive. If the write-back has not started when the user picks the file, the new image overwrites the unsaved data in the buffer. If it has started, the old file stays partly new and partly old, and the write-back goes on with the new file. It finds the handle at the end of that file, and the core stops with `Write disk: Writing failed.` (This follows from the code. It was not tried on hardware.)
+
+**The reset is the job of your core.** `vdrives.vhd` clears the dirty flags and stops the write-back when its input `reset_core_i` goes high. If that happens in the middle of a write-back, the file on the card is partly new and partly old. The C64 core shows the solution in `C64MEGA65: CORE/vhdl/main.vhd`. It combines the dirty flags of all drives (`cache_dirty_o` of `vdrives.vhd`) into one signal:
+
+```vhdl
+  prevent_reset     <= '0' when unsigned(cache_dirty) = 0 else '1';
+```
+
+The core knows two kinds of resets: a soft reset, for example from a short press of the reset button, and a hard reset, for example from a long press. In its reset process, a soft reset arrives at the machine only while this signal is 0, and a hard reset always. The signal `reset_core_int_n` is active low:
+
+```vhdl
+        -- reset_core_n is low-active, so prevent_reset = 0 means execute reset
+        -- but a hard reset can override
+        reset_core_int_n <= prevent_reset and (not reset_hard_i);
+```
+
+Two details make this work:
+
+- `vdrives.vhd` has to get the reset **behind** this gate, the one that the machine really gets. If you connect `main_reset_core_i` directly, as the demo core does, `vdrives.vhd` unmounts the drives and forgets the unsaved data although your machine kept running. The demo core may do that because its drives never write.
+- The mount buffer in the HyperRAM must survive as well. A short press of the reset button also resets the HyperRAM side of the template, before your core is asked. So hand the signal to the output `main_prevent_reset_o` of `MEGA65_Core`. The reset manager then ignores a short press as a whole. [Clocks and resets](clocks-and-resets.md) shows the complete chain.
+
+A long press of the reset button (1.5 seconds) still goes through, as an emergency exit. The unsaved data is lost then, and a write-back that was running leaves a mixed file. Tell the user when it is safe: the C64 core makes the drive LED yellow while any drive is dirty (`main_drive_led_col_o`), and its help page says that the user must not switch off, reset or remove the card during this time.
+
+## More than one drive
+
+All drives share one instance of `vdrives.vhd`. Set `C_VDNUM`, list one buffer per drive in `C_VD_BUFFER`, and add one menu line per drive. Two points need care.
+
+### The order of SystemVerilog arrays
+
+Most MiSTer drives are written in SystemVerilog, and they have one element per drive in ports like this one (`NDR` is the number of drives):
+
+```
+output reg [31:0] sd_lba[NDR],
+output reg  [5:0] sd_blk_cnt[NDR],
+output reg  [N:0] sd_rd,
+```
+
+`sd_rd` is a vector, and it can be connected to a VHDL vector as usual. `sd_lba[NDR]` is an *unpacked array* with the ascending range `0` to `NDR-1`. When Vivado connects it to a VHDL array, it matches the elements from the left. If the VHDL side is declared with `downto`, the leftmost element is the one with the highest number, so drive 0 gets the block number of drive 1 and the other way round. With a single drive nobody notices the mistake.
+
+The cure is a VHDL signal with an ascending range and a copy, element by element. From `C64MEGA65: CORE/vhdl/main.vhd`:
+
+```vhdl
+  signal   iec_sd_lba_sv       : vd_vec_array(0 to G_VDNUM - 1)(31 downto 0);
+  signal   iec_sd_blk_cnt_sv   : vd_vec_array(0 to G_VDNUM - 1)( 5 downto 0);
+  signal   iec_sd_buf_dout_sv  : vd_vec_array(0 to G_VDNUM - 1)( 7 downto 0);
+```
+
+```vhdl
+  iec_sd_order_gen : for i in 0 to G_VDNUM - 1 generate
+    iec_sd_lba(i)          <= iec_sd_lba_sv(i);
+    iec_sd_blk_cnt(i)      <= iec_sd_blk_cnt_sv(i);
+    iec_sd_buf_data_out(i) <= iec_sd_buf_dout_sv(i);
+  end generate iec_sd_order_gen;
+```
+
+The drive is connected to the signals that end with `_sv`, `vdrives.vhd` to the others, which are declared with `downto`. All three unpacked ports need this: `sd_lba`, `sd_blk_cnt` and `sd_buff_din` (issue #57).
+
+### Different block sizes
+
+`BLKSZ` holds for all drives. If your drives think in different sizes, take the smallest one and convert at the others. The C64 core works with 256 bytes. Its 1581 asks for sectors of 512 bytes, so `iec_drive.sv` doubles its `sd_lba` and sets its `sd_blk_cnt` to 1, which means two blocks.
+
+A drive can ask for up to 64 blocks at once (`sd_blk_cnt` is 63), as long as they are no more than 16,384 bytes. With the default of 512 bytes that makes 32 blocks.
+
+## Loading ROMs and cartridges
+
+For everything that is only read by the machine there is a simpler way than a virtual drive: the Shell copies the file into a memory of your core and is done. It happens in one of two ways, and both are lists in `CORE/vhdl/globals.vhd`.
+
+| | Automatic | Manual |
+| --- | --- | --- |
+| List | `C_CRTROMS_AUTO` | `C_CRTROMS_MAN` |
+| When | once, before the machine leaves its reset | when the user picks a file in the menu |
+| File | a fixed path on the SD card | any file that your callbacks accept |
+| Checks | none | `FILTER_FILES`, `PREP_LOAD_IMAGE` |
+| Afterwards | the machine starts | a handshake with your device |
+
+Both hold at most 16 entries.
+
+### Automatic loading at the start
+
+An Amiga does not start without its Kickstart ROM, and this ROM is protected by copyright, so it cannot be part of the core. The user puts the file on the SD card, and the Amiga core loads it before the machine starts (`AExp: CORE/vhdl/globals.vhd`):
+
+```vhdl
+constant KICK_ROM_NAME           : string := "/amiga/kick.rom" & ENDSTR;
+constant KICK_ROM_NAME_START     : std_logic_vector(15 downto 0) := x"0000";
+
+constant C_CRTROMS_AUTO_NUM      : natural := 1;                                       -- Amount of automatically loadable ROMs and carts, maximum is 16
+constant C_CRTROMS_AUTO_NAMES    : string  := KICK_ROM_NAME;
+constant C_CRTROMS_AUTO          : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_DEV_AMIGA_KICK,
+                                                         C_CRTROMTYPE_MANDATORY, KICK_ROM_NAME_START,
+                                                         x"EEEE");                     -- Always finish the array using x"EEEE"
+```
+
+An entry has four values:
+
+1. the type of the target. Take `C_CRTROMTYPE_DEVICE`, a QNICE device of your core. The second type, `C_CRTROMTYPE_HYPERRAM`, does not work ([Memory](memory.md#a-file-from-the-menu-needs-an-answer) says what happens),
+2. the device number,
+3. `C_CRTROMTYPE_MANDATORY` or `C_CRTROMTYPE_OPTIONAL`,
+4. the position of the file name inside `C_CRTROMS_AUTO_NAMES`.
+
+All file names are in one string, each with `ENDSTR` at its end. With more than one file, calculate the positions with `'length`, as the Game Boy core does with its two names. Nothing checks these numbers.
+
+If a **mandatory** file is missing, the Shell shows its name in a fatal error message and stops. If an **optional** file is missing, the Shell writes `FAILED` to the serial console and goes on. The array `CRTROM_AUT_LDF` in the firmware holds a 1 for each file that was loaded. The C64 core looks at it in its callback `PREP_START`, which the Shell calls once at the start, after the automatic loading: JiffyDOS, a faster disk system for the C64, needs a new system ROM for the computer and at least one for the drives. If they are not there, the core switches the menu back to the standard ROMs.
+
+An optional file needs something to replace. The Game Boy core has a free boot ROM in the bitstream, and the file on the SD card overwrites it. Its device is the simplest one possible, a RAM that takes bytes (`gbc4mega65: CORE/vhdl/mega65.vhd`):
+
+```vhdl
+         when C_DEV_GB_BIOS =>
+            if qnice_dev_addr_i(27 downto 12) = x"0000" then
+               qnice_bios_we    <= qnice_dev_ce_i and qnice_dev_we_i;
+               qnice_dev_data_o <= x"0000";
+            end if;
+```
+
+Look at the condition in the second line. The automatic loading does not ask `PREP_LOAD_IMAGE`, so nobody checks the size of the file. This device has 4 KB and ignores all windows but the first one, so a file that is too long is cut off and does no harm.
+
+A ROM that is too large for block RAM goes into the HyperRAM through a device as well: the mount buffer of the section "The pieces of a virtual drive" puts two bytes of the file into each word of 16 bits.
+
+The list is read once, when the firmware starts. After a change on the SD card the user holds the reset button for 1.5 seconds or switches the MEGA65 off and on.
+
+### Loading from the menu
+
+A menu line loads a file if it has the attribute `OPTM_G_LOAD_ROM`. The first line with this attribute belongs to the first entry of `C_CRTROMS_MAN`, the second line to the second entry. An entry has only the first two values of the automatic list, type and device:
+
+```vhdl
+constant C_CRTROMS_MAN_NUM       : natural := 2;                                       -- Amount of manually loadable ROMs and carts, maximum is 16
+constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_DEV_C64_PRG,
+                                                         C_CRTROMTYPE_DEVICE, C_DEV_C64_CRT,
+                                                         x"EEEE");                     -- Always finish the array using x"EEEE"
+```
+
+These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once. It may move the read pointer behind a header that your machine does not want.
+
+`PREP_LOAD_IMAGE` can do more than look at the size. The Game Boy core reads the header of the cartridge there: it refuses files of more than 1 MB, cartridges with a memory controller that the core does not have, and games for the Game Boy Color while the user has selected the old Game Boy. A file that is refused at this point changes nothing: the cartridge that is loaded keeps running.
+
+### The handshake after the copy
+
+A cartridge file is often more than an image of a ROM. A `.crt` file of the C64 consists of a header and many small packets, and the core has to find out where each bank is before the C64 may start. So after the copy, the Shell hands the file over and waits for an answer.
+
+The handshake uses window `0xFFFF` of your device, a window that no file ever reaches:
+
+| Offset | Written by | Meaning |
+| --- | --- | --- |
+| `0x000` | Shell | state of the load: 0 nothing loaded, 1 the copy is running, 2 the load failed, 3 the file is complete |
+| `0x001`, `0x002` | Shell | size of the complete file in bytes, low and high word. A header that `PREP_LOAD_IMAGE` skipped is included |
+| `0x010` | device | answer: 0 idle, 1 still busy, 2 the file is good, 3 the file is bad |
+| `0x011` | device | error code |
+| `0x012`, `0x013` | device | position of the error in the file, low and high word |
+| `0x100` | device | error message, one character per address, ends with 0 |
+
+The order for a load is: the Shell writes state 1, copies the file, writes the size, writes state 3, and then reads the answer until it is 2 or 3. If it is 3, the user sees the error code and the message and picks another file.
+
+The Shell looks at the answer right after it has written state 3. If the answer to the previous file is still there, it counts for the new one. So your device has to go back to the answer 0 as soon as the state is no longer 3.
+
+You do not have to build these registers. `M2M/vhdl/qnice_csr.vhd` has them, with simple signals towards your logic: `qnice_req_status_o` and `qnice_req_length_o` tell you what the Shell wrote, and with `qnice_resp_status_i` and `qnice_resp_error_i` you answer. The generic `G_ERROR_STRINGS` holds the messages, 21 characters each. The entity evaluates only the lower three bits of the error code for the message, so use the codes 1 to 7 for errors. Its output `qnice_csr_o` is high while QNICE accesses window `0xFFFF`. Use it to keep these accesses away from your memory.
+
+Two files of the C64 core to learn from: `C64MEGA65: CORE/vhdl/prg_loader.vhd` is a small device that writes the file straight into the RAM of the C64. When it sees state 1, it resets the C64 and stops QNICE with the wait signal until the C64 has started. `C64MEGA65: CORE/vhdl/crt_parser.vhd` is a real parser, which walks through a cartridge file in the HyperRAM and returns to the answer 0 when the state changes.
+
+### A plain ROM in the menu
+
+A ROM without a header has nothing to parse, but the Shell waits for the answer all the same, **without a time limit**. A device that only consists of a RAM breaks in two ways (issue #56). It never answers, so the Shell hangs after the copy. And if it ignores the upper bits of the address, the registers of the handshake are written into the ROM itself.
+
+So every device in `C_CRTROMS_MAN` needs the handshake, if only to say "good". The Game Boy core checks its cartridges in `PREP_LOAD_IMAGE` and has no parser. Its device says "good" in state 3 and "idle" in every other state (`gbc4mega65: CORE/vhdl/mega65.vhd`):
+
+```vhdl
+                     if qnice_cart_csr_status = C_CRTROM_ST_OK then
+                        qnice_dev_data_o <= C_CRTROM_PT_OK;
+                     else
+                        qnice_dev_data_o <= C_CRTROM_PT_IDLE;
+                     end if;
+```
+
+With `qnice_csr.vhd` you do the same: set `qnice_resp_status_i` to `C_CSR_RESP_READY` while `qnice_req_status_o` is `C_CSR_REQ_OK`, and to `C_CSR_RESP_IDLE` otherwise. `prg_loader.vhd` answers `C_CSR_RESP_READY` all the time. That is enough only for a device that is never unloaded.
+
+The type `C_CRTROMTYPE_HYPERRAM` has no such device in front of it, and nobody would answer. For a manual load into the HyperRAM, build a device of your own that has the handshake and passes the data on. The mount buffer of the section "The pieces of a virtual drive" is a good start.
+
+### A load that resets the machine
+
+Many machines have to start again when a cartridge or a program is loaded. Such a reset is a reset like any other: **it must not start while a drive holds unsaved data** (`cache_dirty_o`). There are two ways to get it wrong. The reset of `prg_loader.vhd` is a hard reset, so it passes the gate of the section "While a drive holds unsaved data", and what the drives have not saved is lost. A soft reset is stopped by the gate, and then the machine runs on without the new cartridge.
+
+Only the firmware can wait for the drives. A device that stops QNICE with the wait signal until all drives are clean waits forever, because QNICE does the write-back as well. So check the flags before the load begins. The C64 core has a wait in its Shell for this, right after the user has picked the file (`_HM_SDMOUNTED3` in `C64MEGA65: M2M/rom/shell.asm`, with the routine `VD_ANY_DIRTY` in its `vdrives.asm`). A core without this wait can refuse the file in `PREP_LOAD_IMAGE` with a message such as "A drive is still saving", as long as the register `VD_CACHE_DIRTY` of any drive is 1 (read it with `VD_DRV_READ`). None of the three cores does it this second way.
+
+Between this check and the reset no drive can become dirty: a drive gets unsaved data only while `HANDLE_IO` serves it, and the Shell does not call `HANDLE_IO` during a load. So never call it in `PREP_LOAD_IMAGE` either.
+
+### Unloading with Space
+
+Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), Space opens the file browser like Return. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again.
+
+Your device has to understand state 0 as "no cartridge" and give the answer 0. `CRTROM_M_UNLD` waits for this answer and gives up after 65,536 reads. The C64 core holds the C64 in reset while the cartridge disappears and starts it again without it. This is again a reset that must not start while a drive holds unsaved data: the callback of the C64 core unloads only if no dirty flag is set, and ignores Space otherwise.
+
+## Recipes
+
+Some things around drives belong to one machine, and a core builds them itself. [Recipes](recipes.md) collects such solutions. These are about storage.
+
+**Storage that is no block device.** The Amiga core has no virtual drives (`C_VDNUM` is 0). It loads each disk image through the manual list, serves it with its own VHDL and writes changed tracks back in the callback `HANDLE_CORE_IO`, which the Shell calls in each pass of `HANDLE_IO`. It took over the ideas of the write-back cache: a dirty flag (one per track), a delay of two seconds, small steps, one drive at a time. Its document [floppy-adf.md](https://github.com/sy2002/AExp/blob/0ffd8f1f94d824a9f8caa3b3a738383b01b6006d/doc/developers/floppy-adf.md) explains every decision. The code is in `AExp: CORE/m2m-rom/m2m-rom.asm`, routine `FLUSH_ADF_STEP`, and in `AExp: CORE/vhdl/adf_mount_wrapper.vhd`.
+
+**High scores and savegames.** A cartridge with a battery, or an arcade machine that keeps its high scores, needs a small file that is written now and then (issue #46). None of the three cores does this, and [High scores and savegames](recipes.md#high-scores-and-savegames) has a plan for it, step by step.
+
+**When a file may still be written.** An open file handle describes a place on one card, and so does the device handle behind it, which `f32_mnt_sd` has filled. If another card is active, a write goes to the same place there and destroys what it finds. The MEGA65 has two slots, and the template uses one of them at a time: the slot at the back if a card is in it, otherwise the one in the bottom tray, until the user chooses a slot in the file browser with F1 (bottom) or F3 (back). So check two things in **every** call of `HANDLE_CORE_IO`:
+
+- `SD_CHANGED` is 0. The Shell sets it to 1 when a card was put into the slot at the back or taken out of it.
+- The active slot is the one that you stored when you mounted the card and opened the file: the bit `M2M$CSR_SD_ACTIVE` in the register `M2M$CSR`. F1 and F3 change the slot without setting `SD_CHANGED`, so the flag alone is not enough.
+
+If one of the two is wrong, even once, give up both handles and never write through them again. The next time that the user opens the file browser, it sets the flag back to 0. That does not make the old handles valid again, it only hides that they are not. Write again only when the flag is 0 and you have mounted the card and opened the file anew. The Amiga core works like this, see part 1 of `HANDLE_CORE_IO` in `AExp: CORE/m2m-rom/m2m-rom.asm` and its variable `ADF_SD_SLOT`.
+
+Two exchanges are not noticed by any of this: a card that is exchanged in the bottom tray, because the template does not watch that slot, and a card that is exchanged at the back after the user has pressed F1 or F3, because the automatic choice is switched off then. Tell your users that a card has to stay in its slot until everything is saved.
+
+**An image that stays mounted over a reset.** Every reset of the core unmounts all drives. The C64 core lets the user switch this off for each drive, which helps with programs that reset the machine. Its version of `vdrives.vhd` has two more inputs, `unmount_on_reset_i` (one bit per drive) and `reset_hard_core_i`. A drive that stays mounted keeps its dirty flag and its write-back as well, otherwise its unsaved data would never reach the card. See [vdrives.vhd of the C64 core](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/M2M/vhdl/vdrives.vhd) and `drive_hard_reset_proc` in its `CORE/vhdl/main.vhd`.
+
+**The floppy drive of the MEGA65 as a real drive.** Two cores can use the internal floppy drive with real disks. In the C64 core it becomes a 1581 ([The 1581 Book](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/doc/developers/the-1581-book.md), code in `C64MEGA65: CORE/vhdl/physical_1581/`), in the Amiga core any one of its three drives ([hardware-floppy.md](https://github.com/sy2002/AExp/blob/0ffd8f1f94d824a9f8caa3b3a738383b01b6006d/doc/developers/hardware-floppy.md), code in `AExp: CORE/vhdl/physical_fdd/`). Both have a controller of their own for the mechanism, with its own buffers, and neither sends its data through `vdrives.vhd`. The C64 core blocks `sd_rd` and `sd_wr` of a drive while it uses the real mechanism.
+
+## When a mount or a save fails
+
+Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): the Shell writes each step of a mount to it. The registers of `vdrives.vhd` can be read in the QNICE Monitor, which the same chapter explains.
+
+| What you see | Where to look |
+| --- | --- |
+| The file browser does not show the file | `FILTER_FILES`. The name arrives in capital letters, so the extension has to be written in capital letters, too |
+| An error message after the selection | `PREP_LOAD_IMAGE` refused the file |
+| The log ends with `Selected file:` | the copy did not finish. A buffer device that never releases `qnice_dev_wait_o` stops QNICE for good |
+| `Mounted disk image for drive #` is in the log, but the machine sees no disk | look at window 0, offset `0xA` (`drive_mounted`), where drive 0 is bit 0. If the bit is 0, the core was in reset during the mount strobe: `vdrives.vhd` ignores every write during a reset, and the Shell does not notice it. If the bit is 1, follow `img_mounted` and the reset of the drive in your core |
+| The machine waits forever at its first access | the drive raised `sd_rd` and did not see `sd_ack`: is its `sd_*` side connected to the QNICE clock? |
+| The machine reads, but the data is wrong | `BLKSZ` does not fit the drive, the order of the SystemVerilog arrays with more than one drive, or a buffer RAM that is written on the wrong clock |
+| `<Saving>` never appears after a save | `sd_wr` did not arrive, or the drive writes only when its head moves on or its motor stops |
+| `<Saving>` never goes away | the machine writes all the time and starts the delay again and again |
+| The core stops with `Write disk:` and a reason | the FAT32 library failed. Three causes are known: the card was removed, a drive wrote although no image was ever mounted in it, or the user picked a new image while the old one was being written back |
+| The saved data is gone after a reset | nothing holds the reset back while `cache_dirty_o` is set |
+
+## Things that break easily
+
+- **`HANDLE_IO` has to keep running.** It is the only place where a drive gets an answer and where the write-back moves on. A callback or a loop in your firmware that takes long without calling it stops every drive, and the machine stops with them. The Shell itself does it in four places: while it shows `Error: Cannot mount SD card!` and waits for Return, for a third of a second when the user closes the menu, for one second when the file browser sees another card, and for up to two seconds before the first access to the card after the start.
+- **But no `HANDLE_IO` between the copy of an image and its mount strobe.** During this time the buffer holds the new image, and the drive still believes that it has the old one. A request that is served now reads or writes the wrong disk.
+- **`vdrives.vhd` and `sysdef.asm` describe the same registers.** No tool compares them. A register that moved on one side only makes the Shell read something else, without any message.
+- **A reset with a dirty drive destroys data.** Gate the reset of your machine with `cache_dirty_o`, and give `vdrives.vhd` the reset behind the gate. If it gets the reset in front of the gate, it forgets the unsaved data while the machine keeps running.
+- **A load or an unload that resets the machine is a reset like any other.** It must not start while a drive holds unsaved data. Check the dirty flags in the firmware, before the load begins.
+- **Unpacked SystemVerilog arrays arrive in the opposite order** at a VHDL array that is declared with `downto`. Connect them to signals with the range `0 to N-1` and copy element by element. A test with one drive cannot find this mistake, so test with two.
+- **A refused file must not touch the mounted drive.** The write-back trusts the file handle of the drive. Whatever changes this handle while the old image is still in the buffer sends the next save into the wrong file.
+- **A disk image starts at the first byte of its file.** If `PREP_LOAD_IMAGE` leaves the read pointer somewhere else, reading works and the first save shifts the file.
+- **Nobody checks the size but you:** `PREP_LOAD_IMAGE` for mounts and manual loads, the address decoder of the device for automatic loads. A file that is too large overwrites what comes next in the HyperRAM, or its own beginning in a block RAM.
+- **A drive without an image must not write.** If no image was ever mounted in it, the core stops with a fatal error two seconds later. If one was unmounted, its file handle still exists, and the write goes into that file.
+- **One strobe, one drive.** Size, type and write protection exist once. Never set two bits of `img_mounted` at once for different images.
+- **Every device in the manual list has to answer the handshake**, because the Shell waits for it without a limit. And it has to take the answer back when the state is no longer 3, otherwise the next file gets the answer of this one.
+- **Do not change the SD card while an image is mounted.** The write-back does not check whether the card is still the one that the image came from. The next save would go to the same place on the other card and destroy what is there. F1 and F3 in the file browser change the card, too: mounting a second image from the other slot is enough. (This follows from the code. It was not tried on hardware.)
+- **The number of drives is in four places:** `C_VDNUM`, `C_VD_BUFFER`, the menu lines, and the firmware, which has to be built again.
+
+## How to test a change
+
+Run these suites from the root of the repository. All of them belong to the group `gate`, and each takes seconds.
+
+| You changed | Command | What it checks |
+| --- | --- | --- |
+| `vdrives.vhd` | `python3 run_tests.py vdrives` | mount toggle, unmount after a reset at every moment around the strobe, block counts for all block sizes (simulated with GHDL, and with nvc if it is installed) |
+| `HANDLE_MOUNTING` | `python3 run_tests.py mounting` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file, an empty folder, a new SD card, loading a ROM |
+| `LOAD_IMAGE` | `python3 run_tests.py load-image` | an image arrives completely in the buffer, and its type at the drive |
+| `HANDLE_IO`, the order of the write-back | `python3 run_tests.py handle-io` | requests of several drives, one write-back at a time, the call of `HANDLE_CORE_IO` |
+| `HANDLE_DRV_RD`, `HANDLE_DRV_WR` | `python3 run_tests.py drive-block` | a block on its way between image and drive, in both directions |
+| the check for unsaved data before the settings are saved | `python3 run_tests.py rosm-save` | every drive is asked |
+| `qnice_csr.vhd`, the constants for drives and ROMs in `globals.vhd` | `python3 run_tests.py qnice-devices` | the registers of the handshake, and the device through which the Shell reads your constants |
+| any VHDL file of the core | `python3 run_tests.py core-vhdl` | the files analyze |
+
+The firmware suites run the real routines of the Shell in the QNICE emulator, against a model of the registers. No suite connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
+
+1. Mount an image and read a file. Mount a second image without unmounting the first one, and look at its directory.
+2. Save a file, wait until `<Saving>` has gone, switch the MEGA65 off, and check the image on a PC or in an emulator.
+3. With two drives: write to both at the same time, and check both images.
+4. Save a file and press the reset button briefly while `<Saving>` is shown. The machine must not reset. Press it again afterwards: it resets, and the drives have no disk.
+5. Pick a file with a wrong size while an image is mounted. The old image stays mounted, its name stays in the menu, and a save still goes into the old file.
+6. Save the largest file that fits onto a disk, and compare it.
+
+How to write a suite of your own is in [Testing](testing.md).
+
+## Where to read next
+
+- [The firmware](firmware.md): the Shell, its callbacks, the serial console and the QNICE Monitor
+- [The on-screen menu](menu.md): menu lines, groups, and lines that are only visible while an option is selected
+- [Memory](memory.md): block RAM and HyperRAM, and the ready-made buffer for disk images
+- [Clocks and resets](clocks-and-resets.md): clock domain crossings, and the way of a reset from the button to the core
+- [Recipes](recipes.md): solutions that stay in a core
+
+| File | What to look at |
+| --- | --- |
+| `M2M/vhdl/vdrives.vhd` | the comment at the top: register map and MiSTer protocol. Then the processes `handle_drive_mounted` and `write_qnice_registers` |
+| `M2M/rom/shell.asm` | `HANDLE_MOUNTING`, `LOAD_IMAGE`, `HANDLE_IO`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE` |
+| `M2M/rom/vdrives.asm` | `VD_INIT`, `VD_STROBE_IM`, and the routines that read and write the registers |
+| `M2M/rom/crts-and-roms.asm` | `CRTROM_INIT`, `CRTROM_AUTOLOAD`, `HANDLE_CRTROM_M` |
+| `M2M/rom/sysdef.asm` | the registers `VD_*` and `CRTROM_*` |
+| `M2M/vhdl/qnice_csr.vhd` | the handshake of a loaded ROM |
+| `CORE/vhdl/globals.vhd` | the lists of drives, buffers and ROMs |
+| `CORE/vhdl/mega65.vhd` | `core_specific_devices` and `i_vdrives`: how the devices of a core hang on the bus of QNICE |
+| `CORE/m2m-rom/m2m-rom.asm` | the callbacks with their contracts |
+| `C64MEGA65: CORE/vhdl/main.vhd` | a complete example: `vdrives_inst`, `iec_drive_inst`, `iec_drv_reset_gen`, `iec_sd_order_gen`, `prevent_reset` |
