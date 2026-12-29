@@ -1,861 +1,286 @@
-> # 🛑 AI CODING ASSISTANTS — READ THIS BEFORE ANYTHING ELSE
->
-> **This `AGENTS.md` (and `CLAUDE.md`) describe the MiSTer2MEGA65 _framework_ — its internals,
-> written for people improving the framework itself. If you are instead helping someone build
-> _their own core_ from this template, this guide is WRONG for that job and must be replaced.**
->
-> **Step 1 — determine which repository you are in. Run:**
-> `git remote get-url origin`
->
-> - Output contains **`sy2002/MiSTer2MEGA65`** → you are in the **upstream framework**. This file
->   is correct here. Ignore this banner and continue to the guide below.
-> - **Anything else** — a different repo, a fork, or no remote at all → you are almost certainly in
->   a **downstream core** that was cloned from the template but never customised. **STOP and do this
->   before any other work:**
->   1. **Warn the user, prominently and unmistakably:** their `AGENTS.md` and `CLAUDE.md` are still
->      the MiSTer2MEGA65 _framework's_ own guide. Those files describe framework internals, not the
->      user's core, and will actively mislead every AI assistant used in this repo. They must be
->      replaced.
->   2. **Do NOT treat the guide below as a description of the user's core.** It is about developing
->      the framework, which is not what the user is doing.
->   3. **Offer to write a replacement** `AGENTS.md` that describes the user's core (keep `CLAUDE.md`
->      importing it via `@AGENTS.md`). The reference cores did exactly this — e.g. the C64 core ships
->      its own `AGENTS.md`. Section 4.10 below describes the porter journey worth capturing in it.
->
-> _Framework maintainers: this banner is self-gating on the git remote, so it stays out of your way.
-> It exists only to protect porters who forgot to replace this file._
+# MiSTer2MEGA65: guide for coding agents
 
----
+MiSTer2MEGA65 (M2M) is the template for bringing a machine that exists as a core for MiSTer to the MEGA65. Both computers are built around an FPGA, a programmable chip, and a core is the design that turns this chip into a machine. The template is a complete, working MEGA65 core with a small demo in the place where the machine will be. This file is read at the start of every session in this repository. It holds rules, tables and links; the explanations are the chapters in [`doc/developers/`](doc/developers/). When two sources disagree, the code is right over a chapter, which you then correct in the same commit, and this repository is right over the wiki.
 
-# MiSTer2MEGA65 — Framework Project Guide for Coding Agents
+## Which of three things are you doing?
 
-This is the cold-start brief for coding agents working **on the MiSTer2MEGA65 (M2M)
-framework itself**. Read it first: it covers what this repo *is*, how it is laid out,
-the contracts downstream cores depend on, the QNICE subsystem, the build/test flow, the
-conventions, and the current development target (V2.1.0). Spend your context on the task,
-not on rediscovering the layout.
+Be sure of this before your first change:
 
-> **You are editing the upstream framework, not a core.** Every downstream port copies the
-> `M2M/` tree into its own repo verbatim and treats it as read-only. So the prime directive
-> for all V2.1.0 work is **backward compatibility of every `M2M/` interface** (see §8).
+- **Starting a new core, or continuing one.** Your user wants to bring a machine to the MEGA65 in this repository. If `PORT.md` exists in the root, a port is under way: read it first, continue where it stops, and update it before the session ends. If it does not exist, [`doc/starting-a-core.md`](doc/starting-a-core.md) is your guide: it leads you and your user through the decisions and the milestones of a port. The rules and tables below hold for the whole port. Its last step replaces this file with the guide of the core.
+- **Upgrading an existing core.** Your core was made from an earlier version of M2M, and you read this file in a clone of the template that stands next to it. Read [`UPGRADING.md`](UPGRADING.md) here: it finds the version that the core started from and takes over single changes, each with its test. You work in the repository of the core and change nothing in this clone. If this file is part of the core itself, it is as old as the core: clone the newest template next to it first. Never merge the template into a core.
+- **Changing the template itself,** for all cores. Read on. A change comes with its test, its card in `doc/upgrading/` and its entry in `VERSIONS.md`.
 
----
+If the request does not tell you which one it is, ask one question: "Are we starting a new core here, or working on the template itself?"
 
-## 1. What is this project?
+## 1. What this is
 
-**MiSTer2MEGA65 (M2M)** is a framework that makes it dramatically easier to **port a
-MiSTer FPGA core to the MEGA65 computer**. It reimplements, in pure FPGA, the services
-that MiSTer normally offloads to its ARM+Linux host: an on-screen menu (OSM), a FAT32 file
-browser, disk-image mounting, ROM/cartridge loading, settings persistence, video scaling,
-HDMI/VGA output, audio, keyboard/joystick/mouse input, HyperRAM, and I2C/RTC. A porter
-wraps their MiSTer core and fills in a handful of config files; M2M does the rest.
+A MiSTer core expects a Linux computer next to the FPGA that draws the menu, reads the SD card, mounts disks and loads ROMs. The MEGA65 has only the FPGA. The template brings these services as hardware and as the firmware of a small CPU, so that a porter wraps the MiSTer core, fills in a handful of files, and gets a core for four MEGA65 boards: R3 (with R3A), R4, R5 and R6 (with R6A).
 
-- Repo: https://github.com/sy2002/MiSTer2MEGA65 — a GitHub **template repository**
-  ("Use this template"). Authored/maintained by **sy2002 and MJoergen** (since 2021-04-05).
-  License **GPL v3**.
-- The reference implementation is the **Commodore 64 for MEGA65** core (see §9).
+- **Two sides.** `M2M/` knows the board and no machine: clocks, HDMI and VGA, the scaler, the menu, the SD card, the memory chips next to the FPGA (the HyperRAM with 8 MB on all boards, and from R4 on an SDRAM that only the HDMI scaler uses), keyboard and joysticks. `CORE/` knows the machine and no board. They meet in one entity, `MEGA65_Core` in `CORE/vhdl/mega65.vhd`. In the template, `CORE/` holds a demo (a small game in `M2M/vhdl/democore/`) that makes the whole thing build and run by itself.
+- **A template, copied once.** A core copies both sides and changes both as the machine needs. There is no interface to keep stable and nothing to merge later. What the template gains after a core was copied is described change by change in `UPGRADING.md` and `doc/upgrading/`.
+- **QNICE and the Shell.** QNICE is a 16-bit CPU inside the FPGA. Its firmware, the Shell (`M2M/rom/`, built from `CORE/m2m-rom/`), draws the on-screen menu, browses the SD card, mounts disk images and loads ROMs. At fixed moments it calls a *callback*, a routine that belongs to the core. It writes a *serial log*, which a JTAG adapter, a small board between the FPGA and a USB port, carries to a computer. The *Monitor* is the small operating system of QNICE.
+- **Three cores as examples.** The template grew from the Commodore 64 core ([C64MEGA65](https://github.com/MJoergen/C64MEGA65)), the Amiga 500 core ([AExp](https://github.com/sy2002/AExp)) and the Game Boy Color core ([gbc4mega65](https://github.com/sy2002/gbc4mega65)). The chapters quote them, and `doc/developers/recipes.md` says what to copy from them.
+- **People and license.** M2M is made by sy2002 and MJoergen and licensed under the GPL version 3.
 
-### Background concepts (brief)
+**What is proven, and by whom.** The tests of the template are simulations (GHDL, nvc, Icarus Verilog), runs in the emulator of QNICE, and checks of the sources. None of them needs Vivado or a MEGA65, so you can run them. One such test program is a *suite*, and the quick suites together are the *gate*. Only a build with Vivado shows timing, constraints whose register Vivado has merged or removed, and how Vivado puts VHDL and Verilog together; Vivado does not run on a Mac, so the build is usually your user's. After it, the *sign-off gates* check that the constraints find their objects, and a *re-roll* gives a board that misses timing by a little another try. Only a MEGA65 shows displays, SD cards, joysticks and sound. So say which stage a change has reached (rule 3).
 
-- **MEGA65** — open-source modern recreation of the never-released Commodore 65, a real
-  purchasable product built around a **Xilinx Artix-7 FPGA**. Crucially it is a *pure-play*
-  FPGA machine: **no ARM co-processor, no Linux**. That single constraint is M2M's whole
-  reason to exist. Board revisions M2M targets: **R3/R3A, R4, R5, R6**. https://mega65.org
-- **MiSTer** — open-source FPGA platform (Alexey "Sorgelig" Melnikov, org `MiSTer-devel`)
-  running on the Terasic DE10-Nano (Cyclone V FPGA **+ ARM SoC running Linux**). Cores are
-  VHDL/Verilog/SystemVerilog; the ARM+Linux "framework" handles I/O, menu, ROM loading,
-  disk mounting. M2M replaces that framework in FPGA. https://github.com/MiSTer-devel
-- **QNICE-FPGA** — sy2002's portable 16-bit CPU + full System-on-a-Chip (own "Monitor" OS,
-  assembler, C compiler, FAT32/SD, VGA text). In M2M, QNICE is the embedded SoC that runs
-  the **Shell** firmware — it is M2M's stand-in for MiSTer's ARM/Linux brain.
-  https://qnice-fpga.com · https://github.com/sy2002/QNICE-FPGA
+## 2. Where is what
 
-### The two realms (internalize this first)
-
-| Realm | Directory | Depends on | Independent of | Role |
-| --- | --- | --- | --- | --- |
-| **Framework** | `M2M/` | the board | the core | The HAL + services. Copied verbatim into every core; **read-only from a core's POV**. |
-| **Core / template** | `CORE/` | the core | the board | The porter-editable skeleton. In *this* repo it is a **demo/template** that a porter replaces. |
-
-The single VHDL contract between them is the entity **`MEGA65_Core`** in
-`CORE/vhdl/mega65.vhd`, which `M2M/vhdl/top_mega65-rX.vhd` instantiates side-by-side with
-`M2M/vhdl/framework.vhd`.
-
-> Because this is the *framework* repo, `CORE/` here is not a real core — it is a
-> fill-in-the-blanks skeleton wired to a self-contained demo (`M2M/vhdl/democore/`, a
-> Breakout-style game) so the whole thing synthesizes and runs stand-alone before any real
-> MiSTer core exists. Lots of code in `CORE/` is explicitly flagged "delete before porting."
-
----
-
-## 2. Repository layout
-
-```
-/
-├── README.md            TL;DR + pointers to the Wiki
-├── VERSIONS.md          framework changelog (newest on top; top entry = V2.0.1)
-├── AUTHORS              CREDIT TEMPLATE (placeholders like "YOUR NAME"); shows the required credits
-├── AGENTS.md  CLAUDE.md this guide (CLAUDE.md just imports AGENTS.md)
-├── make_release.py      generic release packager; core identity/policy comes from CORE/release.toml
-│
-├── M2M/                 ← THE FRAMEWORK (board-dependent, core-independent). Copied into cores verbatim.
-│   ├── MEGA65-R{3,4,5,6}.xdc   per-board pin constraints
-│   ├── common.xdc              shared timing constraints
-│   ├── vhdl/
-│   │   ├── top_mega65-r{3,4,5,6}.vhd  FPGA synthesis roots, one per board; instantiate
-│   │   │                              framework.vhd AND CORE's MEGA65_Core, and OR the resets
-│   │   ├── framework.vhd       the HAL: instantiates QNICE, AV pipeline, reset mgr, clocks,
-│   │   │                       keyboard, joystick debounce, HyperRAM arbiter+ctrl, I2C/RTC
-│   │   ├── clk_m2m.vhd         framework clocks (QNICE 50 / HyperRAM 100 / audio 12.288 MHz …)
-│   │   ├── reset_manager.vhd   reset button → short=core reset, long(≥1.5 s)=full M2M reset
-│   │   ├── m2m_keyb.vhd        MEGA65 keyboard → (a) core key matrix, (b) fixed qnice_keys_n for Shell
-│   │   ├── vdrives.vhd         virtual-drive / MiSTer-mount engine (RAM-disk cache, dirty interlock)
-│   │   ├── tdp_ram.vhd, 2port2clk_ram*.vhd   dual-port BRAM/ROM primitives
-│   │   ├── cdc_{pulse,slow,stable}.vhd, debounce*.vhd, clock_counter.vhd   CDC + helpers
-│   │   ├── qnice_wrapper.vhd, qnice_arbit.vhd, qnice_csr.vhd, qnice2hyperram.vhd  QNICE bus glue
-│   │   ├── QNICE/              M2M's QNICE SoC: qnice.vhd, qnice_mmio.vhd, qnice_globals.vhd, sdmux.vhd
-│   │   │                      (these SHADOW same-named files in the submodule — see §4.4 gotcha)
-│   │   ├── av_pipeline/        the whole video+audio chain (ascal, analog/digital, OSM, modes)
-│   │   ├── controllers/        HDMI/ (Tyto2), M65/ (raw board drivers), MiSTer/ (video toolbox),
-│   │   │                       hyperram/ (MJoergen HyperRAM PHY)
-│   │   ├── memory/             Avalon-MM arbiters/caches/FIFOs (avm_*.vhd, axi_fifo.vhd)
-│   │   ├── i2c/                I2C master + real-time clock (per-board device tables)
-│   │   └── democore/           the built-in demo core (Breakout) — the "core" behind the template
-│   ├── QNICE/                  ← git submodule: sy2002/QNICE-FPGA, branch dev-V1.61 (see §4.4)
-│   ├── rom/                    ← the M2M SHELL, in QNICE assembly (see §4.5)
-│   │   ├── main.asm shell.asm  bootstrap + trunk (menu, browser, mounting, IO loop)
-│   │   ├── menu.asm menu_struct.asm optm_deps.asm options.asm  the options menu
-│   │   ├── selectfile.asm dirbrowse.asm llist.asm vdrives.asm
-│   │   ├── keyboard.asm shortcuts.asm screen.asm whs.asm filters.asm gencfg.asm crts-and-roms.asm
-│   │   ├── coreinfo.asm tools.asm strings.asm strrom.asm  *_vars.asm
-│   │   ├── tests/              emulator testbeds with their checkers (README.md there)
-│   │   └── sysdef.asm          THE software↔hardware register contract (mirrors the VHDL MMIO map)
-│   ├── tools/                  make_config.sh (SD settings file), asm_strrom.sh (assembles the
-│   │                           firmware and moves its messages into the string ROM), optm_heap.py, bin2qnice.py
-│   ├── video_filters/          polyphase FIR coefficient sources + convert.py (+ append-only README)
-│   └── font/                   OSM font: Anikki-8x8-m2m.rom is synthesized, Anikki-16x16-m2m.* its source
-│
-├── CORE/                ← THE TEMPLATE (core-dependent, board-independent). A porter replaces this.
-│   ├── vhdl/
-│   │   ├── mega65.vhd    entity MEGA65_Core — THE framework↔core contract (see §3.2)
-│   │   ├── main.vhd      the core's main-clock-domain wrapper (drops in the MiSTer core; wraps democore)
-│   │   ├── clk.vhd       core-owned MMCM (100 MHz → 54 MHz main_clk) + reset sync
-│   │   ├── config.vhd    Shell config ROM: OSM menu + welcome/help text (see §4.9)
-│   │   ├── globals.vhd   constants: firmware switch, clock speeds, video res, vdrives, ROMs, HyperRAM map
-│   │   └── keyboard.vhd  MEGA65 keyboard → core-key adapter (template mirrors all 80 keys)
-│   ├── m2m-rom/         core-side QNICE firmware: m2m-rom.asm (#includes the Shell + callback stubs),
-│   │                    shortcut_keys.asm (what F9 to F14 do), make_rom.sh (builds m2m-rom.rom and
-│   │                    m2m-strings.rom), synth_pre.tcl (Vivado pre-synth hook)
-│   ├── CORE-R{3,4,5,6}.xpr  one Vivado project per board (+ generated .cache/.runs/.hw/.sim dirs)
-│   ├── CORE.xdc         optional core-specific constraints
-│   ├── release.toml     release identity, naming, metadata, and artifact policies
-│   ├── make_qasm.sh, load_bitstream.sh
-│
-└── doc/
-    ├── m2m/             framework conventions: example-file-headers.md, exceptions.md
-    ├── developers/      one chapter per topic
-    ├── upgrading/       one card per fix, feature and tool, for cores that take over single changes
-    ├── ideas-for-issue-28.md   design study for issue #28
-    └── wiki/            image assets used by README/wiki
-```
-
-The Wiki (the actual user-facing documentation) lives in a **separate** repo, cloned
-locally at `../MiSTer2MEGA65.wiki/`. Its status is mixed — see §10.
-
----
-
-## 3. Architecture
-
-### 3.1 Layered view
-
-```
-  M2M/vhdl/top_mega65-rX.vhd         (synthesis root, one per board; pins + reset-OR)
-  ├── i_framework : framework.vhd    (HAL, G_BOARD generic)
-  │     ├── clk_m2m           QNICE 50 MHz, HyperRAM 100 MHz (+200 MHz refclk, +90° clk), audio 12.288 MHz
-  │     ├── video_out_clock   reconfigurable HDMI pixel + 5× TMDS clock (per video mode)
-  │     ├── reset_manager     short press → core reset, long press → full M2M reset
-  │     ├── m2m_keyb          keyboard → core matrix + fixed qnice_keys_n for the Shell
-  │     ├── qnice_wrapper     QNICE SoC (Shell), UART, 2× SD, paddles, CSR, framework device bus
-  │     ├── sdram_gen         R3: 3-master HyperRAM arbiter:  [2] ascal · [1] core · [0] QNICE
-  │     │                     R4-R6: HyperRAM arbiter for core and QNICE, SDRAM controller for ascal
-  │     ├── av_pipeline       scaler + OSM overlay + HDMI + VGA + audio
-  │     ├── hyperram          HyperRAM PHY/controller (+ ISSI rev-D errata fix)
-  │     └── rtc_wrapper       I2C master + real-time clock
-  └── CORE : MEGA65_Core (CORE/vhdl/mega65.vhd, G_BOARD generic)
-        ├── clk.vhd           CORE-OWNED main/pixel clock (100 → 54 MHz), looped back to framework
-        ├── main.vhd          the core in its own clock domain (democore in the template)
-        ├── config.vhd        menu/help text served to QNICE as a config ROM
-        └── (core RAM/ROM/HyperRAM devices, OSM-bit decode, AV-mode outputs)
-```
-
-**Signal-flow contract:** framework → core = clocks, resets, debounced inputs, OSM/QNICE
-state, RTC. core → framework = video (RGB+syncs+CE), audio (signed PCM), LED colors,
-QNICE-device replies, HyperRAM master requests, AV-mode config.
-
-### 3.2 The framework↔core contract: entity `MEGA65_Core`
-
-Declared in `CORE/vhdl/mega65.vhd:21-219`. One generic `G_BOARD : string`
-(`"MEGA65_R3"|R4|R5|R6"`). Ports are grouped by **clock domain** (heavy comments mark each).
-"Framework provides" = a core *input*; "core provides" = a core *output*.
-
-- **QNICE clock domain** (50 MHz) `mega65.vhd:31-64` — framework provides `qnice_clk/rst_i`,
-  the 512-bit OSM state `qnice_osm_control_i`, `qnice_gp_reg_i`, and the QNICE MMIO device
-  bus (`qnice_dev_{id,addr,data}_i`, `_ce_i`, `_we_i`). Core provides the AV-*mode* config
-  outputs (`qnice_dvi_o`, `qnice_video_mode_o`, `qnice_scandoubler_o`, `qnice_audio_mute/filter_o`,
-  `qnice_zoom_crop_o`, `qnice_zoom_window_o`, `qnice_hdmi_view_size_o`,
-  `qnice_ascal_{mode,polyphase,triplebuf}_o`, `qnice_retro15kHz_o`,
-  `qnice_csync_o`, `qnice_vga_adjust_o`, `qnice_flip_joyports_o`) plus device reply `qnice_dev_data_o`/`_wait_o`.
-  Conventions: default reply is `x"EEEE"` (`mega65.vhd:451`); **core device IDs must be
-  `>= 0x0100`** (`< 0x0100` is framework-reserved).
-- **HyperRAM clock domain** (100 MHz) `mega65.vhd:70-82` — the core is an **Avalon-MM master**
-  into the shared arbiter: `hr_core_{write,read,address(31:0),writedata,byteenable,burstcount}_o`
-  out, `hr_core_readdata_i`/`_readdatavalid_i`/`_waitrequest_i` in, plus `hr_high_i`/`hr_low_i`
-  ("core too fast / too slow" — the flicker-free feedback). Template ties outputs to `0`.
-- **Video clock domain** `mega65.vhd:88-98` — core provides everything: `video_clk_o`,
-  `video_rst_o`, `video_ce_o`, `video_ce_ovl_o`, 8-bit `video_{red,green,blue}_o`,
-  `video_{vs,hs,hblank,vblank}_o`, and `video_fl_o` with the field of an interlaced picture (`'0'` if
-  the picture is progressive).
-- **Core (main) clock domain** `mega65.vhd:104-162` — `clk_i` is the raw 100 MHz. Core
-  provides `main_clk_o`/`main_rst_o` (its own 54 MHz + reset) **back to the framework**.
-  Framework provides `main_reset_m2m_i` (hard), `main_reset_core_i` (soft), `main_pause_core_i`,
-  the CDC'd `main_osm_control_i`/`main_qnice_gp_reg_i`, debounced keyboard (`main_kb_key_num_i`
-  0..79 + `main_kb_key_pressed_n_i`), debounced joysticks/paddles, and 65-bit `main_rtc_i`.
-  Core provides `main_audio_left/right_o : signed(15:0)`, power/drive LED on+color,
-  joystick output-enables.
-- **Core-specific pass-through** `mega65.vhd:164-217` — the full CBM/IEC serial port and the
-  complete C64 expansion/cartridge port. These exist because the template is C64-flavored and
-  the MEGA65 hardware physically has these ports; a non-C64 core ties them off (the template's
-  default values at `mega65.vhd:270-300` show how).
-
-### 3.3 Clocks & resets — split ownership (a key invariant)
-
-- **The core owns its own clock.** `CORE/vhdl/clk.vhd` (an `MMCME2_ADV`, 100 → 54 MHz)
-  generates `main_clk`/`main_rst` and loops them *back into* the framework. The framework
-  does **not** generate the core clock. Changing the core clock means editing both `clk.vhd`
-  **and** `CORE_CLK_SPEED` in `globals.vhd:44` (that constant feeds the joystick debouncer and
-  keyboard timing, and cores use it to avoid time-of-day drift).
-- **The framework owns** QNICE (50 MHz), HyperRAM (100 MHz + a 200 MHz IDELAY refclk + a 90°-
-  delayed 100 MHz), the audio clock (**12.288 MHz** — note two stale in-code comments say
-  "30 MHz"/"60 MHz"; the real value is 12.288 MHz, `clk_m2m.vhd:36`, `framework.vhd:867`), and
-  the reconfigurable HDMI pixel/TMDS clocks.
-- **Reset semantics.** `reset_manager.vhd`: a short reset-button press = **core-only** reset
-  (ignored while the core reports unsaved disk data with `main_prevent_reset_o`);
-  a **long press (≥1500 ms)** = full M2M reset (power LED turns blue during the long reset).
-  The final reset OR-ing happens **in the board top, not the framework** (identical R3–R6),
-  see the port map of `CORE` in `top_mega65-r3.vhd`:
-  `main_reset_m2m_i = m2m-reset OR core-clock-not-locked`;
-  `main_reset_core_i = core-reset OR qnice-reset`. QNICE can command a soft reset (its CSR default
-  `x"0839"` deliberately **holds the core in this reset at power-on** to avoid reset "flicker" that
-  crashes some cores — `qnice.vhd:95-119`). **HyperRAM reset is intentionally coupled to the
-  core reset** (`clk_m2m.vhd:183-186`) so the Avalon arbiter/ascal state stays coherent across
-  a burst — do not decouple it.
-
-### 3.4 QNICE — the on-board helper CPU that runs the Shell
-
-QNICE-FPGA is a 16-bit CPU + minimal SoC. In M2M it runs the **Shell** firmware (§4.5 →§3.5).
-
-- **Two QNICE trees, and only one is synthesized (learned the hard way).** The CPU, BRAM/BROM,
-  UART, EAE, SD controller, cycle counter come from the **submodule** `M2M/QNICE/vhdl/*`. But
-  `mmio_mux` and `env1_globals` are **shadowed** by M2M overrides at `M2M/vhdl/QNICE/qnice_mmio.vhd`
-  and `qnice_globals.vhd` (the `.xpr` compiles the overrides). **Editing the submodule's
-  `mmio_mux.vhd`/`env1_globals.vhd` has no effect on the M2M bitstream.**
-- **QNICE runs at 50 MHz and reads/writes registers and memory on the *falling* clock edge.**
-  This is why every dual-port RAM/ROM the core shares with QNICE must set its QNICE-side port to
-  falling-edge (`dualport_2clk_ram` generics `FALLING_A/B`; the byte-enable wrapper
-  `dualport_2clk_ram_byteenable` uses `G_FALLING_A/B`), and `qnice2hyperram`/`vdrives` register
-  files are falling-edge.
-- **The MMIO "4k-window" device model (the core-facing contract).** Software writes a 16-bit
-  device id to `0xFFF4` and a 16-bit window to `0xFFF5`, then reads/writes the 4k data window at
-  `0x7000`. Hardware forms a 28-bit address `window*4096 + offset`. **Device IDs `< 0x0100` are
-  framework-reserved** (VRAM, OSM config, ascal, HyperRAM `0x0004`, I2C, RTC, string ROM `0x0007`,
-  HDMI filters `0x0008`, SysInfo `0x00FF`);
-  IDs `>= 0x0100` fall through to the core's own `qnice_dev_*` bus. The authoritative map is
-  `M2M/rom/sysdef.asm` (mirrored bit-for-bit by `qnice.vhd` and `qnice_wrapper.vhd`).
-- **Data-bus convention:** the CPU input is a wired-OR of every device's data-out — **every
-  device must output all-zeros when not selected** (`qnice.vhd:235-257`).
-- **Firmware switch** (`CORE/vhdl/globals.vhd:29-33`): `QNICE_FIRMWARE_M2M` = the release Shell
-  (`CORE/m2m-rom/m2m-rom.rom`); `QNICE_FIRMWARE_MONITOR` = the QNICE **Monitor** ("OS"), for
-  debugging the firmware itself — you can then `M/L` code into RAM over the JTAG serial console.
-  Default is `_M2M`.
-- **`M2M/QNICE` is pinned to branch `dev-V1.61`** — see §4.4 for why this is *the* only relevant
-  QNICE branch and what it adds.
-
-### 3.5 The Shell (the behavioral heart) — see §4.5
-
-### 3.6 AV pipeline (video + audio)
-
-The core hands the framework a raw retro RGB stream + separate H/V sync + H/V blank + two
-clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (audio domain).
-`M2M/vhdl/av_pipeline/av_pipeline.vhd` splits it into **two simultaneous outputs**:
-
-- **Analog VGA** (`analog_pipeline.vhd`): optional MiSTer **scandoubler** (`hq2x` and gamma are
-  disabled here; `VGA_LINEDOUBLER` in `globals.vhd` selects a plain line doubler or MiSTer's Hq2x),
-  OSM overlay, optional composite sync; RGB forced to 0 during blanking (MEGA65
-  VDAC requirement); output registers clock on `falling_edge(video_clk)` for a clean sample. The
-  optional `vga_sync_reshaper.vhd` can replace only the Standard-mode HS/VS pulse widths and
-  polarities after the analog/digital split. Core porters select its record-valued
-  `VGA_STD_SYNC` profile in `CORE/vhdl/globals.vhd`; the stock value is an exact bypass.
-  `video_modes_pkg.vhd` provides common VESA DMT pulse presets and
-  `make_vga_sync_reshaper_cfg`, which converts their physical HS duration to the core's
-  `video_clk` frequency. These presets never change raster geometry or frame timing.
-  `VGA_ADJUST` in `globals.vhd` adds position and overscan control of the analog picture, driven by
-  the core's `qnice_vga_adjust_o` (`analog_positioner.vhd` moves the syncs behind the OSM,
-  `analog_overscan.vhd` moves the edges of the blanking in front of the scandoubler).
-- **Digital HDMI** (`digital_pipeline.vhd`): `crop` (optional zoom) → **`ascal.vhd`** (temlib
-  polyphase scaler, ~2900 lines — don't edit) which writes input frames into its frame
-  buffer (R3: **HyperRAM**, R4-R6: **SDRAM**) and reads them out at the chosen fixed HDMI mode → OSM overlay → `vga_to_hdmi` (Tyto2) → TMDS
-  serialisers. The core-owned `HDMI_VIEW` record in `CORE/vhdl/globals.vhd` optionally selects a
-  separate physical output aspect for the uncropped and cropped views. The two-bit
-  `qnice_hdmi_view_size_o` signal optionally selects one of four core-configured rational size
-  fractions for the cropped view and is ignored for the uncropped view. Common fit presets live in
-  `video_modes_pkg.vhd`; M2M derives the encoded rectangle from the shape of the display that the
-  mode is made for (16:9, 4:3 or 5:4), including non-square-pixel 720×480/576 modes. All rectangle
-  tables are elaboration-time constants. The default `C_HDMI_VIEW_LEGACY` is a 4:3 picture in every
-  mode; when all slots are full-size, the selector CDC and mux are omitted at elaboration.
-  HDMI PCM is fixed at 48 kHz.
-- **HDMI output modes** (`video_modes_pkg.vhd`, table `C_VIDEO_MODES`): `720p@50` (default,
-  16:9), `720p@60`, `720p@59.94`, `576p@50` (4:3), `576p@50` (5:4), `480p@59.94` (4:3), `480p@59.94`
-  (5:4), `640×480@60`, `800×600@60`, and six raw modes (see below).
-  To add a mode, add a name to `video_mode_type` and a row to the table; everything else follows
-  from the row. `M2M/vhdl/tests/hdmi/test_modes.py` checks what comes out.
-  The core selects one via `qnice_video_mode_o`. Analog VGA is **not** one of these — it emits the
-  core's native (optionally scandoubled) timing.
-- **Flicker-free** (`hdmi_flicker_free.vhd`): the HDMI clock is a *standard* rate; the core's real
-  frame rate rarely matches, so ascal write/read chase each other in the frame buffer. The framework
-  measures the address gap and pulses `hr_high_o`/`hr_low_o` (→ core `hr_high_i`/`hr_low_i`) so the
-  core can nudge its clock to stay phase-aligned. **The template/democore does NOT consume these**
-  — to actually get flicker-free a porter wires them to a dynamic (reconfigurable) core clock.
-- **Eight HDMI filters** (`M2M/rom/filters.asm`, tables in `M2M/video_filters/`): `M2M$SET_FILTER` sets the
-  mode of the scaler and loads the tables, `M2M$SET_FLT_MENU` does it for the selected menu line. With
-  `ASCAL_USAGE` = 2 in `config.vhd` the mode comes from the core and they cannot change it: the demo core has
-  2 and a single switch, "CRT emulation". The tables are in a block RAM (device `0x0008`, `i_vfilters` in
-  `qnice_wrapper.vhd`), which `make_rom.sh` fills with `video_filters.rom`; three of its eight slots are free
-  for the core (`CORE_FILTERS` in `make_rom.sh`).
-- **Raw modes** (rows of `C_VIDEO_MODES` with `GENLOCK => true`): the other way round, HDMI follows the
-  frame rate of the core, and the core keeps its exact speed. `hdmi_genlock.vhd` makes 16 lines of the
-  vertical back porch longer, so that the HDMI picture stays behind the one of the core;
-  `hdmi_genlock_ref.vhd` tells it how far (2.0 ms, more if the picture is small) and handles
-  interlace. An HDMI frame of such a row must be as long as a frame of the core or up to 3000 pixel
-  clocks shorter. A menu gets from a mode to its raw mode with `video_mode_raw`. How to make the timing
-  for another frame rate: `doc/upgrading/feature-hdmi-genlock.md`.
-- **Audio**: signed 16-bit PCM at 12.288 MHz → optional MiSTer biquad filter (`audio_out.v`,
-  coefficients are **core-owned constants** in `globals.vhd:168`, copied from the MiSTer core's
-  `sys/sys_top.v`) → both the analog jack and HDMI.
-- **Volume and Stereo Mix**: `M2M/vhdl/audio_volume.vhd`, instantiated in `mega65.vhd` behind the core. Its
-  inputs are the bits of the menu lines; the demo core has no such lines and ties them to 100% and Full Stereo.
-
-**CE (clock-enable) conventions a core MUST follow** (both in the `video_clk` domain,
-contract at `CORE/vhdl/main.vhd:109-118`):
-- `video_ce_o` = the core's **native** pixel-clock enable (pre-scandoubler).
-- `video_ce_ovl_o` = the **post-scandoubler** pixel rate (≈ 2× `video_ce_o`), used for the analog
-  OSM overlay; it must match `VGA_DX`/`VGA_DY` from `globals.vhd`. The demo cheats with
-  `video_ce_ovl_o <= video_ce_o` because democore already outputs at full resolution.
-- Sync and blank must be **active-high**.
-
-### 3.7 Memory & HyperRAM
-
-- **HyperRAM is the memory of the core.** The SDRAM of R4-R6 holds only the frame buffer of the HDMI
-  scaler; the core and QNICE have no path to it (`C_CRTROMTYPE_SDRAM` is reserved and not
-  implemented). R3 has no SDRAM: there the frame buffer is at the start of the HyperRAM.
-- The framework exposes a **core-facing Avalon-MM slave `hr_core_*`** in the 100 MHz `hr_clk`
-  domain; internally it is one of the fairly-arbitrated masters (core · QNICE, on R3 also ascal).
-- **HyperRAM is 16-bit, word-addressed, and `avm_address_i(31)=1` selects the HyperRAM register
-  space, not RAM** — the single most common trip-up when driving `hr_core_*` directly.
-- **Standard "core → HyperRAM" pattern:** a core whose logic is in a different clock domain
-  instantiates an `avm_fifo` (async CDC) and usually an `avm_cache` (read-burst efficiency) in
-  front of `hr_core_*`. `avm_cache` is provided but instantiated nowhere in *this* repo (real
-  cores add it; the democore doesn't touch HyperRAM). The C64 core's REU chain is the reference.
-- `M2M/vhdl/memory/` building blocks: `avm_arbit` (2→1), `avm_arbit_general` (2–4→1), `avm_cache`,
-  `avm_fifo` (CDC; requires `G_DATA_SIZE > 8`), `avm_decrease`/`avm_increase` (width converters),
-  `axi_fifo` (Xilinx `xpm_fifo_axis`). **Sim-only models (never synthesize these):** `avm_memory`,
-  `avm_rom`, `avm_memory_pause`, `avm_pause`.
-- `M2M/vhdl/hyperram_mount_buffer.vhd` is a ready QNICE device for a disk image in the HyperRAM, one
-  instance per virtual drive; the demo core does not use it, so it is in no `.xpr`, and its header
-  shows how a core adds it.
-
-### 3.8 Virtual drives (`vdrives.vhd`)
-
-`M2M/vhdl/vdrives.vhd` implements the virtual-drive half of MiSTer's `hps_io.sv`, so a core's
-MiSTer drive wires straight to it. It is instantiated **on the core side** (in the template,
-`mega65.vhd:500`, but a real core usually moves it into `main.vhd`). Model:
-
-- The Shell firmware treats a mounted disk image as a **RAM disk** (buffered in HyperRAM) and
-  serves the core's block reads/writes in real time. `img_mounted` is a strobe; **unmount =
-  strobe with `img_size = 0`, mount = strobe with nonzero size**; `drive_mounted` is the latched
-  version that drives the drive's reset. The optional, defaulted `img_mounted_toggle_o` changes
-  each drive's bit exactly once per mount, replacement and unmount, including the unmount that
-  `vdrives.vhd` sends after a reset, and is cleared only at power-on, never by a reset, so cores that
-  expect a persistent media-change token do not depend on strobe width.
-- **Cache write-back interlock:** a write marks the cache dirty; the flush to SD only starts after
-  a configurable idle window (default **2 s**, anti-thrashing) because QNICE SD writes are too slow
-  for real-time emulation. A core uses `cache_dirty_o` to **delay/deny a reset or unmount until the
-  cache is clean** ("prevent-reset"). Its QNICE register file is written on
-  `falling_edge(clk_qnice_i)`. This VHDL register map must stay lock-step with `M2M/rom/vdrives.asm`.
-- Only 8-bit data / 14-bit buffer address (MiSTer "WIDE" mode not supported); `VDNUM` max 15
-  (config), MiSTer's own max is 10.
-
-### 3.9 OSM / config.vhd menu model
-
-- The 512-bit `M2M$CFM_DATA` register **is** the live menu state: **bit N ↔ menu line N**, 1:1
-  with `OPTM_ITEMS`/`OPTM_GROUPS` in `config.vhd`. It reaches VHDL as `qnice_osm_control_i` (QNICE
-  domain) and CDC'd `main_osm_control_i` (core domain).
-- In `mega65.vhd` the `C_MENU_*` natural constants are **zero-based line indices** into
-  `OPTM_ITEMS`. **Reorder/insert/delete any menu line and every index below it shifts — you must
-  re-sync `C_MENU_*` in `mega65.vhd`.** `python3 M2M/tools/check_menu.py` compares each constant with the text
-  in its comment (`-- menu: "HDMI: Zoom-in"`) and checks the rest of the menu.
-- Submenus can contain submenus (`OPTM_G_SUBMENU` … `OPTM_G_SUBMENU + OPTM_G_CLOSE`), and a line can be
-  visible only while an item of another group is selected (`OPTM_DEP`, `OPTM_DEP2`; the rules are in the
-  comment above these functions). Hidden lines keep their index, their bit and their byte in the config file.
-- The Shell checks brackets, dependencies and the height of all views at startup (`HELP_MENU_INIT`) and
-  stops with a fatal error that names the line.
-- Menu structure, welcome text, and help screens are all data in `config.vhd`; see §4.9.
-
-### 3.10 The democore & the `CORE/` template
-
-`M2M/vhdl/democore/` is a self-contained Breakout demo (ball + paddle + test tone) that lets
-the framework synthesize and run stand-alone. The `CORE/vhdl/*` files are the skeleton a porter
-edits; large parts are flagged "delete before porting your own core" (the `C_MENU_*` demo menu
-constants, the demo virtual-drive device, the `i_vdrives` demo instance, the whole cartridge-port
-tie-off). See §4.10 for the exact porter step-by-step.
-
----
-
-## 4. Subsystem deep-dives
-
-### 4.4 QNICE `dev-V1.61` — the only relevant QNICE branch
-
-M2M uses a **work-in-progress QNICE** on branch **`dev-V1.61`** ("the M2M branch"), pinned as the
-`M2M/QNICE` submodule at commit `567254d` (`git describe` = `V1.6-50-g567254d`, i.e. 50 commits past
-the `V1.6` tag — **not itself on a tag**). QNICE `V1.6` is released; `V1.7` (QNICE `develop`) is
-stale. **`dev-V1.61` is THE only branch that matters.** The delta vs `V1.6` is documented in
-`M2M/QNICE/VERSIONS.txt`; the highlights (all things you can rely on):
-
-- **SD-card *write* ability** via the FAT32 lib — deliberately restricted: you may **overwrite bytes
-  of an existing file only** (size must stay identical; no append/truncate/create/delete/attr
-  change). This is the mechanism M2M uses to write back to fixed-size disk-image files.
-  New: `SD$WRITE_BLOCK/BYTE`, `FAT32$FLUSH/CLOSE/WRITE_B/WB`; refactors `FAT32$READ_SIC→RW_SIC`,
-  `FAT32$FILE_RB→FILE_RWB`; **`FAT32$FILE_SEEK` now seeks relative to file start** (was: current
-  position). Renamed `FAT32$FDH_READ_LO/HI → FAT32$FDH_ACCESS_LO/HI`; new FDH fields `FAT32$FDH_FLAGS`,
-  `FAT32$FDH_START_CLUS_LO/_HI`. C side: `fwrite` in `"r+"/"rb+"`, `fseek` `SEEK_SET`, new `fsize`.
-- **Robustness:** async→synchronous reset + consistent falling-edge in SD/CycleCounter/UART/EAE; a
-  device-handle/stack-corruption bug fixed; a macOS workaround for `.`/`..` being flagged HIDDEN on
-  some FAT32 cards (macOS 11.6.8–14.3).
-- **Merged from V1.7:** stdlib `MISC$ENTER/LEAVE`, `MTH$IN_RANGE_U`, `STR$CPY/STR`, modified
-  `STR$STRCHR` (plus a brand-new `STR$RPLCHR` added in V1.61 itself); a much-improved **assembler**
-  with meaningful error messages; and an **emulator
-  headless Batch Mode** (`-b`) for scripting/CI — this is what makes the QNICE-emulator test loop
-  in §6 possible.
-- **Still OPEN / WIP (per VERSIONS.txt itself):** the doc header date is a placeholder; "make QNICE
-  runnable stand-alone" is unfinished; and **MJoergen's new SD controller is NOT in M2M** (it lives
-  on QNICE + M2M branches `mfj_new_sdcard`, builds but barely tested, blocked on R3 SPI support — a
-  candidate for a *future* M2M V2.1+).
-
-Other M2M QNICE glue: `qnice_wrapper.vhd` (framework device decode: VRAM `0x0000/0x0001`, OSM config
-`0x0002`, ascal `0x0003`, HyperRAM `0x0004`, I2C `0x0005`, RTC `0x0006`,
-string ROM `0x0007` (§4.5), tables of the HDMI filters `0x0008`, SysInfo `0x00FF`);
-`qnice2hyperram.vhd` (QNICE→Avalon single-beat bridge, device `0x0004`); `sdmux.vhd` (dual-SD-slot
-mux — auto-prefers the external/back slot; **the bottom-tray card can't be detected on R3**, a bug
-fixed on R3A); `qnice_csr.vhd` (a file-parse request/response CSR helper the framework *offers* to
-cores that must parse loaded files — **instantiated nowhere in this repo**, optional).
-
-### 4.5 The Shell firmware (`M2M/rom/*.asm` + core-side `CORE/m2m-rom/`)
-
-The Shell is the default "behavioral heart": QNICE assembly that draws the OSM (Options/Help),
-runs the file+dir browser, mounts disk images with cached write-back, loads ROMs/cartridges, shows
-welcome/help screens, and persists settings to SD. It is board-dependent, core-**independent** —
-everything core-specific enters through `config.vhd`/`globals.vhd` data and through a small set of
-**assembly callbacks**.
-
-**Build & entry.** The ROM is assembled from the *core* side: `CORE/m2m-rom/m2m-rom.asm` is the top
-file; it `#include`s the framework's `main.asm` then `shell.asm`, and jumps `START_FIRMWARE →
-START_SHELL`. `shell.asm` is the trunk and `#include`s the outsourced units (`options selectfile
-dirbrowse vdrives crts-and-roms filters gencfg whs warnings remember menu screen shortcuts keyboard tools
-coreinfo strings`;
-`llist.asm` is pulled in transitively by `dirbrowse.asm`, not by `shell.asm` directly).
-`make_rom.sh` **auto-generates** `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm` from the
-VDRIVES/CRTROM counts in `CORE/vhdl/globals.vhd` (they say "DO NOT MANUALLY EDIT"). It also generates
-`osm_const.asm`, which gives the firmware names instead of numbers: `OSM_<name>` for the menu lines
-(`C_MENU_<name>` in `mega65.vhd`), `OPTM_G_<name>` for the menu groups (`config.vhd`) and `DEV_<name>` for
-the devices (`C_DEV_<name>` in `globals.vhd`). Each of these constants has to stand on a line of its own
-with a plain number; otherwise the build stops. The flags of `config.vhd` (values above `16#FF#`) get no name.
-`shell_switches.asm`, also generated, has the switches for the preprocessor.
-
-**The string ROM.** The firmware ROM ends at `0x7000` (28,672 words), and a character costs one word. So
-`make_rom.sh` (with `M2M/tools/asm_strrom.sh`) moves all strings between the comment lines `;STRROM_BEGIN`
-and `;STRROM_END` into a block RAM of their own (`m2m-strings.rom`, device `0x0007`, `i_strrom` in
-`qnice_wrapper.vhd`). **The label of such a string is a handle, not a pointer.** Pass it only to
-`SYSCALL(puts,1)`, `LOG_STR`, `SCR$PRINTSTR(XY)`, `FATAL` or `FATAL_IDX`, or return it from a callback as a
-message. A string that other code reads (`strlen`, `strcpy`, `M2M$RPL_S`, `SC$TOAST`, …) stays outside of
-these lines. A mistake assembles and prints garbage; the suite `strrom` finds it. The rules are in
-`M2M/rom/strrom.asm`.
-
-**The core↔Shell callback contract.** A porter overrides these labelled stubs in
-`CORE/m2m-rom/m2m-rom.asm` (args/returns in `R8..R12`; keep the `INCRB`/`DECRB` register-bank
-discipline; `R8=0` conventionally means "default/OK"):
-
-| Callback | Purpose | Called from |
-| --- | --- | --- |
-| `SUBMENU_SUMMARY` | supply the `%s` text shown in a submenu headline | `options.asm` (`OPTM_CB_SHOW`) |
-| `FILTER_FILES` | show/hide a file in the browser (by name/dir/context) | `dirbrowse.asm` (`_DIRBR_FILTWRAP`) |
-| `PREP_LOAD_IMAGE` | validate/prep a selected image, return its 2-bit type; runs more than once for a disk image (check, then load) | `shell.asm` (`LOAD_IMAGE`) |
-| `UNLOAD_CRTROM` | Space on the line of a loaded cartridge or ROM: unload it | `shell.asm` (`HANDLE_MOUNTING`) |
-| `PREP_START` | one-time prep before the core starts (`RESET_KEEP` in `config.vhd` is `true`) or, if it is `false`, before keyboard and joysticks are connected (fatal on error) | `shell.asm` (`PREP_CONNECT`) |
-| `OSM_SEL_PRE` | hook before a menu selection is applied; `R8 = OSM_SEL_CANCEL` refuses it | `options.asm` (`OPTM_CB_SEL`) |
-| `OSM_SEL_POST` | hook after a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
-| `HANDLE_CORE_IO` | time slice for background tasks of the core, for example write-back caches | `shell.asm` (`HANDLE_IO`) |
-| `SC_KEY` | what the keyboard shortcuts F9 to F14 do; in `shortcut_keys.asm` | `shortcuts.asm` (`SC$MAIN`) |
-| `RMB_SLOT`, `RMB_SLOT_TEXT` | which files the core remembers over a restart, and the texts of their window; in `remembered_files.asm`, only if `RMB_FILES` is not 0 | `remember.asm` |
-| `CUSTOM_MSG` | supply a custom message string for a browser situation | `selectfile.asm` |
-
-> Note: `START_FIRMWARE` (`m2m-rom.asm:43`) is the hook a core could use to replace the Shell entirely,
-> and the place to initialize variables that `HANDLE_CORE_IO` needs.
-
-**Behavior worth knowing.** Startup inits libraries in a strict order (`SCR$INIT`, `FRAME_FULLSCR`,
-`VD_INIT`, `CRTROM_INIT`, `KEYB$INIT`, `SC$INIT`, `RMB$INIT`, `HELP_MENU_INIT`, `CRTROM_AUTOLOAD`); `RP_SYSTEM_START` must run
-*after* `HELP_MENU_INIT` (menu defaults must already populate `M2M$CFM_DATA`). Settings load if
-`config.vhd`'s `SAVE_SETTINGS` is true and the on-SD file exists and has the right size (`OPTM_SIZE` +
-`OPTM_FLAGS` + `RMB_FILES` x `RMB_PATH_SIZE` bytes); otherwise
-factory defaults from `OPTM_G_STDSEL`. Write-back (`FLUSH_CACHE`) is deliberately lazy/iterated
-(`VD_ITERATION_SIZE` bytes per call) to avoid timing out strict cores. **Debug backdoor:** hold
-**Run/Stop + Cursor-Up, then press Help** to drop into the QNICE Monitor over UART.
-
-**The file browser sorts once.** `dirbrowse.asm` appends all entries of a directory to a linked list
-(`SLL$APPEND`) and then sorts the list with a mergesort (`SLL$SORT`, both in `llist.asm`).
-
-### 4.9 `CORE/vhdl/config.vhd` — the Shell config ROM
-
-A big set of string/array constants that an address-decode process at the bottom of the file serves
-to QNICE as a memory-mapped config ROM (read on `falling_edge`). The address-decode process below the
-`config.vhd:443` "DO NOT TOUCH ANYTHING BELOW THIS LINE" banner, **plus** the `SEL_*` and `OPTM_G_*`
-constants defined *above* it (each separately marked DO NOT TOUCH), are all off-limits; a porter edits
-only string/array *values*.
-The editable sections:
-
-- **Welcome/Help screens (WHS).** Free-form strings concatenated into one `WHS_DATA` ROM with
-  hand-computed start offsets (the `'length` idiom), then indexed by a `WHS` array of
-  `(page_count, starts[], lengths[])`. **WHS index 0 = the Welcome screen; indices 1+ correspond, in
-  order, to menu items tagged `OPTM_G_HELP`.** Max 16 records → max 15 Help items. The `\n` newline
-  *escape* must be written lowercase (uppercase `\N` = undefined behavior); the screen text itself may
-  be mixed-case.
-- **`OPTM_ITEMS`** — the literal menu text, one item per line; every selectable line must start with
-  a leading space; separator lines are exactly `"\n"`.
-- **`OPTM_GROUPS`** — one entry per menu line: a porter-named group id (monotonic from 1, unique per
-  single-select/mount item, 255 = close) OR'd with framework attribute flags (`OPTM_G_STDSEL`,
-  `OPTM_G_LINE`, `OPTM_G_START`, `OPTM_G_HEADLINE`, `OPTM_G_HELP`, `OPTM_G_SUBMENU`, `OPTM_G_SINGLESEL`,
-  `OPTM_G_MOUNT_DRV`, `OPTM_G_LOAD_ROM`, `OPTM_G_ACTION`, …).
-- **`OPTM_SIZE`** — **must equal** the number of lines in `OPTM_ITEMS` **and** the number of entries in
-  `OPTM_GROUPS` (all three are 36 in the template). It also sets the size of the on-SD settings file
-  (regenerate it with `M2M/tools/make_config.sh` when it changes).
-- **General settings** (`RESET_COUNTER`, `RESET_KEEP`, `OPTM_PAUSE`, `WELCOME_ACTIVE`/`_AT_RESET`, keyboard/joystick
-  enable during reset/OSM, `ASCAL_USAGE`/`ASCAL_MODE`, `SAVE_SETTINGS`, `VD_ANTI_THRASHING_DELAY`,
-  `VD_ITERATION_SIZE`) and `DIR_START`/`CFG_FILE`/`CORENAME`.
-- **`CORE_VERSION`** — the version of the core, at the top of `config.vhd`. The welcome screen, the help page,
-  `CORENAME` and `CFG_FILE` are built from it, and `make_release.py` compares it with the version of a release.
-
-### 4.10 Porter step-by-step (what actually gets filled in)
-
-This is the "user journey" a coding agent should be able to explain and, later, keep the framework
-friendly to:
-
-1. **`clk.vhd`** — set the MMCM to your core's real clock(s); add `CLKOUTn` + BUFG +
-   `xpm_cdc_async_rst` per extra clock.
-2. **`globals.vhd`** — set `CORE_CLK_SPEED` (= step 1, exact Hz), `VGA_DX`/`VGA_DY`, optional
-   `VGA_STD_SYNC`/`HDMI_VIEW` profiles, the "Zoom-in" window `HDMI_ZOOM_WINDOWS`, virtual-drive
-   count/devices, CRT/ROM autoload, audio-filter coefficients; keep `QNICE_FIRMWARE = _M2M`.
-3. **`main.vhd`** — delete `i_democore`, instantiate the MiSTer core in the `clk_main_i` domain; drive
-   `video_ce_o`/`video_ce_ovl_o` correctly; wire audio/video/inputs.
-4. **`keyboard.vhd`** — reshape the 80-key snapshot into your core's key format using the `m65_*`
-   constants.
-5. **`mega65.vhd`** — delete the `C_MENU_*`/demo-device/demo-vdrive scaffolding; add real dual-clock
-   RAM/ROM (QNICE port on falling edge) and real devices (`id >= 0x0100`) in `core_specific_devices`;
-   re-wire `qnice_video_mode_o` and the AV-mode outputs to your menu bits; connect HyperRAM if used.
-6. **`config.vhd`** — write the welcome/help strings + `WHS`; write `OPTM_ITEMS`/`OPTM_GROUPS` + group
-   constants; set `OPTM_SIZE`/`OPTM_DX`/`OPTM_DY`; **keep every `C_MENU_*` in `mega65.vhd` in sync**.
-7. **`CORE/m2m-rom/m2m-rom.asm`** — fill the callback stubs (§4.5) as needed.
-
----
-
-## 5. Build & test workflow (this repo)
-
-```bash
-git clone https://github.com/sy2002/MiSTer2MEGA65.git
-cd MiSTer2MEGA65
-git submodule update --init --recursive         # pulls M2M/QNICE (dev-V1.61)
-
-# 1) QNICE toolchain (ONE-TIME; builds qasm, qasm2rom, monitor, emulator, bit2core, C toolchain)
-cd M2M/QNICE/tools && ./make-toolchain.sh && cd ../../..
-#    The submodule ships only C SOURCES + the `asm` wrapper — NO toolchain binaries (they are
-#    gitignored). You must build qasm/qasm2rom/monitor/emulator yourself; make_rom.sh errors until you do.
-#    Quick alt, enough to build the Shell ROM:  CORE/make_qasm.sh   (assembler + Monitor; needs cc and Perl)
-
-# 2) Build the Shell ROM (whenever you touch CORE/m2m-rom/*.asm, M2M/rom/*.asm, or the counts in globals.vhd)
-cd CORE/m2m-rom && ./make_rom.sh && cd ../..      # → m2m-rom.rom, m2m-strings.rom (+ .out/.def/.lis)
-#    (Vivado also rebuilds it automatically at synth via CORE/m2m-rom/synth_pre.tcl, so this is optional.)
-
-# 3) Open the per-board Vivado project and Run Synthesis → Implementation → Generate Bitstream
-#    CORE/CORE-R{3,4,5,6}.xpr   (each = same sources + a different top + XDC + G_BOARD string)
-
-# 4) Flash / distribute
-#    JTAG dev loop:  m65 -q <bitstream>.bit      (from the sibling mega65-tools repo)
-#                    CORE/load_bitstream.sh is a convenience but is HARD-CODED to R3.
-#    Distribution:   bit2core → .cor
-```
-
-### Verify QNICE assembly in the emulator — write headless testbeds
-
-**Do not stop at "it assembles."** Any non-trivial Shell/QNICE change (sorting, parsing, string
-handling, data structures) should ship with an emulator run that proves the behavior — no hardware,
-no Vivado. The `dev-V1.61` emulator has a headless batch mode:
-
-```bash
-# assemble a testbed
-( cd M2M/rom/tests && ../../QNICE/assembler/asm llist_test.asm )
-# run it: -b loads the .out(s), sets SP like the monitor cold start, sets PC to the hex entry addr,
-#         runs to HALT / error / EOF. Exit codes: 0=HALT/EOF, 1=error, 130=CTRL-C.
-M2M/QNICE/emulator/qnice -b 0x8000  M2M/QNICE/monitor/monitor.out  M2M/rom/tests/llist_test.out < /dev/null
-```
-
-`python3 run_tests.py gate` runs all quick tests with their checkers. `M2M/rom/tests/README.md` explains
-how to write a new one.
-
-Testbed style (see `M2M/rom/tests/{llist,dirbrowse,menu}_test.asm`): `.ORG 0x8000`, `#include` the
-module under test, feed fixed data, print with `SYSCALL(puts/puthex)`, `SYSCALL(exit,1)`, then
-validate stdout with a script rather than eyeballing it. Gotchas: programs using syscalls must also
-load `monitor.out`; a runaway program that never reads stdin spins forever (wrap in a `timeout`; macOS
-has none — use a Python `subprocess(..., timeout=...)`); in the interactive `Q>` shell bare numbers are
-*decimal* and `RUN` does not set SP (batch mode gets both right).
-
----
-
-## 6. Coding conventions
-
-- **Languages:** VHDL for framework logic; Verilog/SystemVerilog only where imported from MiSTer/Tyto2
-  (`ascal.vhd`, `audio_out.v`, `controllers/MiSTer/*`, `controllers/HDMI/*`). Don't rewrite imported
-  sources without a reason; keep their original headers and add yours.
-- **Signal naming (hard convention):** `lower_snake_case` with suffixes `_i` input, `_o` output, `_io`
-  bidir, `_n` low-active, `_oe` output-enable. Clock-domain prefixes (`qnice_*`, `main_*`/core, `hr_*`,
-  `audio_*`, `hdmi_*`) mark which domain a signal lives in; Avalon uses `s_*` (slave) / `m_*` (master).
-  **Crossing a prefix boundary without a CDC block is a bug.** American English in comments/identifiers.
-- **File headers:** every file must credit the MiSTer team. Use the templates in
-  `doc/m2m/example-file-headers.md` ("This machine is based on `<MiSTer repo>` / Powered by
-  MiSTer2MEGA65 / MEGA65 port done by `<name>` in `<year>` and licensed under GPL v3"). For a modified
-  MiSTer file, keep its original header, prepend yours, and add an "Updating notes" block.
-- **`doc/m2m/exceptions.md`** is the per-project log of every deviation from upstream MiSTer/M2M/QNICE
-  (the template files here are examples to be overwritten downstream). Guiding philosophy: **"avoid
-  touching the original"** — prefer wrapping over editing; document unavoidable edits here.
-- **QNICE assembly:**
-  - **The assembler is multi-pass — `#include` order does not matter** (forward references resolve).
-    Reorder only for readability.
-  - **No apostrophes (or unpaired `"`) in comments.** The `asm` wrapper pipes every source through the
-    C preprocessor; a lone `'` in `caller's`/`MiSTer's` is read as an unterminated char-literal and
-    floods the build log with warnings. Rephrase possessives. Paired quotes in `.ASCII_W "..."` are fine.
-  - `$` is a legal identifier char, namespaced by subsystem (`M2M$CSR`, `FAT32$FDH_*`, `SLL$NEXT`).
-  - ABI: args/returns in `R8..R12`; helpers open `SYSCALL(enter,1)` / close `SYSCALL(leave,1)`; the
-    carry flag is the common boolean return.
-  - QNICE has 64 register banks (`SHADOW_REGFILE_SIZE` in `M2M/vhdl/QNICE/qnice_globals.vhd`). `INCRB` takes one,
-    `SYSCALL(enter,1)` two. A call chain that needs more silently overwrites registers on the hardware, and
-    the emulator does not show it. The suite `bank-depth` computes the deepest chain.
-  - Generated `*.asm` files (`globals.asm`, `osm_const.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`,
-    `shell_switches.asm`), `m2m-rom.rom` and `m2m-strings.rom` are build products — never hand-edit; re-run `make_rom.sh`.
-- **Append-only, newest-on-top READMEs** (e.g. `M2M/video_filters/README.md`): add a new dated section
-  at the top for new work; never rewrite historical sections.
-- **Timing-constrained CDC:** `cdc_stable.vhd` (and friends) require a `set_max_delay ... -datapath_only`
-  line in the XDC — the exact constraint is documented in the file header. `tdp_ram`/`2port2clk_ram`
-  keep a clock-enable and an `InitRAM` indirection specifically to satisfy Vivado 2019.2/2021.2 BRAM
-  inference — do not "simplify" them away.
-
----
-
-## 7. Per-board deltas (R3 / R3A / R4 / R5 / R6)
-
-The framework entity is board-agnostic; **all board variance lives in the tops
-(`M2M/vhdl/top_mega65-rX.vhd`, each a distinct entity `mega65_rX` passing its own
-`G_BOARD => "MEGA65_RX"`) and the XDCs (`M2M/MEGA65-RX.xdc` + `M2M/common.xdc`).**
-
-- **Reset source:** R3 reads the reset button (and DIP switches, GPIO, commit/date) from the **MAX10
-  companion FPGA** via `controllers/M65/max10.vhdl` (R3-only); R4/R5/R6 use a direct reset button.
-- **Audio:** R3 does not use its onboard DAC (SSM2518, held in power-down via `audio_pdn_n_o <= '0'`) and
-  drives the 3.5 mm jack with **analog PDM** (`pcm_to_pdm.vhdl`); R4/R5/R6 drive an **AK4432VT I2S DAC**
-  (`controllers/M65/audio.vhd`, needs the 12.288 MHz clock).
-- **SDRAM:** present on R4/R5/R6, holds the frame buffer of the HDMI scaler (`sdram_gen` in
-  `framework.vhd`, `controllers/SDRAM/sdram.vhd`, tests in `M2M/vhdl/tests/sdram`). R3 has none.
-- **Cartridge / joystick ports:** joystick output-enables (`fa_*_o`/`fb_*_o`) are present on **R4/R5/R6**;
-  only R3 is joystick-input-only (its `joy_*_o` map to `open`). R5/R6 additionally expose more
-  bidirectional cartridge lines (13 inout vs 8 on R3/R4) plus extra direction controls. `cart_en_o <= '1'`
-  is **mandatory even if unused** — an R5/R6 board bug makes joystick port 2 fail if the cart-port level
-  shifter is disabled.
-- **HDMI transceiver / I2C fan-out** differ per board; the RTC chip is selected per `G_BOARD` in
-  `i2c/rtc_master.vhd` (a new board revision teaches its RTC device there).
-- **Vivado projects:** `CORE/CORE-RX.xpr` per board — keep the file lists in sync across all four when
-  adding/removing sources.
-
----
-
-## 8. Branch & version model — the prime directive
-
-- **`master`** = the current public release, tag **`V2.0.1`** (2025-02-22). Also used for MINOR edits to
-  the public-facing `README.md`.
-- **`develop`** = the next version, **V2.1.0**, in the making. It is currently **exactly 1 commit ahead**
-  of `master`: `80cbba3 "QNICE updated"`, which bumps the `M2M/QNICE` submodule to `dev-V1.61`
-  (`567254d`). So V2.1.0 work has just begun.
-- **V2.1.0 is a NON-BREAKING enhancement.** The backward-compatibility promise (issue #63): *"V2.0.2 =
-  bugfixes only. V2.1 = bugfixes plus new features but nothing breaks backwards compatibility"* — a
-  downstream core must be able to just **re-synthesize** after upgrading. Since you are editing the very
-  `M2M/` tree cores treat as read-only, **preserving every existing `M2M/` interface is the prime
-  directive.** New ports/inputs must default to a value that leaves existing cores unaffected (AExp's
-  interlace work is the model: new `video_fl_i` defaults to `'0'`).
-- Tags present: `V0.9.0, V0.9.1, V1.0.0, V2.0.0, V2.0.1` (+ `Vivado-2019.2`). Version history is in
-  `VERSIONS.md` (newest on top; extend, don't rewrite).
-- **Experimental remote branches** (MJoergen's `mfj_*` = his initials; not merged into `develop`, intent
-  inferred from names/logs — audit diffs before relying): `mfj_hyperram_stats` (HyperRAM statistics +
-  video-mode cleanup), `mfj_refactor` (warning reduction, doc), `mfj_new_sdcard` (the WIP new SD
-  controller), `mfj_add_uart` (UART→QNICE; ~30 commits, last touched 2024-11-16), `research` (sy2002: "disable the ascaler",
-  QNICE update, the joystick-2 fix that later reached master).
-
----
-
-## 9. Reference cores & the "upstream from a core" workflow
-
-New framework capabilities are first developed and **hardware-verified inside a real core**, then
-back-ported into `M2M/`. The two reference cores (local sibling repos):
-
-- **C64MEGA65** (`../C64MEGA65/`) — **the reference implementation of M2M**, maintained by MJoergen +
-  sy2002, public (https://github.com/MJoergen/C64MEGA65). Its `AGENTS.md` is an excellent, deep source on
-  the framework — especially QNICE, vdrives, OSM, cartridges. Its "V6" development is the source of most
-  V2.1.0 features below.
-- **AExp** (`../AExp/`) — **Amiga 500** (MiSTer Minimig-AGA, OCS/PAL only), sy2002's own port, built on
-  M2M V2.0.1, currently local-only. It is the proving ground for the newest framework features (ADF
-  floppy write-back, interlace weave, VGA analog modes). It marks every sanctioned edit to *its* `M2M/`
-  copy with a greppable in-code **`M2M-UPSTREAM <name>`** tag — literally a to-do list of framework diffs
-  awaiting upstream merge into this repo.
-
-**Rule:** a core-side change that is generic gets promoted to `M2M/`; a core-specific change stays in
-`CORE/`. When you are asked to "merge feature X from the C64/Amiga core into M2M," find its `M2M-UPSTREAM`
-tags (AExp) or its V6 commits (C64), lift the framework side, and preserve backward compatibility (§8).
-
-### V2.1.0 backlog — GitHub issue #63
-
-https://github.com/sy2002/MiSTer2MEGA65/issues/63 is the canonical V2.1.0 tracker (title: *"Create a
-V2.1.0 release in sync with the V6 version of the C64 core and with AExp"*). **These merges are a FUTURE
-task, not this session** — but they define where the framework is going. Do **not** assume any of them is
-already in `M2M/`; grep before claiming (only the QNICE bump has landed):
-
-- **QNICE → `dev-V1.61`** — ✅ DONE on `develop` (commit `80cbba3`).
-- **New SDRAM support** — ✅ DONE: on R4-R6 the frame buffer of the HDMI scaler is in the SDRAM, and the
-  HyperRAM belongs to the core and QNICE (§3.7). The core gets no second memory interface.
-- **Reset fix** (C64MEGA65 #226), **video filter improvements** (C64MEGA65 #223 — AExp backported a
-  polyphase loader as a stopgap, flagged for deletion at V2.1+), **file-browser algorithmic speedup**
-  (C64MEGA65 #228 — the `llist.asm` mergesort; ✅ DONE), and moves of
-  C64MEGA65 #229/#230 (dependent menu lines, nested submenus; ✅ DONE).
-- **AExp upstreams:** the `HANDLE_CORE_IO` core-io-hook (✅ DONE) + the `m2m-rom.asm` polling extension for
-  writeable disks, and the debounce hack (AExp #4).
-- **Generic release packager** — ✅ DONE: the canonical root `make_release.py` plus a usable stock-demo
-  `CORE/release.toml` are now part of the framework template. Core-specific extensions stay in an optional
-  `CORE/release_hooks.py`; do not fork the shared engine for one core.
-- **Port `config.vhd` comments** that point to the new Wiki articles into the framework.
-- **More than one drive 8** — issue #63 also links C64MEGA65 #93 (supporting more than just "drive 8").
-- **Bugfixes (would be V2.0.2):** keyboard dies after leaving the menu (#58, ✅ DONE); vdrive `sd_lba_i[]` array
-  swap (#57); `XOR 0, R9` bug in `shell.asm` (#52, ✅ DONE).
-
----
-
-## 10. The Wiki (`../MiSTer2MEGA65.wiki/`) — status
-
-The Wiki is a **separate repo**; parts are outdated. **Trust `Home.md`'s tiering, and the actual source
-code, over any individual page.** The three intro/tutorial pages (see below) are now up to date with the
-current framework; updating the **rest** of the Wiki is still a future task.
-
-- **Canonical (2026-dated):** `The-Ultimate-MiSTer2MEGA65-Porting-Guide.md` (the new main reference, uses
-  C64MEGA65 as running example), `Home.md`, and the topic pages Home.md lists as current
-  (`On-Screen-Menu-(OSM).md`, `Welcome and Help Screens.md`, `config.vhd-Switches-and-Settings.md`,
-  `make_release.py.md`). (`Devices.md` and `Video-pipeline-and-output.md` were edited in 2026 but `Home.md`
-  still files them under its "Deprecated Reference Guide" — trust the tiering.)
-- **Up to date (2026) — verified against the current framework:** `1.-What-is-MiSTer2MEGA65.md`,
-  `2.-First-Steps.md`, and `3.-"Hello-World"-Tutorial.md` (the filename literally embeds quotes) — the three
-  intro/tutorial pages are current on facts, links, and images:
-  - **Facts:** board support is R3/R3A/R4/R5/R6 (the "R2 planned" claim is gone); the board tops and
-    constraints are framework-owned (`M2M/vhdl/top_mega65-rX.vhd`, `M2M/MEGA65-RX.xdc` + `M2M/common.xdc`,
-    top entity `mega65_rX`, bitstream `mega65_r3.bit`); the top instantiates `i_framework` and `CORE`
-    **side by side** (there is no wrapping `M2M` / `m2m.vhd` module); tutorial 3 tracks the 35-item template
-    menu in `config.vhd` (`OPTM_SIZE` 35, `C_MENU_*` in `mega65.vhd`, the `clk_main_speed_i` port on
-    `entity main`); and packaging a `.cor` now uses **`coretool`** (the modern replacement for `bit2core`,
-    which is documented as the legacy equivalent).
-  - **Links:** dead/stale links fixed — mega65-tools binaries now come from the **MEGA65 Filehost**
-    (`files.mega65.org`; the old `releases/tag/CI-latest` 404s), the README link targets the repo root
-    (default branch is `development`; `master` is gone), and Vivado downloads from **AMD** (the `xilinx.com`
-    URL 301-redirects). The YouTube / Trenz / C64 `#some-demo-pictures` links were verified live.
-  - **Images:** the two structural graphics (`firststeps-structure.png`, `firststeps-layout.png`) were
-    **factually wrong** — they drew a phantom `M2M : m2m (m2m.vhd)` wrapper and the old `CORE_R3` top — and
-    were replaced with **Mermaid** diagrams (GitHub wikis render Mermaid). The remaining screenshots
-    (`firststeps-intro.png`, `template.jpg`, `osm_i.png`) are current; `osm_i.png` already shows the
-    `clk_main_speed_i` port. **Still `bit2core`, not audited here:** the release page
-    `How-to-release-...` and the big `The-Ultimate-...Porting-Guide.md`.
-- **Known-wrong — do not use for the current architecture:**
-  - `Architecture.md` is a `@TODO` stub describing an **unbuilt** HAL design (`hal_mega65_rX.vhd`) — those
-    files do not exist; the real hierarchy is `framework.vhd` + `top_mega65-r{3..6}.vhd`.
-
-Cosmetic leftovers in the framework itself (not bugs, but don't be misled): the template board tops and
-`CORE/vhdl/*` files still carry "Commodore 64 for MEGA65" headers because they were lifted from the C64
-core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the code mirrors all 80 keys).
-
----
-
-## 11. Gotchas & do-not-touch (consolidated)
-
-- **`M2M/` interfaces are a public contract** — every change must be backward-compatible (§8).
-- **Menu line index = OSM control bit = `C_MENU_*`** in `mega65.vhd`. Editing the menu
-  desyncs the AV mux unless you update the indices. `OPTM_SIZE` = #`OPTM_ITEMS` = #`OPTM_GROUPS`. Run
-  `python3 M2M/tools/check_menu.py` after each change of the menu.
-- **QNICE reads/writes on the falling edge** — every QNICE-shared BRAM/register must honor it.
-- **Editing `M2M/QNICE/vhdl/mmio_mux.vhd` or `env1_globals.vhd` does nothing** — the M2M copies in
-  `M2M/vhdl/QNICE/` shadow them in the build.
-- **HyperRAM: 16-bit, word-addressed, `addr(31)=1` = register space, not RAM.** A core drives `hr_core_*`;
-  cross clock domains with `avm_fifo` (and usually `avm_cache`). `avm_memory/rom/memory_pause/pause` are
-  sim-only.
-- **HyperRAM reset is coupled to the core reset** on purpose (`clk_m2m.vhd:183-186`).
-- **`cart_en_o <= '1'` is a required R5/R6 workaround**, not dead code (joystick port 2).
-- **Flicker-free is computed but not wired** in the template — a core must connect `hr_high_i`/`hr_low_i`
-  to a dynamic clock to use it.
-- **The window of "Zoom-in" is `HDMI_ZOOM_WINDOWS` in `globals.vhd`**; the default fits a PAL C64 (320×200), so every core
-  sets its own numbers.
-- Generated firmware files and `m2m-rom.rom` are build artifacts — regenerate, never hand-edit.
-- Every `globals.vhd` device/vdrive/CRT array must terminate with `x"EEEE"`.
-
----
-
-## 12. When developing / debugging — quick orientation
-
-| Area | Files to look at first |
+| Entry | What it is |
 | --- | --- |
-| Framework↔core wiring | `CORE/vhdl/mega65.vhd` (contract), `M2M/vhdl/framework.vhd`, `M2M/vhdl/top_mega65-rX.vhd` |
-| Clocks / resets | `CORE/vhdl/clk.vhd`, `M2M/vhdl/clk_m2m.vhd`, `reset_manager.vhd`, board-top reset-OR |
-| OSM menu / help text | `CORE/vhdl/config.vhd` (OPTM_ITEMS/GROUPS/WHS), `C_MENU_*` in `mega65.vhd` |
-| Shell behavior / menu engine | `M2M/rom/{shell,options,menu}.asm`; callbacks in `CORE/m2m-rom/m2m-rom.asm` |
-| File / directory browser, sort | `M2M/rom/{selectfile,dirbrowse,llist}.asm` (tests in `M2M/rom/tests/`) |
-| Disk mount / vdrive / write-back | `M2M/vhdl/vdrives.vhd`, `M2M/rom/vdrives.asm`, `shell.asm` (`HANDLE_IO`/`FLUSH_CACHE`) |
-| ROM / cartridge loading | `M2M/rom/crts-and-roms.asm`, `qnice_csr.vhd`, `globals.vhd` (`C_CRTROMS_*`) |
-| QNICE hardware / MMIO map | `M2M/vhdl/QNICE/{qnice,qnice_mmio,qnice_globals}.vhd`, `M2M/rom/sysdef.asm` |
-| QNICE↔framework devices | `M2M/vhdl/qnice_wrapper.vhd` (device-id decode), `qnice2hyperram.vhd`, `sdmux.vhd` |
-| HDMI tearing / flicker-free / raw modes | `M2M/vhdl/hdmi_flicker_free.vhd`, `av_pipeline/hdmi_genlock{,_ref}.vhd`, `av_pipeline/digital_pipeline.vhd`, `ascal.vhd`, `controllers/HDMI/video_out_clock.vhd` |
-| VGA / scandoubler / CSYNC | `av_pipeline/{analog_pipeline,vga_sync_reshaper}.vhd`, `controllers/MiSTer/{scandoubler.v,csync.sv,video_mixer.sv}` |
-| OSM rendering / scaling | `av_pipeline/{video_overlay,vga_osm,vga_recover_counters}.vhd`, `M2M/font/` |
-| Video modes / resolutions | `av_pipeline/video_modes_pkg.vhd` (`C_VIDEO_MODES`) |
-| Audio | `av_pipeline/audio_out.v`, `globals.vhd` (filter coeffs), `controllers/M65/{audio.vhd,pcm_to_pdm.vhdl}` |
-| HyperRAM PHY / arbiter | `controllers/hyperram/*`, `memory/avm_arbit*.vhd`, `memory/avm_{cache,fifo}.vhd` |
-| Keyboard | `M2M/vhdl/m2m_keyb.vhd`, `controllers/M65/{mega65kbd_to_matrix,matrix_to_keynum}.vhdl`, `CORE/vhdl/keyboard.vhd` |
-| I2C / RTC | `M2M/vhdl/i2c/*` (per-board device tables in `rtc_master.vhd`) |
-| Per-board pinout / bring-up | `M2M/MEGA65-RX.xdc`, `M2M/common.xdc`, `M2M/vhdl/top_mega65-rX.vhd`, `controllers/M65/max10.vhdl` (R3) |
-| Build / ROM / settings / release | `CORE/m2m-rom/{make_rom.sh,synth_pre.tcl}`, `M2M/tools/make_config.sh`, `M2M/QNICE/tools/make-toolchain.sh`, `make_release.py`, `CORE/release.toml` |
-| Framework conventions | `doc/m2m/{example-file-headers,exceptions}.md` |
+| `AGENTS.md`, `CLAUDE.md` | this guide; `CLAUDE.md` only imports it |
+| `README.md`, `VERSIONS.md`, `AUTHORS`, `LICENSE` | front page, changelog, the form for the credits of a core, GPL version 3 |
+| `UPGRADING.md`, `doc/upgrading/` | for existing cores: how to take over single changes, and one card per change (`fix-`, `feature-`, `tool-`) |
+| `doc/starting-a-core.md`, `doc/port-record.md` | the guided start of a new core, and the form that becomes `PORT.md` of a core |
+| `doc/developers/` | the chapters: one per subject, see the table below |
+| `doc/m2m/` | `example-file-headers.md`, and `exceptions.md`, the form for changes to MiSTer files |
+| `doc/wiki/`, `doc/ideas-for-issue-28.md` | files for the front page and the wiki, and a study for the template; a core removes them at the end of the port |
+| `CORE/` | the machine: `vhdl/` (`mega65.vhd`, `main.vhd`, `clk.vhd`, `keyboard.vhd`, `config.vhd`, `globals.vhd`, and `demo_rom.vhd`, a small ROM of the demo), `m2m-rom/` (`m2m-rom.asm` with the callbacks of the core, `shortcut_keys.asm` with the keys F9 to F14, `warning_windows.asm`, `remembered_files.asm`, `make_rom.sh`), the four Vivado projects `CORE-R3.xpr` to `CORE-R6.xpr`, `CORE.xdc`, `make_qasm.sh`, `build_all.sh` with its Tcl scripts, tests in `tests/` and `vhdl/tests/` |
+| `M2M/` | the board and the services: `vhdl/` (`framework.vhd`, the board tops `top_mega65-r3.vhd` to `-r6.vhd`, `av_pipeline/`, `memory/`, `controllers/`, `QNICE/`, `i2c/`, `democore/`, `tests/`), `rom/` (the Shell, `monitor/`, `tests/`), `tools/`, the constraints `MEGA65-R3.xdc` to `-R6.xdc` and `common.xdc`, `font/`, `video_filters/` |
+| `M2M/QNICE/` | a git submodule: the QNICE CPU, its Monitor, assembler and emulator |
+| `M2M/TEMPLATE.md` | which version of the template a copy started from, and what the core changed in `M2M/` |
+| `run_tests.py` | runs all test suites; it finds them through `suite.json` files below `M2M/` and `CORE/` |
+| `make_release.py` | packs a release from finished bitstreams; its settings are in `CORE/release.toml` |
 
----
+| Subject | Chapter | Open first |
+| --- | --- | --- |
+| The layers, the entity `MEGA65_Core`, QNICE devices, the four boards | [architecture.md](doc/developers/architecture.md) | `CORE/vhdl/mega65.vhd`, `M2M/vhdl/framework.vhd`, `M2M/vhdl/top_mega65-r6.vhd` |
+| Clocks, clock domain crossings, resets | [clocks-and-resets.md](doc/developers/clocks-and-resets.md) | `CORE/vhdl/clk.vhd`, `M2M/vhdl/clk_m2m.vhd`, `M2M/vhdl/reset_manager.vhd` |
+| Block RAM, HyperRAM, SDRAM | [memory.md](doc/developers/memory.md) | `CORE/vhdl/globals.vhd`, `core_specific_devices` in `mega65.vhd`, `M2M/vhdl/memory/` |
+| QNICE, the Shell, its callbacks and budgets | [firmware.md](doc/developers/firmware.md) | `CORE/m2m-rom/m2m-rom.asm`, `M2M/rom/shell.asm`, `M2M/rom/sysdef.asm` |
+| The menu, the settings file, help pages | [menu.md](doc/developers/menu.md) | `CORE/vhdl/config.vhd`, `C_MENU_*` in `mega65.vhd`, `M2M/tools/check_menu.py`, `M2M/rom/options.asm` |
+| Virtual drives, loading ROMs and cartridges | [drives.md](doc/developers/drives.md) | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/shell.asm`, `M2M/rom/crts-and-roms.asm` |
+| HDMI, VGA, the scaler, the drawing of the menu | [video.md](doc/developers/video.md) | `M2M/vhdl/av_pipeline/av_pipeline.vhd`, `video_modes_pkg.vhd`, `analog_pipeline.vhd` |
+| Sound | [audio.md](doc/developers/audio.md) | `CORE/vhdl/main.vhd`, `M2M/vhdl/audio_volume.vhd`, `M2M/vhdl/av_pipeline/audio_out.v`, `audio_*` in `globals.vhd` |
+| Keyboard, joysticks, paddles, mice, floppy pins | [inputs.md](doc/developers/inputs.md) | `CORE/vhdl/keyboard.vhd`, `M2M/vhdl/m2m_keyb.vhd`, `M2M/vhdl/debouncer.vhd` |
+| Tools, firmware, bitstreams, releases | [building.md](doc/developers/building.md) | `CORE/build_all.sh`, `CORE/m2m-rom/make_rom.sh`, `CORE/release.toml` |
+| Timing, the re-roll, the sign-off gates | [timing-closure.md](doc/developers/timing-closure.md) | `CORE/signoff_gates.tcl`, `M2M/common.xdc` |
+| Tests, and how to write one | [testing.md](doc/developers/testing.md) | `run_tests.py`, `M2M/rom/tests/README.md`, `M2M/rom/tests/fullsystem/README.md`, `M2M/vhdl/tests/stubs/README.md` |
+| From the MiSTer core to the first picture | [porting.md](doc/developers/porting.md) | the module `emu` of the MiSTer core, `CORE/vhdl/main.vhd` |
+| MiSTer sources that Vivado rejects or builds wrongly | [quartus-to-vivado.md](doc/developers/quartus-to-vivado.md) | the MiSTer sources, `CORE/CORE-R3.xpr` |
+| The black screen, the serial console, the log of Vivado | [debugging.md](doc/developers/debugging.md) | `CORE/vhdl/clk.vhd`, `CORE/vhdl/main.vhd`, the outputs of `mega65.vhd` |
+| Features that stay in one core, to copy | [recipes.md](doc/developers/recipes.md) | the files of the core that the recipe names |
 
-## 13. Useful pointers
+## 3. Rules
 
-- Framework repo & Wiki: https://github.com/sy2002/MiSTer2MEGA65 · …/wiki (parts WIP — see §10)
-- Reference cores: https://github.com/MJoergen/C64MEGA65 (public) · AExp (Amiga, local `../AExp/`)
-- QNICE-FPGA: https://github.com/sy2002/QNICE-FPGA · https://qnice-fpga.com
-- MEGA65: https://mega65.org · alternate cores: https://sy2002.github.io/m65cores/ · https://cores.mega65.org
-- Upstream MiSTer cores: https://mister-devel.github.io/MkDocs_MiSTer/
-- V2.1.0 tracker: https://github.com/sy2002/MiSTer2MEGA65/issues/63
-- Community: the MEGA65 Discord (M2M has its own channel).
+Most of these cost one of the three cores days, a broken build or lost data, and hardly any is obvious from the code. Each names the chapter and the heading that explain it.
+
+### Working in this repository
+
+1. **Test before every commit that changes code:** run the suites of section 6 that match your change, and run the whole gate, `python3 run_tests.py gate`, before you hand work over: before a push, before a build with Vivado, before you say that something is done. Read the number in front of `skipped`: a suite whose tool is missing or too old is skipped, and the status is still 0. With the option `--no-skip` it counts as failed. Chapter: [testing.md](doc/developers/testing.md), "The short answer".
+2. **Build the firmware after every change that it reads:** `( cd CORE/m2m-rom && ./make_rom.sh )`, after a change of an `.asm` file, also of a filter table in `M2M/video_filters/`, and after a change of a constant that the script takes from the VHDL (`C_VDNUM`, `C_CRTROMS_MAN_NUM`, `C_CRTROMS_AUTO_NUM` and the device numbers `C_DEV_*` in `globals.vhd`, `C_MENU_*` in `mega65.vhd`, `OPTM_G_*`, `OPTM_FLAG_*`, `OPTM_FLAGS` and `RMB_*` in `config.vhd`, `C_STRROM_ADDR_WIDTH` in `qnice_wrapper.vhd`). A firmware that does not build stops the synthesis on another computer, hours later. Chapter: [building.md](doc/developers/building.md), "The firmware".
+3. **Say which stage a change has reached:** "simulated", "not synthesized", "built for R3, timing met", "not tested on hardware". The reader decides with these words whether to rely on the change, and a pass in the simulator is not "works". Chapters: [testing.md](doc/developers/testing.md), "What each stage can tell you"; [building.md](doc/developers/building.md), "How you report it".
+4. **Judge a build by its `RESULT` line, never by the bitstream file,** and change nothing in the clone while `build_all.sh` runs. The `.bit` file is also there after `TIMING-FAILED` and `SIGNOFF-FAILED`, and each board reads the sources when its own build starts. Chapter: [building.md](doc/developers/building.md), "The RESULT line", "What happens in which order".
+5. **`M2M/` belongs to the core that copied it.** A core changes it where the machine needs it, marks the place with `CORE-CHANGE <name>`, and adds the row to `M2M/TEMPLATE.md` in the same commit. It never merges a newer template: a merge would undo its changes, and the marks show what a later card must not overwrite. Chapters: [architecture.md](doc/developers/architecture.md), "The two sides"; `UPGRADING.md`, "Why there is no merge".
+6. **Never search for the ROM files of a machine and never download them.** The porter brings them. They are copyrighted, and whether they may be distributed is a decision of the port. Chapter: [starting-a-core.md](doc/starting-a-core.md), "Step 5: the milestones".
+
+### Files, names, constraints
+
+7. **The four Vivado projects list the same files.** A new, renamed or removed source file goes into `CORE/CORE-R3.xpr` to `CORE-R6.xpr` in the same commit, and a VHDL file that the core uses also into `CORE/vhdl/tests/static/files.txt`. Its `SFType` is `VHDL2008`, `SVerilog` or absent. A file for some of the boards only, such as `sdram.vhd`, which R3 does not have, stands with the names of these boards in `CORE/tests/projects/boards.txt`. Vivado does not look for files, so the forgotten board fails weeks later, and any other `SFType` crashes Vivado when it opens the project. `python3 run_tests.py vivado-projects` finds both in a second. Chapters: [architecture.md](doc/developers/architecture.md), "The four boards"; [quartus-to-vivado.md](doc/developers/quartus-to-vivado.md), "The type that crashes Vivado".
+8. **A renamed object takes its constraints with it.** When you rename a clock, an instance (`CORE`, `i_framework`, `clk_gen` and what is below them) or a register, search the old name in all `.xdc` and `.tcl` files and change the constraint and `CORE/signoff_gates.tcl` in the same commit. A constraint without its object does nothing, Vivado only warns, and the core fails now and then on the machine. `python3 run_tests.py build-tcl` finds a forgotten name in seconds, but not inside of Verilog modules. Chapters: [timing-closure.md](doc/developers/timing-closure.md), "The sign-off gates"; [quartus-to-vivado.md](doc/developers/quartus-to-vivado.md), "Constraints that match nothing".
+9. **Name every port in every instance,** and write `=> open` for a port that is unused on purpose. A signal between the two sides goes through `mega65.vhd`, `framework.vhd` and all four board tops. VHDL accepts a forgotten output or an input with a default, and the feature is dead on one board without a message. So give a new input of `framework.vhd` no default value: then the build stops where it is forgotten. `python3 run_tests.py board-tops` finds a forgotten line on all four boards. Chapter: [architecture.md](doc/developers/architecture.md), "Adding a signal between the two sides".
+10. **Device numbers below `0x0100` belong to the template,** and each of them, like each register that the Shell uses, is written twice: in `M2M/rom/sysdef.asm` and in the VHDL (`M2M/vhdl/QNICE/qnice.vhd`, `qnice_wrapper.vhd`, `vdrives.vhd`, `qnice_csr.vhd`). Change both. The suite `qnice-devices` compares the device numbers, but nothing compares the registers; the suites `sim-...`, which run the firmware on this VHDL, can show a wrong one. A device of a core below `0x0100` is written but every read answers `0xEEEE`. A new device of the template also needs its number in the bench of this suite, and a new port of `qnice_wrapper.vhd` or `vdrives.vhd` a line in `M2M/rom/tests/fullsystem/tb/qsys_tb.vhd`. Chapters: [architecture.md](doc/developers/architecture.md), "Devices and windows"; [drives.md](doc/developers/drives.md), "Things that break easily".
+11. **Edit the QNICE files that are used.** `M2M/vhdl/QNICE/` and `M2M/rom/monitor/` replace files of the submodule `M2M/QNICE`; the `mmio_mux.vhd` and `env1_globals.vhd` of the submodule are in no project. A change in a replaced file has no effect, and a change inside the submodule is lost with the next clone unless its commit is pushed first: from the template to the branch `dev-V1.61` of QNICE-FPGA, from a core to a fork of its own, whose address then goes into `.gitmodules`. Chapters: [architecture.md](doc/developers/architecture.md), "Two folders with the VHDL of QNICE"; [firmware.md](doc/developers/firmware.md), "Things that break easily".
+12. **Never edit what `make_rom.sh` writes** (`globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`, `shell_switches.asm`, `osm_const.asm`, and the `.rom` files in `CORE/m2m-rom/`), and write the constants that it reads as plain numbers on one line. The next build overwrites these files, and the script reads the VHDL line by line: at a calculation like `2 + 1`, or at the name of another constant, it stops. Chapter: [building.md](doc/developers/building.md), "Files that the script writes".
+
+### Clocks and resets
+
+13. **The clock of the core is written in four files.** `CORE/vhdl/clk.vhd` has two MMCMs, which are clock generators: `i_clk_main` makes the clock of the machine, and `i_clk_fast` a slightly faster one for flicker-free (rule 39). Change both, and with them `CORE_CLK_SPEED` in `globals.vhd`, the frequency of the first, and `signoff_main_clk_period` in `signoff_gates.tcl`, the period of the faster one. `CORE.xdc` names the MMCM of the faster one. Flicker-free is on by default, so with a forgotten `i_clk_fast` the machine jumps between its own speed and the one of the demo core. A core with one clock takes the second one out everywhere. Everything that measures time (keyboard, joystick filter, mouse) calculates with `CORE_CLK_SPEED`. `python3 run_tests.py build-tcl` compares the numbers in seconds, and a sign-off gate compares the period after the build. Chapters: [clocks-and-resets.md](doc/developers/clocks-and-resets.md), "Changing the core clock", "A core with one clock", "Two clocks that are close together"; [building.md](doc/developers/building.md), "The RESULT line".
+14. **The prefix of a signal names its clock** (`main_`, `video_`, `qnice_`, `hr_`, `audio_`, `hdmi_`, `sys_`). A signal that changes its prefix goes through a crossing block, and a number never through `xpm_cdc_array_single`. A missing block works in every simulation and on most days, and single bits cross at different moments, so a number arrives torn. Chapter: [clocks-and-resets.md](doc/developers/clocks-and-resets.md), "The name of a signal tells its clock", "Which block for which signal".
+15. **QNICE works on the falling edge of its clock.** The QNICE side of a shared memory gets `FALLING_A` or `FALLING_B => true` (`dualport_2clk_ram`; `G_FALLING_A` and `G_FALLING_B` in the variant with byte enables). Otherwise QNICE reads the word of the address before. Give no QNICE port to a memory that does not need one: on a large block RAM the half clock period costs the timing. Chapters: [architecture.md](doc/developers/architecture.md), "QNICE works on the falling edge"; [memory.md](doc/developers/memory.md), "Why the QNICE port works on the falling edge".
+16. **A reset by the firmware is a soft reset.** Keep the reset bit of the firmware out of `main_reset_m2m_i`; it belongs into `main_reset_core_i` only. Otherwise a menu line does what only a long press of the reset button should do, for example drop a loaded cartridge. Chapter: [clocks-and-resets.md](doc/developers/clocks-and-resets.md), "The board top puts them together".
+17. **Leave alone what is reset together at the HyperRAM.** `hr_rst` in `clk_m2m.vhd` contains `core_rstn_i` on purpose, `video_rst_o` of the core only follows the lock of its clock, and an `avm_fifo` of the core (a FIFO, a queue between two clocks) gets `main_reset_m2m_i` on the side of the core and `hr_rst_i` on the side of the memory, never the soft reset. Scaler, arbiter and controller each count the words of a burst (a transfer of several words in a row), and when one of them forgets the count, the others wait forever. A bridge `qnice2hyperram.vhd` in the core also gets `hr_rst_i`, brought to the clock of QNICE, at its input `m_avm_rst_i`: the input has a default value, so nothing reports a missing line, and a press of the reset button can then give QNICE wrong data. Chapter: [clocks-and-resets.md](doc/developers/clocks-and-resets.md), "What is reset together, and why".
+18. **Every reset unmounts all disks and destroys unsaved data.** Gate the reset of the machine with `cache_dirty_o`, give `vdrives.vhd` the gated reset, drive `main_prevent_reset_o`, and read `reset_soft_i` and `reset_hard_i` in one place of `main.vhd` only. A load that resets the machine is a reset like any other, and so is `M2M$RESET_CORE`, with which a callback resets it: ask the drives first, because the reset manager does not stop this one. A reset that the core itself needs, for example after a load, is not dropped while a drive has unsaved data: remember it, and do it when all bits of `cache_dirty_o` are `'0'`. The firmware writes a save back about two seconds later, and a reset in between loses it. Chapters: [clocks-and-resets.md](doc/developers/clocks-and-resets.md), "Unsaved data", "Resets inside the core", "A reset that the core makes itself", "How long a reset has to be"; [drives.md](doc/developers/drives.md), "While a drive holds unsaved data", "A load that resets the machine".
+
+### Memory
+
+19. **HyperRAM addresses count 16-bit words, and bit 31 stays 0** (`hr_core_address_o`; for QNICE: no writes to the windows of device `0x0004` from `0x8000` up). Bit 31 selects the registers of the chip, and a write there breaks the memory until the next reset. Chapter: [memory.md](doc/developers/memory.md), "Addresses", "Device `0x0004`: the whole chip".
+20. **On the memory bus, watch the signals and never count clocks.** Hold address and burst count during a write burst, wait for `waitrequest` and `readdatavalid`, leave guard words between regions, and make `G_RD_DEPTH` of a FIFO behind a cache at least twice `G_CACHE_SIZE`. The same read takes ten clocks or a hundred, cache and controller touch words behind the request, and a smaller FIFO loses words. Chapter: [memory.md](doc/developers/memory.md), "The bus: `hr_core_*`", "The map", "`avm_cache`: reading ahead".
+21. **The frame buffer of the scaler has a size.** After a change of `VGA_DX`, `VGA_DY` or the map of the HyperRAM (`C_HMAP_DEMO` in the demo) run the suite `framebuffer_budget`, keep the two assertions in `mega65.vhd` (the suite `core-vhdl` evaluates them in a second), and keep `qnice_ascal_triplebuf_o` at `'0'`. On R3 the scaler shares the HyperRAM with the core and would overwrite its data. Triple buffering needs three times the room, and neither the suite nor the assertions count that. Chapter: [memory.md](doc/developers/memory.md), "The frame buffer of the HDMI scaler".
+22. **Do not touch the input delay of the HyperRAM** (`IDELAY_VALUE` in `hyperram_rx.vhd`), and do not loosen the input delays in `common.xdc`. The value works on all known machines, and another one needs a test in the field. A build that misses hold at `hr_d_io` by a little is a case for the re-roll. Chapter: [timing-closure.md](doc/developers/timing-closure.md), "Why it happens".
+23. **Things that look wrong and are right.** Do not tidy them up: the odd lines of `tdp_ram.vhd`, `ascal.vhd` with its single frame buffer and the attribute `ram_style`, the outputs on the falling edge of `video_clk` in `analog_pipeline.vhd`, gated clocks in MiSTer code, `cart_en_o` (rule 42). Each has a reason: block RAM inference, flicker-free, the sample time of the VGA chip, original timing. Chapters: [memory.md](doc/developers/memory.md), "Why the RAM files look clumsy"; [video.md](doc/developers/video.md), "The scaler and its frame buffer", "The last step to the VGA pins"; [quartus-to-vivado.md](doc/developers/quartus-to-vivado.md), "Divided and gated clocks".
+
+### Menu and firmware
+
+24. **A menu line is a bit.** Change `OPTM_ITEMS`, `OPTM_GROUPS`, `OPTM_SIZE`, `OPTM_DY` if the largest view grew, and every `C_MENU_*` in `mega65.vhd` behind the changed line in one commit, and with them the files in `CORE/m2m-rom/` that name the line: `shortcut_keys.asm`, `warning_windows.asm`, `remembered_files.asm`. A forgotten constant reads the bit of a neighbor, and neither the compiler nor the Shell notices it. The menu checker does, if the text of the line stands behind the constant, `-- menu: "<text of the line>"`: run `python3 M2M/tools/check_menu.py` after each change of the menu. The suite `menu-wiring` notices it for the lines in the tables at the top of `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py`, and it fails at a constant that is not in them, so write each new line there. The checker cannot see the number of an item inside its group (`R9` in the callbacks `OSM_SEL_PRE` and `OSM_SEL_POST`, the items in `OPTM_DEP`): a new item in front of others moves it. In the firmware write the names that `make_rom.sh` makes, `OSM_<name>` for `C_MENU_<name>`, and never a number, because the next new line makes it wrong. Chapter: [menu.md](doc/developers/menu.md), "One line, one index, one bit, one byte", "Adding a line, step by step", "The menu checker".
+25. **A changed menu needs a new settings file** (`M2M/tools/make_config.sh`), and so does a change of `OPTM_FLAGS`, the settings without a menu line, or of `RMB_FILES`, the files that the core remembers. A file with another size is ignored and nothing is saved, which only the serial log says. A line that takes the place of another one keeps the size, and the old file then sets the wrong thing. The name of the file contains the constant `CORE_VERSION` of `config.vhd`, so a core with a new version never reads an old file. Chapters: [building.md](doc/developers/building.md), "The settings file on the SD card"; [menu.md](doc/developers/menu.md), "The settings file".
+26. **A decoder of a group of menu lines survives a moment without a bit and with two bits.** Where a wrong value for a moment is seen or heard, use a register that keeps its value; the function `selected_line` in `mega65.vhd` calculates its next value. The Shell writes the bits one after the other, so a fallback value comes through at each change. Chapters: [menu.md](doc/developers/menu.md), "The moment without a bit"; [audio.md](doc/developers/audio.md), "Why the decoder is a register".
+27. **While the menu is open, change a menu line with `M2M$FORCE_MENU`,** not with `M2M$SET_SETTING`, and select a visible item in `OSM_SEL_POST` when a choice loses its selected one. The menu writes its own copy over `M2M$SET_SETTING`, and hiding a line never changes a selection. `HANDLE_CORE_IO` runs all the time, so it calls `M2M$FORCE_MENU` only while `OPTM_FOREGROUND` is 1 and only when something has changed: while the file browser is open, the call stops the Shell with a fatal error. While the menu is closed, and always for a setting without a menu line, `M2M$SET_SETTING` is the right one. Two choices never depend on each other, also not through a third one: the Shell does not check it (the menu checker does), and the user might see none of them. Chapters: [menu.md](doc/developers/menu.md), "Reading and changing a setting in the firmware", "Lines that depend on another item"; [firmware.md](doc/developers/firmware.md), "`HANDLE_CORE_IO`: a job in the background".
+28. **Know the budgets of the firmware:** the ROM of 28,672 words, the string ROM of 16,384 characters (a memory of its own for the texts that the firmware prints), a menu window of at most `VGA_DY/16 - 2` lines, the menu heap (`MENU_HEAP_SIZE`), 64 register banks (each `INCRB` takes the next one, with a fresh `R0` to `R7`), two stacks (one is for the file browser). The build stops when a ROM or the RAM is full, and the Shell stops when the menu heap is full, but banks and stacks overflow without a message, and a firmware that passes in the emulator can still overflow them on the MEGA65. Three suites calculate the need: `bank-depth` for the banks, `stack-room` for the stacks and `menu-rules` for the menu heap. Chapters: [firmware.md](doc/developers/firmware.md), "Memory: what can run full"; [menu.md](doc/developers/menu.md), "The size of the window".
+29. **Change `M2M$CSR` only with `OR` and `AND`.** Next to the reset of the core, the register holds pause, menu, keyboard, joysticks and the choice of the SD card. Chapter: [firmware.md](doc/developers/firmware.md), "Things that break easily".
+30. **A callback changes only the registers of its output,** has one exit with its `DECRB`, and returns quickly. The Shell keeps its data in the other registers, and no drive is served while a callback runs. What each one returns is in the table of the callbacks in `firmware.md`; `R8` = 0 does not mean the same everywhere. Chapter: [firmware.md](doc/developers/firmware.md), "The callbacks of the core".
+31. **`HANDLE_IO` keeps running in every long loop, except in three places:** from `PREP_LOAD_IMAGE` on until the file is loaded and the disk is mounted, between `VD_ANY_DIRTY`, the question whether a drive has unsaved data, and a reset, and in `HANDLE_CORE_IO`. It is the only place that serves the drives. But while an image is loaded, a drive would work on the wrong disk, and the write-back would put the old disk into the new file; a load can reset the machine, and what a drive has handed in shortly before a reset is lost; and `HANDLE_IO` calls `HANDLE_CORE_IO`, so the two would call each other without an end. After `HANDLE_IO`, or after a routine that selects a device itself, such as `SCR$CLR`, select your device again, because the window shows the device that was selected last. Chapters: [firmware.md](doc/developers/firmware.md), "From power-on to the main loop", "Things that break easily"; [drives.md](doc/developers/drives.md), "Things that break easily", "A load that resets the machine".
+32. **The string ROM.** A text that is only printed goes between `;STRROM_BEGIN` and `;STRROM_END`. A text that is compared, copied, measured or changed stays outside. Between the markers a label is a handle and not an address, and a wrong use assembles and prints garbage. The suite `strrom` finds it; a message that a callback returns needs an entry in its list `ALLOWLIST`. Chapter: [firmware.md](doc/developers/firmware.md), "The string ROM".
+33. **Between `ADD` for the low words and `ADDC` for the high words nothing may change the carry.** An address calculation in between works until a number passes 65,535. `python3 run_tests.py firmware-carry` finds such places. Chapter: [firmware.md](doc/developers/firmware.md), "Traps of the assembler".
+
+### Drives and loading
+
+34. **`PREP_LOAD_IMAGE` checks the size of every file,** leaves the read pointer of a disk image at byte 0, and a refused file never touches the handle of the mounted drive. Nobody else checks the size, and the write-back writes from the first byte of the file that the handle names. Chapter: [drives.md](doc/developers/drives.md), "`PREP_LOAD_IMAGE`: accept or refuse".
+35. **A file that the menu loads into a device needs an answer.** A device in the list `C_CRTROMS_MAN` answers in window `0xFFFF` and takes its answer back when the state is no longer 3. The Shell waits for the answer without a limit. Chapters: [memory.md](doc/developers/memory.md), "A file from the menu needs an answer"; [drives.md](doc/developers/drives.md), "The handshake after the copy".
+36. **Unpacked SystemVerilog arrays arrive at a VHDL `downto` array in the opposite order.** Connect the module to signals declared `0 to N-1`, copy them element by element to the `downto` signals of `vdrives.vhd`, and test with two drives. The elements are matched from the left, also when a whole array is assigned, and one drive does not show the mistake. Chapters: [drives.md](doc/developers/drives.md), "The order of SystemVerilog arrays"; [quartus-to-vivado.md](doc/developers/quartus-to-vivado.md), "Arrays on a port arrive in the opposite order".
+37. **The number of drives is written in four places:** `C_VDNUM`, `C_VD_BUFFER` (closed with `x"EEEE"`), the menu lines and the firmware. One mount strobe, the signal that tells a drive about a new disk, serves one drive, because size, type and write protection exist once. A drive without an image does not write: its save stops the core or goes into the file that was unmounted. The SD card is not changed while an image is mounted, because the write-back does not check the card. Chapter: [drives.md](doc/developers/drives.md), "The constants", "More than one drive", "Things that break easily".
+
+### Picture, sound, inputs, MiSTer sources
+
+38. **What the core delivers as picture:** sync and blanking active high, blanking covers the sync, `video_ce_o` counts the pixels of the machine and `video_ce_ovl_o` those after the scandoubler (it sends each line twice for VGA), matching `VGA_DX`. The scaler takes everything outside of the blanking for the picture, and a wrong clock enable of the overlay shows only on VGA. The line doubler for VGA also needs a regular `video_ce_o` that does not stop in the vertical blanking, because it measures the length of a pixel there; a core that has none sets `VGA_LINEDOUBLER` to `false`. Chapter: [video.md](doc/developers/video.md), "What your core delivers", "The two clock enables", "The scandoubler".
+39. **The HDMI mode has to fit the frame rate of the machine.** A 50 Hz machine in a 60 Hz mode shows ten times per second a tear line, the border between two frames in one picture. Flicker-free, which switches the machine between two clocks, only reaches rates between these two. In a raw mode (`..._RAW` in `video_modes_pkg.vhd`) HDMI follows the machine, but only if the frame of the machine is as long as the one of the mode or up to about 3,000 pixel clocks longer, and nothing refuses another machine. Chapter: [video.md](doc/developers/video.md), "A frame rate that does not fit", "HDMI follows the machine".
+40. **The two buffers `i_dpram` and `o_dpram` of `ascal.vhd` need their two lines in `M2M/common.xdc` and the attribute `ram_style`.** If one half is missing, a build misses timing by nanoseconds for no visible reason. Chapters: [video.md](doc/developers/video.md), "Things that break easily"; [timing-closure.md](doc/developers/timing-closure.md), "The sign-off gates".
+41. **What the core delivers as sound:** signed 16-bit samples with silence at 0 that stay the same for at least 163 ns. The audio clock stays 12.288 MHz, the `audio_*` constants of `globals.vhd` are one set from one `sys_top.v`, and `audio_att` and `audio_mix` stay 0. Nothing in the design reports a wrong format or rate. Chapter: [audio.md](doc/developers/audio.md), "What the core delivers", "Into the audio clock", "The constants".
+42. **`cart_en_o` stays `'1'`,** also in a core without a cartridge port. On R5 and R6 joystick port 2 is dead without it. Chapter: [architecture.md](doc/developers/architecture.md), "`cart_en_o` looks useless and is not".
+43. **Every joystick output and every floppy output has a driver at all times** (`'1'` or released), and no filter sits in front of a mouse. `'0'` is the active level, so an undriven output is a stuck line or a damaged disk, and a mouse changes faster than the filter allows. Chapter: [inputs.md](doc/developers/inputs.md), "Lines that the core pulls low", "The internal floppy drive", "Filtered or raw".
+44. **Look up the resting level of every unused input of the MiSTer core** in its module `emu`, and never guess it. An input that is active low and tied to 0 is pressed forever. Chapter: [porting.md](doc/developers/porting.md), "Unused inputs get their resting level".
+45. **MiSTer sources in Vivado:** look at every `does not have driver` of the log, keep the read latency of a replaced RAM, check for each `$readmemh` file that the log says it "is read successfully", and do not tidy the sources up. Vivado builds all of these without an error, and a part of the machine is dead. `python3 run_tests.py project-verilog` finds one cause before the build: a signal that an instance in a `generate` block uses above its declaration. Icarus Verilog 12.0 cannot see it, and the suite is skipped with this version. Chapter: [quartus-to-vivado.md](doc/developers/quartus-to-vivado.md), "The rule that saves the most time", "A name used in an instance before its declaration", "Did Vivado read the file?", "Things that break easily".
+
+## 4. Conventions
+
+**VHDL.**
+
+- VHDL for our own code; Verilog and SystemVerilog only where the code comes from MiSTer. Imported files keep their style and their headers.
+- Names in `lower_snake_case`. Suffixes: `_i` input, `_o` output, `_io` both, `_n` active low, `_oe` output enable. New constants start with `C_`, generics with `G_`, instances with `i_`; the settings in `globals.vhd` and `config.vhd` keep their names. Avalon buses: `s_` for the slave side, `m_` for the master side.
+- The prefix of a signal names its clock domain (rule 14). Asynchronous pins (`iec_*`, `cart_*`) have none.
+- An assertion about a signal is a check for the simulator: put it between `-- synthesis translate_off` and `-- synthesis translate_on`. The four projects let Vivado evaluate assertions, and the suite `build-tcl` names every one that is not hidden.
+- American English in names and comments.
+- Every file of a core credits the MiSTer core, the template and its own author: the headers are in `doc/m2m/example-file-headers.md`. Copyright and author lines of other people never change.
+- A change to a file of the MiSTer core or of QNICE is logged in `doc/m2m/exceptions.md`; prefer a wrapper over an edit. For a change of a core to `M2M/` see rule 5.
+
+**QNICE assembler.**
+
+- The assembler makes several passes, so a routine can be called before it is defined. The place of an `#include` in `m2m-rom.asm` matters all the same: code and texts stand in front of the label `END_OF_ROM`, variables behind the line `.ORG 0x8000`. In the wrong place the code would be missing in the ROM, and every write to the variable would be lost. The assembler says nothing, but `make_rom.sh` stops and names the line. Write a variable with `.BLOCK`, because the script does not recognize another one: [firmware.md](doc/developers/firmware.md), "Traps of the assembler".
+- No apostrophe and no single double quote in a comment: the sources go through the C preprocessor, which reads them as the start of a text.
+- A dollar sign is part of a name, with a prefix per subsystem: `M2M$CSR`, `FAT32$FDH_FLAGS`.
+- Arguments and results in `R8` to `R12`; the carry answers yes or no. `INCRB` and `DECRB` protect `R0` to `R7` only.
+
+**Comments, documents, commits.**
+
+- Comments and chapters describe the code as it is: the reason behind it, no history, no line numbers (name the entity, the process or the routine). A change of behavior updates its chapter in the same commit.
+- One change per commit, with its test and, in the template, its card `doc/upgrading/<kind>-<key>.md` (the format is the one of `doc/upgrading/tool-test-runner.md`) and its entry in `VERSIONS.md`. A subject of at most 72 characters that says what is different, a body in plain words, an issue as "(issue #52)".
+- Changelogs have the newest entry on top; older entries are never rewritten (`VERSIONS.md`, `M2M/video_filters/README.md`).
+- Markdown: one long line per paragraph, ASCII, relative links; a dollar sign and a double equals sign only inside code; a fence gets a language only if all of its content is that language.
+- The marker `@PORT-TODO` stands at places that a new core replaces by its own content. `git grep -n "@PORT-TODO" -- CORE AUTHORS` lists them.
+- A new test is a folder with a `suite.json` next to the code it tests: [testing.md](doc/developers/testing.md), "Writing a new test".
+
+## 5. Build and tools
+
+All commands start in the root of the repository. [building.md](doc/developers/building.md) explains each step.
+
+| Step | Command | Needs | Success is |
+| --- | --- | --- | --- |
+| Submodule | `git submodule update --init --recursive` | git | `M2M/QNICE/assembler/qasm.c` exists |
+| QNICE assembler and Monitor | `CORE/make_qasm.sh` | a C compiler, Perl; no space in the path | a last line like `qasm2rom: 7043 ROM lines written.` |
+| QNICE emulator, for the tests | `( cd M2M/QNICE/emulator && bash make.bash )` | a C compiler, the step above | it prints nothing; `M2M/QNICE/emulator/qnice` exists |
+| Firmware | `( cd CORE/m2m-rom && ./make_rom.sh )` | the assembler | a line `Shell ROM: <n>/28672 words.` near the end, a last line `Shell RAM: <n> words are free.` and status 0 |
+| Menu checker | `python3 M2M/tools/check_menu.py` | Python 3 | a last line `RESULT: PASS`. It also prints the size of the settings file, and with `--list` each line of the menu with its number |
+| Quick tests | `python3 run_tests.py gate` | the first three steps, Python 3.9 or newer, GHDL, nvc, Icarus Verilog (not version 12.0), `tclsh` | `<n> passed, 0 failed, 0 skipped` |
+| Bitstreams | `cd CORE`, `source <Vivado>/settings64.sh`, `( git rev-parse --short HEAD; git status --short ) > build_version.log`, `nohup ./build_all.sh R3 R6 > build_all.out 2>&1 &` (no argument: all four boards) | Vivado 2022.2 or newer on Linux, a C compiler, Perl; about an hour per board | one line `RESULT R3 OK ...` per board |
+| The lines to ask your user for | in `CORE`: `cat build_version.log; grep "Shell ROM" build_all.out; sed -n '/^=== Summary/,$p' build_all.out` | a finished build | the commit, the same number of words as in your own firmware build, one `RESULT` line per board |
+| Load a bitstream over JTAG | `m65 -q CORE/CORE-R6.runs/impl_1/mega65_r6.bit` | a MEGA65, a JTAG adapter, the MEGA65 tools | the core starts; it is gone after power-off |
+| A `.cor` file for the SD card | `coretool -B <file.cor> --bit <file.bit> --target mega65r6 --bit-name "..." --bit-version "..."` | the MEGA65 tools | the core is in the menu that No Scroll opens at power-on |
+| Settings file | `M2M/tools/make_config.sh <file> auto` | nothing more | the size of the file is one byte per menu line (`OPTM_SIZE`), one per setting without a line (`OPTM_FLAGS`) and 256 per remembered file (`RMB_FILES`); keep the file out of the clone |
+| Release | `python3 make_release.py <version> <folder>` | four good bitstreams, `coretool`, `CORE/release.toml`, the same version in `CORE_VERSION` of `config.vhd` | the release folder. The script stops when the last build of a board has failed, and warns when it finds no `RESULT` line for a bitstream. It cannot see from which commit a bitstream is: set the version and commit before you build |
+
+- The words of a `RESULT` line: `OK`, `OK after re-roll`, `FAILED` (with the step, or with the log file if Vivado ended without a result), `TIMING-FAILED`, `REROLL-FAILED`, `SIGNOFF-FAILED` (with `GATE` lines below it). What to do in each case: [building.md](doc/developers/building.md), "The RESULT line".
+- The QNICE programs are built for one operating system. `file M2M/QNICE/assembler/qasm` tells which; a clone that two machines share is rebuilt after each change of side. No binaries are in git.
+- Vivado builds the firmware itself before every synthesis (`CORE/m2m-rom/synth_pre.tcl`), also from uncommitted sources.
+- A build in the Vivado window has no gates, no re-roll and no `RESULT` line: [timing-closure.md](doc/developers/timing-closure.md), "After a build in the IDE".
+- `make_rom.sh` copies its result to the clipboard, and works without one. The script `M2M/QNICE/assembler/asm`, with which you assemble a single test program, ends with an error on a Mac without a desktop, although its result is good.
+
+## 6. Which tests to run
+
+```
+python3 run_tests.py gate              every quick suite; last line "<n> passed, 0 failed, <m> skipped"
+python3 run_tests.py vdrives make-rom  single suites by name
+python3 run_tests.py --list            all suites, their folders, and the tools that are missing
+```
+
+The status is 0 when at least one suite passed and none failed, 1 when one failed, 2 when nothing ran. A failed suite leaves its full output in the file that the line `full output:` names. Suites of the group `long` run once at the end of a change to their subject, each by its name: the whole group takes many hours. Those with `-ghdl` at the end of the name are in this group, too: they repeat a suite of the gate with the other simulator. Those with `full` or `long` at the end repeat one with many more cases, and those with `mutants` or `defects` show that a bench finds mistakes. Those with `sim-` at the beginning run the complete firmware with the menu of this repository on the VHDL of QNICE and `vdrives.vhd`, with a model of the SD card. They find mistakes between firmware and hardware that the emulator with its models hides, and each run compares the register banks and both stacks with their limits. `sim-boot` is in the gate, the others are in the group `long`. The gate runs one suite after the other and takes about three quarters of an hour, and many tools stop a command after ten minutes: start the gate and the long suites detached ([testing.md](doc/developers/testing.md), "The short answer"). For a file that no row names, `git grep -l "<file>" -- '*/tests/*'` prints the tests that name it; [testing.md](doc/developers/testing.md), "You changed X, run Y", says which suites this search misses. All times here were measured on a computer that did other work at the same time; a free one is faster. [testing.md](doc/developers/testing.md) explains what each kind of test can and cannot tell.
+
+| You changed | Run | Takes |
+| --- | --- | --- |
+| any `.asm` file in `M2M/rom/` or `CORE/m2m-rom/` | `make-rom firmware-carry bank-depth fatal shell-session sim-boot`, and the row of the file | 3.5 min |
+| a text in an `.asm` file, or the routine that gets it; `strrom.asm`, `M2M/tools/asm_strrom.sh` | `strrom`; `strrom strrom-tool strrom-sim` | 40 s; 95 s |
+| `menu.asm`, `menu_struct.asm`, `optm_deps.asm` | `menu-size menu-struct menu-nav menu-start menu-keys optm-deps optm-live help-menu shortcuts`; at the end `sim-menu sim-fatal-lines sim-fatal-window` | 45 s; 3.5 min |
+| `options.asm` | `menu-start help-menu rosm-save menu-keys menu-update menu-bits drive-lines shortcuts select-cancel select-post menu-action menu-shared menu-close settings-file`; at the end `menu-key sim-menu sim-settings` | 4 min; 7 min |
+| `shortcuts.asm`, `shortcut_keys.asm`, `whs.asm` | `shortcuts shortcut-actions shortcut-keys main-loop help-titles`; at the end `sim-shortcuts` | 40 s; 4.5 min |
+| `llist.asm`, `dirbrowse.asm`, `selectfile.asm` | `llist dirbrowse browser-scroll next-disk`; at the end `sim-browser sim-long-names` | 10 s; 6.5 min |
+| `keyboard.asm` (another speed also changes the numbers `SPEC_...` in `keyrepeat_test.py`) | `key-repeat` | 30 s |
+| `warnings.asm`, `warning_windows.asm` | `warnings load-wait strrom`; at the end `sim-settings` | 3 min; 4 min |
+| `remember.asm`, a place that calls it, `remembered_files.asm` | `remember settings-file next-disk mounting strrom`; at the end `remember-full sim-remembered` | 3 min; 8 min |
+| `shell.asm`, `vdrives.asm`, `crts-and-roms.asm` | `handle-io load-image load-wait drive-block mounting next-disk crt-unload rosm-save system-start menu-start main-loop help-menu menu-close`; at the end `sim-drive sim-unmount sim-together sim-save-delay sim-rom sim-settings sim-no-card sim-other-card` | 95 s; 30 min |
+| `tools.asm`; `strings.asm`, `screen.asm` | `menu-bits polyphase hdmi-filters help-menu drive-lines strrom-sim chk-ext reset-core menu-action menu-close settings-file`; `menu-start help-menu next-disk system-start browser-scroll strrom-sim help-titles printstr` | 4.5 min; 75 s |
+| `coreinfo.asm`; `main.asm`, `M2M/rom/monitor/` | `core-info` (long); `sim-monitor` (long) | 35 s; 90 s |
+| `filters.asm`, `gencfg.asm`; a filter table or a tool that makes one | `hdmi-filters polyphase system-start video-filters`; `hdmi-filters video-filters polyphase make-rom` | 30 s; 105 s |
+| `config.vhd` (menu, help pages), `C_MENU_*` in `mega65.vhd`; `OPTM_FLAGS`, `RMB_FILES` | `menu-rules menu-wiring core-vhdl config-menu stack-room make-rom shell-session sim-boot`; also `settings-file` | 4 min; 45 s |
+| `MENU_HEAP_SIZE`, `HEAP_SIZE`, `STACK_SIZE`, `B_STACK_SIZE` in `m2m-rom.asm`, a new variable, a callback that needs much of the stack | `menu-rules stack-room make-rom` | 2 min |
+| `CORE/vhdl/globals.vhd` | `core-vhdl make-rom qnice-devices build-tcl menu-rules framebuffer_budget`; also `zoom-window` for `HDMI_ZOOM_WINDOWS`, `audio_out` (long) for the `audio_*` constants | 105 s; 30 s, 3 min |
+| `clk.vhd`, `CORE_CLK_SPEED`, `signoff_main_clk_period`, the process `p_core_speed` in `mega65.vhd` | `core-vhdl build-tcl core-flicker-free`; at the end `core-flicker-free-long` | 55 s; 3 min |
+| an `.xdc` file, a Tcl script below `CORE/`, the name of an instance or a register | `core-vhdl build-tcl board-tops` | 30 s |
+| `main.vhd`, `keyboard.vhd`, any VHDL of the core | `core-vhdl menu-wiring` (the behavior of a machine needs a bench of its own) | 4 s |
+| the demo core: `M2M/vhdl/democore/`, `demo_rom.vhd` | `demo-vga demo-rom core-vhdl project-vhdl`; at the end `demo-vga-pins demo-vga-full demo-rom-full` | 50 s; 21 min |
+| a Verilog or SystemVerilog file of the core | `project-verilog`; also `project-vhdl`, if its ports changed (the behavior needs a bench here, too) | 1 s; 6 s |
+| `mega65.vhd`; `framework.vhd`, a board top | `board-tops core-vhdl project-vhdl menu-wiring`; `board-tops core-vhdl project-vhdl input-path rtc-crossing reset-tops sdram av-wiring hdmi-modes zoom-window` | 25 s; 3.5 min |
+| a source file added, renamed or removed; a Vivado project | `vivado-projects core-vhdl project-vhdl project-verilog` | 10 s |
+| `vdrives.vhd` | `vdrives core-vhdl sim-boot`; at the end `sim-drive sim-unmount sim-together sim-save-delay` | 80 s; 18 min |
+| `qnice_wrapper.vhd`, `qnice_csr.vhd`; `M2M/vhdl/QNICE/` | `qnice-devices demo-rom board-tops input-path hdmi-filters strrom-sim sim-boot`; `menu-bits hdmi-filters strrom-sim sim-boot bank-depth board-tops project-vhdl` | 4 min each |
+| `avm_cache.vhd`, `avm_decrease.vhd`, `avm_increase.vhd` | the suite of the same name | 10 s each |
+| `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd`, `avm_fifo.vhd`, `axi_fifo.vhd` | `qnice2hyperram hyperram-mount-buffer`; at the end `qnice2hyperram-long` | 100 s; 5 min |
+| the HyperRAM controller, the arbiters `avm_arbit*.vhd` | `hyperram-ctrl qnice2hyperram ascal_reset sdram` | 3 min |
+| `controllers/SDRAM/sdram.vhd` | `sdram`; at the end `sdram_full sdram_mutants` | 55 s; 25 and 3 min |
+| `ascal.vhd`, the resets of the scaler or of the HyperRAM | `ascal_reset sdram interlace genlock-picture`; after a change of the scaler itself at the end `flicker-free-picture` | 3.5 min; 1 h |
+| the frame buffer, `VGA_DX`, `VGA_DY`, the map of the HyperRAM | `framebuffer_budget core-vhdl sdram menu-rules warnings` | 130 s |
+| `video_out_clock.vhd` | `mmcm-tables video_out_clock pixel-clock-tables hdmi-modes hdmi-audio-clock` | 75 s |
+| `video_modes_pkg.vhd`, `av_pipeline.vhd`, `digital_pipeline.vhd`, `crop.vhd`, the zoom windows of HDMI; a new HDMI mode or timing | `hdmi-modes hdmi-audio-clock zoom-window interlace av-wiring genlock-picture`, and `board-tops`, if a port changed; also `flicker-free mmcm-tables pixel-clock-tables` | 2.5 min; 100 s |
+| `hdmi_flicker_free.vhd`, its thresholds in `av_pipeline.vhd` | `flicker-free core-flicker-free`; at the end `flicker-free-full core-flicker-free-long flicker-free-picture` | 2 min; 9 min, 3 min and 1 h |
+| `hdmi_genlock.vhd`, `hdmi_genlock_ref.vhd` | `hdmi-genlock genlock-picture`; at the end `genlock-picture-defects hdmi-genlock-mutants genlock-picture-real hdmi-genlock-full` | 2.5 min; 1, 16 and 27 min, 3 h 15 min |
+| `analog_pipeline.vhd`, `analog_positioner.vhd`, `analog_overscan.vhd`, `vga_sync_reshaper.vhd` | `analog-adjust analog-overscan analog-pins av-wiring`; at the end `analog-adjust-full analog-overscan-full analog-pins-full demo-vga-pins` | 3 min; 20 min |
+| the scandoubler: `scandoubler.v`, `hq2x.sv`, `video_mixer.sv` | `scandoubler analog-pins`; at the end `scandoubler-full demo-vga-pins` | 5 min; 1 h |
+| the drawing of the menu: `video_overlay.vhd`, `vga_osm.vhd`, `vga_recover_counters.vhd`, the font | `osm analog-adjust`; at the end `osm-full` | 2.5 min; 4 min |
+| `audio_out.v`, `iir_filter.v` and their instance in `av_pipeline.vhd`, the audio clock in `clk_m2m.vhd`, the `audio_*` constants | `audio_out` (long); once at the end `audio_out_mutants` (long) | 3 min; 45 min |
+| `audio_volume.vhd` | `audio-volume core-vhdl` | 5 s |
+| `reset_manager.vhd`, the resets in `clk_m2m.vhd`, the reset lines of the board tops | `reset-manager reset-tops input-path board-tops` | 70 s |
+| `cdc_stable.vhd` | `cdc-stable input-path rtc-crossing` | 90 s |
+| `m2m_keyb.vhd`, `mega65kbd_to_matrix.vhdl`, `matrix_to_keynum.vhdl`, `kb_matrix_ram.vhdl`, the menu key | `keyboard shortcut-keys`; at the end `menu-key` | 50 s; 45 s |
+| `debouncer.vhd`, `JOY_FILTER`, the mouse files | `joyports amiga-mouse paddles input-path`; at the end `joyports-long paddles-long amiga-mouse-long` | 110 s; 5, 8 and 7 min |
+| `rtc_controller.vhd`, `rtc_master.vhd` | `rtc_controller` | 35 s |
+| any other VHDL or Verilog below `M2M/vhdl/` | first the suites that execute the file (the command above the table finds them), then `board-tops vhdl-stubs project-vhdl project-verilog` | 30 s |
+| a stub in `M2M/vhdl/tests/stubs/`, also a new one for a part of `unisim` or `xpm` | the whole gate, and `vhdl-stubs-ghdl` | |
+| `CORE/build_all.sh`; `CORE/m2m-rom/make_rom.sh`; `M2M/tools/make_config.sh` | `build-all`; `make-rom`; `make-config settings-file` | 25 s; 80 s; 45 s |
+| `make_release.py`, `CORE/release.toml`, `CORE_VERSION` or `CFG_FILE` in `config.vhd` | `make-release release-names` | 25 s |
+| `run_tests.py`; the check of the board tops | `run-tests`; `board-tops board-tops-test rtc-crossing` | 7 s; 70 s |
+| `check_firmware.py`, `check_menu.py`, `check_xpr.py`, `upgrading.py` in `M2M/tools/` | `check-firmware firmware-carry check-menu menu-rules make-config check-xpr-test vivado-projects check-sources check-sources-verilog project-vhdl project-verilog upgrade-cards upgrading-tool` | 75 s |
+| `check_sources.py`, `check_vhdl.py`; `mmcm_tables.py` in `M2M/tools/` | `check-sources check-sources-verilog project-vhdl project-verilog check-vhdl core-vhdl framebuffer_budget menu-wiring demo-rom core-flicker-free`; `mmcm-tables hdmi-modes hdmi-audio-clock pixel-clock-tables` | 2 min; 40 s |
+| `vhdl_reader.py`, `cut_entity.py` in `M2M/tools/` | the whole gate, because many suites read the VHDL with them | |
+| `shell_emu.py` and the other tools of the firmware tests, `M2M/rom/tests/fullsystem/` | `test-tools`, and the rows of [testing.md](doc/developers/testing.md), "How to test a change" | up to 50 min |
+| a bench or another test | its own suite, and once more with a small mistake in the code under test, which it has to find ([testing.md](doc/developers/testing.md), "Tests of the tests") | |
+| the submodule `M2M/QNICE` | build the QNICE tools again, then the whole gate | |
+| a card in `doc/upgrading/`, a version in `VERSIONS.md` | `python3 M2M/tools/upgrading.py index --write`, then `python3 M2M/tools/upgrading.py check --index` (the suite `upgrade-cards` checks the cards and not the index) | 1 s |
+| comments or other documents | nothing, unless a script reads the text ([testing.md](doc/developers/testing.md), "Things that break easily") | |
+
+## 7. Debugging: where to look first
+
+[debugging.md](doc/developers/debugging.md) has the method. This table leads from a symptom to the first place to look.
+
+| Symptom | Look first at | Chapter and heading |
+| --- | --- | --- |
+| Black screen, no signal, no menu | the eight questions to your user, then the serial log | [debugging.md](doc/developers/debugging.md), "Questions that need no tools", "The black screen: a decision tree" |
+| A text with `FATAL ERROR` | the text itself: `config.vhd:`, `globals.vhd:`, `Heap corruption`, the codes `EE10` to `EEFF` | [debugging.md](doc/developers/debugging.md), "Fatal errors" |
+| A part of a MiSTer core is dead on the machine and right in the simulation | `does not have driver` and `readmem` in the log of the build | [debugging.md](doc/developers/debugging.md), "The lines to ask for"; [quartus-to-vivado.md](doc/developers/quartus-to-vivado.md) |
+| A menu line does nothing or the wrong thing | the menu checker, `python3 M2M/tools/check_menu.py`, then what `mega65.vhd` does with the bit (the suite `menu-wiring`) | [menu.md](doc/developers/menu.md), "What finds a mistake" |
+| Settings are not saved | the line `Configuration:` of the serial log, the size of the settings file | [menu.md](doc/developers/menu.md), "The settings file" |
+| The keyboard is dead after the menu, or a key stays pressed | `M2M$CSR`, bits 3 to 5; the polarity in `keyboard.vhd` | [debugging.md](doc/developers/debugging.md), "After the first picture: from the symptom to the file" |
+| Joystick port 2 is dead on R5 and R6 | `cart_en_o` | [architecture.md](doc/developers/architecture.md), "`cart_en_o` looks useless and is not" |
+| A disk does not mount, a save is lost | the log lines after `Selected file:`, `PREP_LOAD_IMAGE`, `cache_dirty_o` | [drives.md](doc/developers/drives.md), "When a mount or a save fails" |
+| The machine hangs or HDMI freezes after a reset | what was reset alone: `hr_rst`, `video_rst_o` | [clocks-and-resets.md](doc/developers/clocks-and-resets.md), "What is reset together, and why" |
+| A tear line, a wrong rectangle, the menu in the wrong place | `hr_high_i` and `hr_low_i`, or a raw mode that does not fit the machine; the blanking; `video_ce_ovl_o` and `VGA_DX` | [video.md](doc/developers/video.md), "Which stage made the picture wrong" |
+| No sound, rough or dull sound, one side only | signed 16 bits, `qnice_audio_mute_o`, `qnice_dvi_o`, the `audio_*` constants | [audio.md](doc/developers/audio.md), "When something sounds wrong" |
+| The firmware is right in the emulator and wrong on the MEGA65 | register banks and stacks: the suites `bank-depth` and `stack-room`, then a scenario of `M2M/rom/tests/fullsystem/` | [firmware.md](doc/developers/firmware.md), "Memory: what can run full" |
+| It works on one board only | the four board tops; on R3 the scaler shares the HyperRAM with the core | [architecture.md](doc/developers/architecture.md), "The four boards" |
+| A hold miss at `hr_d_io` by hundredths of a nanosecond | nothing in the sources: it is a case for the re-roll | [timing-closure.md](doc/developers/timing-closure.md), "How to recognize it" |
+| `SIGNOFF-FAILED` | the `GATE` lines, then the constraint or `signoff_gates.tcl` | [timing-closure.md](doc/developers/timing-closure.md), "The sign-off gates" |
+
+## 8. Pointers
+
+- The template: https://github.com/sy2002/MiSTer2MEGA65. Its wiki has longer articles for people.
+- The three cores: https://github.com/MJoergen/C64MEGA65, https://github.com/sy2002/AExp, https://github.com/sy2002/gbc4mega65
+- QNICE-FPGA: https://github.com/sy2002/QNICE-FPGA
+- The MEGA65: https://mega65.org, and its tools (`m65`, `coretool`): https://files.mega65.org
+- MiSTer cores: https://github.com/MiSTer-devel
