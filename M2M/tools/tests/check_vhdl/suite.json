@@ -1,0 +1,18 @@
+[
+  {
+    "name": "check-vhdl",
+    "about": "check_vhdl.py finds each mistake in a small core and in its list of files, with nvc",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_check_vhdl.py nvc",
+    "timeout": 60
+  },
+  {
+    "name": "check-vhdl-ghdl",
+    "about": "check_vhdl.py finds each mistake in a small core and in its list of files, with GHDL",
+    "groups": ["long"],
+    "needs": ["ghdl"],
+    "run": "python3 test_check_vhdl.py ghdl",
+    "timeout": 120
+  }
+]

@@ -25,7 +25,9 @@ SOURCES = {
                          "   -- entity work.ghost\n"
                          "   i_filter : filter port map (clk => '0');\n"
                          "   i_buffer : bufg port map (o => open, i => '0');\n"
-                         "   i_blink  : component work.types.blink port map (clk => '0');\nend architecture;\n",
+                         "   i_blink  : component work.types.blink port map (clk => '0');\n"
+                         "   -- R3 has no audio.vhd\n"
+                         "   g_audio : if false generate\n      i_audio : entity work.audio;\n   end generate;\nend architecture;\n",
     "M2M/vhdl/types.vhd": "package types is\nend package types;\n",
     "M2M/vhdl/blink.vhd": "entity blink is\n   port (clk : in bit);\nend entity;\n",
     "M2M/vhdl/filter.v": "module filter(input clk);\nendmodule\n",
@@ -59,7 +61,7 @@ def entry(name):
     return FILE.format(path=path, type=kind)
 
 
-# (name, boards, old text, new text, what the message contains)
+# (name, boards or a file, old text, new text, what the message contains)
 CASES = (
     ("a file is missing in one project", "5", entry("M2M/vhdl/types.vhd"), "", "types.vhd is missing in CORE-R5.xpr"),
     ("a package is missing in all projects", BOARDS, entry("M2M/vhdl/types.vhd"), "", "no listed file contains types"),
@@ -81,12 +83,13 @@ CASES = (
     ("disabled", BOARDS, CORE, CORE + '          <Attr Name="UserDisabled" Val="1"/>\n', "Core.vhd is disabled"),
     ("wrong top unit", "5", 'Val="mega65_r5"', 'Val="mega65_r6"', "the top unit is mega65_r6"),
     ("damaged project", "6", "</Project>", "", "is damaged"),
+    ("the top of one board uses an entity that only other boards have", "M2M/vhdl/top_r3.vhd", "entity work.core", "entity work.audio",
+     "CORE-R3.xpr: no listed file contains audio"),
+    ("a line of the board list without a file", "boards.txt", "R4,R5,R6  M2M/vhdl/audio.vhd", "R4,R5,R6", "boards.txt:10: a line is the boards and one file"),
 )
 
 
 def write_projects(root):
-    """Write the files and return {path of a project: text}."""
-    projects = {}
     for board in BOARDS:
         entries = {"DesignSrcs": "", "Constrs": ""}
         for pattern, text in SOURCES.items():
@@ -96,13 +99,12 @@ def write_projects(root):
                 f.write(text.format(board) if "{" in text else text)
             if board != "3" or not name.endswith("audio.vhd"):
                 entries["Constrs" if name.endswith(".xdc") else "DesignSrcs"] += entry(name)
-        projects["CORE/CORE-R{0}.xpr".format(board)] = (
-            '<Project>\n  <FileSets>\n    <FileSet Name="sources_1" Type="DesignSrcs">\n' + entries["DesignSrcs"] +
-            '      <Config>\n        <Option Name="TopModule" Val="mega65_r' + board + '"/>\n      </Config>\n    </FileSet>\n'
-            '    <FileSet Name="constrs_1" Type="Constrs">\n' + entries["Constrs"] + "    </FileSet>\n  </FileSets>\n</Project>\n")
+        with open(os.path.join(root, "CORE/CORE-R{0}.xpr".format(board)), "w") as f:
+            f.write('<Project>\n  <FileSets>\n    <FileSet Name="sources_1" Type="DesignSrcs">\n' + entries["DesignSrcs"] +
+                    '      <Config>\n        <Option Name="TopModule" Val="mega65_r' + board + '"/>\n      </Config>\n    </FileSet>\n'
+                    '    <FileSet Name="constrs_1" Type="Constrs">\n' + entries["Constrs"] + "    </FileSet>\n  </FileSets>\n</Project>\n")
     with open(os.path.join(root, "boards.txt"), "w") as f:
         f.write(BOARD_LIST)
-    return projects
 
 
 def main():
@@ -110,13 +112,15 @@ def main():
     for name, boards, old, new, message in (("no mistake", "", "", "", None),) + CASES:
         root = tempfile.mkdtemp(prefix="m2m-test-xpr.")
         try:
+            write_projects(root)
+            paths = [boards] if "." in boards else ["CORE/CORE-R{0}.xpr".format(board) for board in boards]
             changes = 0
-            for path, text in write_projects(root).items():
-                if path[-5] in boards:
-                    changes += text.count(old)
-                    text = text.replace(old, new)
+            for path in paths:
+                with open(os.path.join(root, path)) as f:
+                    text = f.read()
+                changes += text.count(old)
                 with open(os.path.join(root, path), "w") as f:
-                    f.write(text)
+                    f.write(text.replace(old, new))
             result = subprocess.run([sys.executable, SCRIPT, os.path.join(root, "boards.txt"), "--root", root],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
         finally:
@@ -125,7 +129,7 @@ def main():
         if message is None:
             good = result.returncode == 0 and output.endswith("RESULT: PASS\n")
         else:
-            good = result.returncode == 1 and message in output and changes == len(boards)
+            good = result.returncode == 1 and message in output and changes == len(paths)
         print("{0} {1}: {2}".format("ok  " if good else "BAD ", name, output.splitlines()[-1]))
         if not good:
             failed.append(name)

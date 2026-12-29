@@ -4,12 +4,13 @@ put into a copy of this design.
 
     test_check.py [part of the name of a case]
 
-The design contains the legal constructs that are easy to misread: a signal that a component
-drives, aliases, functions and procedures in front of the "begin" of the architecture or of a
-process, a process without statements, generate statements that share the work for one signal,
-local signals with the same name, qualified expressions, an array of vectors, a generate statement
-that is on for some values of an index only, a vector with an initial value for the bits without a
-driver, and the different ways to write get_ports.
+The design contains the legal constructs that are easy to misread: a signal that is read only
+on the left of "<=" in a comparison, a signal that a component drives, aliases, functions and
+procedures in front of the "begin" of the architecture or of a process, a process without
+statements, generate statements that share the work for one signal, local signals with the same
+name, qualified expressions, an array of vectors, a generate statement that is on for some values
+of an index only, a vector with an initial value for the bits without a driver, and the different
+ways to write get_ports.
 
 Needs GHDL. The last line is "RESULT: PASS" or "RESULT: FAIL ...".
 
@@ -168,6 +169,9 @@ architecture synthesis of mega65_r3 is
    signal copied      : std_logic;
    signal toggle      : std_logic := '0';
    signal pair        : std_logic_vector(1 downto 0);
+   signal level       : std_logic_vector(1 downto 0);
+   signal low         : std_logic;
+   signal audio_reset : std_logic;
    signal pads        : std_logic_vector(1 downto 0);
    alias pad_low      : std_logic is pads(0);
    alias pad_high     : std_logic is pads(1);
@@ -266,9 +270,21 @@ architecture synthesis of mega65_r3 is
       end if;
    end process p_toggle;
 
+   -- Only a comparison reads this signal
+   level     <= main_data(1 downto 0);
+   audio_reset <= button;
+   p_level : process (clk_i)
+   begin
+      if rising_edge(clk_i) then
+         if level <= "01" and audio_reset = '0' then
+            low <= not low;
+         end if;
+      end if;
+   end process p_level;
+
    pair      <= std_logic_vector'('0' & toggle);
    pad_low   <= branch xor copied;
-   pad_high  <= main_led xor pair(0) xor pair(1) xor marks(0);
+   pad_high  <= main_led xor pair(0) xor pair(1) xor low xor marks(0);
 
    leds_o(0) <= '1' when counter <= x"3" else '0';
    leds_o(3 downto 1) <= pad_high & pad_low & '1';
@@ -306,6 +322,9 @@ STATIC = (
     ("port that does not exist", R6, "main_led_o    =>", "main_lamp_o   =>", "connects main_lamp_o"),
     ("output is open", R6, "main_led_o    => main_led", "main_led_o    => open", "nothing drives the signal main_led"),
     ("constant instead of a signal", R3, "main_ready_i  => main_ready", "main_ready_i  => '1'", "nothing reads the signal main_ready"),
+    # The reset of the audio output is the one signal that R3 may leave unread
+    ("a signal that R3 has no use for", R3, " and audio_reset = '0'", "", None),
+    ("the same signal on another board", R4, " and audio_reset = '0'", "", "nothing reads the signal audio_reset"),
     ("wrong board", R5, "G_BOARD       => \"MEGA65_R5\"\n      )\n      port map (\n         clk_i         => clk_i,\n         sda_io",
      "G_BOARD       => \"MEGA65_R4\"\n      )\n      port map (\n         clk_i         => clk_i,\n         sda_io", "G_BOARD of i_framework"),
     ("two floppy pins swapped", R6, "f_wdata_o     => f_wdata_o,\n         f_wgate_o     => F_WGATE_O",
@@ -347,11 +366,12 @@ STATIC = (
     ("wrong name in a list", "M2M/common.xdc", "[list Button_i sda_io]", "[list Button_i sdb_io]", "has no port sdb_io"),
     ("wrong name in quotes", XDC, "\"leds_o[1]\"", "\"led_o[1]\"", "has no port led_o[1]"),
 )
+# GHDL looks only at the board that the message names, because one board is enough and takes less time
 WITH_GHDL = (
     ("wrong width of a port", CO, "main_data_i   : in  std_logic_vector(7", "main_data_i   : in  std_logic_vector(6", "top_mega65-r3.vhd: GHDL"),
     ("wrong type of a signal", R4, "signal main_ready  : std_logic", "signal main_ready  : bit", "top_mega65-r4.vhd: GHDL"),
     ("wrong width of an assignment", R6, "leds_o(3 downto 1) <= pad_high & pad_low & '1'", "leds_o(3 downto 1) <= pad_high & pad_low", "top_mega65-r6.vhd: GHDL"),
-    ("wrong width inside of the framework", IN, "data_o   : out unsigned(7", "data_o   : out unsigned(8", "framework.vhd"),
+    ("wrong width inside of the framework", IN, "data_o   : out unsigned(7", "data_o   : out unsigned(8", "framework.vhd in top_mega65-r5.vhd: GHDL"),
 )
 
 
@@ -368,9 +388,10 @@ def write_design(root):
     return files
 
 
-def check(root, *options):
+def check(root, boards, *options):
     """Run check.py in this process, because starting Python for every case takes longer than the case."""
     del board_tops.errors[:]
+    board_tops.BOARDS = boards
     sys.argv[1:] = ["--root", root] + list(options)
     with contextlib.redirect_stdout(io.StringIO()) as output:
         status = board_tops.main()
@@ -379,6 +400,7 @@ def check(root, *options):
 
 def main():
     wanted = sys.argv[1] if len(sys.argv) > 1 else ""
+    all_boards = board_tops.BOARDS
     failed = []
     cases = [("the design without a mistake", None, None, None, None, True)]
     cases += [case + (False,) for case in STATIC] + [case + (True,) for case in WITH_GHDL]
@@ -395,7 +417,8 @@ def main():
                     continue
                 with open(os.path.join(root, path), "w") as f:
                     f.write(files[path].replace(old, new))
-            status, output = check(root, *([] if ghdl else ["--without-ghdl"]))
+            boards = [board for board in all_boards if ghdl and message and board in message] or all_boards
+            status, output = check(root, boards, *([] if ghdl else ["--without-ghdl"]))
         finally:
             shutil.rmtree(root)
         last = output.splitlines()[-1] if output else ""

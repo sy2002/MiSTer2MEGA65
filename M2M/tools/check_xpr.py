@@ -16,7 +16,9 @@ CORE/CORE-R*.xpr:
 - Design sources are used in synthesis, and no file is disabled by hand (UserDisabled).
 - The top unit is the one of the board.
 - Every package, entity and component that a listed VHDL file uses is in a listed file or in
-  the Xilinx libraries. This finds a new file that is missing in all projects.
+  the Xilinx libraries. This finds a new file that is missing in all projects. A file that all
+  boards share may also use an entity that only other boards have, because a generate statement
+  can switch it off.
 
 What it does not see: a file that only Verilog files use, and constraint or Tcl files that
 are missing in all projects. check_sources.py finds the missing Verilog files.
@@ -79,10 +81,12 @@ def read_board_list(path):
     """Return {file: boards}."""
     result = {}
     with open(path) as f:
-        for line in f:
+        for number, line in enumerate(f, 1):
             words = line.split("#")[0].split()
-            if words:
+            if len(words) == 2:
                 result[words[1]] = words[0].split(",")
+            elif words:
+                error("{0}:{1}: a line is the boards and one file".format(os.path.basename(path), number))
     return result
 
 
@@ -154,18 +158,19 @@ def units_of(source, root):
     return cache[path]
 
 
-def check_units(name, files, others, root, xilinx):
+def check_units(name, files, others, shared, root, xilinx):
     """Every unit that the VHDL files use is in one of the files.
 
-    A unit in a file that belongs to other boards is fine: a generate statement that is off
+    A file that all boards share may use a unit of the others: a generate statement that is off
     on this board uses it.
     """
     known = {"all"}                                     # "use work.all" names no unit
-    for source in list(files) + others:
+    for source in files:
         known |= units_of(source, root)[0]
+    elsewhere = set().union(*[units_of(source, root)[0] for source in others])
     for source in files:
         _, used, components = units_of(source, root)
-        for unit in sorted((used | components - xilinx) - known):
+        for unit in sorted((used | components - xilinx) - known - (elsewhere if source in shared else set())):
             error("{0}: no listed file contains {1}, which {2} uses".format(name, unit, source))
             known.add(unit)
 
@@ -195,14 +200,16 @@ def main():
     for path in sorted(glob.glob(os.path.join(root, "CORE", "CORE-R*.xpr"))):
         board = re.search(r"-(R\d+)\.xpr$", path).group(1)
         projects[board] = read_project(path, board, root)
-        if all(os.path.isfile(os.path.join(root, source)) for source in projects[board]):
-            others = [source for source, boards in boards_of.items() if board not in boards]
-            check_units(os.path.basename(path), projects[board], others, root, xilinx)
         print("{0}: {1} files".format(os.path.basename(path), len(projects[board])))
+    everything = set().union(*projects.values())
+    shared = everything.intersection(*projects.values())
+    for board, files in projects.items():
+        if all(os.path.isfile(os.path.join(root, source)) for source in files):
+            check_units("CORE-{0}.xpr".format(board), files, everything - set(files), shared, root, xilinx)
     if len(projects) < 2:
         error("there are fewer than two projects CORE/CORE-R*.xpr")
 
-    for source in sorted(set(boards_of).union(*projects.values())):
+    for source in sorted(everything | set(boards_of)):
         expected = [board for board in projects if board in boards_of.get(source, projects)]
         found = [board for board in projects if source in projects[board]]
         for board in expected:

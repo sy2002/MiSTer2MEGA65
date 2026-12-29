@@ -2,7 +2,10 @@
 # Checks the stub libraries: GHDL and nvc accept them, the behavioral models do what README.md says,
 # and the files of M2M that use Xilinx parts analyze against them.
 #
-# Uses GHDL and nvc ($GHDL and $NVC, or ghdl and nvc on the path). Runs for a few seconds.
+#    run.sh [ghdl|nvc]
+#
+# Without an argument the script uses every simulator that is there ($GHDL and $NVC, or ghdl and nvc
+# on the path). Runs for a few seconds.
 #
 # MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 
@@ -11,6 +14,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 ghdl=${GHDL:-ghdl}
 nvc=${NVC:-nvc}
+only=${1:-}
 work=$(mktemp -d "${TMPDIR:-/tmp}/m2m-stubs.XXXXXX") || exit 1
 trap 'rm -rf -- "$work"' EXIT
 
@@ -36,7 +40,7 @@ users=("$repo/M2M/QNICE/vhdl/tools.vhd" "$m2m/av_pipeline/video_modes_pkg.vhd" "
 # clock ratios for the FIFO: about the same speed, slow reader, slow writer
 ratios=("5000 5003" "5000 17100" "17100 5000")
 
-if command -v "$ghdl" > /dev/null; then
+if [ "$only" != nvc ] && command -v "$ghdl" > /dev/null; then
    cd "$work" && mkdir ghdl && cd ghdl || exit 1
    echo "GHDL"
    quiet "$ghdl" -a --std=08 --work=unisim "$here/unisim_vcomponents.vhd" || fail "GHDL: unisim"
@@ -57,7 +61,7 @@ if command -v "$ghdl" > /dev/null; then
    echo "   models: ok"
 fi
 
-if command -v "$nvc" > /dev/null; then
+if [ "$only" != ghdl ] && command -v "$nvc" > /dev/null; then
    cd "$work" && mkdir nvc && cd nvc || exit 1
    echo "nvc"
    quiet "$nvc" --std=2008 --work=unisim -a "$here/unisim_vcomponents.vhd" || fail "nvc: unisim"
@@ -77,5 +81,5 @@ if command -v "$nvc" > /dev/null; then
    echo "   models: ok"
 fi
 
-[ -d "$work/ghdl" ] || [ -d "$work/nvc" ] || fail "neither GHDL nor nvc found"
+[ -d "$work/ghdl" ] || [ -d "$work/nvc" ] || fail "no simulator found: ${only:-GHDL or nvc}"
 echo "RESULT: PASS"

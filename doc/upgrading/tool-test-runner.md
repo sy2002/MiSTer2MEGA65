@@ -71,7 +71,7 @@ A test of your own needs only an entry in a `suite.json` next to it, and it has 
 
 ## Test
 
-`python3 run_tests.py run-tests vhdl-stubs` tests the runner with small tests that fail, hang or print no result, and the stand-ins with GHDL, and with nvc if you have it. The testbed has no test of its own: `python3 run_tests.py menu-size` is a short test that uses it, if you have taken it over.
+`python3 run_tests.py run-tests vhdl-stubs vhdl-stubs-ghdl` tests the runner with small tests that fail, hang or print no result, and the stand-ins with nvc and with GHDL. The testbed has no test of its own: `python3 run_tests.py menu-size` is a short test that uses it, if you have taken it over.
 
 `python3 run_tests.py --list` shows all tests that the runner finds and the tools that are missing.
 

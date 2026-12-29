@@ -14,6 +14,8 @@ Use nvc if you can. With GHDL the check does not find a wrong width in an assign
 
 Every core. Run it before each synthesis.
 
+Some old files of MiSTer cores are not standard VHDL, for example `T65` and a few memories of the C64. Vivado reads them and the simulators do not. A core with such files can only list the files that do not depend on them, or elaborate only `config`.
+
 ## Does your core have it?
 
 ```
