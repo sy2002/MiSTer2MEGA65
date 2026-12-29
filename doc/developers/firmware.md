@@ -1,0 +1,626 @@
+# The firmware: QNICE and the Shell
+
+Inside every core that is made from this template runs a second computer. Its CPU is called QNICE, and its program is called the *Shell*: it draws the menu, shows the files of the SD card, mounts disk images, loads ROMs and saves the settings. Read this chapter when your core needs something that the Shell does not do by itself, for example a check of a file before it is loaded, a text of your own in a menu line, or a job that runs in the background. It explains the CPU, the way from power-on to the main loop, the places where your core hooks in, the limits that a growing firmware runs into, and how to test and debug firmware without a MEGA65 and with one.
+
+## Why there is a second CPU
+
+On MiSTer, a core sits next to an ARM processor that runs Linux. Linux reads the SD card, shows the menu and feeds disk images to the core. The MEGA65 has an FPGA and no ARM. So the template puts a small 16-bit computer into the FPGA, next to the machine that you port, and gives it a firmware that does the work of Linux.
+
+```
+                      +-------------------------------------------+
+  SD cards <--------->|  QNICE, 50 MHz                            |
+  serial port <------>|  ROM: Monitor and Shell                   |
+  MEGA65 keyboard --->|  RAM, registers, a window into one device |
+                      +---------+-----------------------+---------+
+                                |                       |
+                                v                       v
+             +--------------------------+  +---------------------------+
+             | M2M/                     |  | your core (CORE/)         |
+             |   the screen of the menu |  |   menu bits: the settings |
+             |   config.vhd: the texts  |  |   ROMs, drive buffers     |
+             |   HyperRAM, string ROM   |  |   reset, pause            |
+             +--------------------------+  +---------------------------+
+```
+
+The machine in your core does not know that QNICE exists. It sees the results: a menu bit changes, a disk image appears in a buffer, the reset line goes low.
+
+The firmware consists of three parts, and all of them end up in one ROM. The *Monitor* is the operating system of QNICE: it has the routines for strings, numbers, the serial port, the SD card and its FAT32 file system. The *Shell* is in `M2M/rom/` and is the same for every machine. The part of your core is in `CORE/m2m-rom/`, and it is short: in the demo core it is little more than a list of routines that do nothing.
+
+## QNICE in ten minutes
+
+The firmware is written in the assembler language of QNICE. If you know the 6502 or the 68000, most of it feels familiar. Bernd Ulmann designed the instruction set, and [QNICE-FPGA](https://github.com/sy2002/QNICE-FPGA) is the computer around it, which the template contains as the submodule `M2M/QNICE`. Its slides in `M2M/QNICE/doc/intro/qnice_intro.pdf` describe the CPU completely.
+
+**Everything is 16 bits wide.** A memory cell is a word of 16 bits, and an address counts words. There are no bytes: a character of a string takes a whole word, and a file of 100 bytes takes 100 words in memory. The address space has 65,536 words:
+
+```
+ 0x0000 +-----------------------------------+
+        | Monitor and its libraries         |  ROM, 28,672 words,
+        | Shell (M2M/rom)                   |  m2m-rom.rom,
+        | part of the core (CORE/m2m-rom)   |  made by make_rom.sh
+        | END_OF_ROM, then free             |
+ 0x7000 +-----------------------------------+
+        | window into one device,           |  M2M$RAMROM_DATA
+        | 4,096 words                       |
+ 0x8000 +-----------------------------------+
+        | variables                         |  RAM
+   HEAP | menu heap                         |
+        | heap of the file browser          |
+        | free                              |
+        | general stack                     |  both stacks grow towards
+        | stack of the file browser         |  lower addresses
+ 0xFEE0 | variables of the Monitor          |
+ 0xFF00 +-----------------------------------+
+        | registers: serial port, SD card,  |
+        | cycle counter, keyboard, menu     |
+        | bits, M2M$CSR, device selection   |
+ 0xFFFF +-----------------------------------+
+```
+
+`M2M$CSR` in the last block is the control register of the template: its bits hold your machine in reset, pause it, show the menu and connect the keyboard.
+
+**Registers.** There are 16 registers of 16 bits, and all of them can hold data or an address. The lower eight are special: they are a window into a larger set of registers.
+
+```
+ R0 to R7     a window into 64 banks of eight registers;
+              INCRB moves the window to the next bank, DECRB moves it back
+ R8 to R12    the same for everybody: parameters and results
+ R13 = SP     stack pointer, the stack grows towards lower addresses
+ R14 = SR     status register: the flags in the lower half,
+              the number of the current bank in the upper half
+ R15 = PC     program counter
+```
+
+**Register banks replace push and pop.** A routine starts with `INCRB` and gets eight fresh registers. It ends with `DECRB`, and the caller has its own R0 to R7 back. R8 to R12 are not part of a bank, so they carry the parameters in and the results out:
+
+```
+ caller, bank 5                                   ROUTINE, bank 6
+ R0..R7: its own data     RSUB ROUTINE, 1 ------> INCRB
+ R8 = parameter                                   R0..R7: free to use
+                                                  R8 = result
+ R0..R7: unchanged   <--------------------------- DECRB, RET
+```
+
+`SYSCALL(enter, 1)` does more: it saves R8 to R12 in one bank and moves on to a second one, and `SYSCALL(leave, 1)` brings them back. A routine between these two lines can change every register without disturbing its caller. It costs two banks instead of one, and the number of banks is limited ([Memory: what can run full](#memory-what-can-run-full)). A result that has to survive `leave` goes over the stack: push it before `leave`, pop it into R8 after it.
+
+**Instructions** read from left to right: `MOVE R0, R1` copies R0 into R1. The others are `ADD`, `ADDC`, `SUB`, `SUBC`, `SHL`, `SHR`, `SWAP`, `NOT`, `AND`, `OR`, `XOR`, `CMP`, a few control instructions such as `INCRB` and `HALT`, and four jumps: `RBRA` (jump) and `RSUB` (call a subroutine) with a relative address, `ABRA` and `ASUB` with an absolute one. Every jump names a condition. `RBRA LOOP, !Z` jumps if the zero flag is not set, `RSUB ROUTINE, 1` always calls. The macro `RET` returns.
+
+**Operands** come in four forms: `R1` is the register, `@R1` the memory cell whose address is in R1, `@R1++` the same with R1 incremented afterwards, and `@--R1` with R1 decremented before. So `MOVE R0, @--SP` pushes R0, and `MOVE @SP++, R0` pops it. A constant is written as it is: `MOVE 0x1234, R0`.
+
+**The Monitor** offers its routines through a jump table at the start of the ROM. `SYSCALL(puts, 1)` prints the string at R8 on the serial port, `SYSCALL(strcpy, 1)` copies a string, `SYSCALL(f32_fopen, 1)` opens a file. The table is at the beginning of `M2M/rom/monitor/qmon_m2m.asm`. Behind it are libraries for strings (`strlen`, `strcmp`, `strstr`, `str2upper`), memory (`memcpy`, `memset`), numbers (`mulu`, `divu32`, `h2dstr` for a number as decimal text), the serial port (`puts`, `puthex`, `crlf`) and files (`f32_fopen`, `f32_fread`, `f32_fseek`, `f32_fwrite`). They are in `M2M/QNICE/monitor/`, one file each, and the comment above each routine names its registers.
+
+**The flags, and two traps for programmers of other CPUs.** Z says that the result was 0, C is the carry, N is bit 15 of the result, V is the overflow, and X says that the result was `0xFFFF`, or holds the bit that `SHR` has shifted out. The first trap: `CMP A, B` sets N if A is greater than B as unsigned numbers and V if A is greater than B as signed numbers. N does not mean "negative" there. The second trap: a shift does not fill with zeros: `SHL` fills with the X flag and `SHR` with the carry flag. This is why the source has `AND 0xFFFD, SR` (clear X) in front of many `SHL` and `AND 0xFFFB, SR` (clear the carry) in front of many `SHR`.
+
+## Devices and windows
+
+QNICE has 65,536 addresses, and the ROM and the RAM take most of them. The rest of the FPGA has much more to offer: the RAMs of your machine, the HyperRAM with its 8 MB, the screen of the menu, all texts of `config.vhd`. So QNICE looks at one of these *devices* at a time, through a window of 4,096 words at `0x7000`. Two registers choose what the window shows:
+
+| Register | Address | Meaning |
+| --- | --- | --- |
+| `M2M$RAMROM_DEV` | `0xFFF4` | the number of the device |
+| `M2M$RAMROM_4KWIN` | `0xFFF5` | which block of 4,096 words of this device |
+
+After that, a read of `0x7000 + n` is a read of word `n` of this block, and a write is a write. `M2M$RAMROM_DATA` is the name of the address `0x7000`.
+
+The numbers below `0x0100` belong to `M2M/`:
+
+| Device | Name in the firmware | What it is |
+| --- | --- | --- |
+| `0x0000`, `0x0001` | `M2M$VRAM_DATA`, `M2M$VRAM_ATTR` | the characters and the colors of the menu screen |
+| `0x0002` | `M2M$CONFIG` | the constants of `CORE/vhdl/config.vhd`; the window number says which one |
+| `0x0003` | `M2M$ASCAL_PPHASE` | the filter coefficients of the HDMI scaler |
+| `0x0004` | `M2M$HYPERRAM` | the whole HyperRAM |
+| `0x0005`, `0x0006` | | the I2C bus and the real-time clock. `sysdef.asm` has the name `M2M$SDRAM` for `0x0005`: do not use it |
+| `0x0007` | `M2M$STRROM` | the string ROM, see [below](#the-string-rom) |
+| `0x00FF` | `M2M$SYS_INFO` | facts about the hardware: the lists of drives and ROMs from `globals.vhd`, the size of the screen, the video timing of the core, the board |
+
+**The numbers from `0x0100` on are yours.** Define a constant `C_DEV_<name>` in `CORE/vhdl/globals.vhd` and connect the device in the process `core_specific_devices` of `CORE/vhdl/mega65.vhd`. The firmware gets the number under the name `DEV_<name>`, because `make_rom.sh` reads the constants ([How the firmware is built](#how-the-firmware-is-built)). A device that does not exist answers `0xEEEE`.
+
+The list of the numbers exists twice: for the firmware in `M2M/rom/sysdef.asm`, for the hardware in `M2M/vhdl/qnice_wrapper.vhd` (the devices) and `M2M/vhdl/QNICE/qnice.vhd` (the registers from `0xFFE0` on). Nothing compares the two. If you change a number on one side, change it on the other side as well.
+
+**A read.** These lines of the Shell print the name of the core on the serial port. The name is the constant `CORENAME` in `config.vhd`:
+
+```
+                MOVE    M2M$RAMROM_DEV, R8     ; R8: address of the device register
+                MOVE    M2M$CONFIG, @R8        ; device 0x0002: config.vhd
+                MOVE    M2M$RAMROM_4KWIN, R8   ; R8: address of the window register
+                MOVE    M2M$CFG_CORENAME, @R8  ; window 0x0200: CORENAME
+                MOVE    M2M$RAMROM_DATA, R8    ; R8: 0x7000, the first character
+                SYSCALL(puts, 1)
+```
+
+`puts` does not know that the string comes from a device. It reads one address after the other, and the address decoder at the end of `config.vhd` answers each of them with a character.
+
+**A device of a core.** The C64 core can use the floppy drive inside the MEGA65 as a 1581, and a line of its menu shows what the drive is doing: "8:Internal 1581 Reading". The state of the drive is in the hardware, the menu is in the firmware, so the core has a device for it, number `0x0108`. In `C64MEGA65: CORE/vhdl/mega65.vhd` it takes four lines:
+
+```vhdl
+when C_DEV_C64_PHYS1581 =>
+   phys_diag_ce               <= qnice_dev_ce_i;
+   phys_diag_we               <= qnice_dev_we_i;
+   qnice_dev_data_o           <= phys_diag_data;
+```
+
+Behind these signals is a list of registers. Word 4 has a bit for "the motor runs", "a sector is being read" and so on. The firmware fetches it like this:
+
+```
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    P1581_DIAG_DEV, @R0     ; 0x0108
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    0, @R0
+                MOVE    M2M$RAMROM_DATA, R0
+                ADD     P1581_RM_CTRL, R0       ; word 4
+                MOVE    @R0, R8
+```
+
+This is the pattern for every exchange between your machine and the firmware: a small device with a few registers, and a routine that looks at it now and then ([`HANDLE_CORE_IO`](#handle_core_io-a-job-in-the-background)). [Memory](memory.md) shows a whole RAM as a device.
+
+Three things to know:
+
+- There is only one selection. If your routine selects a device and then calls something else that also selects one, the window shows something else afterwards. `SAVE_DEVSEL` and `RESTORE_DEVSEL` (`M2M/rom/tools.asm`) keep the selection in two words of memory whose address you give in R8. After a call of `HANDLE_IO`, the routine that serves the drives (see the next section), select your device again.
+- A device answers on the falling edge of the QNICE clock. QNICE puts out an address on one rising edge and takes the answer on the next one, so the memory has to work in the middle. [Clocks and resets](clocks-and-resets.md#memories-that-qnice-shares-with-the-core) explains the generic of the RAM blocks that does it.
+- A register that your machine reads is a clock domain crossing. QNICE runs at 50 MHz and your machine at its own speed. The same chapter names the block for each kind of signal.
+
+## From power-on to the main loop
+
+QNICE starts at address 0, where the jump table of the Monitor begins. Its first entry does not start the Monitor. It jumps to `INIT_FIRMWARE` in `M2M/rom/main.asm`, and from there the way goes on:
+
+```
+ INIT_FIRMWARE (main.asm)       register bank 0, stack pointer
+   |
+ START_FIRMWARE (m2m-rom.asm)   the first routine that belongs to your core
+   |
+ START_SHELL (shell.asm)
+   |  log the name of the core, start the 2 s timer for the SD card
+   |  prepare the file handles, the file browser and its stack
+   |  SCR$INIT, FRAME_FULLSCR    the size of the screen, an empty frame
+   |  VD_INIT, CRTROM_INIT       the lists of drives and ROMs of globals.vhd
+   |  KEYB$INIT, SC$INIT, RMB$INIT   keyboard, shortcuts, remembered files
+   |  HELP_MENU_INIT             check the menu, read the settings file,
+   |                             write the menu bits
+   |  CRTROM_AUTOLOAD            load the ROMs that the machine needs
+   |  RP_SYSTEM_START            set up the scaler. If RESET_KEEP is false,
+   |                             the reset ends here
+   |  SHOW_WELCOME               the welcome screen, until Space or Run/Stop
+   |  PREP_START                 callback: last preparations of your core
+   |  START_CONNECT              wait 333 ms, end the reset if RESET_KEEP is
+   |                             true, connect keyboard and joysticks
+   |  RMB$RESTORE                mount and load the remembered files
+   v
+ MAIN_LOOP  <-------------------------------------------------------+
+   HANDLE_IO                     drives, SD card, HANDLE_CORE_IO    |
+   KEYB$SCAN, KEYB$GETKEY        the next new key                   |
+   CHECK_DEBUG                   the key combination for debugging  |
+   SC$MAIN                       keyboard shortcuts, messages       |
+   HELP_MENU                     the menu key: run the menu         |
+   LOG_COREINFO                  once, 2.5 s after the start        |
+   -----------------------------------------------------------------+
+```
+
+**The order is a part of the design.** Your machine is in reset from power-on, because bit 0 of the control register `M2M$CSR` starts as 1. While it is, the Shell reads the settings and loads the ROMs. So the machine finds its ROM and the right settings when it takes its first step. A machine that started before would run without its ROM, or start with PAL and change to NTSC a moment later.
+
+**When the reset ends** is a decision of your core. It is the constant `RESET_KEEP` in `CORE/vhdl/config.vhd`:
+
+| `RESET_KEEP` | The machine starts | What this means for `PREP_START` |
+| --- | --- | --- |
+| `true`, as in the demo core | in `START_CONNECT`, when the user has left the welcome screen and `PREP_START` has run | the machine is still in reset, so the callback can prepare what the machine looks at when it starts |
+| `false` | in `RP_SYSTEM_START`, after `RESET_COUNTER` rounds of a short loop | the machine is already running behind the welcome screen. What it reads only at its start comes too late here |
+
+`RESET_COUNTER` in the same file is the length of that loop, and it decides something only when `RESET_KEEP` is false. With `true` the machine waits for the user and for `START_CONNECT`, whatever the counter says. The C64 core and the Amiga core have no welcome screen, and their machines start in `RP_SYSTEM_START`. In the C64 core, `PREP_START` loads the filter for HDMI, which may change at any time. [Clocks and resets](clocks-and-resets.md) follows the reset line itself.
+
+**There are no interrupts.** Whenever the Shell waits for a key, it calls `HANDLE_IO` again and again: in the main loop, in the menu, in the file browser, on a help page, in a window with a warning. `HANDLE_IO` is the heartbeat of the firmware. In each call it
+
+1. looks whether the other SD card slot has become the active one,
+2. calls `HANDLE_CORE_IO`, the time slice of your core,
+3. gives each virtual drive the block that it asked for, or takes the block that it wants to write,
+4. writes a small piece of changed data back to the SD card, for one drive at a time.
+
+Because of this, a drive works while the user moves through the menu. It also means that **a routine that takes long stops every drive.** While the Shell copies a file into memory or reads a folder with a thousand entries, no drive gets an answer, and a machine that was loading from disk waits. If you write a loop that waits for something, call `HANDLE_IO` in it.
+
+Two kinds of waiting in the Shell are exceptions. When the SD card cannot be read, the message "Press Return to retry" waits without calling `HANDLE_IO`. And some fixed pauses only count (`WAIT333MS`, `WAIT1SEC` and `WAIT_FOR_SD` in `tools.asm`): a third of a second when the user closes the menu, one second when the file browser sees another card, and up to two seconds before the first access to the card after power-on. A machine that gives up on its drive after a shorter time notices them.
+
+**Measure time with the clock and not with a loop.** How long a round of the main loop takes depends on what the drives are doing. The registers `IO$CYC_LO`, `IO$CYC_MID` and `IO$CYC_HI` are a counter of the 50 MHz clock. The middle one counts 763 times per second, which fits most purposes:
+
+```
+                MOVE    IO$CYC_MID, R0
+                MOVE    @R0, R1                 ; R1: now
+                SUB     @R2, R1                 ; R2: address of the start time
+                CMP     763, R1                 ; is 763 greater than R1?
+                RBRA    NOT_YET, N              ; yes: less than one second
+```
+
+The subtraction is right even when the counter has started again at 0 in the meantime, as long as the time is shorter than 85 seconds.
+
+### The modules of the Shell
+
+All files are in `M2M/rom/`. The first four are the ones that you will open most.
+
+| File | What is in it |
+| --- | --- |
+| `shell.asm` | `START_SHELL`, `MAIN_LOOP`, mounting and loading (`HANDLE_MOUNTING`, `LOAD_IMAGE`), `HANDLE_IO` with the reads, writes and the write-back of the drives, `FATAL` |
+| `sysdef.asm` | the registers, bits, device numbers and constants of the template |
+| `tools.asm` | routines for your core: read and change a setting, check a file extension, load filters, print to the log |
+| `shell_vars.asm` | the variables of the Shell; each module has a file `*_vars.asm` of its own |
+| `options.asm` | the menu as the user knows it: opening it, the settings file, what happens when a line is selected |
+| `menu.asm`, `menu_struct.asm`, `optm_deps.asm` | the menu engine: drawing, moving, submenus, lines that depend on others |
+| `selectfile.asm`, `dirbrowse.asm`, `llist.asm` | the file browser: keys and drawing, reading a folder, the sorted list |
+| `vdrives.asm` | the registers of the virtual drives |
+| `crts-and-roms.asm` | loading ROMs and cartridges, at the start and from the menu |
+| `shortcuts.asm` | the machinery behind the shortcut keys: menu actions without a visible menu, short messages |
+| `warnings.asm`, `remember.asm` | warning windows; the files that the core mounts again after a restart |
+| `whs.asm` | welcome screen and help pages |
+| `keyboard.asm`, `screen.asm` | the keys with their repeat; printing, frames, scrolling |
+| `gencfg.asm`, `filters.asm` | the settings of `config.vhd` for reset, pause and the scaler; the filters that the scaler starts with |
+| `coreinfo.asm`, `strings.asm`, `strrom.asm` | the routines that write the log; the texts of all messages, also those of the log; the string ROM |
+| `main.asm`, `monitor/` | the way from reset to `START_FIRMWARE`; the files of the Monitor that the template changes |
+
+## The callbacks of the core
+
+The Shell does not know which machine it serves. Everything that is special about your machine reaches it in two ways: as data in `CORE/vhdl/config.vhd` and `CORE/vhdl/globals.vhd`, and through *callbacks*. A callback is a routine with a fixed name in `CORE/m2m-rom/m2m-rom.asm` that the Shell calls at a fixed moment. In the demo core most of them only say "nothing special".
+
+| Callback | The Shell calls it | Input | Output |
+| --- | --- | --- | --- |
+| `START_FIRMWARE` | once, right after the start of QNICE | | jumps to `START_SHELL` |
+| `PREP_START` | once, before keyboard and joysticks reach the machine | | `R8` 0, or a message; `R9` an error code |
+| `HANDLE_CORE_IO` | in every call of `HANDLE_IO`, all the time | | |
+| `OSM_SEL_PRE` | when the user selects a menu line, before the Shell acts | `R8` menu group, `R9` item, `R10` key | `R8` 0, `OSM_SEL_CANCEL`, or a message; `R9` an error code |
+| `OSM_SEL_POST` | the same, after the Shell has acted | the same | `R8` 0, or a message; `R9` an error code |
+| `SUBMENU_SUMMARY` | when the menu draws the line of a submenu that contains `%s` | `R8` the line, `R9` and `R10` its place in the list of groups | `R8` 0, or a new line |
+| `FILTER_FILES` | for every entry of a folder | `R8` name in capital letters, `R9` 1 for a folder, `R10` context, `R11` menu group | `R8` 0 to show it |
+| `PREP_LOAD_IMAGE` | when the user has picked a file, before it is loaded | `R8` file handle, `R9` context, `R10` menu group | `R8` 0 and `R9` the image type, or `R8` an error code and `R9` a message |
+| `UNLOAD_CRTROM` | Space on the line of a loaded ROM or cartridge | `R8` number of the ROM | carry flag 1 if you handled it |
+| `CUSTOM_MSG` | when the Shell needs a text that fits your machine | `R8` situation, `R9` context | `R8` 0, or a message |
+| `SC_KEY` | F9 to F14 while the menu is closed | `R8` 0 for F9 to 5 for F14 | carry flag 1 to repeat while the key is held |
+| `RMB_SLOT` | whenever it works with a file that the core remembers over a restart, see [the on-screen menu](menu.md) | `R8` number of the slot | `R8` 0 for a virtual drive, 1 for a ROM or cartridge; `R9` its number; `R10` the menu line of its switch; `R11` 1 if the device is there now; `R12` 1, 2 or 3: when its turn comes at the start |
+| `RMB_SLOT_TEXT` | when such a file cannot be mounted or loaded again | `R8` number of the slot; `R9` which text: 0 the title of the window, 1 the words for the file and for what the core does with it (`disk image and\n mounts`), 2 why `PREP_LOAD_IMAGE` refused it | none. Print the text with `SCR$PRINTSTR` |
+
+"Context" is one of two constants of `sysdef.asm`: `CTX_MOUNT_DISKIMG` while the user looks for a disk image, `CTX_LOAD_ROM` while he looks for a ROM or a cartridge. The *menu group* is the number that a menu line has in `OPTM_GROUPS` of `config.vhd`. A *message* is the address of a string.
+
+Four rules hold for all callbacks that return:
+
+- **Leave every register as it was, except the ones in the column "Output".** The Shell keeps its own data in R0 to R7 of its bank and expects to find it. `INCRB` at the start and `DECRB` at the end protect R0 to R7 and nothing else. If you change one of R8 to R12 that is not an output, save it yourself, or use `SYSCALL(enter, 1)` and `SYSCALL(leave, 1)`, which protect all of them. A `FILTER_FILES` that loads R9 for `M2M$CHK_EXT` is such a case.
+- **Leave through one exit.** A path that forgets its `DECRB` shifts the registers of everybody who is waiting for this call to return.
+- **Return quickly.** No drive is served while your code runs.
+- **Use names for menu lines and groups.** `OSM_<name>` is the number of a line, `OPTM_G_<name>` the number of a group, and both come from the VHDL ([How the firmware is built](#how-the-firmware-is-built)). A number that you type in is wrong as soon as somebody inserts a line.
+
+The assembler reads the source several times, so the Shell can call a routine that is defined further down. The order of the `#include` lines does not matter for that.
+
+### `START_FIRMWARE` and `PREP_START`: before the machine runs
+
+`START_FIRMWARE` is the entry of your part of the firmware. In the demo core it has one line, `RBRA START_SHELL, 1`. If your core has variables, set them here, in front of the jump. Do not count on zeros: a long press of the reset button starts the firmware again, and the RAM keeps what was in it. The Amiga core calls four such routines here. `PREP_START` would be too late for a variable that `HANDLE_CORE_IO` uses, because the first `HANDLE_IO` already runs while the welcome screen is shown.
+
+`PREP_START` comes when the settings and the ROMs are loaded. Use it for what depends on them: the C64, the Amiga and the Game Boy core load the HDMI filter that the user has saved. If something is missing without which the machine cannot run, return a message in R8. The Shell then shows it as a fatal error and stops.
+
+### `HANDLE_CORE_IO`: a job in the background
+
+This is the time slice of your core. The Shell calls it in every pass of its main loop and of all its waiting loops, whether the menu is open or not. The C64 core keeps the status line of the internal floppy drive up to date with it. The Amiga core writes the tracks that the machine has changed back to the SD card.
+
+The two show how such a routine is built:
+
+- Look at the clock first. The C64 core compares `IO$CYC_MID` with the value of its last visit and returns at once if it is too early. It looks at its device about 95 times per second.
+- Do one small step per call. The Shell itself is the model: it writes back 100 bytes of a disk image per call (`VD_ITERATION_SIZE` in `config.vhd`) and leaves the rest for the next calls.
+- Never write to a card that may be another one. The user can change the card at the back, or choose the other slot with F1 or F3 in the file browser, and an old file handle then writes to the same place on the other card and destroys what it finds there. So check in every call that `SD_CHANGED` is 0, and that the active slot (the bit `M2M$CSR_SD_ACTIVE` of `M2M$CSR`) is the one that you stored when you opened the file. **If one of the two is wrong, even once, give up the file handle and the device handle behind it, and never write through them again.** The file browser sets `SD_CHANGED` back to 0 when it reads the new card, so both signs look right again, and the old handles are still wrong. [Drives and loading](drives.md#recipes) has the complete rule under "When a file may still be written".
+
+You may change the device selection. All registers have to stay as they are, so use `SYSCALL(enter, 1)` and `SYSCALL(leave, 1)`.
+
+A short text inside a menu line can change while the menu is open: `OPTM_LIVE_TEXT` replaces a fixed number of characters. Check first that `OPTM_FOREGROUND` is 1, which means that the menu is on the screen. [The on-screen menu](menu.md) has the details.
+
+### `OSM_SEL_PRE` and `OSM_SEL_POST`: when the user selects a line
+
+Most of the behavior that is special about a core is here. The Shell calls `OSM_SEL_PRE` before it acts on a selection, while the hardware still has the old setting, and `OSM_SEL_POST` afterwards, when your core sees the new one. [The on-screen menu](menu.md#the-callbacks-around-a-selection) shows the complete order, the values in R8 to R10, and the selections that call neither of the two. The line "Close Menu" calls both, with the group `OPTM_CLOSE`.
+
+`OSM_SEL_POST` is the place for actions that need the new setting. The C64 core resets the machine here after a change of the Kernal, and loads the tables of a new HDMI filter. The routine compares R8 with `OPTM_G_<name>` for each group that it cares about and leaves the others alone.
+
+`OSM_SEL_PRE` is the place for everything that has to happen before, and for a "no", as described in [Refusing a selection](menu.md#refusing-a-selection). The C64 core refuses with `OSM_SEL_CANCEL` when the user leaves a warning window. When the user loads a cartridge while the real expansion port is selected, it switches to "Simulate cartridge" first, with `M2M$FORCE_MENU`.
+
+Any other value than 0 in R8 is the address of a message, and the Shell stops with a fatal error. So clear R8 and R9 on every normal exit. A forgotten group number in R8 stops the Shell and prints whatever is in memory at this address.
+
+[Clocks and resets](clocks-and-resets.md#how-long-a-reset-has-to-be) has the routine that resets the machine from the firmware.
+
+### `SUBMENU_SUMMARY`: the text of a submenu line
+
+A line such as `HDMI: %s` opens a submenu, and the menu replaces `%s` with the selected item of the first group inside: "HDMI: 720p 50 Hz 16:9". If you want another text, build the complete line in memory of your own and return its address in R8. The C64 core shows three groups in one line, "Model: PAL C128 2x": the machine, the turbo mode and its speed. Return 0 for all other lines. The menu draws the line right after the callback returns, so one buffer is enough for all submenus. [The on-screen menu](menu.md#the-text-behind-s) says how you recognize the line and how long the text may be.
+
+### `FILTER_FILES`, `PREP_LOAD_IMAGE`, `CUSTOM_MSG`: choosing a file
+
+`FILTER_FILES` decides which files the user sees. Show the folders, or he cannot open them, and compare the end of the name with `M2M$CHK_EXT`. The Game Boy core shows files that end in `.GB`, and those that end in `.GBC` only while the Game Boy Color is selected. The Shell calls this routine once for each entry when it reads a folder, and it keeps the result. So when a setting changes what should be visible, the list has to go: the Game Boy core calls `FB_RE_INIT` in `OSM_SEL_POST` after a change of the machine, and the browser starts anew the next time.
+
+`PREP_LOAD_IMAGE` looks at the file itself. The size is in the file handle:
+
+```
+                MOVE    R8, R0                  ; R0: file handle
+                MOVE    R0, R1
+                ADD     FAT32$FDH_SIZE_LO, R1
+                MOVE    @R1, R1                 ; R1: file size, low word
+                MOVE    R0, R2
+                ADD     FAT32$FDH_SIZE_HI, R2
+                MOVE    @R2, R2                 ; R2: file size, high word
+```
+
+To look into the file, move to a position with `SYSCALL(f32_fseek, 1)` and read bytes with `SYSCALL(f32_fread, 1)`. The Game Boy core reads the type of the cartridge from its header this way. Go back to the first byte before you return: the Shell copies the file from the position where you leave it.
+
+To refuse a file, return an error code in R8 and the address of a message in R9. **The Shell writes the frame around your message, so the message must not repeat it.** The user sees `Error code: 0001`, then your message, then `Press SPACE to continue.`
+
+Start the message with `\n\n` and end it with `\n`. Then two empty lines follow the error code, one empty line stands in front of the prompt, and the user reads "Press SPACE to continue." once and not twice. This is a message of the C64 core:
+
+```
+WRN_CRT_TOO_BIG .ASCII_P "\n\nThis .crt file is too large: it does not\n"
+                .ASCII_W "fit into the simulated cartridge memory.\n"
+```
+
+`.ASCII_P` is a string without an end, `.ASCII_W` one with a zero word at its end, so the two lines are one text. [Drives and loading](drives.md) explains what has to be checked for a disk image and why this callback runs twice there.
+
+`CUSTOM_MSG` replaces texts of the Shell that are too general. There is one situation, `CMSG_BROWSENOTHING`: the folder has nothing to show after the filter. The C64 core says that it needs D64 or D81 files and where to put them. The Shell adds its line about Space here, too. End your text with `\n\n`.
+
+### `UNLOAD_CRTROM` and `SC_KEY`
+
+Space on the line of a loaded cartridge means "pull it out". Only your core knows what this does to the machine, so the Shell asks `UNLOAD_CRTROM`. The demo core clears the carry flag, which means that Space opens the file browser like Return. [Drives and loading](drives.md#unloading-with-space) shows what a core does that can unload.
+
+`SC_KEY` gets the keys F9 to F14 while the menu is closed. It is in a file of its own, `CORE/m2m-rom/shortcut_keys.asm`, with a table that has one entry per key. In the demo core F9 opens the file browser for "Drive X", F10 mounts the next disk image of the same folder, and F11 switches "HDMI: Zoom-in" and shows a short message. The file is the smallest complete example of code that reads a setting, changes it, saves it and talks to the user. Your machine sees these keys, too: [Inputs](inputs.md) shows how to hide them.
+
+### What the Shell offers to your core
+
+| Routine | Input, output | What it does |
+| --- | --- | --- |
+| `M2M$GET_SETTING` | `R8` menu line; returns `R9` | reads a menu bit |
+| `M2M$SET_SETTING` | `R8` menu line, `R9` value | writes a menu bit. It changes one bit and nothing else: not the open menu, not the other items of the group, not the settings file |
+| `M2M$FORCE_MENU` | `R8` menu line, `R9` value | the same for a callback while the menu is open: the menu on the screen follows, and the old item of the group is switched off |
+| `OPTM_LIVE_TEXT` | `R8` menu line, `R9` first character, `R10` text, `R11` length | changes a part of a menu line while the menu is open |
+| `M2M$CHK_EXT` | `R8` name, `R9` extension; returns the carry flag | does the name end like this? Both in capital letters |
+| `M2M$RPL_S` | `R8` text with `%s`, `R9` target, `R10` replacement, `R11` maximum length | fills in `%s` and shortens the result with `...` |
+| `M2M$LOAD_POLYPHASE` | `R8`, `R9` two tables | loads a pair of filters into the HDMI scaler, see [Video](video.md) |
+| `FB_RE_INIT` | | the file browser forgets its list and starts again in the folder `DIR_START` |
+| `CRTROM_CSR_R`, `CRTROM_CSR_W` | `R8` device, `R9` register, `R10` value | read and write the status registers of a ROM device |
+| `SC$PRESS` | `R8` menu group; returns `R8` 1 if it worked | selects a line of the main menu without showing the menu, with all callbacks |
+| `SC$SESSION` | `R8` address of a routine, `R9` its input; returns `R8` | runs a routine that needs the data of the menu while the menu is closed |
+| `VD_NEXT_DISK` | `R8` drive; returns `R8` 0 and `R9` the file name, or `R8` the reason why not | mounts the next disk image of the folder. Run it with `SC$SESSION` |
+| `SC$TOAST`, `SC$TOAST2` | `R8`, `R9` texts | shows one line for a second while the machine runs |
+| `SC$SAVE_LATER` | | saves the settings about three seconds after the last change |
+| `LOG_STR`, `SYSCALL(puts, 1)`, `SYSCALL(puthex, 1)` | `R8` text or number | write to the serial port |
+| `SAVE_DEVSEL`, `RESTORE_DEVSEL` | `R8` address of two words | keep and restore the device selection |
+| `FATAL` | `R8` message, `R9` error code | shows the message and stops. It never returns |
+
+Two of these need care. `M2M$FORCE_MENU` works on the data of the open menu, so do not call it in `PREP_START`, when no menu was ever open: use `M2M$SET_SETTING` there. And never use it to switch off an item of a group: the Shell stops with a fatal error, because then nothing would be selected. Select another item instead.
+
+## How the firmware is built
+
+`CORE/m2m-rom/m2m-rom.asm` is the top file. It includes `M2M/rom/main.asm`, which brings the Monitor, and `M2M/rom/shell.asm`, which brings the Shell. Then come your callbacks, your constants and texts, the label `END_OF_ROM`, and behind it the variables. `CORE/m2m-rom/make_rom.sh` turns this into `m2m-rom.rom`, which Vivado puts into the ROM of QNICE. The script takes a few seconds, and Vivado calls it before every synthesis. Run it yourself after each change, because it finds most mistakes long before Vivado does. [Building](building.md) has the commands, the files that it writes, and what stops it.
+
+**Numbers come from the VHDL.** Before it assembles anything, the script reads the constants of your core and writes them into files that the firmware includes. So the numbers exist in one place only:
+
+| In the VHDL | In the firmware | Example from the demo core |
+| --- | --- | --- |
+| `C_MENU_<name>` in `mega65.vhd`: the number of a menu line | `OSM_<name>` | `OSM_HDMI_ZOOM` |
+| `OPTM_G_<name>` in `config.vhd`: a menu group | `OPTM_G_<name>` | `OPTM_G_Drive_X` |
+| `C_DEV_<name>` in `globals.vhd`: a device | `DEV_<name>` | `DEV_DEMO_VD` |
+| `C_VDNUM` and the numbers of ROMs in `globals.vhd` | `VDRIVES_MAX`, `CRTROM_MAN_MAX`, `CRTROM_AUT_MAX`, and one file handle for each | |
+
+Write each of these constants on a line of its own with a plain number. For the menu lines, the groups and the devices the script stops if it cannot read one. For the numbers in the last row it takes the first word behind `:=` without a check, so `2 + 1` becomes 2.
+
+### Traps of the assembler
+
+The assembler is small and trusts you. Before it sees a source, the preprocessor of the C compiler runs over it and handles `#include`, `#define` and `#ifdef`. Most of the traps come from these two facts.
+
+- **No apostrophe and no single double quote in a comment.** The preprocessor takes it for the beginning of a text and prints a warning for the line. A hundred harmless warnings hide the one that matters. Write "the stack of the caller" and not "the caller's stack".
+- **A carry does not survive an address calculation.** A 32-bit addition takes `ADD` for the low words and `ADDC` for the high words. If the address of the high word is calculated in between, that `ADD` overwrites the carry, and the result is wrong as soon as a number passes 65,535. A test with a small file does not notice. `python3 M2M/tools/check_firmware.py` finds such places.
+- **A variable has to stand behind `END_OF_ROM`.** `.BLOCK 1` reserves a word where it stands. In front of the line `.ORG 0x8000` this is a word of ROM: a write to it is lost, and nobody complains. `make_rom.sh` stops if something that belongs into the ROM stands behind `END_OF_ROM`, but it cannot see the opposite.
+- **`\n` is two characters.** In a string of the assembler it becomes a carriage return and a line feed. In `config.vhd` it stays a backslash and the letter n. `SCR$PRINTSTR` and `LOG_STR` understand both. `SYSCALL(puts, 1)` understands only the first and writes a visible `\n` for the second, so print a text of `config.vhd` with `LOG_STR`. `strlen` counts two in both cases.
+- **`<` and `>` look different on the screen.** `SCR$PRINTSTR` prints them as the arrows that the file browser puts around the names of folders.
+
+## The string ROM
+
+A character takes a whole word of the firmware ROM, and the messages of the Shell are long. So most of them are not in this ROM. They are in a block RAM of their own, the *string ROM*: device `M2M$STRROM`, 16,384 characters of 8 bits.
+
+In the source, two comment lines mark the strings that go there:
+
+```
+;STRROM_BEGIN
+ERR_MOUNT       .ASCII_W "Error: Cannot mount SD card!\nError code: "
+ERR_MOUNT_RET   .ASCII_W "\n\nPress Return to retry"
+;STRROM_END
+```
+
+During the build, `M2M/tools/asm_strrom.sh` takes the lines between the markers out of the firmware and places the strings in the string ROM. For each label it leaves one word in the firmware: the position of the string. These words form a table. In a build of the C64 core it looks like this:
+
+```
+ firmware ROM, the table                 string ROM, device 0x0007
+ address  content                        position  characters
+ 0x15C8   0x1C31   ERR_MOUNT      ---->  0x1C31    Error: Cannot mount SD card!...
+ 0x15C9   0x1C5C   ERR_MOUNT_RET  ---->  0x1C5C    ...Press Return to retry
+```
+
+So `MOVE ERR_MOUNT, R8` loads `0x15C8`. This is the address of a word that holds a number, and not the address of the text. Such a label is called a *handle*. `STRROM$OPEN` turns a handle into a pointer: it reads the position `0x1C31`, selects the string ROM with window 1, and returns `0x7C31`. `STRROM$CLOSE` selects again what was selected before. The two belong together, because the old selection waits on the stack.
+
+These routines do this by themselves and take handles as well as ordinary addresses: `SYSCALL(puts, 1)`, `LOG_STR`, `SCR$PRINTSTR`, `SCR$PRINTSTRXY` and `FATAL`. A callback may return a handle as its message.
+
+Everything else needs the real characters: `strlen`, `strcpy`, `strcmp` and the other string routines, `M2M$CHK_EXT`, `M2M$RPL_S`, `OPTM_LIVE_TEXT`, and every loop that reads a text with `@R8`. The rule is short: **a text that is only printed goes between the markers. A text that is compared, copied, measured or changed stays outside.** File extensions such as `.D64` stay outside.
+
+If you break the rule, the firmware assembles without a message and prints garbage or compares wrongly. The test `strrom_test.py` in `M2M/rom/tests/` follows every handle to the routine that gets it. Run it after each change of a text.
+
+Between the markers only labels, `.ASCII_W`, `.ASCII_P`, comments and empty lines are allowed, the last string has to end with `.ASCII_W`, a line has at most 200 characters, and a backslash may not stand in front of another backslash or of a double quote. The build stops if one of these is broken. The string ROM exists only in a firmware that is built for the ROM. In a firmware that runs in RAM ([below](#firmware-in-ram)) and in the test programs, the markers are plain comments, and every string is an ordinary one.
+
+## Memory: what can run full
+
+A core grows: more menu lines, more texts, a callback that does more. The firmware has eight limits, and they fail in very different ways. Some stop the build. Some stop the machine with a message. Some only destroy data, and the symptom shows up minutes later in another place. So the third column of this table is the important one: it says who tells you.
+
+| What | Size | Who notices when it is full |
+| --- | --- | --- |
+| Firmware ROM | 28,672 words | **the build**: `make_rom.sh` stops |
+| String ROM | 16,384 characters | **the build**: `make_rom.sh` stops |
+| Menu heap | `MENU_HEAP_SIZE` | **the Shell**, when the menu opens for the first time: a fatal error |
+| Heap of the file browser | `HEAP_SIZE` | **the Shell**: a warning, and the user sees only a part of the folder |
+| Register banks | 64 | **a test**: `bank-depth`. The hardware says nothing |
+| General stack | `STACK_SIZE - B_STACK_SIZE` | **a test**: `stack_room_test.py`. The hardware says nothing |
+| Stack of the file browser | `B_STACK_SIZE` | **a test**, the same one. The Shell notices only one special case |
+| The RAM as a whole | `0x8000` to `0xFEDF` | **a test**, the same one. The assembler does not check it, the log of the Shell shows the free words |
+
+The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. They are yours to change.
+
+**Why the emulator does not show the silent ones.** The QNICE emulator has 256 register banks where the FPGA has 64. And a firmware test runs one part of the Shell alone, with a stack that is nearly empty. So a firmware can pass every test that runs it and still overflow on the MEGA65. The two tests in the table work in another way: they read the sources and the listing, and calculate.
+
+### The ROMs
+
+The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints the size after each build, for example `Shell ROM: 26457/28672 words.`
+
+When it gets tight, look for texts first. Move them between the markers of the string ROM. Filters for the HDMI scaler are the next large pieces: each table has 256 words. The C64 core keeps three of them in a block RAM of its own, which the firmware reads as a device.
+
+### The menu heap
+
+When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: file names and the items that a submenu line shows. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take about 700 of 1,024 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
+
+If the heap is too small, the Shell stops with `Heap corruption: Hint: MENU_HEAP_SIZE` or `Heap corruption: Hint: OPTM_HEAP_SIZE`. In both cases `MENU_HEAP_SIZE` is the constant to raise, because the second heap is what is left of the first. The error code is the number of missing words. Take the same number of words away from `HEAP_SIZE`, since both share the same RAM. [The on-screen menu](menu.md) shows how to calculate the need before the first start.
+
+### Register banks
+
+Each `INCRB` on a chain of calls takes one bank, each `SYSCALL(enter, 1)` two. Bank 63 is the last one. A chain that goes deeper starts again at bank 0, and there are the registers of the main loop and of the routines that it called first. They come back with wrong numbers in their registers, long after the call that did the damage. If a firmware behaves strangely on the MEGA65 and correctly in the emulator, look here first.
+
+The chains are longer than one expects. This is the deepest one that the test finds in the demo core: a shortcut key that is held down opens the file browser through an invisible menu, and the file browser goes deep into the FAT32 library.
+
+```
+ main loop > SC$MAIN > _SC_REP_TICK > SC_KEY > SC$PRESS > SC$SESSION
+   > HELP_MENU > SC$IN_SESSION > SC_NEXT_IN > SC$PRESS_IN > OPTM_RUN
+   > OPTM_CB_SEL > HANDLE_MOUNTING > SELECT_FILE > DIRBROWSE_READ
+   > FAT32$CD > ... > MTH$MULU                           bank 41 of 63
+```
+
+The suite `bank-depth` calculates this from the sources in about a second:
+
+```
+python3 run_tests.py bank-depth
+python3 M2M/rom/tests/bankdepth_test.py --report
+```
+
+It fails when fewer than 8 banks are left. The second command shows the deepest chains call by call. Your callbacks are part of the calculation: a deep `HANDLE_CORE_IO` counts at every place where the Shell waits. Two things to know when you extend the firmware:
+
+- A routine that does not have to save R8 to R12 needs `INCRB` and `DECRB` only. This is one bank instead of two.
+- A call through a register, for example with a table of routines, is invisible in the source. The test fails at such a call and asks you to add its targets to the table `INDIRECT` in `bankdepth_test.py`. It then counts every target at every place. So it can name a chain that never happens, like the one above, in which `SC$PRESS` never runs `SC_NEXT_IN`. That is the safe side.
+
+### The general stack
+
+Most of the firmware uses one stack for return addresses and for data that does not fit into registers. It lies between the heap of the file browser and the stack of the file browser. If it grows too far, it runs over the end of the heap. Nothing happens at first, because the end of this heap is in use only while the user looks at a large folder. Then the list of this folder is broken, or the values on the stack are.
+
+Two things need a lot of room. The menu takes one word per line, for as long as it is open. And the FAT32 library takes much more than one would think: when it opens a file, it puts a copy of the name, a directory entry and the parts of the long file name on the stack. For a name of 255 characters, the longest that FAT32 allows, two chains of calls matter:
+
+- A file that is loaded from the menu takes 823 words, plus one word per menu line. In the C64 core with its 339 lines this is the deepest chain, with 1,162 words.
+- At the start, the Shell goes back to the folder of a remembered file. This takes 927 words, whatever the size of the menu. So for a menu of up to about 100 lines, as in the demo core, this is the number that counts.
+
+`stack_room_test.py` in `M2M/rom/tests/` calculates both from the number of menu lines and the sizes in `m2m-rom.asm`, and it fails when fewer than 64 words are left. It knows only the chains that exist in the Shell. If a callback of your own opens a file or puts a buffer on the stack, add its words to the calculation, or use a variable instead of the stack.
+
+### The stack of the file browser
+
+The file browser has a stack of its own, because it has to remember something between two visits: the position of the cursor in every folder on the way down. When the user opens the browser again, he is where he was. At the end of each visit the Shell checks how many words these positions take and stops with `Stack overflow: Hint: B_STACK_SIZE` if there are too many. This is the special case of the table. How deep the stack was in between, nobody checks.
+
+The deepest moment is a folder whose name has 255 characters: 807 words. The same test wants 64 words more than that. Below this stack lies the beginning of the general stack with the return addresses of the main loop. If they are overwritten, the Shell starts again from the beginning when the menu closes.
+
+### The layout of the RAM
+
+The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. A new variable moves both heaps up. The stacks stay where they are, because they begin at the fixed address `0xFEE0`. The words come out of the free part first, and when that is used up, the heap of the file browser reaches into the general stack. So if you add a buffer of 200 words, take 200 words off `HEAP_SIZE`. The file browser loses a few entries of a very large folder: an entry takes the length of its name and a few words more, so 28,000 words are enough for about a thousand files.
+
+On the MEGA65 the Shell writes the numbers into the log when the menu opens for the first time. Behind each of these texts stands a number of words:
+
+```
+Maximum available QNICE memory:       from HEAP to 0xFEDF
+  Used as general heap:               HEAP_SIZE
+  Used as menu heap:                  MENU_HEAP_SIZE
+  Used as stack:                      STACK_SIZE
+    Used as general stack:            STACK_SIZE - B_STACK_SIZE
+    Used as browser stack:            B_STACK_SIZE
+  Free QNICE memory:                  what is left
+Free space in QNICE ROM:              28,672 minus the size of the firmware
+```
+
+If "Free QNICE memory" is a number above 60,000, it is negative: the layout is too large by the rest to 65,536. Ask your user for these lines after every larger change of the firmware.
+
+## The file browser
+
+`SELECT_FILE` in `M2M/rom/selectfile.asm` runs the browser, and it runs only on behalf of a menu line that mounts a disk or loads a file. What a core has to know about it:
+
+**It works with a copy of the folder.** `DIRBROWSE_READ` reads all entries of a folder into the heap and asks `FILTER_FILES` for each of them. Hidden files and the entry `.` do not appear. Then the list is sorted once: folders first, then files, without regard to upper and lower case. Folders are stored with brackets around their names, as in `<GAMES>`, and `FILTER_FILES` gets them like this. If the heap is full, the user sees a warning and the part of the list that did fit.
+
+**It starts where the user left it.** The browser keeps the folder and the cursor as long as the same menu line opens it. Another line starts again in the folder `DIR_START` of `config.vhd`, because its filter shows other files. If this folder does not exist on the card, the browser starts in the root folder.
+
+**A name can have 255 characters.** The browser cuts it at the edge of its window. In your callbacks it has its full length, so do not copy a name into a buffer that is smaller. The stack of the browser is laid out for this length ([The stack of the file browser](#the-stack-of-the-file-browser)).
+
+**Numbers are sorted as numbers only if the whole name is a number.** The folder `9` comes before the folder `10`. But `10.d64` comes before `9.d64`, because these names are compared character by character. Users who number their disks write `09.d64`.
+
+**The cursor repeats by the clock.** A held cursor key repeats, and in the browser the repeat becomes faster after a while, so that a folder with a thousand files can be crossed in a reasonable time. The intervals are two tables in `M2M/rom/keyboard.asm`, measured with the cycle counter, so a busy drive does not slow the cursor down.
+
+## The SD card
+
+The FAT32 library is a part of the Monitor, and its limits are the limits of your core:
+
+- The card needs a partition table, and the Shell always takes the first partition. It has to be FAT32. exFAT, the format of most cards above 32 GB when you buy them, does not work.
+- Many cards are not ready right after power-on. The Shell waits until two seconds have passed since its start before it touches the card (`WAIT_FOR_SD`).
+- The library overwrites bytes of a file that exists and does nothing else: no new file, no other length. [Drives and loading](drives.md#what-the-fat32-library-can-do) shows what follows from this for disk images and settings, and [its recipes](drives.md#recipes) name the changes of a card that nobody notices.
+
+## Debugging the firmware
+
+### The serial log
+
+With a JTAG adapter, the MEGA65 has a serial port on your computer: 115,200 baud, 8-N-1. The Shell writes a log to it from its first instruction on, also when there is no picture: the name of the core, what happens with the settings file, which ROMs were loaded, the memory numbers from above, each mount, the measured size and timing of the picture. Your own messages get there with `SYSCALL(puts, 1)` and `SYSCALL(puthex, 1)`. A message in `HANDLE_CORE_IO` that comes in every call floods the log, and the port is slow enough to stop the drives, so print only when something changes.
+
+A fatal error appears on the screen and in the log, with an error code, and ends with "Core stopped. Please reset the machine." Only the Shell stops. If the error comes before the reset has ended (a mistake in the menu, a missing ROM, with `RESET_KEEP` true also a message of `PREP_START`), the machine has never started. If it comes later, the machine runs on, without its drives and its menu.
+
+Many messages begin with the file that has to be changed, for example `config.vhd: The submenus in OPTM_GROUPS are not balanced`. If the message ends with `Item index = error code.`, the code is the number of the menu line, counted from 0 and written in hexadecimal. In other messages it means something else: when the menu heap is too small, it is the number of missing words. [Debugging](debugging.md) says how to connect the terminal and what the lines of the log mean when a new core does not start.
+
+### The Monitor
+
+The Monitor is a small command line that shows and changes everything that QNICE can reach, while the machine runs on. Hold Run/Stop and Cursor Up and press the menu key, which is Help unless your core has chosen another one. This works only while no menu, file browser, help page or welcome screen is open. The Shell stops, and so do the drives, because nobody serves them. [Debugging](debugging.md#the-monitor-looking-into-the-running-machine) shows the way back, the commands, and how to look into a device of your core.
+
+To look at a variable of the firmware, find its address in the label list at the end of `CORE/m2m-rom/m2m-rom.lis`. To write a larger piece of memory, type `M` `L`, paste pairs of address and value into the terminal, and press CTRL-E. `M2M/tools/bin2qnice.py` turns a binary file into such pairs.
+
+### Firmware in RAM
+
+A new firmware normally needs a new bitstream, and that takes a long time. While you work on the firmware, load it into the RAM of a running MEGA65 instead:
+
+1. In `CORE/vhdl/globals.vhd`, set `QNICE_FIRMWARE` to `QNICE_FIRMWARE_MONITOR` and build a bitstream once. QNICE now starts the plain Monitor and waits on the serial port.
+2. In `CORE/m2m-rom/m2m-rom.asm`, comment out the line `#define RELEASE` and run `make_rom.sh`. The firmware is now made for the address `0x8000`, and the last line of the script begins with `Firmware for RAM:`.
+3. In the Monitor, type `M` `L`, paste the content of `m2m-rom.out` into the terminal, press CTRL-E, and start it with `C` `R` and the address `8000`. Or copy the file to the SD card and use `F` `R`.
+
+This firmware is not quite the real one. All strings are inside of it, the heap of the file browser is small, and it runs without the features that need much memory, such as the remembered files. Put both lines back when you are done.
+
+### Tests without a MEGA65
+
+The QNICE emulator runs one part of the Shell on your computer, and a script checks what it prints. The tests are in `M2M/rom/tests/`, and [the README there](../../M2M/rom/tests/README.md) shows how to write one for your own routine. The emulator does not know the devices of the template, so whatever goes wrong between the firmware and the hardware stays invisible there. [Testing](testing.md#a-firmware-test-in-the-emulator) explains such a test with an example.
+
+The full-system simulation closes this gap. It runs the complete firmware on the simulated VHDL of QNICE, with a script that presses keys and a file that plays the SD card. The real CPU executes the real ROM, so a register bank that overflows or a stack that is too small shows up as it would on the MEGA65. It is slow: a second of the MEGA65 takes several minutes. Use it for a change of a long call chain, of the start-up or of the mount code, and the emulator for everything else.
+
+## Things that break easily
+
+The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the-core), the rules for texts in [The string ROM](#the-string-rom), and the rules for variables in [Traps of the assembler](#traps-of-the-assembler) and [The layout of the RAM](#the-layout-of-the-ram). These come on top:
+
+- After a call of `HANDLE_IO`, or of anything that prints, select your device again. The window shows what was selected last, and the read from the wrong device gives a value without any error.
+- R8 decides whether the machine lives. `PREP_START`, `OSM_SEL_PRE` and `OSM_SEL_POST` return 0 in R8 when all is well. Every other value is taken for a message or for a cancel.
+- Use `OR` and `AND` for `M2M$CSR`. The register holds the reset, the pause, the menu overlay, the connection of keyboard and joysticks, and the choice of the SD card. A `MOVE` into it changes all of them.
+- Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm` and `shell_fh_ptrs.asm` are overwritten by the next build.
+- `M2M/QNICE` is a submodule. A change in there is lost with the next clone unless you fork the repository. The template keeps its own versions of three files of the Monitor in `M2M/rom/monitor/` for this reason, and `M2M/vhdl/QNICE/` does the same for the VHDL.
+
+## How to test a change
+
+Everything here runs without a MEGA65. The suites of the firmware take from less than a second to some seconds each.
+
+| You changed | Run | What it checks |
+| --- | --- | --- |
+| any `.asm` file | `( cd CORE/m2m-rom && ./make_rom.sh )`, then `python3 run_tests.py make-rom bank-depth firmware-carry` | it assembles and fits, the calls do not nest too deep, no carry is lost |
+| a text, or where it is used | `python3 M2M/rom/tests/strrom_test.py`, which builds the firmware first | every handle reaches a routine that understands it |
+| a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 M2M/rom/tests/stack_room_test.py`, which reads the listing | the layout of the RAM, both stacks |
+| `START_SHELL`, `gencfg.asm` | `python3 run_tests.py system-start menu-start` | the reset, keyboard and joysticks at the start, the checks of the menu |
+| `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io` | the SD card, the call of the core, the requests of several drives |
+| `PREP_LOAD_IMAGE`, mounting, loading | `python3 run_tests.py load-image mounting next-disk` | the file, the image type, all errors on the way, the next disk of a folder |
+| `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
+| `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
+| the file browser | `python3 run_tests.py llist dirbrowse` | reading and sorting |
+| an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
+| the menu engine | see [the on-screen menu](menu.md) | |
+| anything, before a commit | `python3 run_tests.py gate` | all suites that every change should pass |
+
+`python3 run_tests.py --list` shows every suite with its folder. If your callback does more than compare a few numbers, write a test for it: a small program that calls it with the values that the Shell would give, and a script that checks R8 and R9.
+
+What none of these tests shows: how the firmware works with a real SD card, how it looks on the screen, and whether it is fast enough for the drives of your machine. For that you need the MEGA65 and the serial log.
+
+## Where to read next
+
+- [The on-screen menu](menu.md): the menu as data, and what the menu engine can do.
+- [Drives and loading](drives.md): what happens between a file and your machine.
+- [Clocks and resets](clocks-and-resets.md): what the reset bit of the firmware reaches.
+- [Memory](memory.md): block RAM and HyperRAM as devices of QNICE.
+- [Building](building.md), [Testing](testing.md) and [Debugging](debugging.md).
+- The files to open first are `CORE/m2m-rom/m2m-rom.asm` with the contract of each callback, the first 200 lines of `M2M/rom/shell.asm`, `M2M/rom/tools.asm` and `M2M/rom/sysdef.asm`.
