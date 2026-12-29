@@ -1,0 +1,8 @@
+{
+  "name": "reset-tops",
+  "about": "A reset by the firmware is a soft reset of the core on all boards",
+  "groups": ["gate"],
+  "needs": [],
+  "run": "python3 tops_test.py",
+  "timeout": 30
+}

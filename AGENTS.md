@@ -238,10 +238,10 @@ Declared in `CORE/vhdl/mega65.vhd:21-219`. One generic `G_BOARD : string`
 - **Reset semantics.** `reset_manager.vhd`: a short reset-button press = **core-only** reset;
   a **long press (≥1500 ms)** = full M2M reset (power LED turns blue during the long reset).
   The final reset OR-ing happens **in the board top, not the framework** (identical R3–R6),
-  e.g. `top_mega65-r3.vhd:728-730`:
-  `main_reset_m2m_i = m2m-reset OR qnice-reset OR core-clock-not-locked`;
-  `main_reset_core_i = core-reset OR qnice-reset`. QNICE can command a reset (its CSR default
-  `x"0839"` deliberately **holds the core in reset at power-on** to avoid reset "flicker" that
+  see the port map of `CORE` in `top_mega65-r3.vhd`:
+  `main_reset_m2m_i = m2m-reset OR core-clock-not-locked`;
+  `main_reset_core_i = core-reset OR qnice-reset`. QNICE can command a soft reset (its CSR default
+  `x"0839"` deliberately **holds the core in this reset at power-on** to avoid reset "flicker" that
   crashes some cores — `qnice.vhd:95-119`). **HyperRAM reset is intentionally coupled to the
   core reset** (`clk_m2m.vhd:183-186`) so the Avalon arbiter/ascal state stays coherent across
   a burst — do not decouple it.

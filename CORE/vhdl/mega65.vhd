@@ -115,9 +115,11 @@ port (
    main_clk_o              : out std_logic;              -- CORE's 54 MHz clock
    main_rst_o              : out std_logic;              -- CORE's reset, synchronized
 
-   -- M2M's reset manager provides 2 signals:
-   --    m2m:   Reset the whole machine: Core and Framework
-   --    core:  Only reset the core
+   -- There are 2 resets:
+   --    m2m:   Hard reset, the framework resets as well: after power-on until the clocks are stable, and when
+   --           the reset button is held for 1.5 seconds
+   --    core:  Soft reset of the core only: any press of the reset button, and the bit M2M$CSR_RESET of the
+   --           firmware. The bit is set after power-on, and the Shell clears it when it is ready.
    main_reset_m2m_i        : in  std_logic;
    main_reset_core_i       : in  std_logic;
 

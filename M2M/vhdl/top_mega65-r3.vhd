@@ -745,7 +745,9 @@ begin
          -- M2M's reset manager provides 2 signals:
          --    m2m:   Reset the whole machine: Core and Framework
          --    core:  Only reset the core
-         main_reset_m2m_i        => main_reset_m2m  or main_qnice_reset or main_rst,
+         -- A reset by the firmware (main_qnice_reset, M2M$CSR_RESET) is a soft reset, like a short press of the
+         -- reset button. Do not add it to main_reset_m2m_i: a core may unmount disks or drop a cartridge there.
+         main_reset_m2m_i        => main_reset_m2m  or main_rst,
          main_reset_core_i       => main_reset_core or main_qnice_reset,
          main_pause_core_i       => main_qnice_pause,
 
