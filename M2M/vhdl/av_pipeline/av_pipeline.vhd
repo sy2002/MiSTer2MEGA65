@@ -30,7 +30,9 @@ entity av_pipeline is
       -- Optional analog VGA Standard-mode sync reshaping.
       G_VGA_STD_SYNC          : vga_sync_reshaper_cfg_t := C_VGA_SYNC_RESHAPER_OFF;
       -- Optional digital HDMI output fitting.
-      G_HDMI_VIEW             : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY
+      G_HDMI_VIEW             : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY;
+      -- The two windows of the zoomed-in view.
+      G_ZOOM_WINDOWS          : zoom_windows_t
    );
    port (
       -- From CORE
@@ -71,6 +73,7 @@ entity av_pipeline is
       qnice_poly_a_i          : in  std_logic_vector( 9 downto 0);
       qnice_poly_wr_i         : in  std_logic;
       qnice_ascal_mode_i      : in  std_logic_vector( 4 downto 0);
+      qnice_zoom_window_i     : in  std_logic := '0';
 
       -- To QNICE
       qnice_hdmax_o           : out std_logic_vector(11 downto 0);
@@ -161,6 +164,7 @@ signal video_retro15kHz       : std_logic;
 signal video_scandoubler      : std_logic;
 signal video_csync            : std_logic;
 signal video_zoom_crop        : std_logic;
+signal video_zoom_window      : std_logic;
 
 signal video_crop_ce          : std_logic;
 signal video_crop_red         : std_logic_vector(7 downto 0);
@@ -531,8 +535,29 @@ begin
       hdmi_view_size <= (others => '0');
    end generate gen_legacy_view_size;
 
+   -- The same for the zoomed-in view: with two equal windows there is nothing to select.
+   gen_zoom_window : if G_ZOOM_WINDOWS(0) /= G_ZOOM_WINDOWS(1) generate
+      i_qnice2video_zoom_window: xpm_cdc_array_single
+         generic map (
+            WIDTH => 1
+         )
+         port map (
+            src_clk     => qnice_clk_i,
+            src_in(0)   => qnice_zoom_window_i,
+            dest_clk    => video_clk_i,
+            dest_out(0) => video_zoom_window
+         ); -- i_qnice2video_zoom_window
+   end generate gen_zoom_window;
+
+   gen_one_zoom_window : if G_ZOOM_WINDOWS(0) = G_ZOOM_WINDOWS(1) generate
+      video_zoom_window <= '0';
+   end generate gen_one_zoom_window;
+
 
    i_crop : entity work.crop
+      generic map (
+         G_WINDOWS         => G_ZOOM_WINDOWS
+      )
       port map (
          video_clk_i       => video_clk_i,
          video_rst_i       => video_rst_i,
@@ -545,6 +570,7 @@ begin
          video_hblank_i    => video_hblank_i,
          video_vblank_i    => video_vblank_i,
          video_crop_mode_i => video_zoom_crop,
+         video_window_i    => video_zoom_window,
          video_ce_o        => video_crop_ce,
          video_red_o       => video_crop_red,
          video_green_o     => video_crop_green,

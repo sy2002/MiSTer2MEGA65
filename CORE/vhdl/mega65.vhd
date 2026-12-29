@@ -45,6 +45,7 @@ port (
    qnice_ascal_triplebuf_o : out std_logic;
    qnice_retro15kHz_o      : out std_logic;              -- 0 = normal frequency, 1 = retro 15 kHz frequency
    qnice_csync_o           : out std_logic;              -- 0 = normal HS/VS, 1 = Composite Sync  
+   qnice_zoom_window_o     : out std_logic := '0';       -- selects one of the two HDMI_ZOOM_WINDOWS in globals.vhd
 
    -- Flip joystick ports
    qnice_flip_joyports_o   : out std_logic;
@@ -425,6 +426,7 @@ begin
    qnice_audio_filter_o       <= qnice_osm_control_i(C_MENU_IMPROVE_AUDIO);   -- 0 = raw audio, 1 = use filters from globals.vhd
    qnice_zoom_crop_o          <= qnice_osm_control_i(C_MENU_HDMI_ZOOM);       -- 0 = no zoom/crop
    qnice_hdmi_view_size_o     <= (others => '0');                             -- use the first cropped-view size
+   qnice_zoom_window_o        <= '0';                                         -- use the first window of HDMI_ZOOM_WINDOWS
    
    -- These two signals are often used as a pair (i.e. both '1'), particularly when
    -- you want to run old analog cathode ray tube monitors or TVs (via SCART)

@@ -475,6 +475,21 @@ package video_modes_pkg is
       CROPPED_SIZES => C_HDMI_VIEW_SIZES_FULL
    );
 
+   --------------------------------------------------------
+   -- The window of the zoomed-in view
+   --------------------------------------------------------
+
+   -- The part of the core's picture that is left while qnice_zoom_crop_o is high.
+   -- CORE/vhdl/globals.vhd explains how to find the numbers.
+   type zoom_window_t is record
+      LEFT   : natural;    -- pixels that are cut off at the left
+      TOP    : natural;    -- lines that are cut off at the top
+      WIDTH  : positive;   -- pixels that are left
+      HEIGHT : positive;   -- lines that are left
+   end record zoom_window_t;
+
+   type zoom_windows_t is array(0 to 1) of zoom_window_t;
+
    -- Intended for elaboration-time use. The returned coordinates are
    -- inclusive as required by ascal's hmin/hmax/vmin/vmax inputs.
    pure function make_hdmi_output_rect (

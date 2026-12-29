@@ -85,6 +85,23 @@ constant VGA_STD_SYNC         : vga_sync_reshaper_cfg_t := C_VGA_SYNC_RESHAPER_O
 --        3 => C_HDMI_SCALE_FULL));
 constant HDMI_VIEW            : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY;
 
+-- The window of "Zoom-in": the part of the core's picture that HDMI shows while qnice_zoom_crop_o is
+-- high. It cuts off borders that waste space on a wide display. The numbers count the pixels and lines
+-- of the picture that the core sends to M2M (video_ce_o), not the ones of the scandoubled picture.
+--    LEFT    pixels that are cut off at the left
+--    TOP     lines that are cut off at the top. Add 1 if your core ends the vertical blanking earlier
+--            than the horizontal blanking of the first visible line.
+--    WIDTH   pixels that are left
+--    HEIGHT  lines that are left
+-- @PORT-TODO: the numbers fit a C64 in PAL (320 x 200 pixels with 14 pixels of border at the sides and
+-- 4 lines at the top and at the bottom). Replace them by the ones of your core.
+--
+-- qnice_zoom_window_o selects one of the two windows, for example for a machine that has one position of
+-- the picture in PAL and another one in NTSC. A core with one window writes the same numbers twice.
+constant HDMI_ZOOM_WINDOWS    : zoom_windows_t := (
+   0 => (LEFT => 19, TOP => 31, WIDTH => 348, HEIGHT => 208),
+   1 => (LEFT => 19, TOP => 31, WIDTH => 348, HEIGHT => 208));
+
 --    FONT_*  size of one OSM character
 constant FONT_FILE            : string  := "../font/Anikki-16x16-m2m.rom";
 constant FONT_DX              : natural := 16;

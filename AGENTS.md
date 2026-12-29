@@ -198,7 +198,7 @@ Declared in `CORE/vhdl/mega65.vhd:21-219`. One generic `G_BOARD : string`
   the 256-bit OSM state `qnice_osm_control_i`, `qnice_gp_reg_i`, and the QNICE MMIO device
   bus (`qnice_dev_{id,addr,data}_i`, `_ce_i`, `_we_i`). Core provides the AV-*mode* config
   outputs (`qnice_dvi_o`, `qnice_video_mode_o`, `qnice_scandoubler_o`, `qnice_audio_mute/filter_o`,
-  `qnice_zoom_crop_o`, `qnice_hdmi_view_size_o`,
+  `qnice_zoom_crop_o`, `qnice_zoom_window_o`, `qnice_hdmi_view_size_o`,
   `qnice_ascal_{mode,polyphase,triplebuf}_o`, `qnice_retro15kHz_o`,
   `qnice_csync_o`, `qnice_flip_joyports_o`) plus device reply `qnice_dev_data_o`/`_wait_o`.
   Conventions: default reply is `x"EEEE"` (`mega65.vhd:451`); **core device IDs must be
@@ -507,8 +507,8 @@ friendly to:
 1. **`clk.vhd`** — set the MMCM to your core's real clock(s); add `CLKOUTn` + BUFG +
    `xpm_cdc_async_rst` per extra clock.
 2. **`globals.vhd`** — set `CORE_CLK_SPEED` (= step 1, exact Hz), `VGA_DX`/`VGA_DY`, optional
-   `VGA_STD_SYNC`/`HDMI_VIEW` profiles, virtual-drive count/devices, CRT/ROM autoload, audio-filter
-   coefficients; keep `QNICE_FIRMWARE = _M2M`.
+   `VGA_STD_SYNC`/`HDMI_VIEW` profiles, the "Zoom-in" window `HDMI_ZOOM_WINDOWS`, virtual-drive
+   count/devices, CRT/ROM autoload, audio-filter coefficients; keep `QNICE_FIRMWARE = _M2M`.
 3. **`main.vhd`** — delete `i_democore`, instantiate the MiSTer core in the `clk_main_i` domain; drive
    `video_ce_o`/`video_ce_ovl_o` correctly; wire audio/video/inputs.
 4. **`keyboard.vhd`** — reshape the 80-key snapshot into your core's key format using the `m65_*`
@@ -759,7 +759,8 @@ core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the
 - **`cart_en_o <= '1'` is a required R5/R6 workaround**, not dead code (joystick port 2).
 - **Flicker-free is computed but not wired** in the template — a core must connect `hr_high_i`/`hr_low_i`
   to a dynamic clock to use it.
-- **`crop.vhd` zoom borders are hardcoded to a 320×200 (C64) image** — per-core if you change native res.
+- **The window of "Zoom-in" is `HDMI_ZOOM_WINDOWS` in `globals.vhd`**; the default fits a PAL C64 (320×200), so every core
+  sets its own numbers.
 - Generated firmware files and `m2m-rom.rom` are build artifacts — regenerate, never hand-edit.
 - Every `globals.vhd` device/vdrive/CRT array must terminate with `x"EEEE"`.
 

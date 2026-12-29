@@ -14,5 +14,13 @@
     "needs": ["nvc"],
     "run": "python3 test_modes.py",
     "timeout": 180
+  },
+  {
+    "name": "zoom-window",
+    "about": "The windows of HDMI_ZOOM_WINDOWS are the part of the picture that reaches the scaler",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_zoom_window.py",
+    "timeout": 300
   }
 ]

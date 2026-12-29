@@ -195,6 +195,7 @@ port (
    qnice_ascal_polyphase_i : in    std_logic;
    qnice_ascal_triplebuf_i : in    std_logic;
    qnice_flip_joyports_i   : in    std_logic;
+   qnice_zoom_window_i     : in    std_logic := '0';
    qnice_osm_control_m_o   : out   std_logic_vector(255 downto 0);
    qnice_gp_reg_o          : out   std_logic_vector(255 downto 0);
 
@@ -848,7 +849,8 @@ begin
          G_FONT_DX               => FONT_DX,
          G_FONT_DY               => FONT_DY,
          G_VGA_STD_SYNC          => VGA_STD_SYNC,
-         G_HDMI_VIEW             => HDMI_VIEW
+         G_HDMI_VIEW             => HDMI_VIEW,
+         G_ZOOM_WINDOWS          => HDMI_ZOOM_WINDOWS
       )
       port map (
          -- Input from Core
@@ -887,6 +889,7 @@ begin
          qnice_poly_a_i          => qnice_ramrom_addr_o(6+3 downto 0),
          qnice_poly_wr_i         => qnice_poly_wr,
          qnice_ascal_mode_i      => qnice_ascal_mode,
+         qnice_zoom_window_i     => qnice_zoom_window_i,
          qnice_hdmax_o           => qnice_hdmax,
          qnice_vdmax_o           => qnice_vdmax,
          qnice_h_pixels_o        => qnice_h_pixels,
