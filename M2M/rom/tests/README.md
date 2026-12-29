@@ -43,6 +43,7 @@ python3 run_tests.py --list           # what there is
 | `menu-size` | `menu_test.asm`, `menu_test.exp` | `menu.asm` stops with an error when the menu is larger than its window or the window larger than the screen |
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
+| `polyphase` | `polyphase_test.asm`, `polyphase_test.exp` | `M2M$LOAD_POLYPHASE` of `tools.asm` copies a pair of filters into the scaler |
 
 `dirbrowse` does not test every order. The browser compares two names that are
 numbers by their length and all other names by their characters, and these rules

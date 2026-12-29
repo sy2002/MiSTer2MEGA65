@@ -30,5 +30,13 @@
     "needs": ["qnice", "cc"],
     "run": "python3 dirbrowse_test.py",
     "timeout": 60
+  },
+  {
+    "name": "polyphase",
+    "about": "The Shell copies a pair of filters into the scaler",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 testbed.py polyphase_test",
+    "timeout": 60
   }
 ]

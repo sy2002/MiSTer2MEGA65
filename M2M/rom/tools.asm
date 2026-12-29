@@ -445,3 +445,43 @@ _PRINTSLF_3     ADD     1, R1
 _PRINTSLF_RET   MOVE    R7, R8
                 DECRB
                 RET
+
+; ----------------------------------------------------------------------------
+; Load a pair of filters into the polyphase RAM of the scaler (ascal)
+;
+; The new filters are visible at once. The core keeps running, and the mode of
+; the scaler (M2M$ASCAL_MODE) is not changed: The filters only have an effect
+; in the mode M2M$ASCAL_POLYPHASE.
+;
+; Each filter has ASCAL_FILTER_LEN words, see filters.asm.
+; M2M/video_filters/convert.py makes such a table from a filter of MiSTer.
+;
+; Input:  R8 = pointer to the horizontal filter
+;         R9 = pointer to the vertical filter
+; Output: none, all registers are kept, but the device selection changes
+; ----------------------------------------------------------------------------
+
+M2M$LOAD_POLYPHASE  SYSCALL(enter, 1)
+
+                ; select the polyphase RAM
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$ASCAL_PPHASE, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    0, @R0
+
+                MOVE    ASCAL_FILTER_LEN, R10
+
+                ; copy the horizontal filter: R8 already points to it
+                MOVE    R9, R0                  ; R0: vertical filter
+                MOVE    M2M$RAMROM_DATA, R9
+                ADD     M2M$ASCAL_PP_HORIZ, R9
+                SYSCALL(memcpy, 1)
+
+                ; copy the vertical filter
+                MOVE    R0, R8
+                MOVE    M2M$RAMROM_DATA, R9
+                ADD     M2M$ASCAL_PP_VERT, R9
+                SYSCALL(memcpy, 1)
+
+                SYSCALL(leave, 1)
+                RET
