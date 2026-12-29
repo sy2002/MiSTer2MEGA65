@@ -202,6 +202,8 @@ port (
    main_mouse_amiga_o      : out std_logic_vector(1 downto 0);
    main_mouse_rclick_o     : out std_logic_vector(1 downto 0);
 
+   -- Date and time in the format of MiSTer, see M2M/vhdl/i2c/rtc_controller.vhd. The bits come from
+   -- the clock domain of QNICE one by one: when bit 64 flips, take the others a few clocks later.
    main_rtc_i              : in  std_logic_vector(64 downto 0);
 
    -- CBM-488/IEC serial port
