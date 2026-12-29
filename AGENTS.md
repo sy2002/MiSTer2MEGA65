@@ -526,7 +526,7 @@ git submodule update --init --recursive         # pulls M2M/QNICE (dev-V1.61)
 cd M2M/QNICE/tools && ./make-toolchain.sh && cd ../../..
 #    The submodule ships only C SOURCES + the `asm` wrapper — NO toolchain binaries (they are
 #    gitignored). You must build qasm/qasm2rom/monitor/emulator yourself; make_rom.sh errors until you do.
-#    Quick alt for just the assembler:  cd CORE && ./make_qasm.sh   (compiles qasm.c / qasm2rom.c)
+#    Quick alt, enough to build the Shell ROM:  CORE/make_qasm.sh   (assembler + Monitor; needs cc and Perl)
 
 # 2) Build the Shell ROM (whenever you touch CORE/m2m-rom/*.asm, M2M/rom/*.asm, or the counts in globals.vhd)
 cd CORE/m2m-rom && ./make_rom.sh && cd ../..      # → m2m-rom.rom (+ .out/.def/.lis)
