@@ -55,18 +55,22 @@
 -- 1. Reset: There are several options in the original MiSTer how and when a drive should be made
 --    available (i.e. not being reset). Implement your choice. Use drive_mounted_o as needed, because
 --    in contrast to img_mounted_o (which is only strobed), drive_mounted_o is a latched signal.
+--    A reset unmounts all drives. A few clock cycles after the reset, each drive that had an image gets
+--    an unmount: img_mounted_o is strobed while img_size_o is zero. A drive that keeps running without
+--    a disk needs that. It would go on reading the old image otherwise.
 --
 -- 2. Mount a drive: MiSTer's logic reacts on the rising edge of the img_mounted_o bits. This is why it
 --    is not offering one img_readonly_o, img_size_o and img_type_o per drive but only one for all drives.
---    Instead, values are processed on the rising edge.of the mount bit. This means: Do not mount multiple
+--    Instead, values are processed on the rising edge of the mount bit. This means: Do not mount multiple
 --    drives simultaneously, unless the img_readonly_o, img_size_o and img_type_o values are the same
 --    for these drives. Make sure that you output these values before you actually trigger the rising
 --    edge of the mount bit. Also make sure that you only strobe the signal and do not keep it up all the time.
---    img_mounted_toggle_o is an optional persistent representation of the same event: each selected drive
---    bit changes exactly once per rising edge, regardless of how many core clock cycles the strobe spans.
+--    img_mounted_toggle_o is an optional persistent representation of the same event: the bit of the drive
+--    changes exactly once per mount or unmount, regardless of how many core clock cycles the strobe spans.
+--    This includes the unmount after a reset. The reset itself does not change it.
 --
--- 3. rd_i should be low while no drive is not mounted. The QNICE firmware will output a warning on the
---    serial port, if it detects high in such a situation: There might be something wrong with the logic.
+-- 3. rd_i should be low while a drive is not mounted. If it is high in such a situation, then there
+--    might be something wrong with the logic. (The Shell does not check this, yet.)
 --
 -- 4. As soon the core's drive needs data, it pulls rd_i to high. The following routine should be executed
 --    with as high performance as possible for example by buffering the mounted drive in RAM instead of
@@ -176,9 +180,10 @@ port (
    qnice_we_i        : in std_logic;
 
    -- Optional persistent event token in the core clock domain. The corresponding
-   -- bit toggles once for each rising edge of img_mounted_o, including unmounts.
-   -- The vector resets to zero with reset_core_i. Keep this defaulted port last
-   -- to preserve existing named and positional maps.
+   -- bit toggles once for each mount and each unmount, also for the unmount after
+   -- a reset. It is zero at power-on and no reset clears it, because a jump back
+   -- to zero would look like a new disk. Keep this defaulted port last to preserve
+   -- existing named and positional maps.
    img_mounted_toggle_o : out std_logic_vector(VDNUM - 1 downto 0) := (others => '0')
 );
 end vdrives;
@@ -188,7 +193,7 @@ architecture beh of vdrives is
 signal reset_qnice      : std_logic;
 
 -- QNICE registers for output signals
-signal img_mounted      : std_logic_vector(VDNUM - 1 downto 0);
+signal img_mounted      : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 signal img_readonly     : std_logic;
 signal img_size         : std_logic_vector(31 downto 0);
 signal img_type         : std_logic_vector(1 downto 0);
@@ -222,9 +227,18 @@ signal cdc_q2m_out      : std_logic_vector((3 * VDNUM) - 1 downto 0);
 -- Drive mounted register in core's and QNICE's clock domain
 signal drive_mounted_reg         : std_logic_vector(VDNUM - 1 downto 0);
 signal drive_mounted_reg_qnice   : std_logic_vector(VDNUM - 1 downto 0);
-signal img_mounted_toggle_reg     : std_logic_vector(VDNUM - 1 downto 0);
+signal img_mounted_toggle_reg     : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 signal cdc_m2q_in                 : std_logic_vector(VDNUM downto 0);
 signal cdc_m2q_out                : std_logic_vector(VDNUM downto 0);
+
+-- Unmount strobe after a reset: rst_unmounted marks the drives that still have to be told.
+-- All drives share one img_size_o, so img_mounted_o carries either this strobe or the one from
+-- QNICE. When both meet, img_mounted_o goes low for one cycle between them (rst_unmount_pulse_d),
+-- because the drive may wait for a rising edge.
+signal rst_unmounted              : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
+signal rst_unmount_cnt            : natural range 0 to 15 := 0;
+signal rst_unmount_pulse          : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
+signal rst_unmount_pulse_d        : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 
 -- Cache signalling registers in core's and QNICE's clock domain
 signal cache_dirty_r_core        : std_logic_vector(VDNUM - 1 downto 0);
@@ -241,9 +255,10 @@ signal cache_flush_de_cnt_qnice  : vd_unsigned_array(VDNUM - 1 downto 0)(31 down
 
 begin
    -- Core clock domain: Output registers
-   img_mounted_o     <= img_mounted_out;
+   img_mounted_o     <= rst_unmount_pulse when unsigned(rst_unmount_pulse) /= 0 else
+                        img_mounted_out and not rst_unmount_pulse_d;
    img_readonly_o    <= img_readonly_out;
-   img_size_o        <= img_size_out;
+   img_size_o        <= (others => '0') when unsigned(rst_unmount_pulse) /= 0 else img_size_out;
    img_type_o        <= img_type_out;
    drive_mounted_o   <= drive_mounted_reg;
    img_mounted_toggle_o <= img_mounted_toggle_reg;
@@ -327,12 +342,38 @@ begin
    handle_drive_mounted : process(clk_core_i)
    begin
       if rising_edge(clk_core_i) then
+         rst_unmount_pulse   <= (others => '0');
+         rst_unmount_pulse_d <= rst_unmount_pulse;
+
          if reset_core_i = '1' then
-            img_mounted_d          <= (others => '0');
-            drive_mounted_reg      <= (others => '0');
-            img_mounted_toggle_reg <= (others => '0');
+            img_mounted_d     <= (others => '0');
+            drive_mounted_reg <= (others => '0');
+
+            -- Remember who has an image, or is just getting one
+            for i in 0 to VDNUM - 1 loop
+               if drive_mounted_reg(i) = '1' or img_mounted_out(i) = '1' then
+                  rst_unmounted(i) <= '1';
+               end if;
+            end loop;
+            rst_unmount_cnt <= 15;
          else
             img_mounted_d <= img_mounted_out;
+
+            -- Unmount after the reset: Wait a few cycles until the drives have left their
+            -- synchronized resets, then strobe for 8 cycles, so that also a drive with a
+            -- clock enable sees it. When QNICE strobes meanwhile, let it go first and start again.
+            if rst_unmount_cnt /= 0 and unsigned(img_mounted_out) /= 0 then
+               rst_unmount_cnt <= 15;
+            elsif rst_unmount_cnt /= 0 then
+               rst_unmount_cnt <= rst_unmount_cnt - 1;
+               if rst_unmount_cnt <= 8 then
+                  rst_unmount_pulse <= rst_unmounted;
+               end if;
+               if rst_unmount_cnt = 1 then
+                  img_mounted_toggle_reg <= img_mounted_toggle_reg xor rst_unmounted;
+                  rst_unmounted          <= (others => '0');
+               end if;
+            end if;
 
             for i in 0 to VDNUM - 1 loop
                if img_mounted_out(i) = '1' and img_mounted_d(i) = '0' then
@@ -346,6 +387,9 @@ begin
                   end if;
 
                   img_mounted_toggle_reg(i) <= not img_mounted_toggle_reg(i);
+
+                  -- the drive knows better now than an unmount that is still waiting
+                  rst_unmounted(i) <= '0';
                end if;
             end loop;
          end if;

@@ -350,8 +350,9 @@ MiSTer drive wires straight to it. It is instantiated **on the core side** (in t
   serves the core's block reads/writes in real time. `img_mounted` is a strobe; **unmount =
   strobe with `img_size = 0`, mount = strobe with nonzero size**; `drive_mounted` is the latched
   version that drives the drive's reset. The optional, defaulted `img_mounted_toggle_o` changes
-  each drive's bit exactly once per synchronized `img_mounted` rising edge, including replacement
-  and unmount, so cores that expect a persistent media-change token do not depend on strobe width.
+  each drive's bit exactly once per mount, replacement and unmount, including the unmount that
+  `vdrives.vhd` sends after a reset, and is cleared only at power-on, never by a reset, so cores that
+  expect a persistent media-change token do not depend on strobe width.
 - **Cache write-back interlock:** a write marks the cache dirty; the flush to SD only starts after
   a configurable idle window (default **2 s**, anti-thrashing) because QNICE SD writes are too slow
   for real-time emulation. A core uses `cache_dirty_o` to **delay/deny a reset or unmount until the
