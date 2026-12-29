@@ -10,7 +10,8 @@
 ; here.
 ;
 ; For each menu, the program prints "OK <submenus>" or the name of the error
-; message and the error code:
+; message and the error code. "INDEX" in front of them means that the code is
+; the index of a menu item (FATAL_IDX in shell.asm):
 ;    python3 M2M/rom/tests/menu_start_test.py
 ;
 ; done by sy2002 in 2026 and licensed under GPL v3
@@ -96,6 +97,10 @@ TB_WIN_RET      SYSCALL(leave, 1)
                 RET
 
 ; Print the name of the message at R8 and the code in R9
+FATAL_IDX       MOVE    R8, R0
+                MOVE    STR_INDEX, R8
+                SYSCALL(puts, 1)
+                MOVE    R0, R8
 FATAL           MOVE    NAMES, R0
 TB_FTL_NAME     MOVE    @R0++, R1               ; end of table: unknown message
                 RBRA    TB_FTL_PRINT, Z
@@ -118,6 +123,7 @@ TB_FTL_PRINT    SYSCALL(puts, 1)
 
 STR_OK          .ASCII_W "OK "
 STR_BLANK       .ASCII_W " "
+STR_INDEX       .ASCII_W "INDEX "
 
 ; The constants of sysdef.asm, but the two registers are plain RAM
 M2M$RAMROM_DEV      .EQU 0x6FF4

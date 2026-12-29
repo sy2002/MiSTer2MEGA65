@@ -132,7 +132,10 @@ LOG_STR_RNOMNT  .ASCII_P "Automatic ROM loading failed: Cannot mount SD card."
 ; ----------------------------------------------------------------------------
 
 STR_INITWAIT    .ASCII_W "Initializing. Please wait..."
-STR_SPACE       .ASCII_W "Press Space to continue."
+
+; Every warning that waits for SPACE prints this line after its message,
+; so do not repeat it inside a message
+STR_SPACE       .ASCII_W "Press SPACE to continue."
 
 ; ----------------------------------------------------------------------------
 ; Warnings
@@ -143,8 +146,7 @@ WRN_MAXFILES    .ASCII_P "Warning: This directory contains more\n"
                 .ASCII_P "memory.\n\n"
                 .ASCII_P "Split the files into multiple folders.\n\n"
                 .ASCII_P "If you continue by pressing SPACE, be\n"
-                .ASCII_P "aware that random files will be missing.\n\n"
-                .ASCII_W "Press SPACE to continue.\n"
+                .ASCII_W "aware that random files will be missing.\n\n"
 
 WRN_EMPTY_BRW   .ASCII_P "The root directory of the SD card contains\n"
                 .ASCII_P "no sub-directories that might contain any\n"
@@ -152,50 +154,45 @@ WRN_EMPTY_BRW   .ASCII_P "The root directory of the SD card contains\n"
                 .ASCII_P "And the root directory itself also does not\n"
                 .ASCII_P "contain any files that match the criteria\n"
                 .ASCII_P "of this core.\n\n"
-                .ASCII_P "Nothing to browse.\n\n"
-                .ASCII_W "Press Space to continue."
-
-WRN_ERROR_CODE  .ASCII_W "Error code: "
+                .ASCII_W "Nothing to browse.\n\n"
 
 ; ----------------------------------------------------------------------------
 ; Error Messages
 ; ----------------------------------------------------------------------------
 
 ERR_FATAL       .ASCII_W "\nFATAL ERROR:\n\n"
-ERR_CODE        .ASCII_W "Error code: "
+ERR_CODE        .ASCII_W "Error code: "     ; also used for warnings
 ERR_FATAL_STOP  .ASCII_W "\nCore stopped. Please reset the machine.\n"
+
+; FATAL_IDX prints this line after its message
+ERR_ITEMIDX     .ASCII_W "Item index = error code.\n"
 
 ERR_F_MENUSIZE  .ASCII_P "config.vhd: Illegal menu size (OPTM_SIZE):\n"
                 .ASCII_W "Must be between 1 and 254\n"
 ERR_F_MENUSTART .ASCII_P "config.vhd: No start menu item tag\n"
                 .ASCII_W "(OPTM_G_START) found in OPTM_GROUPS\n"
+; ERR_F_MENUSTRT2, ERR_F_MENUSUB and ERR_F_DEP* are raised via FATAL_IDX,
+; so they must not contain the sentence of ERR_ITEMIDX
 ERR_F_MENUSTRT2 .ASCII_P "config.vhd: OPTM_G_START must be on a menu\n"
                 .ASCII_P "item that is visible in the main menu and\n"
-                .ASCII_P "not on an item inside a submenu.\n"
-                .ASCII_W "Item index = error code.\n"
+                .ASCII_W "not on an item inside a submenu.\n"
 ERR_F_MENUSUB   .ASCII_P "config.vhd: The submenus in OPTM_GROUPS\n"
                 .ASCII_P "are not balanced: every OPTM_G_SUBMENU\n"
                 .ASCII_P "needs a matching ending\n"
-                .ASCII_P "OPTM_G_SUBMENU + OPTM_G_CLOSE.\n"
-                .ASCII_W "Item index = error code.\n"
+                .ASCII_W "OPTM_G_SUBMENU + OPTM_G_CLOSE.\n"
 ERR_F_MENUNGRP  .ASCII_P "config.vhd: No selected menu group item\n"
                 .ASCII_W "found within submenu.\n"
 ERR_F_DEPMOTHER .ASCII_P "config.vhd: An OPTM_DEP() refers to a\n"
-                .ASCII_P "mother group that does not exist.\n"
-                .ASCII_W "Item index = error code.\n"
+                .ASCII_W "mother group that does not exist.\n"
 ERR_F_DEPIDX    .ASCII_P "config.vhd: An OPTM_DEP() item index is\n"
-                .ASCII_P "out of range for its mother group.\n"
-                .ASCII_W "Item index = error code.\n"
+                .ASCII_W "out of range for its mother group.\n"
 ERR_F_DEPMIX    .ASCII_P "config.vhd: The items of one menu group\n"
                 .ASCII_P "must all have an OPTM_DEP() with the same\n"
-                .ASCII_P "mother group.\n"
-                .ASCII_W "Item index = error code.\n"
+                .ASCII_W "mother group.\n"
 ERR_F_DEPSELF   .ASCII_P "config.vhd: An OPTM_DEP() must not refer\n"
-                .ASCII_P "to the group of its own menu item.\n"
-                .ASCII_W "Item index = error code.\n"
+                .ASCII_W "to the group of its own menu item.\n"
 ERR_F_DEPSPECIAL .ASCII_P "config.vhd: OPTM_DEP() is not allowed on\n"
-                .ASCII_P "a submenu, close or help item.\n"
-                .ASCII_W "Item index = error code.\n"
+                .ASCII_W "a submenu, close or help item.\n"
 ERR_F_MENUHGT   .ASCII_P "config.vhd: The main menu or a submenu has\n"
                 .ASCII_P "more lines than OPTM_DY: Increase OPTM_DY\n"
                 .ASCII_P "or use (more) submenus.\n"

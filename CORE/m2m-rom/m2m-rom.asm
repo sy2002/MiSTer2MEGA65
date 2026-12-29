@@ -101,7 +101,7 @@ FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
 ;
 ; If you return an error message string in R9, then the Shell prints
 ; "Error code: <R8 in hex>", followed by your string, and then it appends
-; its own "Press Space to continue." prompt (_HM_SDMOUNTED5S in
+; its own "Press SPACE to continue." prompt (_HM_SDMOUNTED5S in
 ; M2M/rom/shell.asm). Therefore do not end your string with such a prompt,
 ; otherwise the prompt is shown twice. Best practice (see the C64 core):
 ; start your string with "\n\n" and end it with "\n" so that exactly one
@@ -217,7 +217,11 @@ HANDLE_CORE_IO  RET
 ;   R9: Context   (CTX_* constants in sysdef.asm)
 ; Output:
 ;   R8: 0=no custom message available, otherwise pointer to string
-
+;
+; As with PREP_LOAD_IMAGE, the Shell appends its own "Press SPACE to continue."
+; prompt (_S_NOTHING_1 in M2M/rom/selectfile.asm). So do not end your string
+; with such a prompt but with "\n\n", so that there is an empty line in front
+; of the prompt of the Shell.
 CUSTOM_MSG      XOR     R8, R8
                 RET              
 

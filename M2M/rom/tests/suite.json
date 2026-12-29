@@ -118,5 +118,13 @@
     "needs": ["qnice", "cc"],
     "run": "python3 system_start_test.py",
     "timeout": 60
+  },
+  {
+    "name": "fatal",
+    "about": "Error messages: shared lines, error code, no line twice",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 fatal_test.py",
+    "timeout": 60
   }
 ]

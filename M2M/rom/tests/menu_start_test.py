@@ -69,12 +69,12 @@ def expected():
     for kind, window, start, groups, depends, special in menus():
         verdict, a, b = validate(groups, start)
         if verdict == "ERR":
-            lines.append("%s %04X" % (SUBMENUS[a], b))
+            lines.append("INDEX %s %04X" % (SUBMENUS[a], b))
             continue
         used = depends if kind == FORMAT else [0] * len(groups)
         wrong = validate_dependencies(groups, used, special)
         if wrong != ("OK",):
-            lines.append("%s %04X" % (DEPENDENCIES[wrong[1]], wrong[2]))
+            lines.append("INDEX %s %04X" % (DEPENDENCIES[wrong[1]], wrong[2]))
         elif height(groups, used) > window - FRAME:
             lines.append("ERR_F_MENUHGT %04X" % height(groups, used))
         else:
