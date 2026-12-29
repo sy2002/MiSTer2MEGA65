@@ -1,7 +1,8 @@
 ----------------------------------------------------------------------------------
 -- MiSTer2MEGA65 Framework
 --
--- Self-test of the behavioral models in xpm_vcomponents.vhd
+-- Self-test of the behavioral models in xpm_vcomponents.vhd: random traffic and random resets for
+-- the FIFO, and the delays of the synchronizers. fifo_test.vhd checks the clock cycles of the FIFO.
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -29,8 +30,24 @@ architecture test of stubs_test is
    constant C_DEPTH  : natural := 16;
    constant C_STAGES : natural := 2;
 
-   -- The FIFO still takes words for this many clocks after the last clock with a reset, and loses them.
-   constant C_WINDOW : natural := C_STAGES + 1;
+   -- After a reset of one clock the FIFO still takes words for this many clocks, and loses them.
+   function window return natural is
+   begin
+      if G_COMMON then
+         return 3;
+      end if;
+      return C_STAGES;
+   end function window;
+   constant C_WINDOW : natural := window;
+
+   -- What fits into the FIFO: the memory, without one place between two clocks, and two registers behind it
+   function capacity return natural is
+   begin
+      if G_COMMON then
+         return C_DEPTH + 2;
+      end if;
+      return C_DEPTH + 1;
+   end function capacity;
 
    function clocking_mode return string is
    begin
@@ -302,18 +319,19 @@ begin
          resets  <= resets + 1;
          clocks(random(4));
          s_rst_n <= '1';
-         clocks(random(60));
+         -- sometimes into the last reset, which takes up to 60 clocks, and sometimes long after it
+         clocks(random(200));
       end loop;
       wait until rd_resets = resets and rd_words > C_WORDS;
       assert gaps > 0
          report "FIFO: no reset has cost a word" severity failure;
 
-      -- a reader that stops: the FIFO takes exactly its depth
+      -- a reader that stops: the FIFO is full
       stall <= true;
       clocks(200);
       assert s_valid = '1' and s_ready = '0'
          report "FIFO: not full" severity failure;
-      assert to_integer(unsigned(s_fill)) = C_DEPTH and to_integer(unsigned(m_fill)) = C_DEPTH
+      assert to_integer(unsigned(s_fill)) = capacity and to_integer(unsigned(m_fill)) = capacity
          report "FIFO: wrong fill level" severity failure;
       report "stubs_test: done, " & integer'image(resets) & " resets, " & integer'image(gaps) & " times words lost";
       running <= '0';
