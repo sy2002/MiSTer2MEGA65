@@ -113,6 +113,7 @@ port (
    main_reset_core_o       : out   std_logic;
    main_key_num_o          : out   integer range 0 to 79;
    main_key_pressed_n_o    : out   std_logic;
+   main_capslock_n_o       : out   std_logic;                 -- '0' while Caps Lock is engaged (LED on)
    osm_key_a_i             : in    integer range 0 to 79;
    osm_key_b_i             : in    integer range 0 to 79;
    osm_combo_i             : in    std_logic;
@@ -550,6 +551,7 @@ begin
          enable_core_i        => main_csr_keyboard_on,
          key_num_o            => main_key_num_o,
          key_pressed_n_o      => main_key_pressed_n_o,
+         capslock_n_o         => main_capslock_n_o,
 
          -- the key that opens and closes the menu
          osm_key_a_i          => osm_key_a_i,

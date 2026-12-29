@@ -281,6 +281,7 @@ architecture synthesis of mega65_r5 is
    -- keyboard handling (incl. drive led)
    signal main_key_num           : integer range 0 to 79;
    signal main_key_pressed_n     : std_logic;
+   signal main_capslock_n        : std_logic;
    signal osm_key_a              : integer range 0 to 79;
    signal osm_key_b              : integer range 0 to 79;
    signal osm_combo              : std_logic;
@@ -646,6 +647,7 @@ begin
       main_reset_core_o       => main_reset_core,
       main_key_num_o          => main_key_num,
       main_key_pressed_n_o    => main_key_pressed_n,
+      main_capslock_n_o       => main_capslock_n,
       osm_key_a_i             => osm_key_a,
       osm_key_b_i             => osm_key_b,
       osm_combo_i             => osm_combo,
@@ -854,6 +856,7 @@ begin
          -- M2M Keyboard interface
          main_kb_key_num_i       => main_key_num,
          main_kb_key_pressed_n_i => main_key_pressed_n,
+         main_kb_capslock_n_i    => main_capslock_n,
          osm_key_a_o             => osm_key_a,
          osm_key_b_o             => osm_key_b,
          osm_combo_o             => osm_combo,

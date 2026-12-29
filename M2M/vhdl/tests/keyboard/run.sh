@@ -2,6 +2,7 @@
 # Tests of m2m_keyb.vhd: the real keyboard chain of M2M with a model of the MEGA65 keyboard.
 #
 #   menu_key_test   the key, or the pair of keys, that opens and closes the menu
+#   capslock_test   the filtered Caps Lock state for the core
 #
 # Needs GHDL ($GHDL or ghdl on the path). Runs for a few seconds.
 #
@@ -25,10 +26,10 @@ cd "$work" || exit 1
 
 # shellcheck disable=SC2086
 "$ghdl" -a $flags "$m2m"/controllers/M65/{kb_matrix_ram,mega65kbd_to_matrix,matrix_to_keynum}.vhdl \
-   "$m2m/m2m_keyb.vhd" "$here/keyboard_model.vhd" "$here/menu_key_test.vhd" > log 2>&1 ||
+   "$m2m/m2m_keyb.vhd" "$here/keyboard_model.vhd" "$here"/{menu_key,capslock}_test.vhd > log 2>&1 ||
    { head -20 log; fail "analysis"; }
 
-for test in menu_key_test; do
+for test in menu_key_test capslock_test; do
    echo "$test"
    # shellcheck disable=SC2086
    "$ghdl" -e $flags $test || fail "elaboration of $test"

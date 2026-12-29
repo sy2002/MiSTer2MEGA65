@@ -132,6 +132,7 @@ port (
    -- M2M Keyboard interface
    main_kb_key_num_i       : in  integer range 0 to 79;  -- cycles through all MEGA65 keys
    main_kb_key_pressed_n_i : in  std_logic;              -- low active: debounced feedback: is kb_key_num_i pressed right now?
+   main_kb_capslock_n_i    : in  std_logic;              -- low active: Caps Lock is engaged (LED on), also while the menu is open
 
    -- The key that opens and closes the menu. The numbers are those of keyboard.vhd, for example 67 = Help,
    -- 69 = F11, 70 = F13. With osm_combo_o = '0' it is osm_key_a_o alone. With osm_combo_o = '1' it is a pair:

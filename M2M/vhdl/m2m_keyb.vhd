@@ -5,7 +5,7 @@
 --
 -- Runs in the clock domain of the core.
 --
--- There are three purposes of this controller:
+-- There are four purposes of this controller:
 --
 -- 1) Serve key_num and key_status to the core's keyboard.vhd, so that there the
 --    core specific keyboard mapping can take place.
@@ -15,6 +15,8 @@
 --    of the core specific way to handle the keyboard.
 --
 -- 3) Control the drive led
+--
+-- 4) Serve the Caps Lock state (capslock_n_o), which the keyboard sends on a line of its own
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2022 and licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -41,6 +43,10 @@ entity m2m_keyb is
       key_num_o            : out integer range 0 to 79;        -- cycles through all keys with SCAN_FREQUENCY
       key_pressed_n_o      : out std_logic;                    -- low active: debounced feedback: is kb_key_num_o pressed right now?
 
+      -- Caps Lock state, low active: '0' while the Caps Lock LED is on. Independent of enable_core_i, so it
+      -- stays valid while the on-screen menu is open. '1' until the keyboard has reported a stable state.
+      capslock_n_o         : out std_logic;
+
       -- The key that opens and closes the menu. The core chooses it: see the comment at osm_key_a_o in mega65.vhd
       osm_key_a_i          : in integer range 0 to 79;
       osm_key_b_i          : in integer range 0 to 79;
@@ -65,6 +71,11 @@ signal key_num             : integer range 0 to 79;
 signal key_status_n        : std_logic;
 signal keys_n              : std_logic_vector(15 downto 0) := x"FFFF"; -- low active, "no key pressed"
 
+-- Caps Lock: raw state from the keyboard controller and the filtered state (both low active)
+signal capslock_raw_n      : std_logic;
+signal capslock_n          : std_logic := '1';
+signal capslock_cnt        : natural range 0 to 2**20 - 1 := 0;
+
 -- keys A and B of the menu key, low active
 signal osm_key_a           : integer range 0 to 79 := 67;              -- the choice of key A one clock cycle ago
 signal osm_key_a_n         : std_logic := '1';
@@ -75,7 +86,10 @@ begin
    -- output the keyboard interface for the core
    key_num_o         <= key_num;
    key_pressed_n_o   <= key_status_n when enable_core_i else '1';
-   
+
+   -- output the Caps Lock state
+   capslock_n_o      <= capslock_n;
+
    -- output the keyboard interface for QNICE
    qnice_keys_n_o    <= keys_n;
    
@@ -101,7 +115,7 @@ begin
        matrix_col       => matrix_col,
        matrix_col_idx   => matrix_col_idx,
        
-       capslock_out     => open  
+       capslock_out     => capslock_raw_n
    );
    
    m65matrix_to_keynum : entity work.matrix_to_keynum
@@ -138,6 +152,22 @@ begin
       end if;
    end process;      
    
+   -- Caps Lock: the keyboard sends the line once per frame (about every 0.46 ms). We take a new state only
+   -- after it was stable for 4 ms, so that a single corrupted frame on the serial link cannot flip it.
+   handle_capslock : process(clk_main_i)
+   begin
+      if rising_edge(clk_main_i) then
+         if capslock_raw_n = capslock_n then
+            capslock_cnt <= 0;
+         elsif capslock_cnt >= clk_main_speed_i / 250 then
+            capslock_n   <= capslock_raw_n;
+            capslock_cnt <= 0;
+         else
+            capslock_cnt <= capslock_cnt + 1;
+         end if;
+      end if;
+   end process;
+
    -- make qnice_keys_o a register and fill it
    -- see sysdef.asm for the key-to-bit mapping      
    --

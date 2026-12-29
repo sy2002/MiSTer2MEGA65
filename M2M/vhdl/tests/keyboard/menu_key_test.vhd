@@ -75,6 +75,7 @@ begin
          enable_core_i    => enable_core,
          key_num_o        => key_num,
          key_pressed_n_o  => key_n,
+         capslock_n_o     => open,
          osm_key_a_i      => osm_key_a,
          osm_key_b_i      => osm_key_b,
          osm_combo_i      => osm_combo,
