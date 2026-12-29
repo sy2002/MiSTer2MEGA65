@@ -1214,7 +1214,8 @@ _OPTM_SELECT_R  SYSCALL(leave, 1)
 ;  R8/R9: Unchanged
 ;  R10: Unchanged if the menu item was a single-select item and in case of the
 ;       menu item was a menu group: index of menu item that was de-selected
-;       because within a group alway only one item can be selected
+;       because within a group alway only one item can be selected; unchanged,
+;       if the item of the menu group was already selected
 ;
 ; Semantics of "index" / "cursor position" in R8: It is the position within
 ; OPTM_ITEMS and OPTM_GROUPS (both from config.vhd), i.e. R8 considers the
@@ -1280,6 +1281,8 @@ _OPTM_SET_1E
                 ;    (R0). We can stop as soon as we have set one item
                 ;    to zero because there is only one item active at a time
                 ;    in any menu group
+                ; c) If the item was already selected, then no other item of
+                ;    the group is selected and there is nothing to unset
                 CMP     1, R2                   ; single-select?
                 RBRA    _OPTM_SET_S, Z          ; yes: skip unselect step
 
@@ -1290,7 +1293,10 @@ _OPTM_SET_1E
                 XOR     R9, R9
                 RBRA    _OPTM_CALL, 1
 
-_OPTM_SET_1B    MOVE    OPTM_DATA, R4           ; R4: menu size
+_OPTM_SET_1B    CMP     0, R11                  ; already selected?
+                RBRA    _OPTM_SET_S, !Z         ; yes: skip unselect step
+
+                MOVE    OPTM_DATA, R4           ; R4: menu size
                 MOVE    @R4, R4
                 ADD     OPTM_IR_SIZE, R4
                 MOVE    @R4, R4

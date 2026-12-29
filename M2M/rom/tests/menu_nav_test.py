@@ -9,7 +9,7 @@ done by sy2002 in 2026 and licensed under GPL v3
 """
 
 from menu_model import (CORNERS, DRIVES, KEY_CLOSE, KEY_DOWN, KEY_MENUUP, KEY_SELALT, KEY_SELECT, KEY_UP, REDRAW,
-                        SAMPLE, SINGLE, Session, items, source, table, words)
+                        SAMPLE, SINGLE, Session, Stopped, items, source, table, words)
 from testbed import compare, report, run
 
 
@@ -188,7 +188,36 @@ def background():
     return s
 
 
-SCRIPTS = [sample, corners, drives, turbo, core, mother, background]
+def already():
+    """The core selects an item that is selected already."""
+    s = Session(DRIVES, core={
+        (11, 0): (" One drive", 1),                 # visible
+        (11, 1): (" B is off", 1),                  # hidden after "Two drives"
+    })
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " A is an image")
+    s.press(KEY_SELECT)
+    s.go(KEY_UP, " Two drives")
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " A is real")
+    s.press(KEY_SELECT, KEY_MENUUP, KEY_MENUUP)
+    return s
+
+
+def forbidden():
+    """The core deselects an item of a group, although it is not selected. This
+    is a mistake, so it stops the core. No script can follow after this one."""
+    s = Session(DRIVES, core={(11, 0): (" Two drives", 0)})
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " A is an image")
+    try:
+        s.press(KEY_SELECT)
+    except Stopped:
+        return s
+    raise AssertionError("this has to be an error")
+
+
+SCRIPTS = [sample, corners, drives, turbo, core, mother, background, already, forbidden]
 
 
 def test():

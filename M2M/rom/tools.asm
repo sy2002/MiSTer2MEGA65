@@ -259,7 +259,8 @@ M2M$SET_SETTING INCRB
 ; Use this function for example in the OSM_SEL_PRE callback function to force
 ; a change of a menu item to a certain new value so that the currently visible
 ; menu is updated as well as the internal QNICE register that is associated
-; to the menu.
+; to the menu. Nothing happens, if the item already has this value. An item of
+; a group cannot be deselected (fatal): select another item instead.
 ;
 ; In the background (HANDLE_CORE_IO) call it only while OPTM_FOREGROUND is 1:
 ; the menu is open and waits for a key. While the menu is closed and while the
