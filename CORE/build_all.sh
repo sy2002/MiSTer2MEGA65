@@ -3,7 +3,7 @@
 # Vivado batch mode, straight from the CORE-R?.xpr projects. Made for overnight
 # runs.
 #
-# Usage: ./build_all.sh [--help] [board ...]
+# Usage: ./build_all.sh [--no-reroll] [--help] [board ...]
 #
 #   cd CORE
 #   source /tools/Xilinx/Vivado/2025.1/settings64.sh   # or wherever Vivado is
@@ -26,11 +26,24 @@
 # complete log of a board is build_R?.log. The exit code is 0 only if every board
 # is OK.
 #
+# Re-roll: a board that only just missed timing is implemented again from the
+# checkpoints of its own build with other placer and router directives
+# (reroll_bitstream.tcl), until an attempt meets timing. If that one passes the
+# sign-off gates, it replaces the bitstream, and mega65_r?_reroll.txt next to it
+# records the directives. If not, the re-roll ends with SIGNOFF-FAILED.
+# See doc/developers/timing-closure.md.
+#
+#   RESULT R3 OK after re-roll 2/15 (..) WNS=.. WHS=.. bit=..
+#   RESULT R3 REROLL-FAILED ..           no attempt met timing
+#
 # Options:
+#   --no-reroll  skip the re-roll pass, a board that missed timing stays failed
 #   --help       print this text
 #
 # Environment:
 #   JOBS=<n>              parallel Vivado jobs per run (default 4)
+#   REROLL_MAX_MISS=<ns>  largest setup or hold miss that gets re-rolled
+#                         (default 0.3); a bigger miss is a real timing problem
 #
 # done by sy2002 in 2026 and licensed under GPL v3
 
@@ -41,9 +54,11 @@ cd "$(dirname "$0")"
 usage() { sed -n '2,/^[^#]/ s/^# \{0,1\}//p' "$(basename "$0")"; }
 
 boards=()
+reroll=1
 for arg in "$@"; do
     case "${arg}" in
         -h|--help)   usage; exit 0 ;;
+        --no-reroll) reroll=0 ;;
         -*)          echo "ERROR: unknown option '${arg}' - see $0 --help." >&2; exit 1 ;;
         *)           boards+=("${arg}") ;;
     esac
@@ -73,29 +88,87 @@ done
 ( cd m2m-rom && ./make_rom.sh ) || exit 1
 
 jobs="${JOBS:-4}"
+max_miss="${REROLL_MAX_MISS:-0.3}"
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
 # The last "RESULT <board> ..." line of a Vivado log, empty if there is none.
 result_of() { grep -h "^RESULT $1 " "$2" 2>/dev/null | tail -n 1; }
 
 for board in "${boards[@]}"; do
     # If Vivado does not start, the log of an earlier run must not answer for
-    # this one.
-    rm -f "build_${board}.log"
+    # this one. The re-roll files of an earlier run describe an older bitstream.
+    rm -f "build_${board}.log" "build_${board}_reroll.log"
+    rm -f "CORE-${board}.runs/impl_1/mega65_$(lower "${board}")_reroll"*
     echo "=== ${board}: build started $(date) ==="
     vivado -mode batch -notrace -source build_bitstream.tcl \
            -log "build_${board}.log" -journal "build_${board}.jou" \
            -tclargs "${board}" "${jobs}"
 done
 
+# Second pass: re-roll the boards that only missed timing.
+note=()
+rerolled=()
+for i in "${!boards[@]}"; do
+    board=${boards[$i]}
+    result=$(result_of "${board}" "build_${board}.log")
+    case "${result}" in
+        "RESULT ${board} TIMING-FAILED "*) ;;
+        *) continue ;;
+    esac
+    if [ "${reroll}" = "0" ]; then
+        note[$i]="not re-rolled: --no-reroll"
+        continue
+    fi
+    wns=$(sed -n 's/.* WNS=\([^ ]*\).*/\1/p' <<< "${result}")
+    whs=$(sed -n 's/.* WHS=\([^ ]*\).*/\1/p' <<< "${result}")
+    if ! awk -v w="${wns}" -v h="${whs}" -v m="${max_miss}" \
+            'BEGIN { exit !(w != "" && h != "" && w + 0 >= -m && h + 0 >= -m) }'; then
+        note[$i]="not re-rolled: the miss is larger than REROLL_MAX_MISS=${max_miss} ns"
+        continue
+    fi
+    # The re-roll continues from the checkpoints of this build, so they must be
+    # newer than the journal of its Vivado session.
+    run="CORE-${board}.runs/impl_1"
+    b=$(lower "${board}")
+    stale=""
+    for f in "${run}/mega65_${b}_opt.dcp" "${run}/mega65_${b}_physopt.dcp" \
+             "${run}/mega65_${b}_postroute_physopt.dcp"; do
+        [ "${f}" -nt "build_${board}.jou" ] || stale="${f}"
+    done
+    if [ -n "${stale}" ]; then
+        note[$i]="not re-rolled: ${stale} is missing or older than this build"
+        continue
+    fi
+    echo "=== ${board}: re-roll started $(date) ==="
+    vivado -mode batch -notrace -source reroll_bitstream.tcl \
+           -log "build_${board}_reroll.log" -journal "build_${board}_reroll.jou" \
+           -tclargs "${board}" "${jobs}" "${wns}" "${whs}"
+    rerolled[$i]=1
+done
+
 echo
 echo "=== Summary $(date) ==="
 failed=0
-for board in "${boards[@]}"; do
-    final=$(result_of "${board}" "build_${board}.log")
-    [ -n "${final}" ] || final="RESULT ${board} FAILED - see build_${board}.log"
+for i in "${!boards[@]}"; do
+    board=${boards[$i]}
+    first=$(result_of "${board}" "build_${board}.log")
+    [ -n "${first}" ] || first="RESULT ${board} FAILED - see build_${board}.log"
+    final="${first}"
+    if [ -n "${rerolled[$i]:-}" ]; then
+        final=$(result_of "${board}" "build_${board}_reroll.log")
+        [ -n "${final}" ] || final="RESULT ${board} REROLL-FAILED - see build_${board}_reroll.log"
+    fi
     echo "${final}"
-    grep -h -e "^GATE ${board}:" -e "^BUS-SKEW ${board}: no " \
-        "build_${board}.log" 2>/dev/null | sed 's/^/    /'
+    if [ -n "${rerolled[$i]:-}" ]; then
+        echo "    first pass: ${first#"RESULT ${board} "}"
+        grep -h -e "^REROLL ${board} " -e "^GATE ${board}:" -e "^BUS-SKEW ${board}: no " \
+            "build_${board}_reroll.log" 2>/dev/null | sed 's/^/    /'
+    else
+        grep -h -e "^GATE ${board}:" -e "^BUS-SKEW ${board}: no " \
+            "build_${board}.log" 2>/dev/null | sed 's/^/    /'
+    fi
+    if [ -n "${note[$i]:-}" ]; then echo "    ${note[$i]}"; fi
     case "${final}" in
         "RESULT ${board} OK "*) ;;
         *) failed=1 ;;

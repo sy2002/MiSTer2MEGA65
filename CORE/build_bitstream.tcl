@@ -2,7 +2,8 @@
 #
 # Everything about the build comes from the .xpr: file list, target part,
 # strategies, XDC order and the synth_pre.tcl hook. This script only drives the
-# runs, so it builds what the Vivado IDE builds.
+# runs, so it builds what the Vivado IDE builds. (A board that misses timing can
+# be re-rolled afterwards by build_all.sh, see reroll_bitstream.tcl.)
 #
 # Normally called by build_all.sh, but usable standalone:
 #
@@ -19,6 +20,7 @@
 #
 # done by sy2002 in 2026 and licensed under GPL v3
 
+# Shared with reroll_bitstream.tcl
 source -notrace signoff_gates.tcl
 
 # ---------------------------------------------------------------------------

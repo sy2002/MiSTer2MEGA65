@@ -1,5 +1,6 @@
 # Sign-off gates: does the finished design still have the constraints that it
-# needs? build_bitstream.tcl calls them after every build.
+# needs? Shared by build_bitstream.tcl and reroll_bitstream.tcl, so that a
+# first-pass bitstream and a re-rolled one are checked against the same list.
 #
 # A constraint that names an object which was renamed constrains nothing, and
 # Vivado only warns about it. The design builds, meets timing and then fails on

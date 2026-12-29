@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 HERE = Path(__file__).resolve().parent
 CORE = HERE.parent.parent
@@ -328,6 +329,151 @@ def case_gate_bus_skew(name, box):
     expect(name, box, "no report is a problem, too", 3, GATED)
 
 
+RUN = "CORE-R3.runs/impl_1"
+FIRST_BIT = "bitstream of the failed first pass\n"
+STEPS = ("open_checkpoint", "place_design", "phys_opt_design", "route_design",
+         "close_design")
+
+
+def reroll(box, wns, whs, slacks="", scenario="", jobs="4", missing=""):
+    """Re-roll R3 after a first pass with these slacks."""
+    folder = box.core / RUN
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for name in ("opt", "physopt", "postroute_physopt"):
+        if name != missing:
+            (folder / f"mega65_r3_{name}.dcp").touch()
+    (folder / "mega65_r3.bit").write_text(FIRST_BIT)
+    if slacks:
+        scenario = f"set slacks {{{slacks}}}\n" + scenario
+    box.run("reroll_bitstream.tcl", "R3", jobs, wns, whs, scenario=scenario)
+    box.bit = (folder / "mega65_r3.bit").read_text()
+    # What each attempt does, as one line without its checkpoint names. The
+    # first checkpoint is opened for the gates only.
+    steps = [c.replace(RUN + "/mega65_r3_", "").replace("-directive ", "")
+             for c in box.calls if c.split()[0] in STEPS]
+    box.attempts = " ".join(steps).split("open_checkpoint ")[2:]
+    box.attempts = [a.replace(" close_design", "").strip() for a in box.attempts]
+    box.log = [line for line in box.lines if re.match(r"REROLL R3 \d+/\d+ ", line)]
+
+
+def case_reroll_hold(name, box):
+    """A hold miss gets new placements, the first good one wins."""
+    reroll(box, "0.345", "-0.055", "{0.301 -0.012} {0.312 0.036}")
+    what = "place_design ExtraTimingOpt, route_design Explore"
+    expect(name, box, "the second attempt wins", 0,
+           f"RESULT R3 OK after re-roll 2/15 ({what}) WNS=0.312 WHS=0.036"
+           f" bit={RUN}/mega65_r3.bit")
+    check(name, "both attempts start before the placement", box.attempts == [
+        "opt.dcp place_design ExtraPostPlacementOpt phys_opt_design Explore"
+        " route_design Explore phys_opt_design Explore",
+        "opt.dcp place_design ExtraTimingOpt phys_opt_design Explore"
+        " route_design Explore phys_opt_design Explore"], "\n".join(box.attempts))
+    check(name, "one line per attempt", len(box.log) == 2
+          and ": fail WNS=0.301 WHS=-0.012 (" in box.log[0]
+          and ": PASS WNS=0.312 WHS=0.036 (" in box.log[1], box.out)
+    check(name, "the winner replaces the bitstream",
+          box.bit == "written by write_bitstream\n", box.bit)
+    files = {p.name for p in (box.core / RUN).iterdir()}
+    check(name, "the files of the winner", {
+        "mega65_r3.mmi", "mega65_r3_reroll.txt", "mega65_r3_reroll.dcp",
+        "mega65_r3_reroll_timing.rpt", "mega65_r3_reroll_bus_skew.rpt"} <= files
+        and "mega65_r3_reroll.bit" not in files, str(sorted(files)))
+    text = (box.core / RUN / "mega65_r3_reroll.txt").read_text()
+    check(name, "the text file names the first pass and the winner",
+          "WNS=0.345 WHS=-0.055" in text and f"attempt 2 of 15: {what}" in text, text)
+
+
+def case_reroll_setup(name, box):
+    """A setup miss keeps the placement first."""
+    reroll(box, "-0.120", "0.031", "{-0.050 0.031} {-0.020 0.030} {0.010 0.030}")
+    expect(name, box, "wins with a harder phys_opt_design", 0,
+           "RESULT R3 OK after re-roll 2/16 (placement kept, route_design"
+           " NoTimingRelaxation, phys_opt_design AggressiveExplore)"
+           f" WNS=0.010 WHS=0.030 bit={RUN}/mega65_r3.bit")
+    check(name, "the steps", box.attempts == [
+        "postroute_physopt.dcp phys_opt_design AggressiveExplore",
+        "physopt.dcp route_design NoTimingRelaxation phys_opt_design Explore"
+        " phys_opt_design AggressiveExplore"], "\n".join(box.attempts))
+
+
+def case_reroll_nothing_works(name, box):
+    for wns, whs, total in (("0.345", "-0.055", 15), ("-0.120", "0.031", 16)):
+        reroll(box, wns, whs, "{0.300 -0.010}")
+        expect(name, box, f"all {total} attempts miss", 2,
+               f"RESULT R3 REROLL-FAILED none of {total} attempts met timing"
+               f" (first pass WNS={wns} WHS={whs})")
+        check(name, f"{total} different attempts", len(box.log) == total
+              and len(set(box.attempts)) == total, "\n".join(box.attempts))
+        check(name, "none repeats the first pass", not any(
+            "place_design Explore" in a or a.startswith("physopt.dcp route_design Explore")
+            for a in box.attempts), "\n".join(box.attempts))
+        check(name, "the bitstream stays", box.bit == FIRST_BIT, box.bit)
+
+
+def case_reroll_other_strategy(name, box):
+    """A project with the Vivado defaults: Explore comes first, Default never."""
+    reroll(box, "0.345", "-0.055", "{0.300 -0.010}", scenario="""
+        set prop(run:impl_1,STEPS.PLACE_DESIGN.ARGS.DIRECTIVE) Default
+        set prop(run:impl_1,STEPS.ROUTE_DESIGN.ARGS.DIRECTIVE) Default""")
+    check(name, "Explore is the first placement",
+          "place_design Explore" in box.attempts[0], "\n".join(box.attempts))
+    check(name, "Default is left out", len(box.attempts) == 16
+          and not any("place_design Default" in a for a in box.attempts),
+          "\n".join(box.attempts))
+
+
+def case_reroll_errors(name, box):
+    """An error of Vivado costs one attempt and nothing else."""
+    reroll(box, "0.345", "-0.055", scenario="""
+        proc place_design {args} {
+            note place_design {*}$args
+            if {[lsearch $args ExtraPostPlacementOpt] >= 0} { error "no license" }
+        }""")
+    check(name, "place_design fails once: the next attempt wins",
+          box.status == 0 and "ERROR" in box.log[0] and "PASS" in box.log[1], box.out)
+    reroll(box, "0.345", "-0.055", scenario="""
+        proc write_bitstream {args} { error "disk full" }""")
+    check(name, "no bitstream, no winner", box.status == 2
+          and box.results[0].startswith("RESULT R3 REROLL-FAILED")
+          and box.bit == FIRST_BIT, box.out)
+    for checkpoint in ("opt", "physopt", "postroute_physopt"):
+        reroll(box, "0.345", "-0.055", missing=checkpoint)
+        expect(name, box, f"{checkpoint} is missing", 2,
+               f"RESULT R3 REROLL-FAILED {RUN}/mega65_r3_{checkpoint}.dcp not found")
+
+
+def case_reroll_gates(name, box):
+    reroll(box, "0.345", "-0.055", scenario="unset clocks(hr_clk)")
+    expect(name, box, "a lost constraint stops it at once", 3,
+           "RESULT R3 SIGNOFF-FAILED before the first re-roll attempt"
+           " (first pass WNS=0.345 WHS=-0.055)")
+    check(name, "without an attempt",
+          box.attempts == [] and len(box.gates) == 1, box.out)
+    reroll(box, "0.345", "-0.055", scenario=f"set bus_skew {{{bus_skew_report(-1)}}}")
+    check(name, "a winner with a bus skew violation is no winner", box.status == 3
+          and box.results[0].startswith("RESULT R3 SIGNOFF-FAILED on the design of attempt 1/15")
+          and box.bit == FIRST_BIT, box.out)
+
+
+def case_reroll_threads(name, box):
+    for jobs, threads in (("4", "4"), ("16", "8")):
+        reroll(box, "0.345", "-0.055", jobs=jobs)
+        check(name, f"{jobs} jobs: {threads} threads",
+              f"set_param general.maxThreads {threads}" in box.calls, "\n".join(box.calls))
+
+
+def case_projects_write_the_checkpoints(name, box):
+    """The re-roll needs the checkpoint of the physical optimization after routing."""
+    for board in BOARDS:
+        root = ElementTree.parse(str(CORE / f"CORE-{board}.xpr")).getroot()
+        run = [r for r in root.iter("Run") if r.get("Id") == "impl_1"][0]
+        steps = [s.get("EnableStepBool") for s in run.iter("Step")
+                 if s.get("Id") == "post_route_phys_opt_design"]
+        strategy = run.find("Strategy/StratHandle").get("Name")
+        check(name, f"the strategy {strategy} of CORE-{board}.xpr does it", steps == ["1"])
+
+
 def main():
     if not shutil.which("tclsh"):
         print("RESULT: FAIL tclsh is not installed")
@@ -336,7 +482,10 @@ def main():
     for name, function in cases:
         print(name)
         with tempfile.TemporaryDirectory(prefix="build_tcl_test.") as tmp:
-            function(name, Sandbox(tmp))
+            try:
+                function(name, Sandbox(tmp))
+            except Exception as e:                  # a broken script can end anywhere
+                check(name, f"{type(e).__name__}: {e}", False)
     if failures:
         print(f"RESULT: FAIL {len(failures)} checks, the first one is {failures[0]}")
         return 1
