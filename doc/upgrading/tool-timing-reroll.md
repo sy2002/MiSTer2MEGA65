@@ -31,8 +31,8 @@ C64MEGA65 and AExp have it, gbc4mega65 does not.
 
 ## How to take it over
 
-1. Take over the build scripts (`build-one-command`) and the sign-off gates (`signoff-gates`) first. The re-roll calls the gates.
-2. Your projects need a strategy that runs the physical optimization after routing (`xpr-strategy`). Without its checkpoint, `build_all.sh` answers `not re-rolled: ... is missing or older than this build`.
+1. Take over the build scripts (`tool-build-one-command.md`) and the sign-off gates (`tool-signoff-gates.md`) first. The re-roll calls the gates.
+2. Your projects need a strategy that runs the physical optimization after routing (`tool-xpr-strategy.md`). Without its checkpoint, `build_all.sh` answers `not re-rolled: ... is missing or older than this build`.
 3. Copy `CORE/reroll_bitstream.tcl`. It contains nothing that belongs to one core: it reads the settings of the first pass from the project.
 
 A miss of more than 0.3 ns is a real timing problem and is not re-rolled. Do not raise this limit to get a bitstream.

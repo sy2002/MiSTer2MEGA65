@@ -8,7 +8,7 @@
 
 The four Vivado projects implement the design with the strategy `Performance_ExplorePostRoutePhysOpt`. Vivado then works harder on the placement and the routing, and it optimizes the timing once more after the routing. The design gets more timing margin, and the build takes longer than with the Vivado defaults.
 
-The last step also writes the checkpoint `mega65_r?_postroute_physopt.dcp`. The re-roll of a board that misses timing (`timing-reroll`) cannot work without it.
+The last step also writes the checkpoint `mega65_r?_postroute_physopt.dcp`. The re-roll of a board that misses timing (`tool-timing-reroll.md`) cannot work without it.
 
 ## Who needs it
 

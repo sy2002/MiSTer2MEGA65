@@ -33,7 +33,7 @@ Search `vdrives.vhd` for `sd_blk_cnt_i_corrected` and `sd_blk_cnt_bytes` and tak
 
 ## Test
 
-`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL, and nvc when it is installed, a few seconds). It reads both registers for all 64 counts and all 8 block sizes.
+`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed, a few seconds). It reads both registers for all 64 counts and all 8 block sizes.
 
 ## Origin
 

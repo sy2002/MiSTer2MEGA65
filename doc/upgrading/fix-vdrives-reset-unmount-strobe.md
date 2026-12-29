@@ -31,7 +31,7 @@ grep -c rst_unmount_pulse M2M/vhdl/vdrives.vhd
 
 ## How to take it over
 
-1. If your core has no changes of its own in `vdrives.vhd`, copy the whole file. `git hash-object M2M/vhdl/vdrives.vhd` prints `7e06bedcc5f8a47f665658844a918b01071b8949` for the unchanged file of M2M V2.0.0 and V2.0.1. The new file has one more port, the output `img_mounted_toggle_o`. It is the last one and has a default, so your port map stays as it is. The file also brings the fix `vdrives-blkcnt-7bit`.
+1. If your core has no changes of its own in `vdrives.vhd`, copy the whole file. `git hash-object M2M/vhdl/vdrives.vhd` prints `7e06bedcc5f8a47f665658844a918b01071b8949` for the unchanged file of M2M V2.0.0 and V2.0.1. The new file has one more port, the output `img_mounted_toggle_o`. It is the last one and has a default, so your port map stays as it is. The file also brings the fix of `fix-vdrives-blkcnt-7bit.md`.
 2. If your core has its own changes there, take these parts over by hand:
    - the four signals `rst_unmounted`, `rst_unmount_cnt`, `rst_unmount_pulse` and `rst_unmount_pulse_d`
    - the signals `img_mounted_d` and `img_mounted_toggle_reg`, which the process below needs and which files older than V2.1.0 do not have
@@ -44,7 +44,7 @@ grep -c rst_unmount_pulse M2M/vhdl/vdrives.vhd
 
 ## Test
 
-`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL, and nvc when it is installed, a few seconds). It has three model drives that no reset stops: one follows the edge of `img_mounted_o`, one its level and one the toggle. It lets a second reset or a new image come at every moment around the strobe.
+`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed, a few seconds). It has three model drives that no reset stops: one follows the edge of `img_mounted_o`, one its level and one the toggle. It lets a second reset or a new image come at every moment around the strobe.
 
 ## Origin
 

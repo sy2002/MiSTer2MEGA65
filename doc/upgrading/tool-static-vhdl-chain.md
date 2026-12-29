@@ -19,8 +19,10 @@ Some old files of MiSTer cores are not standard VHDL, for example `T65` and a fe
 ## Does your core have it?
 
 ```
-ls M2M/tools/check_vhdl.py CORE/vhdl/tests/static/files.txt
+ls M2M/tools/check_vhdl.py CORE/vhdl/tests/static/files.txt CORE/sim/run_nvc_chain.sh
 ```
+
+The first two files are this tool. The third one is the script of the Amiga 500 core from which the tool comes: it does the same with nvc, and its list of files is inside of the script. A core with this script has the check. The tool adds GHDL and the elaboration of `MEGA65_Core`.
 
 ## Files
 
@@ -32,7 +34,7 @@ ls M2M/tools/check_vhdl.py CORE/vhdl/tests/static/files.txt
 
 Copy the files. Then write the list for your core into `files.txt`: first the packages, then the files of M2M that your core instantiates, then the files below `CORE/vhdl`, each one after the files that it uses. The script tells you which file of `CORE/vhdl` is missing in the list.
 
-Verilog modules are not in the list. An instance through a VHDL component needs no source. If a file instantiates a Verilog module with `entity work.<name>`, declare a component for it. In this case leave out the line `elaborate MEGA65_Core` and keep `elaborate config`.
+Verilog modules are not in the list. An instance through a VHDL component needs no source. If a file instantiates a Verilog module with `entity work.<name>`, declare a component for it. The line `elaborate MEGA65_Core` can stay: the simulators elaborate a component without an entity as an empty box.
 
 ## Test
 

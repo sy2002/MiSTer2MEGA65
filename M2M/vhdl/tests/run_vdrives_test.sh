@@ -1,70 +1,67 @@
 #!/usr/bin/env bash
 # MiSTer2MEGA65 vdrives regression test
 #
+#    run_vdrives_test.sh [ghdl|nvc]
+#
+# Without an argument the test runs with every simulator that is there. GHDL and NVC in the
+# environment name the programs, otherwise ghdl and nvc are searched in the path. The last line is
+# "RESULT: PASS" or "RESULT: FAIL ...".
+#
 # This framework is based on the MiSTer project.
 # Powered by MiSTer2MEGA65.
 # MiSTer2MEGA65 done by sy2002 and MJoergen since 2021 and licensed under GPL v3.
 
-set -euo pipefail
+set -u
 
 test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-repo_dir=$(CDPATH= cd -- "${test_dir}/../../.." && pwd)
-test_workdir=$(mktemp -d "${TMPDIR:-/tmp}/m2m-vdrives-test.XXXXXX")
+vdrives=$(CDPATH= cd -- "${test_dir}/.." && pwd)/vdrives.vhd
+ghdl=${GHDL:-ghdl}
+nvc=${NVC:-nvc}
 
-cleanup() {
-   rm -rf -- "${test_workdir}"
-}
-trap cleanup EXIT
+test_workdir=$(mktemp -d "${TMPDIR:-/tmp}/m2m-vdrives-test.XXXXXX") || exit 1
+trap 'rm -rf -- "${test_workdir}"' EXIT
 
-command -v ghdl >/dev/null 2>&1 || {
-   echo "run_vdrives_test.sh: ghdl is required" >&2
+sources=("${test_dir}/globals_stub.vhd" "${vdrives}" "${test_dir}/vdrives_test.vhd")
+stub="${test_dir}/xpm_cdc_array_single_stub.vhd"
+
+fail() {
+   echo "RESULT: FAIL $1"
    exit 1
 }
 
-mkdir -p "${test_workdir}/xpm" "${test_workdir}/work"
+# simulate <text at the end of a good run> <command>: run a bench, show the output if it fails
+simulate() {
+   local text=$1
+   shift
+   "$@" > log 2>&1 && grep -q "${text}" log || { tail -20 log; fail "${tool}: ${text%%:*}"; }
+   echo "${tool}: ${text}"
+}
 
-(
-   cd -- "${test_workdir}"
+run_ghdl() {
+   "${ghdl}" -a --std=08 --work=xpm "${stub}" && "${ghdl}" -a --std=08 -P. "${sources[@]}" || fail "GHDL: analysis"
+   for unit in vdrives_legacy_port_test vdrives_test; do
+      "${ghdl}" -e --std=08 -P. "${unit}" || fail "GHDL: elaboration of ${unit}"
+   done
+   simulate "vdrives_test: PASS" "${ghdl}" -r --std=08 -P. vdrives_test --assert-level=error
+}
 
-   ghdl -a --std=08 --work=xpm --workdir="${test_workdir}/xpm" \
-      "${test_dir}/xpm_cdc_array_single_stub.vhd"
+run_nvc() {
+   "${nvc}" --std=2008 --work=xpm -a "${stub}" && "${nvc}" --std=2008 -L . -a "${sources[@]}" || fail "nvc: analysis"
+   "${nvc}" --std=2008 -L . -e --no-save vdrives_legacy_port_test || fail "nvc: elaboration of vdrives_legacy_port_test"
+   simulate "vdrives_test: PASS" "${nvc}" --std=2008 -L . -e --no-save vdrives_test -r --exit-severity=error
+}
 
-   ghdl -a --std=08 -P"${test_workdir}/xpm" --workdir="${test_workdir}/work" \
-      "${test_dir}/globals_stub.vhd" \
-      "${repo_dir}/M2M/vhdl/vdrives.vhd" \
-      "${test_dir}/vdrives_test.vhd"
-
-   ghdl -e --std=08 -P"${test_workdir}/xpm" --workdir="${test_workdir}/work" \
-      vdrives_legacy_port_test
-
-   ghdl -e --std=08 -P"${test_workdir}/xpm" --workdir="${test_workdir}/work" \
-      vdrives_test
-
-   ghdl -r --std=08 -P"${test_workdir}/xpm" --workdir="${test_workdir}/work" \
-      vdrives_test --assert-level=error
-)
-
-if command -v nvc >/dev/null 2>&1; then
-   (
-      cd -- "${test_workdir}"
-
-      nvc --std=2008 --work=xpm:"${test_workdir}/nvc-xpm" --init
-      nvc --std=2008 --work=work:"${test_workdir}/nvc-work" --init
-
-      nvc --std=2008 --work=xpm:"${test_workdir}/nvc-xpm" -a \
-         "${test_dir}/xpm_cdc_array_single_stub.vhd"
-
-      nvc --std=2008 --work=work:"${test_workdir}/nvc-work" \
-         --map=xpm:"${test_workdir}/nvc-xpm" -a \
-         "${test_dir}/globals_stub.vhd" \
-         "${repo_dir}/M2M/vhdl/vdrives.vhd" \
-         "${test_dir}/vdrives_test.vhd"
-
-      nvc --std=2008 --work=work:"${test_workdir}/nvc-work" \
-         --map=xpm:"${test_workdir}/nvc-xpm" -e --no-save vdrives_legacy_port_test
-
-      nvc --std=2008 --work=work:"${test_workdir}/nvc-work" \
-         --map=xpm:"${test_workdir}/nvc-xpm" -e --no-save vdrives_test \
-         -r vdrives_test --exit-severity=error
-   )
-fi
+done=0
+for tool in ghdl nvc; do
+   if [ $# -eq 0 ] || [ "$1" = "${tool}" ]; then
+      if command -v "${!tool}" > /dev/null; then
+         mkdir "${test_workdir}/${tool}" && cd "${test_workdir}/${tool}" || exit 1
+         "run_${tool}"
+         done=1
+      elif [ $# -ne 0 ]; then
+         fail "${tool} not found"
+      fi
+   fi
+done
+[ ${done} -eq 1 ] || fail "neither GHDL nor nvc found"
+echo "RESULT: PASS"

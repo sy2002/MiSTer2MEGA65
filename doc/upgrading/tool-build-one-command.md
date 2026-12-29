@@ -31,20 +31,24 @@ Both files are there if your core has it. C64MEGA65, AExp and gbc4mega65 have th
 
 - `CORE/build_all.sh`
 - `CORE/build_bitstream.tcl`
+- `CORE/signoff_gates.tcl`, which `build_bitstream.tcl` reads in its first lines: see `tool-signoff-gates.md`
+- `CORE/reroll_bitstream.tcl`, which `build_all.sh` calls for a board that just misses timing: see `tool-timing-reroll.md`
 - `CORE/tests/build_scripts/`
 
 ## How to take it over
 
-1. Copy the files. They contain nothing that belongs to one core.
-2. `build_all.sh` calls `CORE/make_qasm.sh` and `CORE/m2m-rom/make_rom.sh` and stops if one of them ends with an error. Take over the versions of the template for both, too: an old `make_rom.sh` ends with status 0 when the assembler is missing, and Vivado then uses the old firmware.
-3. The projects have to be named `CORE/CORE-R3.xpr` and so on, their runs `synth_1` and `impl_1`, and the top entities `mega65_r3` and so on.
-4. Add `CORE/build_*.log`, `CORE/build_*.jou` and `CORE/build_all.out` to `.gitignore`.
+1. If your core has no build scripts yet, copy `build_all.sh` and `build_bitstream.tcl`. They are new files and contain nothing that belongs to one core. If it has scripts of its own, as the three cores above, keep them and take only the parts that you miss.
+2. Take over `tool-signoff-gates.md` in the same step. Without `CORE/signoff_gates.tcl` every build ends at once with `couldn't read file "signoff_gates.tcl"`. The list in that file names objects of the template, and the card says how to fit it to your constraints. If it does not fit, every board ends with `SIGNOFF-FAILED`.
+3. Take over `tool-timing-reroll.md` as well, or start the script with `./build_all.sh --no-reroll`. Otherwise a board that just misses timing asks for a script that you do not have.
+4. `build_all.sh` calls `CORE/make_qasm.sh` and `CORE/m2m-rom/make_rom.sh` and stops if one of them ends with an error. An old `make_rom.sh` ends with status 0 when the assembler is missing, and Vivado then uses the old firmware. Do not replace your `make_rom.sh` by the one of the template, because it may generate files for your core. The cards `fix-qasm-bootstrap.md` and `fix-rom-ceiling-guard.md` say which parts to take.
+5. The projects have to be named `CORE/CORE-R3.xpr` and so on, their runs `synth_1` and `impl_1`, and the top entities `mega65_r3` and so on.
+6. Add `CORE/build_*.log`, `CORE/build_*.jou` and `CORE/build_all.out` to `.gitignore`.
 
 Vivado has to be on the path (`source <Vivado folder>/settings64.sh`), version 2022.2 or newer.
 
 ## Test
 
-`CORE/tests/build_scripts/test_build_all.py` runs the script with a fake Vivado. `CORE/tests/build_scripts/test_build_tcl.py` runs `build_bitstream.tcl` in `tclsh` with stubs for the Vivado commands.
+`CORE/tests/build_scripts/test_build_all.py` runs the script with a fake Vivado. `CORE/tests/build_scripts/test_build_tcl.py` runs `build_bitstream.tcl` in `tclsh` with stubs for the Vivado commands. It needs `signoff_gates.tcl` and `reroll_bitstream.tcl`, too.
 
 ## Origin
 
