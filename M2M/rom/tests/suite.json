@@ -54,5 +54,13 @@
     "needs": ["qnice", "cc"],
     "run": "python3 menu_nav_test.py",
     "timeout": 60
+  },
+  {
+    "name": "load-image",
+    "about": "A disk image is loaded completely and its type reaches the drive",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 load_image_test.py",
+    "timeout": 60
   }
 ]

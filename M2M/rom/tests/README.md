@@ -46,6 +46,7 @@ python3 run_tests.py --list           # what there is
 | `polyphase` | `polyphase_test.asm`, `polyphase_test.exp` | `M2M$LOAD_POLYPHASE` of `tools.asm` copies a pair of filters into the scaler |
 | `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
 | `menu-nav` | `menu_nav_test.asm`, `menu_nav_test.py`, `menu_model.py` | the navigation of `menu.asm`: scripts press keys and look where the cursor lands and what is selected |
+| `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core |
 
 `dirbrowse` does not test every order. The browser compares two names that are
 numbers by their length and all other names by their characters, and these rules
@@ -99,7 +100,8 @@ EXT             .ASCII_W ".D64"
 
 The code under test comes in with an `#include` at the end. If its file needs
 half of the Shell, as `tools.asm` does, define stand-ins for the missing labels
-in the test program, or let the checker cut the function out of the file.
+in the test program, or let the checker cut the function out of the file with
+`routine()` of `testbed.py`, as `load_image_test.py` does.
 
 The checker is one of these:
 

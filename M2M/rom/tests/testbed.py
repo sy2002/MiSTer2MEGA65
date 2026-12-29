@@ -79,6 +79,17 @@ def run(name, typed="", card=None, files={}):
     return program.rstrip("\n").split("\n")
 
 
+def routine(file_name, label):
+    """Return the source of one routine of a file of the Shell, from its label
+    to the next comment that starts at the beginning of a line."""
+    with open(os.path.join(HERE, "..", file_name)) as f:
+        source = f.read()
+    found = re.findall(r"^%s\s.*(?:\n(?!;).*)*\n" % re.escape(label), source, re.M)
+    if len(found) != 1:
+        raise TestbedError("%s: the label %s is there %d times" % (file_name, label, len(found)))
+    return found[0]
+
+
 def compare(what, expected, got):
     """Print one line, and the differences if there are any. Return True if equal."""
     same = expected == got
