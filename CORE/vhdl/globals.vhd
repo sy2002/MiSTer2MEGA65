@@ -126,6 +126,9 @@ constant JOY_FILTER           : boolean := true;
 
 ----------------------------------------------------------------------------------------------------------
 -- HyperRAM memory map (in units of 4kW)
+--
+-- On R3 the HDMI scaler has its frame buffer at the start of the HyperRAM. mega65.vhd stops the build if
+-- it grows beyond the start address of the core. On R4, R5 and R6 the frame buffer is in the SDRAM.
 ----------------------------------------------------------------------------------------------------------
 
 constant C_HMAP_M2M           : std_logic_vector(15 downto 0) := x"0000";     -- Reserved for the M2M framework

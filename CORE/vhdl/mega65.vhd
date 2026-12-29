@@ -14,6 +14,7 @@ library work;
 use work.globals.all;
 use work.types_pkg.all;
 use work.video_modes_pkg.all;
+use work.qnice_tools.all;
 
 library xpm;
 use xpm.vcomponents.all;
@@ -329,6 +330,18 @@ begin
    hr_core_byteenable_o <= (others => '0');
    hr_core_burstcount_o <= (others => '0');
 
+   -- The HDMI scaler keeps the picture of the core in a frame buffer of VGA_DX * VGA_DY * 3 bytes, rounded
+   -- up to a power of two (RAMSIZE in digital_pipeline.vhd). So a slightly bigger picture can double it.
+   -- On R3 it is at the start of the HyperRAM, and beyond C_HMAP_DEMO the scaler would overwrite the data
+   -- of the core. Name the first region of your core here if you rename it. On the other boards the scaler
+   -- has the SDRAM for itself. Its addresses reach 8 MB.
+   assert G_BOARD /= "MEGA65_R3" or 2 ** f_log2(VGA_DX * VGA_DY * 3) <= to_integer(unsigned(C_HMAP_DEMO)) * 8192
+      report "The frame buffer of the HDMI scaler reaches into the HyperRAM of the core: raise C_HMAP_DEMO in globals.vhd"
+      severity failure;
+   assert 2 ** f_log2(VGA_DX * VGA_DY * 3) <= 8 * 1024 * 1024
+      report "The frame buffer of the HDMI scaler is bigger than 8 MB: VGA_DX and VGA_DY in globals.vhd are too big"
+      severity failure;
+
    -- Tristate all expansion port drivers that we can directly control
    -- @TODO: As soon as we support modules that can act as busmaster, we need to become more flexible here
    cart_ctrl_oe_o       <= '0';
@@ -536,6 +549,7 @@ begin
 
    -- ascal triple-buffering
    -- @TODO: Right now, the M2M framework only supports OFF, so do not touch until the framework is upgraded
+   -- (The scaler would need three frame buffers. The check at the beginning of the architecture counts one.)
    qnice_ascal_triplebuf_o    <= '0';
 
    -- Flip joystick ports (i.e. the joystick in port 2 is used as joystick 1 and vice versa)
