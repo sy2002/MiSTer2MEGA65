@@ -757,8 +757,6 @@ core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the
 - **Flicker-free is computed but not wired** in the template — a core must connect `hr_high_i`/`hr_low_i`
   to a dynamic clock to use it.
 - **`crop.vhd` zoom borders are hardcoded to a 320×200 (C64) image** — per-core if you change native res.
-- **`av_pipeline/vga_controller.vhd` and `av_pipeline/frame_buffer.vhd` are DEAD CODE** (not in the build);
-  the live `vga_controller` is `M2M/vhdl/democore/vga_controller.vhd`.
 - Generated firmware files and `m2m-rom.rom` are build artifacts — regenerate, never hand-edit.
 - Every `globals.vhd` device/vdrive/CRT array must terminate with `x"EEEE"`.
 
