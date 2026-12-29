@@ -1,0 +1,10 @@
+[
+   {
+      "name": "avm_cache",
+      "about": "Read-ahead cache: data, traffic, write bursts, random requests",
+      "groups": ["gate"],
+      "needs": ["ghdl"],
+      "run": "./run.sh avm_cache",
+      "timeout": 180
+   }
+]
