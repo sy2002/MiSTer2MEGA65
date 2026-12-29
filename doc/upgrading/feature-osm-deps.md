@@ -56,7 +56,10 @@ If the items of one group depend on different items of the mother, a change of t
 
 Your core has routines of its own that change the menu while it is open? `OPTM_SET` no longer stops the core when the old or the new item is not visible.
 
-Your core changes a mother in the background, in `HANDLE_CORE_IO`? Call `M2M$FORCE_MENU` only when the state has really changed. If the mother changes in every call, the menu never reads a key again.
+Your core changes a menu item in the background, in `HANDLE_CORE_IO`? Then two rules hold:
+
+- Call `M2M$FORCE_MENU` only while the variable `OPTM_FOREGROUND` is 1, that is while the menu is open and waits for a key (the variable comes with `feature-live-text.md`). Otherwise remember the change and do it later. While the file browser is open, the call stops the Shell with a fatal error, and while a help page is open, it paints into the page. While the menu is closed (`OPTM_STRUCT` is 0), `M2M$SET_SETTING` is enough, but in a group you have to clear the old item yourself.
+- Call it only when the state has really changed. If a mother changes in every call, the menu never reads a key again.
 
 If your core already has dependent lines and you only want the part about mothers that change without a key: take the variable `OPTM_RELIST` in `menu_vars.asm` and every place that uses it. These are `OPTM_SET`, which sets it, three places in `OPTM_RUN` in `menu.asm`, and `OPT_MENU_GETKEY` in `options.asm`. A core with a function of its own for `OPTM_FP_GETKEY` has to return from it as soon as `OPTM_RELIST` is 1.
 

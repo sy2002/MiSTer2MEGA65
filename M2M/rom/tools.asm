@@ -261,6 +261,13 @@ M2M$SET_SETTING INCRB
 ; menu is updated as well as the internal QNICE register that is associated
 ; to the menu.
 ;
+; In the background (HANDLE_CORE_IO) call it only while OPTM_FOREGROUND is 1:
+; the menu is open and waits for a key. While the menu is closed and while the
+; file browser is open, this function ends in a fatal error, and while a help
+; page is open, it paints into the page. So remember the change and do it later.
+; While the menu is closed (OPTM_STRUCT is 0), M2M$SET_SETTING is enough, but in
+; a group you have to clear the old item yourself.
+;
 ; Call it only when the state has really changed. If the item is a mother (see
 ; optm_deps.asm), then the menu lists its visible lines anew before it reads the
 ; next key. So a mother that changes in every call of HANDLE_CORE_IO locks the

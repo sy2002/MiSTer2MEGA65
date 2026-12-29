@@ -185,6 +185,10 @@ OSM_SEL_PRE     INCRB
 ;   is read. Split long tasks into small steps, one per call.
 ; * Keep all registers: SYSCALL(enter, 1) and SYSCALL(leave, 1) do this.
 ; * You may change the device selection (M2M$RAMROM_DEV and M2M$RAMROM_4KWIN).
+; * Change a menu item with M2M$FORCE_MENU only while OPTM_FOREGROUND is 1, that
+;   is while the menu is open and waits for a key. Otherwise remember the change
+;   and do it later: while the file browser is open, the Shell would stop with a
+;   fatal error. See the comment of M2M$FORCE_MENU (M2M/rom/tools.asm).
 ; * The first call can come before PREP_START, while the welcome screen is
 ;   shown. So if you need variables here, initialize them in START_FIRMWARE.
 ; * Never write to a file that you opened on another SD card. SD_CHANGED does

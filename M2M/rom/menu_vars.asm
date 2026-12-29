@@ -33,6 +33,10 @@ OPTM_SSMS       .BLOCK 1
 ; ptr to the _OPTM_STRUCT menu struct. (only valid while OPTM_RUN is running)
 OPTM_STRUCT     .BLOCK 1
 
+; 1 while the menu owns the screen and OPTM_LIVE_TEXT may paint on it; 0 while
+; the menu is closed or a callback shows the file browser or a help page
+OPTM_FOREGROUND .BLOCK 1
+
 ; 1 after OPTM_SET has changed the mother of a dependent line: OPTM_RUN has to
 ; list the visible lines anew before it handles the next key
 OPTM_RELIST     .BLOCK 1

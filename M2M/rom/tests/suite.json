@@ -94,5 +94,13 @@
     "needs": ["qnice", "cc"],
     "run": "python3 help_menu_test.py",
     "timeout": 60
+  },
+  {
+    "name": "optm-live",
+    "about": "Change a menu line while the menu is open",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 testbed.py optm_live_test",
+    "timeout": 60
   }
 ]

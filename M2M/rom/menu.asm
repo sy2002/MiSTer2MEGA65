@@ -239,6 +239,8 @@ OPTM_INIT       INCRB
                 MOVE    0, @R0
                 MOVE    OPTM_STRUCT, R0
                 MOVE    0, @R0
+                MOVE    OPTM_FOREGROUND, R0
+                MOVE    0, @R0
 
                 DECRB
                 RET
@@ -689,6 +691,8 @@ OPTM_RUN        SYSCALL(enter, 1)
                 MOVE    R9, @--SP               ; size of (sub)men at (SP+0)
                 MOVE    OPTM_STRUCT, R7         ; remember pointer to struct.
                 MOVE    SP, @R7
+                MOVE    OPTM_FOREGROUND, R7     ; the menu owns the screen now
+                MOVE    1, @R7
 
                 ; Normalize the start position: a dependent line can be
                 ; selectable and can even be the start line (e.g. the mount
@@ -929,8 +933,7 @@ _OPTM_RUN_6C    MOVE    R8, R11                 ; R11: remember selection key
                 MOVE    R12, R8                 ; restore group id
                 XOR     R9, R9
                 MOVE    R11, R10                ; selection key
-                MOVE    OPTM_CLBK_SEL, R7       ; call callback
-                RSUB    _OPTM_CALL, 1
+                RSUB    _OPTM_CALL_SEL, 1       ; call selection callback
 
                 MOVE    R12, R8                 ; R12: group word just toggled
                 RSUB    OPTM_DEPS_AFFECTS, 1    ; toggled a dependency mother?
@@ -1061,8 +1064,7 @@ _OPTM_RUN_14    MOVE    R6, R8                  ; R8: return selected group
                 MOVE    1, R9                   ; ..R9 to 1
 _OPTM_RUN_15    DECRB                
                 MOVE    R11, R10                ; R10: selection key
-                MOVE    OPTM_CLBK_SEL, R7       ; call callback
-                RSUB    _OPTM_CALL, 1
+                RSUB    _OPTM_CALL_SEL, 1       ; call selection callback
 
                 CMP     OPTM_CLOSE, R6          ; Close?
                 RBRA    _OPTM_RUN_SCHG, !Z      ; no: check for structure change
@@ -1077,7 +1079,9 @@ _OPTM_RUN_SCHG  MOVE    R6, R8                  ; R6: group word just changed
                 RBRA    _OPTM_RUN_SM_4, C       ; mother changed: redraw level
                 RBRA    _OPTM_RUN_SEL, 1        ; otherwise continue menu loop
 
-_OPTM_RUN_RET   MOVE    OPTM_STRUCT, R7         ; important to reset to zero..
+_OPTM_RUN_RET   MOVE    OPTM_FOREGROUND, R7     ; menu gives the screen back
+                MOVE    0, @R7
+                MOVE    OPTM_STRUCT, R7         ; important to reset to zero..
                 MOVE    0, @R7                  ; b/c it is also used as flag
 
                 ADD     R0, SP                  ; restore SP / free memory
@@ -1197,7 +1201,10 @@ _OPTM_SELECT_R  SYSCALL(leave, 1)
 ; ----------------------------------------------------------------------------
 ; OPTM_SET: Sets or unsets a menu item "from the outside", i.e. while
 ; OPTM_RUN is running. If you call this function without OPTM_RUN beeing
-; active, then the system goes fatal.
+; active, then the system goes fatal. The same happens while OPTM_RUN is active
+; and the file browser is open, because the browser has a stack of its own.
+; While a help page is open, the function paints into the page. So a background
+; task calls it only while OPTM_FOREGROUND is 1.
 ;
 ; Input:
 ;  R8: Index of menu item / cursor position in flat coordinates
@@ -1391,6 +1398,190 @@ _OPTM_SET_RR    DECRB
                 RET
 
 ; ----------------------------------------------------------------------------
+; OPTM_LIVE_TEXT: Replace a fixed-width part of one menu item
+;
+; For short status texts that change while the menu is open. The characters
+; are changed in the copy of OPTM_ITEMS (OPTM_IR_ITEMS must point to a writable
+; copy, as in the Shell), so the next OPTM_SHOW shows them, too. They are also
+; painted at once if the item is visible at the current menu level and the
+; menu owns the screen (OPTM_FOREGROUND). Frame, marker and colors stay.
+;
+; The copy exists as soon as the menu was opened for the first time. So a
+; background task like HANDLE_CORE_IO checks if OPTM_FOREGROUND is 1 before it
+; calls this routine.
+;
+; Every opening of the menu starts with the text of config.vhd, because the Shell
+; makes a new copy. So a task that only paints a new status forgets the last one
+; while OPTM_FOREGROUND is 0. Otherwise its line keeps the text of config.vhd.
+;
+; Input:
+;   R8:  flat menu item index, counting every OPTM_ITEMS line from zero
+;   R9:  character offset from the beginning of that menu item
+;   R10: pointer to the replacement: exactly R11 characters plus terminator,
+;        no \n; pad a shorter text with spaces to erase the old characters
+;   R11: number of characters to replace; they must be inside the item
+; Output:
+;   None; all registers are preserved. Invalid input is ignored, the routine
+;   never calls the fatal callback.
+; ----------------------------------------------------------------------------
+
+OPTM_LIVE_TEXT  SYSCALL(enter, 1)
+
+                MOVE    R8, R0                  ; flat menu item index
+                MOVE    R9, R1                  ; character offset
+                MOVE    R10, R2                 ; replacement string
+                MOVE    R11, R3                 ; replacement length
+
+                CMP     0, R3                   ; empty updates are no-ops
+                RBRA    _OPTM_LT_RET, Z
+                CMP     0, R2                   ; null replacement pointer
+                RBRA    _OPTM_LT_RET, Z
+
+                MOVE    OPTM_DATA, R4           ; active initialization record
+                MOVE    @R4, R4
+                CMP     0, R4
+                RBRA    _OPTM_LT_RET, Z
+                ADD     OPTM_IR_ITEMS, R4        ; writable OPTM_ITEMS pointer
+                MOVE    @R4, R4
+                CMP     0, R4
+                RBRA    _OPTM_LT_RET, Z
+
+                ; Find the beginning of flat menu item R0 (the separator is
+                ; a backslash followed by a lower-case n)
+                MOVE    R0, R5
+_OPTM_LT_ITEM   CMP     0, R5
+                RBRA    _OPTM_LT_OFFSET, Z
+_OPTM_LT_SCAN   CMP     0, @R4
+                RBRA    _OPTM_LT_RET, Z
+                CMP     0x005C, @R4             ; possible backslash-n
+                RBRA    _OPTM_LT_NEXTC, !Z
+                MOVE    R4, R6
+                ADD     1, R6
+                CMP     'n', @R6
+                RBRA    _OPTM_LT_NEXTC, !Z
+                ADD     2, R4                   ; next menu item
+                SUB     1, R5
+                RBRA    _OPTM_LT_ITEM, 1
+_OPTM_LT_NEXTC  ADD     1, R4
+                RBRA    _OPTM_LT_SCAN, 1
+
+                ; Move to the character offset, but not beyond the item
+_OPTM_LT_OFFSET MOVE    R1, R5
+_OPTM_LT_OFFL   CMP     0, R5
+                RBRA    _OPTM_LT_DSTCHK, Z
+                RSUB    _OPTM_LT_ISEND, 1
+                RBRA    _OPTM_LT_RET, C
+                ADD     1, R4
+                SUB     1, R5
+                RBRA    _OPTM_LT_OFFL, 1
+
+                ; The whole destination range has to be inside the item
+_OPTM_LT_DSTCHK MOVE    R4, R6
+                MOVE    R3, R5
+_OPTM_LT_DSTL   RSUB    _OPTM_LT_ISEND, 1
+                RBRA    _OPTM_LT_RET, C
+                ADD     1, R6
+                MOVE    R6, R4
+                SUB     1, R5
+                RBRA    _OPTM_LT_DSTL, !Z
+                SUB     R3, R4                  ; restore destination pointer
+
+                ; Validate the fixed-width source including the terminator.
+                MOVE    R2, R6
+                MOVE    R3, R5
+_OPTM_LT_SRCL   CMP     0, @R6
+                RBRA    _OPTM_LT_RET, Z
+                CMP     0x005C, @R6             ; reject a line separator
+                RBRA    _OPTM_LT_SRCN, !Z
+                MOVE    R6, R7
+                ADD     1, R7
+                CMP     'n', @R7
+                RBRA    _OPTM_LT_RET, Z
+_OPTM_LT_SRCN   ADD     1, R6
+                SUB     1, R5
+                RBRA    _OPTM_LT_SRCL, !Z
+                CMP     0, @R6                  ; exactly R3 characters?
+                RBRA    _OPTM_LT_RET, !Z
+
+                ; Update the copy first, so that a later OPTM_SHOW shows the
+                ; same text as the one that we paint now
+                MOVE    R2, R8
+                MOVE    R4, R9
+                MOVE    R3, R10
+                SYSCALL(memcpy, 1)
+
+                ; Paint only while OPTM_RUN runs and owns the screen, not
+                ; while a callback shows the file browser or a help page
+                MOVE    OPTM_FOREGROUND, R5
+                CMP     0, @R5
+                RBRA    _OPTM_LT_RET, Z
+                MOVE    OPTM_STRUCT, R5
+                CMP     0, @R5
+                RBRA    _OPTM_LT_RET, Z
+
+                ; Convert the flat item index to its position in the current
+                ; menu level. We read the structure ourselves, because
+                ; _OPTM_R_F2M_O goes fatal on a wrong index.
+                MOVE    OPTM_STRUCT, R5
+                MOVE    @R5, R5
+                ADD     2, R5                  ; structure size word
+                MOVE    @R5++, R4              ; number of flat menu items
+                XOR     R6, R6                  ; relative visible position
+                XOR     R7, R7                  ; flat position
+_OPTM_LT_MAP    CMP     R7, R4                  ; target outside structure?
+                RBRA    _OPTM_LT_RET, Z
+                CMP     R7, R0                  ; target reached?
+                RBRA    _OPTM_LT_TARGET, Z
+                MOVE    @R5, R8
+                SHL     1, R8                  ; bit 15 marks a visible item
+                RBRA    _OPTM_LT_MAPN, !C
+                ADD     1, R6
+_OPTM_LT_MAPN   ADD     1, R5
+                ADD     1, R7
+                RBRA    _OPTM_LT_MAP, 1
+
+_OPTM_LT_TARGET MOVE    @R5, R8
+                SHL     1, R8
+                RBRA    _OPTM_LT_RET, !C       ; hidden at the current level
+
+                MOVE    OPTM_Y, R10             ; screen y = frame + item
+                MOVE    @R10, R10
+                ADD     R6, R10
+                ADD     1, R10
+                MOVE    OPTM_X, R9              ; screen x = frame + offset
+                MOVE    @R9, R9
+                ADD     1, R9
+                ADD     R1, R9
+                MOVE    R2, R8                  ; replacement text
+                MOVE    OPTM_MENULEVEL, R11
+                MOVE    @R11, R11
+                MOVE    OPTM_FP_PRINTXY, R7
+                RSUB    _OPTM_CALL, 1
+
+_OPTM_LT_RET    SYSCALL(leave, 1)
+                RET
+
+; Return Carry=1 when the character at R4 ends the current menu item, either
+; through the final terminator or through a literal backslash-n separator.
+; R4 and all other registers are preserved.
+_OPTM_LT_ISEND
+                MOVE    R0, @--SP
+                CMP     0, @R4
+                RBRA    _OPTM_LT_END, Z
+                CMP     0x005C, @R4
+                RBRA    _OPTM_LT_NOTEND, !Z
+                MOVE    R4, R0
+                ADD     1, R0
+                CMP     'n', @R0
+                RBRA    _OPTM_LT_END, Z
+_OPTM_LT_NOTEND MOVE    @SP++, R0
+                AND     0xFFFB, SR              ; clear Carry
+                RET
+_OPTM_LT_END    MOVE    @SP++, R0
+                OR      0x0004, SR              ; set Carry
+                RET
+
+; ----------------------------------------------------------------------------
 ; Internal helper functions
 ; ----------------------------------------------------------------------------                
 
@@ -1407,6 +1598,17 @@ _OPTM_CALL      MOVE    R7, @--SP               ; save R7 for usage & restore
                 ASUB    R7, 1                   ; call function
 
                 MOVE    @SP++, R7               ; restore R7
+                RET
+
+; Call the selection callback. While it runs, the menu does not own the screen:
+; the callback may show the file browser or a help page, and HANDLE_IO goes on
+; running in there (see OPTM_LIVE_TEXT).
+_OPTM_CALL_SEL  MOVE    OPTM_FOREGROUND, R7
+                MOVE    0, @R7
+                MOVE    OPTM_CLBK_SEL, R7
+                RSUB    _OPTM_CALL, 1
+                MOVE    OPTM_FOREGROUND, R7
+                MOVE    1, @R7
                 RET
 
 ; Create an array that represents the menu structure: bits 0..14 of each word

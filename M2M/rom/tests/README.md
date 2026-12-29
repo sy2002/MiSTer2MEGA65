@@ -51,6 +51,7 @@ python3 run_tests.py --list           # what there is
 | `optm-deps` | `optm_deps_test.asm`, `optm_deps_test.py`, `menu_model.py` | `optm_deps.asm` finds wrong dependencies of menu lines and knows which lines are visible |
 | `menu-start` | `menu_start_test.asm`, `menu_start_test.py`, `menu_model.py` | `HELP_MENU_INIT` of `options.asm` accepts good menus and stops with the right message for bad ones: submenus, dependencies, height |
 | `help-menu` | `help_menu_test.asm`, `help_menu_test.py`, `menu_model.py` | `HELP_MENU` of `options.asm` with the complete menu engine: the window as text after every key, changes by the core and by a drive while the menu is open, and the message when the window is larger than the screen |
+| `optm-live` | `optm_live_test.asm`, `optm_live_test.exp` | `OPTM_LIVE_TEXT` of `menu.asm` changes a part of a menu line while the menu is open, and paints it only when the menu owns the screen |
 
 `dirbrowse` does not test every order. The browser compares two names that are
 numbers by their length and all other names by their characters, and these rules
