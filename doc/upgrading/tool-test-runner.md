@@ -46,22 +46,22 @@ Both runners can also live side by side, because `run_tests.py` looks only at fi
 
 ## How to take it over
 
-1. Copy `run_tests.py` into the root of your core. It searches below `M2M/` and `CORE/` for files with the name `suite.json`. Each one describes the tests of its folder. The head of `run_tests.py` explains the format, and all six values of an entry are required.
-2. Copy the other files of the list, but not the files `suite.json` of `M2M/tools/tests/` and `M2M/rom/tests/`. These two describe several tests. Write them new, with the entries of the tests that you have. An entry without its test fails. Every test that you take over later brings its entry with it.
-3. If your core has files with the same names in `M2M/rom/tests/`, as C64MEGA65 has, compare them first. The old programs `dirbrowse_test.asm`, `llist_test.asm` and `keyboard_test.asm` in `M2M/rom/` have no checker. You can delete them.
-4. Build the programs of QNICE. They are not in git:
+1. The tests of the firmware need two other cards. If your core does not have them, take them first: `fix-qasm-bootstrap.md` brings `CORE/make_qasm.sh`, which builds the QNICE assembler, and `fix-qnice-fat32.md` brings a QNICE emulator with the option `-b`. The emulator of M2M V2.0.1 does not have this option.
+2. Copy `run_tests.py` into the root of your core. It searches below `M2M/` and `CORE/` for files with the name `suite.json`. Each one describes the tests of its folder. The head of `run_tests.py` explains the format, and all six values of an entry are required.
+3. Copy the other files of the list, but not the files `suite.json` of `M2M/tools/tests/` and `M2M/rom/tests/`. These two describe several tests. Write them new, with the entries of the tests that you have. An entry without its test fails. Every test that you take over later brings its entry with it.
+4. If your core has files with the same names in `M2M/rom/tests/`, as C64MEGA65 has, compare them first. The old programs `dirbrowse_test.asm`, `llist_test.asm` and `keyboard_test.asm` in `M2M/rom/` have no checker. You can delete them.
+5. Build the programs of QNICE. They are not in git:
 
 ```
 CORE/make_qasm.sh
 ( cd M2M/QNICE/emulator && bash make.bash )
 ```
 
-5. Install the simulators that you want to use. The runner looks for `ghdl` and `nvc` in the path. If they are somewhere else, put their full names into the environment variables `GHDL` and `NVC`.
+6. Install the simulators that you want to use. The runner looks for `ghdl` and `nvc` in the path. If they are somewhere else, put their full names into the environment variables `GHDL` and `NVC`.
 
 What to look out for:
 
 - A test whose tool is missing is skipped, and this is not a failure. So read the last line, for example `17 passed, 0 failed, 1 skipped`. If nothing could run at all, the status is 2.
-- The firmware tests need a QNICE emulator with the option `-b`. The one of M2M V2.0.1 does not have it. The card `fix-qnice-fat32.md` brings a newer one, and `CORE/make_qasm.sh` comes with `fix-qasm-bootstrap.md`.
 - The test `vhdl-stubs` reads 14 files, among them your `CORE/vhdl/globals.vhd`. If your core has renamed or removed one of them, or if your `globals.vhd` uses a package of your own, change the list `users` in `M2M/vhdl/tests/stubs/run.sh`.
 - The scripts `run.sh` have to stay executable when you copy them.
 - A test checks the template's version of a file. If your core has changed that file, take the test together with the change that it belongs to.

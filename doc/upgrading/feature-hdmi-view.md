@@ -85,7 +85,7 @@ What to look out for:
 - `C_HDMI_VIEW_LEGACY` keeps the shapes that the seven HDMI modes of M2M V2.0.1 have. The only difference is that the normal view in the mode 576p 5:4 has 540 rows instead of 541.
 - `crop.vhd` decides which part of the picture the cropped view shows. Its borders fit the picture of a C64. The Game Boy core has its own numbers there.
 - If your core has HDMI modes of its own, as C64MEGA65 has, they need two changes. In `digital_pipeline.vhd`, add them to `video_mode_from_index` and `video_mode_to_index` and to the assertion about the indices 0 to 6 next to them. In `video_modes_pkg.vhd`, add them to the `case` for `HDMI_FIT_MODE_LEGACY` in `make_hdmi_output_rect`. A mode that is missing there fills the whole screen with `C_HDMI_VIEW_LEGACY`, without a message. A 16:9 mode belongs to the branch of `C_VIDEO_HDMI_16_9_50`. A 5:4 mode with 720x480 pixels needs a branch of its own, in which the picture has 15/16 of the rows, because the calculation for 576 rows gives more rows than this mode has.
-- If your core moves the picture on the screen, as AExp does, add the movement behind the selection of the rectangle.
+- This feature sets the rectangle on the screen that the scaler fills, `hmin` to `vmax` in `digital_pipeline.vhd`. If your core moves that rectangle, add the movement behind its selection. If it moves the picture inside of the rectangle, there is nothing to do. AExp does it that way: it changes the part of the input that the scaler reads, `himin` to `vimax`.
 
 ## Test
 

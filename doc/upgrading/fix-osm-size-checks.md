@@ -12,7 +12,7 @@ With these checks the Shell stops with a message. It looks at the size of the wi
 
 ## Who needs it
 
-Every core, as soon as somebody changes its menu. A core with a small screen reaches the limit first. A character has 16x16 pixels, and the frame of the window needs two characters in each direction, so these rules hold, with the results of the divisions rounded down:
+Every core, before somebody adds a line to its menu or makes the window larger. A core whose menu fits has no defect today: the checks find the next mistake. A core with a small screen reaches the limit first. A character has 16x16 pixels, and the frame of the window needs two characters in each direction, so these rules hold, with the results of the divisions rounded down:
 
 ```
 OPTM_DX + 2 <= VGA_DX / 16
