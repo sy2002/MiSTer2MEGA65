@@ -1,0 +1,10 @@
+[
+  {
+    "name": "run-tests",
+    "about": "run_tests.py notices every way in which a suite can fail",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 run_tests_test.py",
+    "timeout": 60
+  }
+]
