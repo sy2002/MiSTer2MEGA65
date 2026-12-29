@@ -1,0 +1,53 @@
+# Sign-off gates: do the constraints still find their objects?
+
+- Kind: tool
+- Area: build
+- Size: M
+
+## What goes wrong without it
+
+A timing constraint names a clock, a pin or a cell of the design. When somebody renames that object, the constraint finds nothing, and Vivado only writes a warning into a long log. The bitstream is built, it meets timing, and it fails on the hardware, maybe only now and then.
+
+With the gates, `CORE/build_all.sh` looks up the important objects in the finished design. If one is missing, the board ends with `SIGNOFF-FAILED`, and a line names the problem:
+
+```
+RESULT R6 SIGNOFF-FAILED WNS=0.312 WHS=0.036
+    GATE R6: clock hr_clk missing (common.xdc)
+```
+
+The gates also compare the period of `main_clk` with `CORE_CLK_SPEED`, and they read Vivado's bus skew report, because a violated bus skew constraint shows neither in WNS nor in WHS.
+
+## Who needs it
+
+Every core that uses `CORE/build_all.sh`. The more constraints `CORE/CORE.xdc` has, the more it helps.
+
+## Does your core have it?
+
+```
+grep -n "signoff\|GATE" CORE/*.tcl
+```
+
+No output means no. AExp and gbc4mega65 have a short list inside `CORE/build_bitstream.tcl`, C64MEGA65 has its own `CORE/signoff_gates.tcl`.
+
+## Files
+
+- `CORE/signoff_gates.tcl`
+- `CORE/build_bitstream.tcl` and `CORE/build_all.sh`, which use it
+- `CORE/tests/build_scripts/`
+
+## How to take it over
+
+1. Copy `CORE/signoff_gates.tcl`, and take over the lines with `signoff` in `CORE/build_bitstream.tcl` and the line with `GATE` in `CORE/build_all.sh`.
+2. `main_clk` needs no change if your core has one clock: the gate takes its period from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. If your core switches between several clocks, for example for PAL and NTSC, Vivado times it at the fastest of them. Write the period of that one into `signoff_main_clk_period`. For C64MEGA65 this is 30.497, for AExp 35.165 and for gbc4mega65 29.644.
+3. The rest of the list fits the stock template. Compare the names with your `M2M/common.xdc` and `M2M/MEGA65-R6.xdc`. C64MEGA65, for example, has two more clocks in `common.xdc`.
+4. Add a gate for each constraint of your own in `CORE/CORE.xdc` whose loss would not show in the timing report: other clocks, `set_case_analysis`, `set_false_path`, `set_max_delay`, `set_bus_skew`. `CORE/signoff_gates.tcl` of C64MEGA65 has examples of each kind.
+
+A gate that names a wrong object fails every build. So build one board first.
+
+## Test
+
+`CORE/tests/build_scripts/test_build_tcl.py` compares the gates with the constraint files of all four boards and with the clock in `CORE/vhdl/clk.vhd`, removes one object after the other and expects one `GATE` line for it. It needs `tclsh` and no Vivado, and it takes a few seconds, so run it after each change of a clock.
+
+## Origin
+
+C64MEGA65 (`735841fd`, bus skew `669e75da`), with a new list of objects for the template.

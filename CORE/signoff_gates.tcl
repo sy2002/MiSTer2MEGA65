@@ -1,0 +1,178 @@
+# Sign-off gates: does the finished design still have the constraints that it
+# needs? build_bitstream.tcl calls them after every build.
+#
+# A constraint that names an object which was renamed constrains nothing, and
+# Vivado only warns about it. The design builds, meets timing and then fails on
+# the hardware, maybe only now and then. signoff_gates looks up the objects of
+# the important lines of M2M/common.xdc, M2M/MEGA65-R?.xdc and CORE.xdc on the
+# open design and returns a list of problems (empty: all passed).
+#
+# signoff_bus_skew checks the bus skew constraints, which need a routed design.
+#
+# This list belongs to the stock template. Extend it for your core:
+#
+#  - Add a gate for each constraint of your own in CORE.xdc whose loss would not
+#    show in the timing report: every other clock, set_case_analysis,
+#    set_false_path, set_max_delay, set_bus_skew.
+#  - When you rename an instance or a signal that a constraint names, update the
+#    constraint and this file in the same commit.
+#  - main_clk needs no change here as long as the core has one clock: its period
+#    is compared with CORE_CLK_SPEED of globals.vhd. A core that switches between
+#    several clocks (PAL and NTSC, or a flicker-free one) is timed at the fastest
+#    of them, which is not always CORE_CLK_SPEED. Write the period of the fastest
+#    clock into signoff_main_clk_period then.
+#
+# CORE/tests/build_scripts compares this file with the constraint files and with
+# clk.vhd, in seconds and without Vivado. Run it after each change of a clock.
+#
+# done by sy2002 in 2026 and licensed under GPL v3
+
+# The period of main_clk in ns, or "" to take it from CORE_CLK_SPEED.
+set signoff_main_clk_period ""
+
+# The folder CORE
+set signoff_folder [file dirname [file normalize [info script]]]
+
+# CORE_CLK_SPEED of globals.vhd as a period in ns, "" if there is no plain number
+proc signoff_core_clk_period {} {
+    if {[catch {open [file join $::signoff_folder vhdl globals.vhd]} fh]} { return "" }
+    set text [read $fh]
+    close $fh
+    if {![regexp -line -nocase {^ *constant +CORE_CLK_SPEED *: *natural *:= *([0-9_]+) *;} $text -> hz]} {
+        return ""
+    }
+    # "scan" because Tcl reads a number with a leading 0 as octal
+    scan [string map {_ ""} $hz] %d hz
+    return [expr {$hz > 0 ? 1e9 / $hz : ""}]
+}
+
+proc signoff_gates {} {
+    set gate {}
+
+    # The clocks of common.xdc. If one is missing, all constraints that use its
+    # name are lost with it. The paths of a renamed MMCM output are still timed,
+    # because Vivado then makes up a name of its own for the clock.
+    foreach clock {
+        clk qnice_clk hr_clk hr_delay_refclk hr_clk_del audio_clk tmds_clk
+        hdmi_clk div_clk hr_ck hr_rwds sdcard_clk
+    } {
+        if {[llength [get_clocks -quiet $clock]] == 0} {
+            lappend gate "clock $clock missing (common.xdc)"
+        }
+    }
+
+    # main_clk. It is missing if CORE.xdc names an MMCM output that does not
+    # exist. A wrong period means that Vivado timed the core at another clock than
+    # the one that the core is made for. The clocks of a core with several of them
+    # can be as close as 0.2 percent, so 0.1 percent is the limit.
+    set want $::signoff_main_clk_period
+    set origin "signoff_main_clk_period"
+    if {$want eq ""} {
+        set want [signoff_core_clk_period]
+        set origin "CORE_CLK_SPEED of globals.vhd"
+    }
+    set mc [get_clocks -quiet main_clk]
+    if {[llength $mc] == 0} {
+        lappend gate "clock main_clk missing (CORE.xdc names a pin that does not exist)"
+    } elseif {$want eq ""} {
+        lappend gate "main_clk: $origin is not a plain number, so set signoff_main_clk_period in signoff_gates.tcl"
+    } elseif {abs([get_property PERIOD $mc] - $want) > 0.001 * $want} {
+        lappend gate "main_clk has a period of [get_property PERIOD $mc] ns (clk.vhd, CORE.xdc), but $origin says [format %.3f $want] ns, see signoff_gates.tcl"
+    }
+
+    # set_case_analysis on the multiplexer of the HDMI pixel clock (common.xdc):
+    # Vivado has to time the output of the MMCM and not the 50 MHz that stand in
+    # for it while the MMCM is reprogrammed.
+    set pin {i_framework/i_video_out_clock/clk_mux_reg/Q}
+    if {[llength [get_pins -quiet $pin]] == 0} {
+        lappend gate "set_case_analysis pin $pin missing (common.xdc)"
+    }
+
+    # HyperRAM: the controller in its placement block next to the pins
+    # (MEGA65-R?.xdc), and the flip-flops and I/O primitives that common.xdc
+    # names. Without them the timing of the memory depends on luck.
+    foreach {count cell} {
+        1 {i_framework/i_hyperram}
+        1 {i_framework/i_hyperram/hyperram_tx_inst/hr_rwds_oe_n_reg}
+        8 {i_framework/i_hyperram/hyperram_tx_inst/hr_dq_oe_n_reg[*]}
+        1 {i_framework/i_hyperram/hyperram_ctrl_inst/hb_csn_o_reg}
+        1 {i_framework/i_hyperram/hyperram_ctrl_inst/hb_rstn_o_reg}
+        1 {i_framework/i_hyperram/hyperram_ctrl_inst/hb_read_o_reg}
+        8 {i_framework/i_hyperram/hyperram_rx_inst/iddr_dq_gen[*].iddr_dq_inst}
+    } {
+        set n [llength [get_cells -quiet $cell]]
+        if {$n != $count} {
+            lappend gate "HyperRAM: $cell resolves to $n cells instead of $count"
+        }
+    }
+    set pin {i_framework/i_hyperram/hyperram_rx_inst/delay_rwds_inst/DATAOUT}
+    if {[llength [get_pins -quiet $pin]] == 0} {
+        lappend gate "HyperRAM: pin $pin missing (common.xdc)"
+    }
+    return $gate
+}
+
+# Bus skew sign-off, for a ROUTED design only. A bus skew violation appears
+# neither in WNS nor in WHS and does not fail a build by itself, so we read
+# report_bus_skew: no constraint may be violated. The template has none of its
+# own, but the Xilinx FIFOs (XPM) bring some with them. Returns a list of
+# problems like signoff_gates and prints the numbers, prefixed with $tag.
+proc signoff_bus_skew {tag} {
+    if {[catch {report_bus_skew -return_string} rpt]} {
+        return [list "report_bus_skew failed: $rpt"]
+    }
+    return [signoff_bus_skew_parse $tag $rpt]
+}
+
+# The part of signoff_bus_skew that works on the text of the report (section
+# "Bus Skew Report Per Constraint": one block per constraint, starting with a
+# line "Id: <n>", followed by the constraint, "Requirement: <r>ns",
+# "Endpoints: <n>" and, for the worst endpoint, "Slack (MET|VIOLATED) : <s>ns").
+#
+# Vivado has a sentence for a design without such constraints, and one for a
+# constraint without paths, for example in a FIFO of which only a part is used.
+# Both are fine. Everything else that lacks a slack is a report that we do not
+# understand, and that is a problem and not a pass.
+proc signoff_bus_skew_parse {tag rpt} {
+    set gate {}
+    set ids {}
+    set id ""
+    foreach line [split $rpt \n] {
+        if {[regexp {^Id: +(\d+) *$} $line -> i]} {
+            set id $i
+            lappend ids $id
+            set blk($id) ""
+        } elseif {$id ne ""} {
+            append blk($id) $line \n
+        }
+    }
+
+    if {[llength $ids] == 0} {
+        if {[regexp -line -nocase {^ *No bus skew constraints} $rpt]} {
+            puts "$tag no constraints in this design, nothing was checked"
+        } else {
+            lappend gate "bus skew: cannot read the output of report_bus_skew"
+        }
+        return $gate
+    }
+
+    set violated 0
+    set empty 0
+    foreach id $ids {
+        set b $blk($id)
+        set what [string range [string trim [lindex [split $b \n] 0]] 0 150]
+        set req "?"; set verdict ""; set slack "?"
+        regexp -line {^Requirement: +([-0-9.]+)ns} $b -> req
+        regexp -line {^Slack \((\w+)\) *: +([-0-9.]+)ns} $b -> verdict slack
+        if {$verdict eq "VIOLATED"} {
+            incr violated
+            lappend gate "bus skew constraint $id is violated: requirement $req ns, slack $slack ns ($what ...)"
+        } elseif {$verdict eq "" && [regexp -line -nocase {^ *No bus skew paths found} $b]} {
+            incr empty
+        } elseif {$verdict ne "MET"} {
+            lappend gate "bus skew constraint $id: report_bus_skew shows no slack for it ($what ...)"
+        }
+    }
+    puts "$tag [llength $ids] constraints, $violated violated, $empty without paths"
+    return $gate
+}

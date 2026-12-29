@@ -13,10 +13,13 @@
 #   2  jobs    number of parallel Vivado jobs                (default 4)
 #
 # The bitstream is written to CORE-<board>.runs/impl_1/mega65_<board>.bit, where
-# make_release.py looks for it. The last line is "RESULT <board> ...", and the
-# exit code is 0 (OK), 1 (build failed) or 2 (timing failed).
+# make_release.py looks for it. The build is checked against the sign-off gates
+# of signoff_gates.tcl. The last line is "RESULT <board> ...", and the exit code
+# is 0 (OK), 1 (build failed), 2 (timing failed) or 3 (sign-off failed).
 #
 # done by sy2002 in 2026 and licensed under GPL v3
+
+source -notrace signoff_gates.tcl
 
 # ---------------------------------------------------------------------------
 # Arguments
@@ -58,6 +61,14 @@ set whs [get_property STATS.WHS [get_runs impl_1]]
 if {$wns eq "" || $whs eq "" || $wns < 0 || $whs < 0} {
     puts "RESULT $board TIMING-FAILED WNS=$wns WHS=$whs"
     exit 2
+}
+
+open_run impl_1
+set gate [concat [signoff_gates] [signoff_bus_skew "BUS-SKEW $board:"]]
+if {[llength $gate] > 0} {
+    foreach g $gate { puts "GATE $board: $g" }
+    puts "RESULT $board SIGNOFF-FAILED WNS=$wns WHS=$whs"
+    exit 3
 }
 
 puts "RESULT $board OK WNS=$wns WHS=$whs bit=$bit"

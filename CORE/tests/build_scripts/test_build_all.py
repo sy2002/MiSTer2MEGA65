@@ -149,6 +149,32 @@ def case_subset_and_jobs(name, box):
     check(name, "summary", box.summary == [ok_line("R6"), ok_line("R3")], box.out)
 
 
+def case_signoff_failed(name, box):
+    gates = ["GATE R4: clock hr_clk missing (common.xdc)",
+             "GATE R4: HyperRAM: i_framework/i_hyperram resolves to 0 cells instead of 1"]
+    result = "RESULT R4 SIGNOFF-FAILED WNS=0.312 WHS=0.036"
+    box.plan("build_bitstream", "R4", *gates, result, "@exit 3")
+    box.plan("build_bitstream", "R6", ok_line("R6"))
+    box.run("R4", "R6")
+    check(name, "exit status 1", box.status == 1, box.out)
+    check(name, "the summary names the problems",
+          box.summary == [result] + ["    " + g for g in gates] + [ok_line("R6")],
+          box.out)
+
+
+def case_nothing_checked(name, box):
+    """A bus skew report without constraints is no problem, but worth a line."""
+    line = "BUS-SKEW R6: no constraints in this design, nothing was checked"
+    box.plan("build_bitstream", "R6", line, ok_line("R6"))
+    box.run("R6")
+    check(name, "the summary says so", box.status == 0
+          and box.summary == [ok_line("R6"), "    " + line], box.out)
+    box.plan("build_bitstream", "R6", "BUS-SKEW R6: 4 constraints, 0 violated, 0 without paths",
+             ok_line("R6"))
+    box.run("R6")
+    check(name, "nothing to say about a normal report", box.summary == [ok_line("R6")], box.out)
+
+
 def case_every_result(name, box):
     timing = "RESULT R4 TIMING-FAILED WNS=-1.250 WHS=0.031"
     synth = "RESULT R5 FAILED synth_1: synth_design ERROR"

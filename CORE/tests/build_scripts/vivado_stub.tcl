@@ -33,6 +33,15 @@ array set prop {
     run:impl_1,STATS.WHS    0.036
 }
 
+# The objects of the design. "name count": get_cells and get_pins find the exact
+# name of a constraint file that many times. "name period" for the clocks, in ns.
+# test_build_tcl.py fills both from the constraint files.
+array set found {}
+array set clocks {}
+
+# The text of report_bus_skew
+set bus_skew "Bus Skew Report\n\nNo bus skew constraints\n"
+
 # ---------------------------------------------------------------------------
 # The stubs
 # ---------------------------------------------------------------------------
@@ -49,6 +58,29 @@ foreach command {
 }
 
 proc get_runs {name} { return run:$name }
+
+proc get_objects {args} {
+    set name [lindex $args end]
+    note look $name
+    if {![info exists ::found($name)]} { return {} }
+    return [lrepeat $::found($name) $name]
+}
+foreach command {get_cells get_pins} {
+    interp alias {} $command {} get_objects
+}
+
+proc get_clocks {args} {
+    set name [lindex $args end]
+    note clock $name
+    if {![info exists ::clocks($name)]} { return {} }
+    set ::prop(clock:$name,PERIOD) $::clocks($name)
+    return clock:$name
+}
+
+proc report_bus_skew {args} {
+    note report_bus_skew {*}$args
+    if {[lsearch $args -return_string] >= 0} { return $::bus_skew }
+}
 
 proc get_property {name object} {
     if {![info exists ::prop($object,$name)]} {

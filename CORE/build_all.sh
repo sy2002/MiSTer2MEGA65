@@ -18,9 +18,13 @@
 #   RESULT R6 OK WNS=.. WHS=.. bit=..
 #   RESULT R6 FAILED ..                  synthesis or implementation failed
 #   RESULT R6 TIMING-FAILED WNS=.. WHS=..
+#   RESULT R6 SIGNOFF-FAILED WNS=.. WHS=..
 #
-# WNS is the worst setup slack and WHS the worst hold slack, in ns. The complete
-# log of a board is build_R?.log. The exit code is 0 only if every board is OK.
+# WNS is the worst setup slack and WHS the worst hold slack, in ns. After
+# SIGNOFF-FAILED the lines "GATE R6: .." below the result name the problems, for
+# example a constraint that does not find its object, see signoff_gates.tcl. The
+# complete log of a board is build_R?.log. The exit code is 0 only if every board
+# is OK.
 #
 # Options:
 #   --help       print this text
@@ -90,6 +94,8 @@ for board in "${boards[@]}"; do
     final=$(result_of "${board}" "build_${board}.log")
     [ -n "${final}" ] || final="RESULT ${board} FAILED - see build_${board}.log"
     echo "${final}"
+    grep -h -e "^GATE ${board}:" -e "^BUS-SKEW ${board}: no " \
+        "build_${board}.log" 2>/dev/null | sed 's/^/    /'
     case "${final}" in
         "RESULT ${board} OK "*) ;;
         *) failed=1 ;;
