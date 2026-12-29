@@ -55,10 +55,11 @@ def in_order(names):
 
 def fits(names, heap_size):
     """The names that fit on the heap: each one needs its characters, the
-    brackets of a folder, a zero, a flag and three words that link the list."""
+    brackets of a folder, a zero, a flag, two words for the start cluster and
+    three words that link the list."""
     used = 0
     for count, name in enumerate(names):
-        need = len(show(name)) + 2
+        need = len(show(name)) + 4
         if used + need > heap_size:
             return names[:count]
         used += need + 3

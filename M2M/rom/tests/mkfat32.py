@@ -16,6 +16,9 @@ Usage as a module:
     img.add_file("/games/BIG.CRT", size=4 * 1024 * 1024)  # zeros of that size
     img.write_raw("sdcard.img")
 
+With high=True a file or folder starts 65,536 clusters behind the one that was
+placed before it: their start clusters only differ in the high word.
+
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
@@ -39,6 +42,7 @@ class Node:
         self.data = data
         self.size = len(data) if size is None else size
         self.children = []
+        self.high = False
         self.cluster = 0
         self.nclus = 0
 
@@ -67,13 +71,16 @@ class Fat32:
                 raise KeyError(path)
         return node
 
-    def add_dir(self, path):
-        return self._find(path, create_dirs=True)
+    def add_dir(self, path, high=False):
+        d = self._find(path, create_dirs=True)
+        d.high = high
+        return d
 
-    def add_file(self, path, data=b"", size=None, attrib=None):
+    def add_file(self, path, data=b"", size=None, attrib=None, high=False):
         parent, _, name = path.rpartition("/")
         d = self._find(parent, create_dirs=True)
         f = Node(name, False, data, size, attrib)
+        f.high = high
         d.children.append(f)
         return f
 
@@ -184,6 +191,7 @@ class Fat32:
                 if not c.is_dir:
                     order.append(c)
         # directory sizes: 32 bytes per short entry plus the long name entries
+        before, last = None, 0
         for n in order:
             if n.is_dir:
                 used = set()
@@ -195,9 +203,16 @@ class Fat32:
                 n.nclus = max(1, -(-size // clus_bytes))
             else:
                 n.nclus = -(-n.size // clus_bytes)
+            if n.high:
+                assert before and n.nclus and n.nclus <= before.nclus, "no room 65,536 clusters behind the file before"
+                n.cluster = before.cluster + 0x10000
+                last, before = max(last, n.cluster + n.nclus), None
+                continue
             n.cluster = nxt if n.nclus else 0
             nxt += n.nclus
-        assert nxt - 2 <= clusters, "image too small"
+            before = n if n.nclus else before
+        assert nxt <= 0x10000 or last == 0, "too many files for high=True"
+        assert max(nxt, last) - 2 <= clusters, "image too small"
 
         blocks = {}
 

@@ -2,8 +2,8 @@
 ; MiSTer2MEGA65 (M2M) QNICE ROM
 ;
 ; Test program for CORE/m2m-rom/shortcut_keys.asm: what the keys F9 to F14 do
-; in the demo core. Each key is pressed twice. The routines of shortcuts.asm
-; are stand-ins that print what they get.
+; in the demo core. The routines of shortcuts.asm and VD_NEXT_DISK are
+; stand-ins that print what they get.
 ;
 ; shortcut_keys_test.py runs this program and judges what it prints:
 ;    python3 M2M/rom/tests/shortcut_keys_test.py
@@ -16,13 +16,15 @@
 
                 .ORG    0x8000
 
-                XOR     R0, R0                  ; R0: function key
-TB_KEY          XOR     R1, R1                  ; R1: how often it was pressed
-TB_AGAIN        MOVE    STR_KEY, R8
-                SYSCALL(puts, 1)
-                MOVE    R0, R8
-                SYSCALL(puthex, 1)
-                SYSCALL(crlf, 1)
+                MOVE    KEYS, R1                ; R1: table of keys
+TB_KEY          MOVE    @R1++, R0               ; R0: function key
+                CMP     0xFFFF, R0
+                RBRA    TB_END, Z
+                MOVE    TB_STATUS, R8           ; result of VD_NEXT_DISK
+                MOVE    @R1++, @R8
+                MOVE    R0, R9
+                MOVE    STR_KEY, R8
+                RSUB    TB_PRINT, 1
 
                 MOVE    R0, R8
                 MOVE    0x1234, R9
@@ -37,23 +39,51 @@ TB_CHANGED      MOVE    STR_CHANGED, R8
                 SYSCALL(puts, 1)
                 SYSCALL(crlf, 1)
 TB_REPEAT       CMP     0, R2
-                RBRA    TB_NEXT, Z
+                RBRA    TB_KEY, Z
                 MOVE    STR_REPEAT, R8
                 SYSCALL(puts, 1)
                 SYSCALL(crlf, 1)
-
-TB_NEXT         ADD     1, R1
-                CMP     2, R1
-                RBRA    TB_AGAIN, !Z
-                ADD     1, R0
-                CMP     6, R0
-                RBRA    TB_KEY, !Z
-                SYSCALL(exit, 1)
+                RBRA    TB_KEY, 1
+TB_END          SYSCALL(exit, 1)
 
 ; ----------------------------------------------------------------------------
 ; What the keys use
 ; ----------------------------------------------------------------------------
 
+SC$SESSION      INCRB
+                MOVE    R9, R0                  ; the routine gets R9 in R8
+                MOVE    R8, R1
+                MOVE    STR_SESSION, R8
+                RSUB    TB_PRINT, 1
+                MOVE    R0, R8
+                ASUB    R1, 1
+                MOVE    R0, R9
+                DECRB
+                RET
+
+VD_NEXT_DISK    MOVE    R8, R9
+                MOVE    STR_NEXT, R8
+                RSUB    TB_PRINT, 1
+                MOVE    TB_STATUS, R8
+                MOVE    @R8, R8
+                MOVE    STR_FILE, R9
+                RET
+
+SC$MSG_START    MOVE    R8, @--SP
+                MOVE    STR_MESSAGE, R8
+                SYSCALL(puts, 1)
+                MOVE    @SP++, R8
+SC$MSG_ADD      SYSCALL(puts, 1)
+                RET
+
+SC$MSG_SHOW     SYSCALL(enter, 1)
+                MOVE    STR_SHOW, R8
+                SYSCALL(puts, 1)
+                SYSCALL(crlf, 1)
+                SYSCALL(leave, 1)
+                RET
+
+SC$PRESS_IN
 SC$PRESS        SYSCALL(enter, 1)
                 MOVE    R8, R9
                 MOVE    STR_PRESS, R8
@@ -105,6 +135,11 @@ TB_PRINT        SYSCALL(puts, 1)
 
 STR_KEY         .ASCII_W "KEY "
 STR_PRESS       .ASCII_W "PRESS "
+STR_SESSION     .ASCII_W "SESSION "
+STR_NEXT        .ASCII_W "NEXT DISK "
+STR_FILE        .ASCII_W "SIDE B.D64"
+STR_MESSAGE     .ASCII_W "MESSAGE "
+STR_SHOW        .ASCII_W " SHOW"
 STR_SET         .ASCII_W "SET "
 STR_TO          .ASCII_W "TO "
 STR_SAVE        .ASCII_W "SAVE LATER"
@@ -119,3 +154,4 @@ STR_CHANGED     .ASCII_W "REGISTERS CHANGED"
 #include "../../../CORE/m2m-rom/shortcut_keys.asm"
 
 TB_SETTING      .BLOCK 1                        ; the setting that is toggled
+TB_STATUS       .BLOCK 1                        ; result of VD_NEXT_DISK

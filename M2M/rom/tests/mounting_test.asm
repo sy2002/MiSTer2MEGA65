@@ -53,6 +53,8 @@ TB_LOOP         MOVE    @R0++, R1               ; R1: session
                 MOVE    TB_UNSAVED, R8
                 MOVE    @R1++, @R8
                 MOVE    @R1++, R7               ; R7: look at the name?
+                MOVE    HM_PRESELECT, R8        ; file that VD_NEXT_DISK wants
+                MOVE    @R1++, @R8
                 MOVE    TB_ANSWERS, R8
                 MOVE    R1, @R8
 
@@ -86,14 +88,31 @@ TB_STATUS       MOVE    STR_STATUS, R8          ; "END <key read> <SD changed>
                 RSUB    TB_PRINTV, 1
                 MOVE    TB_GUARD, R9
                 RSUB    TB_PRINTV, 1
+                MOVE    HM_PRESELECT, R9
+                RSUB    TB_PRINTV, 1
                 SYSCALL(crlf, 1)
 
                 CMP     0, R7                   ; the name for the menu line
                 RBRA    TB_LOOP, Z
                 CMP     0, R6
-                RBRA    TB_NAME_1, Z
+                RBRA    TB_FOLDER, Z
                 ADD     TB_DRIVES, R4           ; ROMs: behind the drives and..
                 ADD     1, R4                   ; ..the submenu
+                RBRA    TB_NAME_1, 1
+
+TB_FOLDER       MOVE    STR_FOLDER, R8          ; what is remembered about the
+                SYSCALL(puts, 1)                ; folder: 4 words per drive
+                MOVE    R4, R9
+                ADD     R9, R9
+                ADD     R9, R9
+                ADD     VD_NXT_INFO, R9
+                MOVE    4, R2
+TB_FOLDER_1     RSUB    TB_PRINTV, 1
+                ADD     1, R9
+                SUB     1, R2
+                RBRA    TB_FOLDER_1, !Z
+                SYSCALL(crlf, 1)
+
 TB_NAME_1       MOVE    R4, R8
                 MOVE    TB_WIDTH, R9
                 SYSCALL(mulu, 1)
@@ -134,8 +153,15 @@ TB_MNT_SD       RSUB    TB_ANSWER, 1
                 MOVE    HANDLE_DEV, R8
                 RET
 
-                ; the file browser: R8 = name, R9 = status
-SELECT_FILE     MOVE    STR_BROWSE, R8
+                ; the file browser: R8 = name, R9 = status. It goes to
+                ; another folder each time.
+SELECT_FILE     MOVE    HANDLE_DEV, R8
+                ADD     FAT32$DEV_AD_1STCLUS_LO, R8
+                ADD     0x0100, @R8++
+                ADD     1, @R8
+                MOVE    FB_STACK, R8
+                SUB     1, @R8
+                MOVE    STR_BROWSE, R8
                 MOVE    SF_CONTEXT, R9
                 RSUB    TB_PRINT, 1
                 MOVE    FB_LASTCALLER, R9
@@ -336,6 +362,7 @@ STR_SESSION     .ASCII_W "SESSION"
 STR_CHANGED     .ASCII_W "REGISTERS CHANGED"
 STR_STATUS      .ASCII_W "END"
 STR_NAME        .ASCII_W "NAME "
+STR_FOLDER      .ASCII_W "FOLDER"
 STR_CARD        .ASCII_W "MOUNT CARD"
 STR_BROWSE      .ASCII_W "BROWSE"
 STR_LOAD        .ASCII_W "LOAD"
@@ -385,7 +412,8 @@ TB_WIDTH        .EQU    12                      ; width of the menu
 #include "mounting_sessions.asm"
 
 FB_LASTCALLER   .BLOCK 1
-HANDLE_DEV      .BLOCK 1
+FB_STACK        .BLOCK 1
+HANDLE_DEV      .BLOCK FAT32$DEV_STRUCT_SIZE
 SD_CHANGED      .BLOCK 1
 SF_CONTEXT      .BLOCK 1
 SCR$OSM_O_DX    .BLOCK 1
@@ -394,6 +422,9 @@ OPTM_HEAP       .BLOCK 1
 OPTM_SCOUNT     .BLOCK 1
 OPTM_DIRECT     .BLOCK 1
 HM_KEYREAD      .BLOCK 1
+HM_PRESELECT    .BLOCK 1
+VD_SDGEN        .BLOCK 1
+VD_NXT_INFO     .BLOCK 12                       ; four words per drive
 VDRIVES_NUM     .BLOCK 1
 CRTROM_MAN_LDF  .BLOCK 2                        ; 1 = the ROM is loaded
 CRTROM_MAN_DEV  .BLOCK 2

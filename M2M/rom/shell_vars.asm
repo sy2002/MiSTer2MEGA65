@@ -165,12 +165,34 @@ VDRIVES_ITERSIZ .BLOCK  VDRIVES_MAX
 VDRIVES_FL_4K   .BLOCK  VDRIVES_MAX
 VDRIVES_FL_OFS  .BLOCK  VDRIVES_MAX
 
-; Mount handling, see HANDLE_MOUNTING in shell.asm:
+; Mount handling, see HANDLE_MOUNTING in shell.asm and VD_NEXT_DISK:
 ;
 ; OPTM_DIRECT:      Non-zero: HANDLE_MOUNTING leaves the OSM hidden on every
 ;                   exit path instead of showing the menu again (keyboard
 ;                   shortcuts that open the file browser), and so does
-;                   HANDLE_HELP after a help page. VD_INIT zeroes it.
+;                   HANDLE_HELP after a help page
+; HM_PRESELECT:     Non-zero: file name that HANDLE_MOUNTING uses once
+;                   instead of running the file browser
+; VD_SDGEN:         Incremented each time HANDLE_DEV is (re)mounted, so that
+;                   a folder remembered on an older SD card mount is ignored
+; VD_NXT_INFO:      Where the image of each drive lives, for VD_NEXT_DISK
+;                   (the image itself is found by the start cluster in its
+;                   file handle). Four words per drive, drive 0 first:
+;                   0: VD_SDGEN at mount time; 0 means nothing remembered
+;                   1: First cluster of the folder of the image: low word
+;                   2: First cluster of the folder of the image: high word
+;                   3: File browser stack pointer at mount time: it encodes
+;                      the depth of the folder (one cursor position per level)
+;
+; VD_INIT zeroes all of these in one go: keep them consecutive and in order.
+OPTM_DIRECT     .BLOCK  1
+HM_PRESELECT    .BLOCK  1
+VD_SDGEN        .BLOCK  1
+VD_NXT_INFO     .BLOCK  VDRIVES_MAX             ; 4 x VDRIVES_MAX words
+                .BLOCK  VDRIVES_MAX
+                .BLOCK  VDRIVES_MAX
+                .BLOCK  VDRIVES_MAX
+
 ; HM_KEYREAD:       Non-zero: HANDLE_MOUNTING waited for a key of the user
 ;                   (file browser, error window), or WHS_SHOW_PAGES did (help
 ;                   page). SC$SESSION clears it before the invisible menu
@@ -180,7 +202,6 @@ VDRIVES_FL_OFS  .BLOCK  VDRIVES_MAX
 ;                   last key of the user does not reach the core. Not
 ;                   initialized: it only matters between SC$SESSION and the
 ;                   end of HELP_MENU.
-OPTM_DIRECT     .BLOCK  1
 HM_KEYREAD      .BLOCK  1
 
 ; System to handle manually and automatically loaded cartridges and ROMs

@@ -46,15 +46,19 @@ class Shell:
         self.rom_loaded = [False] * 2
         self.card = False           # is the SD card mounted?
         self.last = None            # who used the file browser last?
+        self.cards = 0              # how often the SD card was mounted
+        self.visits = 0             # how often the file browser was open
 
     def out(self, name, *numbers):
         self.trace.append(" ".join([name] + ["%04X" % n for n in numbers]))
 
-    def session(self, name, mode, number, *answers, key=KEY_SELECT, direct=False, changed=False, unsaved=False):
+    def session(self, name, mode, number, *answers, key=KEY_SELECT, direct=False, changed=False, unsaved=False,
+                preselected=None):
         self.out("SESSION", len(self.sessions) + 1)
         self.names.append((len(self.trace), name))
         self.mode, self.number, self.answers = mode, number, list(answers)
         self.direct, self.changed, self.key_read = direct, changed, False
+        self.preselected = preselected
         file_name = self.select(key, unsaved)
         assert not self.answers, name
         if direct:
@@ -63,13 +67,20 @@ class Shell:
             self.out("DRAW MENU")
             self.out("SHOW MENU")
         self.out("REMEMBER DRIVES")
-        self.out("END", self.key_read, self.changed, 0x5555)
+        self.out("END", self.key_read, self.changed, 0x5555, 0)
+        if file_name and mode == DRIVE:
+            # VD_NEXT_DISK needs to know the folder of the image and the SD
+            # card, and how deep the folder is
+            self.out("FOLDER", self.cards, self.visits << 8, self.visits, 0x10000 - self.visits)
         if file_name:
             # A name that is too long gets one character more than there is
             # room for, so that the menu notices it
             self.out("NAME %s 0000" % file_name[:WIDTH - 1])
 
-        numbers = [number, key, mode, int(direct), int(changed), int(unsaved), int(bool(file_name))]
+        numbers = [number, key, mode, int(direct), int(changed), int(unsaved), int(bool(file_name)), 0]
+        if preselected:
+            self.texts.append(preselected)
+            numbers[-1] = "FILE_%d" % (len(self.texts) - 1)
         for kind, *values in answers:           # the program wants R9 first, then R8
             if kind == "browser":
                 self.texts.append(values[1] if values[1:] else "")
@@ -137,6 +148,7 @@ class Shell:
     def mount_card(self):
         while True:
             code, = self.answer("card")
+            self.cards += 1
             self.out("MOUNT CARD", code)
             if not code:
                 self.card = True
@@ -150,7 +162,11 @@ class Shell:
             if self.last not in (None, caller):
                 self.out("FORGET FOLDER")       # it may contain other files
             self.last = caller
+            if self.preselected:                # only once, then ask the user
+                name, self.preselected = self.preselected, None
+                return name
             self.key_read = True
+            self.visits += 1
             self.out("BROWSE", CONTEXT[self.mode], caller)
             status, *name = self.answer("browser")
             if status == 0:
@@ -193,6 +209,13 @@ def sessions():
     s.session("shortcut: refused", DRIVE, 1, pick("BAD.D64"), refused(1), CANCEL, direct=True)
     s.session("shortcut: load a ROM", ROM, 0, pick("GAME.CRT"), loaded(), direct=True)
     s.session("shortcut: new SD card", ROM, 0, NO_CARD, CARD, CANCEL, direct=True, changed=True)
+
+    # VD_NEXT_DISK has already chosen the file
+    s.session("next disk", DRIVE, 2, loaded(1), direct=True, preselected="SIDE B.D64")
+    s.session("next disk: refused", DRIVE, 2, refused(1), pick("OTHER.D64"), loaded(), direct=True,
+              preselected="BAD.D64")
+    s.session("next disk: new SD card", DRIVE, 2, NO_CARD, CARD, loaded(), direct=True, changed=True,
+              preselected="SIDE C.D64")
     return s
 
 

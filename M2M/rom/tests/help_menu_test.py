@@ -162,6 +162,7 @@ def shell_code():
                      r"\1M2M$SA_COL_STD, @R7\n                ADD     1, R1\n", screen, 2)
     options = replace(r"ADD     M2M\$RAMROM_DATA, R10", "ADD     TB_COLORS, R10", read("options.asm"), 1)
     drives = replace(r"^(VD_CAD_READ|VD_DRV_READ) ", r"TB_\1 ", read("vdrives.asm"), 2)
+    drives = drives.replace(routine("vdrives.asm", "VD_NEXT_DISK"), "")     # needs the file browser
     tools = "".join(routine("tools.asm", name) for name in (
         "M2M$RPL_S", "_M2M$GOSSTTNG", "M2M$SET_SETTING", "M2M$FORCE_MENU", "SAVE_DEVSEL"))
     tools = replace(r"(RESTORE_DEVSEL(?:.*\n)*?\s+MOVE\s+@R1, @R0\n)", r"\1                RSUB    TB_WINDOW, 1\n", tools, 1)

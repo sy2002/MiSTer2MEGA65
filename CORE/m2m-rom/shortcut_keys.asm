@@ -11,6 +11,8 @@
 ;
 ; This is the example of the demo core:
 ;    F9    select "Drive X" in the menu, so the file browser opens
+;    F10   mount the next disk image of the folder in drive X, for games that
+;          come on several disks
 ;    F11   switch "HDMI: Zoom-in" on or off and show a message
 ;
 ; The names of the menu lines (OSM_*) and of the menu groups (OPTM_G_*) come
@@ -21,7 +23,7 @@
 
 ; One action per function key; F10, F12 and F14 are F9, F11 and F13 plus Shift
 SC_KEY_ACTIONS  .DW     _SCK_MOUNT_X            ; F9
-                .DW     _SCK_NONE               ; F10
+                .DW     _SCK_NEXT_X             ; F10
                 .DW     _SCK_ZOOM               ; F11
                 .DW     _SCK_NONE               ; F12
                 .DW     _SCK_NONE               ; F13
@@ -48,6 +50,23 @@ _SCK_MOUNT_X    MOVE    OPTM_G_Drive_X, R8      ; same as Return on this line
                 RSUB    SC$PRESS, 1
                 RBRA    _SCK_NONE, 1
 
+_SCK_NEXT_X     MOVE    SC_NEXT_IN, R8          ; mount it in an invisible menu
+                XOR     R9, R9                  ; ..session; R9: virtual drive
+                RSUB    SC$SESSION, 1           ; R8: result of VD_NEXT_DISK
+                CMP     0, R8
+                RBRA    _SCK_NEXT_2, Z          ; the message is ready
+                MOVE    SC_S_NO_OTHER, R9
+                CMP     2, R8
+                RBRA    _SCK_NEXT_1, Z
+                MOVE    SC_S_SAVING, R9
+                CMP     3, R8
+                RBRA    _SCK_NONE, !Z           ; 1, 4: SC_NEXT_IN did the rest
+_SCK_NEXT_1     MOVE    SC_S_DRIVE_X, R8
+                RSUB    SC$TOAST2, 1
+                RBRA    _SCK_NONE, 1
+_SCK_NEXT_2     RSUB    SC$MSG_SHOW, 1
+                RBRA    _SCK_NONE, 1
+
 _SCK_ZOOM       MOVE    OSM_HDMI_ZOOM, R8       ; toggle the setting
                 RSUB    M2M$GET_SETTING, 1
                 XOR     1, R9
@@ -65,6 +84,39 @@ _SCK_NONE       AND     0xFFFB, SR              ; Carry=0: do not repeat
                 SYSCALL(leave, 1)
                 RET
 
+; Routine for SC$SESSION: mount the next disk image. If there is none in the
+; drive or if the SD card was changed, open the file browser instead. The
+; message with the name of the image has to be made here, because the name is
+; only valid until the next file operation.
+;
+; Input:  R8: virtual drive
+; Output: R8: result of VD_NEXT_DISK
+SC_NEXT_IN      SYSCALL(enter, 1)
+                RSUB    VD_NEXT_DISK, 1         ; R8: result, R9: file name
+                MOVE    R8, R0
+                RBRA    _SCNI_1, !Z
+
+                MOVE    SC_S_DRIVE_X, R8        ; "Drive X: <file name>"
+                RSUB    SC$MSG_START, 1
+                MOVE    R9, R8
+                RSUB    SC$MSG_ADD, 1
+                RBRA    _SCNI_RET, 1
+
+_SCNI_1         CMP     1, R0                   ; no image in the drive
+                RBRA    _SCNI_2, Z
+                CMP     4, R0                   ; the SD card was changed
+                RBRA    _SCNI_RET, !Z
+_SCNI_2         MOVE    OPTM_G_Drive_X, R8
+                RSUB    SC$PRESS_IN, 1
+
+_SCNI_RET       MOVE    R0, @--SP               ; bring R0 over "leave"
+                SYSCALL(leave, 1)
+                MOVE    @SP++, R8
+                RET
+
+SC_S_DRIVE_X    .ASCII_W "Drive X: "
+SC_S_NO_OTHER   .ASCII_W "no other disk image"
+SC_S_SAVING     .ASCII_W "still saving"
 SC_S_ZOOM       .ASCII_W "HDMI zoom-in: "
 SC_S_ON         .ASCII_W "on"
 SC_S_OFF        .ASCII_W "off"

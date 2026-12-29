@@ -106,6 +106,10 @@ FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
 ; otherwise the prompt is shown twice. Best practice (see the C64 core):
 ; start your string with "\n\n" and end it with "\n" so that exactly one
 ; empty line separates your message from the prompt of the Shell.
+;
+; VD_NEXT_DISK (vdrives.asm) calls this function for each file that comes into
+; question, also for files that it does not mount afterwards. So do not remember
+; anything here that is only true for a file that is loaded.
 PREP_LOAD_IMAGE XOR     R8, R8                  ; no errors
                 XOR     R9, R9                  ; image type hardcoded to 0
                 RET

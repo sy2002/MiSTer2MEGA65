@@ -54,6 +54,7 @@ python3 run_tests.py --list           # what there is
 | `main-loop` | `main_loop_test.asm`, `main_loop_test.py` | the main loop of `shell.asm` offers each key to the shortcuts and then to the menu, and the variables of `HANDLE_MOUNTING` are zero at the start |
 | `menu-update` | `menu_update_test.asm`, `menu_update_test.py` | the menu follows when the core unmounts a drive or loads a ROM, and it is only drawn when it is visible |
 | `mounting` | `mounting_test.asm`, `mounting_test.py` | `HANDLE_MOUNTING` of `shell.asm`: what happens after the user has selected the line of a drive or of a ROM, with all errors on the way |
+| `next-disk` | `next_disk_test.asm`, `next_disk_test.py` | `VD_NEXT_DISK` of `vdrives.asm` together with the real file browser, mounting code, loader and file system: a user mounts images from an SD card and asks for the next one |
 | `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core |
 | `handle-io` | `handle_io_test.asm`, `handle_io_test.py` | `HANDLE_IO` of `shell.asm` notices a new SD card, calls the core and serves no, three or fifteen virtual drives |
 | `optm-deps` | `optm_deps_test.asm`, `optm_deps_test.py`, `menu_model.py` | `optm_deps.asm` finds wrong dependencies of menu lines and knows which lines are visible |
@@ -65,11 +66,11 @@ python3 run_tests.py --list           # what there is
 | `fatal` | `fatal_test.asm`, `fatal_test.py` | `FATAL` and `FATAL_IDX` of `shell.asm` print a complete error message, and no message of the Shell or the core repeats a line that the Shell adds itself |
 | `rosm-save` | `rosm_save_test.asm`, `rosm_save_test.py` | `ROSM_SAVE` of `options.asm` does not save the settings while one of up to 15 virtual drives has unsaved data, and it always comes to an end. A keyboard shortcut can force it to save |
 
-`dirbrowse` does not test every order. The browser compares two names that are
+`dirbrowse` and `next-disk` do not test every order. The browser compares two names that are
 numbers by their length and all other names by their characters, and these rules
 do not fit together: a folder `1990` lands behind a file `7`, and the order of
-`9`, `10` and `10 small` depends on their order on the card. The test keeps
-names that are numbers in folders of their own.
+`9`, `10` and `10 small` depends on their order on the card. `dirbrowse`
+keeps names that are numbers in folders of their own, and `next-disk` has none.
 
 ## Running a test program by hand
 

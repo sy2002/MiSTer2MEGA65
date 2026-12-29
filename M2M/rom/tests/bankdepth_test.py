@@ -101,9 +101,10 @@ INDIRECT = {
                 'OPTM_FP_*/OPTM_CLBK_*; GETKEY patched to _SC_GETKEY by '
                 'SC$PRESS_IN (shortcuts.asm)'},
     # shortcuts.asm SC$IN_SESSION: the routine that the caller of SC$SESSION hands
-    # over. SC$PRESS hands over SC$PRESS_IN; add the routines of your core.
+    # over: SC$PRESS_IN (SC$PRESS) or SC_NEXT_IN (shortcut_keys.asm). Add the
+    # routines of your core.
     ('SC$IN_SESSION', 'ASUB', 'R0'): {
-        'kind': 'targets', 'targets': ['SC$PRESS_IN'],
+        'kind': 'targets', 'targets': ['SC$PRESS_IN', 'SC_NEXT_IN'],
         'note': 'routine in R8 of SC$SESSION'},
     # shortcut_keys.asm SC_KEY: one routine per function key
     ('SC_KEY', 'ABRA', 'R0'): {
@@ -134,7 +135,7 @@ INDIRECT = {
         'kind': 'targets', 'targets': ['_DIRBR_COMPARE'],
         'note': 'only callers (DIRBROWSE_READ) pass _DIRBR_COMPARE'},
     # dirbrowse.asm _DIRBR_FILTWRAP: "ASUB @R1" = @_DIRBR_FILTERFN, set by
-    # DIRBROWSE_READ from R12; all callers (selectfile.asm)
+    # DIRBROWSE_READ from R12; all callers (selectfile.asm x2, vdrives.asm)
     # pass FILTER_FILES (core callback in m2m-rom.asm) or 0.
     ('_DIRBR_FILTWRAP', 'ASUB', '@R1'): {
         'kind': 'targets', 'targets': ['FILTER_FILES'],
@@ -210,6 +211,9 @@ SC_TABLE = 'SC_KEY_ACTIONS'
 SC_TABLE_SITE = ('SC_KEY', 'ABRA', 'R0')
 SC_SESSION_SITE = ('SC$IN_SESSION', 'ASUB', 'R0')
 SC_ENTRY = 'SC$MAIN'
+# The routine of the session: actions with NEXT in their label mount the next disk
+SC_PRESS_ROUTINE = 'SC$PRESS_IN'
+SC_NEXT_ROUTINE = 'SC_NEXT_IN'
 # The key function of the menu: the keyboard, or the script of an invisible session
 GETKEY_INDEX = 'OPTM_FP_GETKEY'
 GETKEY_MENU = 'OPT_MENU_GETKEY'
@@ -1080,9 +1084,13 @@ class Result:
         scen('debug Monitor', 'QMON$SOFTMON', self.mon_base, {})
         lv_sc = B + level_at_call(an, MAIN_LOOP, SC_ENTRY)
         for lab in dict.fromkeys(dw_words(items, labels, SC_TABLE) or []):
+            routine = SC_NEXT_ROUTINE if 'NEXT' in lab.upper() \
+                else SC_PRESS_ROUTINE
             scen('shortcut %s' % lab, SC_ENTRY, lv_sc, {
                 'indirect': {
-                    SC_TABLE_SITE: {'kind': 'targets', 'targets': [lab]}},
+                    SC_TABLE_SITE: {'kind': 'targets', 'targets': [lab]},
+                    SC_SESSION_SITE: {'kind': 'targets',
+                                      'targets': [routine]}},
                 'dispatch_override': {GETKEY_INDEX: [GETKEY_SESSION]},
                 'force': {BR_DIRECT_SESSION: True, BR_NO_HELP_KEY: False}})
         return self.rows
@@ -1151,7 +1159,8 @@ def check(res, banks):
             fail('EXPECTED_EXITS names %s, which does not exist any more' % n,
                  'remove the entry in this file')
     needed = [MAIN_LOOP, MONITOR_CALLER, 'HELP_MENU', SC_ENTRY, SC_TABLE,
-              GETKEY_MENU, GETKEY_SESSION] + ROOTS + EXTRA_ROOTS
+              GETKEY_MENU, GETKEY_SESSION,
+              SC_PRESS_ROUTINE, SC_NEXT_ROUTINE] + ROOTS + EXTRA_ROOTS
     for n in needed:
         if n not in labels:
             fail('label %s used by the scenarios does not exist any more' % n,
