@@ -1,0 +1,8 @@
+{
+  "name": "ascal_reset",
+  "about": "A reset in the middle of a write burst of the HDMI scaler must not block the HyperRAM",
+  "groups": ["gate"],
+  "needs": ["nvc"],
+  "run": "./run.sh",
+  "timeout": 300
+}
