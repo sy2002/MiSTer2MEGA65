@@ -27,8 +27,11 @@ def blank_comments(text):
     token = re.compile(
         r"--[^\n]*"               # comment up to the end of the line
         r"|/\*.*?\*/"             # VHDL-2008 block comment
-        r"|\"(?:[^\"\n]|\"\")*\""  # string literal
-        r"|'(?:[^\n])'",          # character literal, for example '"' or ';'
+        # string literal, also with a base: the x in x"0F" is no name
+        r"|(?:(?<!\w)\d*[sSuU]?[bBoOxXdD])?\"(?:[^\"\n]|\"\")*\""
+        # character literal, for example '"' or ';'. Behind a name an apostrophe begins an
+        # attribute or a qualified expression: std_logic_vector'('0' & a)
+        r"|(?<!\w)'(?:[^\n])'",
         re.S)
 
     def blank(match):

@@ -4,23 +4,29 @@ put into a copy of this design.
 
     test_check.py [part of the name of a case]
 
-The design contains the legal constructs that are easy to misread: a signal that is read only
-on the left of "<=" in a comparison, a signal that a component drives, aliases, a function
-in front of the "begin" of the architecture, two branches of a generate statement, and the
-different ways to write get_ports.
+The design contains the legal constructs that are easy to misread: a signal that a component
+drives, aliases, functions and procedures in front of the "begin" of the architecture or of a
+process, a process without statements, generate statements that share the work for one signal,
+local signals with the same name, qualified expressions, an array of vectors, a generate statement
+that is on for some values of an index only, a vector with an initial value for the bits without a
+driver, and the different ways to write get_ports.
 
 Needs GHDL. The last line is "RESULT: PASS" or "RESULT: FAIL ...".
 
 MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 """
 
+import contextlib
+import io
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+sys.path.insert(0, HERE)
+import check as board_tops  # noqa: E402
 
 FRAMEWORK = """library ieee;
 use ieee.std_logic_1164.all;
@@ -144,16 +150,37 @@ architecture synthesis of mega65_r3 is
       return result;
    end function invert;
 
+   procedure copy(signal source : in std_logic; signal target : out std_logic) is
+   begin
+      target <= source;
+   end procedure copy;
+
+   procedure nothing is begin end procedure nothing;
+
    signal main_data   : std_logic_vector(7 downto 0);
    signal main_ready  : std_logic;
    signal main_led    : std_logic;
    signal counter     : unsigned(3 downto 0) := (others => '0');
    signal button      : std_logic;
    signal branch      : std_logic;
+   signal parity      : std_logic;
+   signal nibbles     : std_logic_vector(7 downto 0);
+   signal copied      : std_logic;
+   signal toggle      : std_logic := '0';
+   signal pair        : std_logic_vector(1 downto 0);
    signal pads        : std_logic_vector(1 downto 0);
    alias pad_low      : std_logic is pads(0);
    alias pad_high     : std_logic is pads(1);
+   type t_words is array (natural range <>) of std_logic_vector;
+   signal words       : t_words(1 downto 0)(31 downto 0);
+   signal marks       : std_logic_vector(7 downto 0);
+   signal fixed       : std_logic_vector(3 downto 0) := "0010";
  begin
+   p_empty : process (clk_i)
+   begin
+      -- counter <= (others => '0');
+   end process p_empty;
+
    i_framework : entity work.framework
       generic map (
          G_BOARD       => "MEGA65_R3"
@@ -196,8 +223,52 @@ architecture synthesis of mega65_r3 is
       branch <= main_led;
    end generate gen_branch;
 
-   pad_low   <= branch;
-   pad_high  <= main_led;
+   -- These two exclude each other, and only a reader of the conditions can know it
+   gen_even : if main_data'length mod 2 = 0 generate
+      signal local : std_logic;
+   begin
+      local  <= main_data(0);
+      parity <= local;
+   end generate gen_even;
+   gen_odd : if main_data'length mod 2 /= 0 generate
+      signal local : std_logic;
+   begin
+      local  <= main_data(1);
+      parity <= local;
+   end generate gen_odd;
+
+   gen_low : for i in 0 to 3 generate
+      nibbles(i) <= main_data(i);
+   end generate gen_low;
+   gen_high : for i in 4 to 7 generate
+      nibbles(i) <= not main_data(i);
+   end generate gen_high;
+
+   copy(parity, copied);
+
+   words(0)    <= (others => parity);
+   words(1)    <= (others => '1');
+   fixed(0)    <= button;
+   gen_marks : for i in 0 to 15 generate
+      gen_first : if i < 8 generate
+         marks(i) <= words(i mod 2)(i) xor fixed(i mod 4);
+      end generate gen_first;
+   end generate gen_marks;
+
+   p_toggle : process (clk_i)
+      procedure change is
+      begin
+         toggle <= not toggle;
+      end procedure change;
+   begin
+      if rising_edge(clk_i) and nibbles(0) = '1' then
+         change;
+      end if;
+   end process p_toggle;
+
+   pair      <= std_logic_vector'('0' & toggle);
+   pad_low   <= branch xor copied;
+   pad_high  <= main_led xor pair(0) xor pair(1) xor marks(0);
 
    leds_o(0) <= '1' when counter <= x"3" else '0';
    leds_o(3 downto 1) <= pad_high & pad_low & '1';
@@ -246,11 +317,27 @@ STATIC = (
     ("output of the framework without a driver", FW, "   main_data_o <= data;\n", "", "nothing drives the output main_data_o"),
     ("output of a top without a driver", R3, "   spare_o       : out   std_logic := '0'", "   spare_o       : out   std_logic", "nothing drives the output spare_o"),
     ("input of the framework that nothing reads", FW, "src_in => main_ready_i", "src_in => '1'", "nothing reads the input main_ready_i"),
-    ("two drivers in a top", R5, "   pad_low   <= branch;", "   main_led  <= '0';\n   pad_low   <= branch;", "main_led has two drivers"),
-    ("two drivers through an alias", R5, "   pad_low   <= branch;", "   pads(0)   <= '0';\n   pad_low   <= branch;", "pads has two drivers"),
+    ("two drivers in a top", R5, "   pad_low   <= branch", "   main_led  <= '0';\n   pad_low   <= branch", "main_led has two drivers"),
+    ("two drivers through an alias", R5, "   pad_low   <= branch", "   pads(0)   <= '0';\n   pad_low   <= branch", "pads has two drivers"),
+    ("two drivers in one line", R5, "   pad_low   <= branch", "   pads(0) <= '0'; pads(0) <= '1';\n   pad_low   <= branch", "pads has two drivers"),
+    ("two drivers, one inside of a generate statement", R5, "   pad_low   <= branch", "   parity    <= '0';\n   pad_low   <= branch", "parity has two drivers"),
+    ("two outputs of an instance on one signal", R5, "main_led_o    => main_led", "main_led_o    => main_ready", "main_ready has two drivers"),
     ("two drivers of a slice", R6, "leds_o(3 downto 1)", "leds_o(3 downto 0)", "leds_o has two drivers"),
     ("two drivers in the core", CO, "   p_ready : process", "   main_ready_o <= '0';\n   p_ready : process", "main_ready_o has two drivers"),
     ("two drivers, one is a component", R4, "   p_count : process", "   button <= '0';\n   p_count : process", "button has two drivers"),
+    ("a bit of an output without a driver", R4, "leds_o(3 downto 1) <= pad_high & pad_low & '1'", "leds_o(2 downto 1) <= pad_low & '1'",
+     "nothing drives bit 3 of the output leds_o"),
+    ("bits of a signal without a driver", R4, "   pad_high  <=", "   leds_o(3) <=", "nothing drives bit 1 of the signal pads"),
+    ("a branch without a driver", R4, "      branch <= main_led;\n", "", "the signal branch has no driver in some branch of the generate statement in line"),
+    ("no branch for the other case", R4, "   else generate\n      branch <= main_led;\n", "", "the signal branch has no driver in some branch"),
+    ("an output of the core on one board only", CO, "   main_led_o <= main_data_i(0);\n",
+     "   gen_r6 : if G_BOARD = \"MEGA65_R6\" generate\n      main_led_o <= main_data_i(0);\n   end generate gen_r6;\n", "the output main_led_o has no driver in some branch"),
+    ("a local signal without a driver", R4, "      local  <= main_data(1);\n", "", "nothing drives the signal local (declared in line"),
+    ("a local signal without a reader", R4, "      parity <= local;\n   end generate gen_odd;", "      parity <= '1';\n   end generate gen_odd;", "nothing reads the signal local (declared in line"),
+    ("G_BOARD without its name", R5, "G_BOARD       => \"MEGA65_R5\"\n      )\n      port map (\n         clk_i         => clk_i,\n         sda_io",
+     "\"MEGA65_R4\"\n      )\n      port map (\n         clk_i         => clk_i,\n         sda_io", "i_framework does not name the generic G_BOARD"),
+    ("pin of the debug header with the wrong direction", R6, "   Button_i      : in    std_logic;", "   Button_i      : in    std_logic;\n   dbg_io_11     : out   std_logic := '0';",
+     "dbg_io_11 has the direction out"),
     ("pin used twice", XDC, "PACKAGE_PIN A2", "PACKAGE_PIN A1", "pin A1 belongs to"),
     ("second pin for a port", XDC, "{leds_o[2]}", "{leds_o[3]}", "second pin for leds_o[3]"),
     ("no pin", XDC, "{spare_o}", "{clk_i}", "no pin for spare_o"),
@@ -282,9 +369,12 @@ def write_design(root):
 
 
 def check(root, *options):
-    result = subprocess.run([sys.executable, os.path.join(HERE, "check.py"), "--root", root] + list(options),
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-    return result.returncode, result.stdout
+    """Run check.py in this process, because starting Python for every case takes longer than the case."""
+    del board_tops.errors[:]
+    sys.argv[1:] = ["--root", root] + list(options)
+    with contextlib.redirect_stdout(io.StringIO()) as output:
+        status = board_tops.main()
+    return status, output.getvalue()
 
 
 def main():

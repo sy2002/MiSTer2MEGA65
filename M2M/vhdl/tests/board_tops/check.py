@@ -14,12 +14,14 @@ has a default value. This script looks at all four boards within seconds:
    _i, _o or _io. The floppy ports f_* of the core go to the pins of the same name.
 2. In the tops and in framework.vhd every signal has a driver and a reader, and
    framework.vhd reads all its inputs. The tops, framework.vhd and mega65.vhd drive all
-   their outputs, and nothing in them has two drivers.
+   their outputs. A vector needs a driver for every bit, and a signal that only one branch
+   of an "if generate" drives needs one in the other branches too, but bits that only one
+   branch drives are not found. Nothing in these files has two drivers.
 3. Every bit of every port of a top has one pin and an I/O standard in the constraint
    files, no pin is used twice, and the constraints name only ports that exist.
-4. GHDL analyzes and elaborates the tops against the real declarations of all entities
-   in them, and framework.vhd against the real declarations of the entities in it. This
-   finds wrong names, types and widths.
+4. GHDL analyzes the tops against the real declarations of all entities in them, and
+   framework.vhd against those of the entities in it. Then it elaborates the tops with
+   the real framework.vhd. This finds wrong names, types and widths.
 
 README.md says what the script does not see. test_check.py tests the script itself.
 
@@ -54,8 +56,8 @@ UNDRIVEN_PINS = {"kb_tck_o", "kb_tms_o", "kb_tdi_o", "kb_jtagen_o"}
 # Signals that a board has no use for: the audio output of R3 needs no reset.
 UNREAD_SIGNALS = {("r3", "audio_reset")}
 
-# Ports whose name does not end with the direction: the debug header has no fixed one.
-OTHER_NAMES = {"dbg_io_10", "dbg_io_11"}
+# Ports whose name does not end with the direction, and their direction: the pins of the debug header.
+OTHER_NAMES = {"dbg_io_10": "inout", "dbg_io_11": "inout"}
 
 GHDL_FLAGS = ["--std=08", "-frelaxed", "-P."]
 
@@ -87,6 +89,7 @@ class Sources:
         self.root = root
         self.files = {}         # entity: path
         self.ports = {}         # entity: ports
+        self.board_generic = set()  # entities with the generic G_BOARD
         self.packages = {}      # package: path
         self.code = {}          # path: code without comments
         paths = [os.path.join(root, "M2M/QNICE/vhdl/tools.vhd")]
@@ -100,6 +103,8 @@ class Sources:
             for name, start, end in cut_entity.find_entities(code):
                 self.files.setdefault(name.lower(), path)
                 self.ports.setdefault(name.lower(), vhdl_reader.ports_of(code[start:end]))
+                if re.search(r"\bG_BOARD\s*:", code[start:end], re.I):
+                    self.board_generic.add(name.lower())
             for match in re.finditer(r"^\s*package\s+(\w+)\s+is\b", code, re.I | re.M):
                 self.packages.setdefault(match.group(1).lower(), path)
         self.components = {}    # components of the Xilinx libraries: ports
@@ -114,7 +119,7 @@ class Sources:
         return list(collections.OrderedDict((i.unit, None) for i in self.entity_instances(path)))
 
     def usage(self, path):
-        """Return (declared signals, Usage) of the architecture in a file."""
+        """Return ({name: Port} of the declared signals, Usage) of the architecture in a file."""
         code = self.code[path]
         declarations, statements = vhdl_reader.architecture(code)
         local = vhdl_reader.components_of(declarations)
@@ -124,10 +129,12 @@ class Sources:
                 return self.ports.get(instance.unit)
             return local.get(instance.unit) or self.components.get(instance.unit) or self.ports.get(instance.unit)
 
-        signals = vhdl_reader.names_in(declarations, "signal")
-        known = signals + list(self.ports[cut_entity.find_entities(code)[0][0].lower()])
+        signals = vhdl_reader.signals_in(declarations)
+        known = list(signals) + list(self.ports[cut_entity.find_entities(code)[0][0].lower()])
         line = code.count("\n", 0, len(code) - len(statements)) + 1
-        return signals, vhdl_reader.Usage(declarations, statements, known, find_ports, line)
+        usage = vhdl_reader.Usage(declarations, statements, known, find_ports, line)
+        signals.update(usage.local)
+        return signals, usage
 
     def packages_of(self, paths):
         """The package files that the files need, in the order of their dependencies."""
@@ -166,6 +173,8 @@ def check_port_maps(sources, path, board=None):
             if port not in ports:
                 error("{0}: {1} connects {2}, but {3} has no such port"
                       .format(name, instance.label, port, instance.unit))
+        if board and instance.unit in sources.board_generic and "g_board" not in instance.generics:
+            error("{0}: {1} does not name the generic G_BOARD".format(name, instance.label))
         for start, end in instance.generics.get("g_board", []) if board else []:
             value = read(path)[start:end].strip()
             if value != "\"MEGA65_{0}\"".format(board.upper()):
@@ -187,9 +196,26 @@ def check_directions(sources, entity):
     for port, info in sources.ports[entity].items():
         directions = [direction for suffix, direction in (("_i", "in"), ("_o", "out"), ("_io", "inout"))
                       if port.endswith(suffix)]
-        if info.direction not in directions and port not in OTHER_NAMES:
+        if info.direction not in directions and info.direction != OTHER_NAMES.get(port):
             error("{0}: the port {1} has the direction {2}, which does not fit its name"
                   .format(entity, info.name, info.direction))
+
+
+def undriven(usage, name, info, places):
+    """Return a message with a place for the name if a signal or an output, or a part of it, has no
+    driver. "places" are the generate branches in which something reads it."""
+    drivers = usage.drivers.get(name)
+    if not drivers:
+        return "nothing drives {0}"
+    if info.initialized:
+        return None
+    bits = vhdl_reader.undriven_bits(drivers, info.type)
+    if bits:
+        return "nothing drives bit " + bits + " of {0}"
+    generate = vhdl_reader.undriven_branch(drivers, places, usage.generates)
+    if generate:
+        return "{0} has no driver" + " in some branch of the generate statement in line {0}".format(generate.line)
+    return None
 
 
 def check_drivers(sources, path, usage):
@@ -200,8 +226,12 @@ def check_drivers(sources, path, usage):
     for port, info in sources.ports[entity].items():
         if info.direction == "inout":
             bidirectional.add(port)
-        if info.direction != "in" and not info.initialized and port not in usage.drivers and port not in UNDRIVEN_PINS:
-            error("{0}: nothing drives the output {1}".format(name, info.name))
+            if port not in usage.drivers and not info.initialized:
+                error("{0}: nothing drives the output {1}".format(name, info.name))
+        elif info.direction != "in" and not info.initialized and port not in UNDRIVEN_PINS:
+            message = undriven(usage, port, info, [()])
+            if message:
+                error("{0}: {1}".format(name, message.format("the output " + info.name)))
     for signal, drivers in usage.drivers.items():
         two = vhdl_reader.second_driver(drivers) if signal not in bidirectional else None
         if two:
@@ -227,11 +257,11 @@ def check_signals(sources, path, board=None):
     """Every signal has a driver and a reader. framework.vhd may declare a signal and not use it at all."""
     name = os.path.basename(path)
     signals, usage = sources.usage(path)
-    for signal in signals:
-        if signal not in usage.drivers:
-            if board or signal in usage.read:
-                error("{0}: nothing drives the signal {1}".format(name, signal))
-        elif signal not in usage.read and (board, signal) not in UNREAD_SIGNALS:
+    for signal, info in signals.items():
+        message = undriven(usage, signal, info, usage.read.get(signal, ()))
+        if message and (board or signal in usage.drivers or signal in usage.read):
+            error("{0}: {1}".format(name, message.format("the signal " + signal)))
+        elif signal not in usage.read and signal in usage.drivers and (board, signal) not in UNREAD_SIGNALS:
             error("{0}: nothing reads the signal {1}".format(name, signal))
     check_drivers(sources, path, usage)
 
@@ -362,14 +392,17 @@ def check_ghdl(sources, tops, framework):
         missing = [name for name in parts + inner if name not in sources.files]
         if missing:
             return                                  # already reported
+        if "qnice_tools" not in sources.packages and any("work.qnice_tools" in code.lower() for code in sources.code.values()):
+            error("M2M/QNICE/vhdl/tools.vhd is missing: git submodule update --init --recursive")
+            return
         files = sources.packages_of(list(tops.values()) + [sources.files[name] for name in parts])
         files += [cut(sources, name, folder) for name in parts]
         if not ghdl.analyze("packages and entity declarations", *files):
             return
-        for board, path in tops.items():
+        for path in tops.values():
             name = os.path.basename(path)
-            if ghdl.analyze(name, path) and ghdl.elaborate(name, "mega65_" + board):
-                print("   {0}: analyzed and elaborated".format(name))
+            if ghdl.analyze(name, path):
+                print("   {0}: analyzed".format(name))
 
         # The same tops with the real framework instead of its declaration
         done = set(files)

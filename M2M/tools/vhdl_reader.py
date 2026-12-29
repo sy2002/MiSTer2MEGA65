@@ -21,10 +21,14 @@ Port = collections.namedtuple("Port", "name direction type initialized")
 # with the actuals as (start, end) in the code; positional actuals have a number as the formal
 Instance = collections.namedtuple("Instance", "label kind library unit generics ports")
 
-# source: what drives (a statement, a process or an instance); suffix: the index or field, "" for
-# the whole signal; branches: the generate branches around it; certain: False if the direction of
-# a port is not known; shared: the port is an inout
-Driver = collections.namedtuple("Driver", "source suffix branches certain shared")
+# source: what drives, for a message; key: a number for each process, statement or port that drives;
+# suffix: the index or field, "" for the whole signal; branches: the branches of generate statements
+# around it, as (number of the statement, number of the branch); certain: False if the direction of a
+# port is not known; shared: the port is an inout
+Driver = collections.namedtuple("Driver", "source key suffix branches certain shared")
+
+# line: of the statement; kind: if, case or for; branches: how many; complete: one of them always exists
+Generate = collections.namedtuple("Generate", "line kind branches complete")
 
 
 def closing(code, start):
@@ -127,24 +131,45 @@ def architecture(code):
             return code[:start + first.start(1)], code[start + first.end(1):]
         body = re.match(r"\s*(?:pure\s+|impure\s+)?(?:function|procedure)\b", text)
         if body and re.search(r"\bis\b(?!\s*new\b)", text):
-            inside += 1
+            if not re.search(r"\bbegin\s+end\b", text):        # an empty body has no semicolon
+                inside += 1
         elif inside and word == "end" and not re.match(r"\s*end\s+(if|loop|case|record|units)\b", text):
             inside -= 1
     raise ValueError("no begin of the architecture")
 
 
-def names_in(declarations, kind):
-    """Return the names of the signals, or of another kind of object, that are declared."""
-    result = []
-    for match in re.finditer(r"\b" + kind + r"\s+([\w\s,]+?)\s*:", declarations):
-        result += re.split(r"\s*,\s*", match.group(1))
+def signals_in(declarations):
+    """Return {name: Port} of the declared signals, with "signal" as the direction."""
+    result = collections.OrderedDict()
+    for start, end in split(declarations, ";"):
+        match = re.match(r"\s*signal\s+([\w\s,]+?)\s*:(.*)", declarations[start:end], re.S)
+        if match:
+            for name in re.split(r"\s*,\s*", match.group(1)):
+                result[name] = Port(name, "signal", match.group(2).split(":=")[0].strip(), ":=" in match.group(2))
     return result
+
+
+class Scope:
+    """What the reader is inside of: a process, a branch of a generate statement or a block."""
+
+    def __init__(self, kind, key=0, source=""):
+        self.kind, self.key, self.source = kind, key, source
+        self.branch = 0
+        self.signals = {}                               # local signals: {name: name in Usage.local}
+
+    def next_branch(self):
+        self.branch += 1
+        self.signals = {}
 
 
 class Usage:
     """Who drives and who reads the signals in the statements of an architecture.
 
-    drivers: {signal: [Driver]}, read: names that something reads
+    drivers: {signal: [Driver]}
+    read: {name: set of the generate branches in which something reads it}
+    local: {name: Port} of the signals that are declared inside of a generate statement or a block.
+    Their name has the line of the declaration behind it, because a name can be there twice.
+    generates: {number: Generate}
     known: names of the signals and ports
     find_ports: function that returns the ports of an Instance, or None if nobody knows them
     line: number of the line in which the statements begin
@@ -152,13 +177,15 @@ class Usage:
 
     def __init__(self, declarations, statements, known, find_ports, line=1):
         self.drivers = collections.defaultdict(list)
-        self.read = set()
+        self.read = collections.defaultdict(set)
+        self.local = collections.OrderedDict()
+        self.generates = {}
         self.known = set(known)
         self.find_ports = find_ports
         self.aliases = {}
         for match in re.finditer(r"\balias\s+(\w+)\b[^;]*?\bis\s+(\w+)([^;]*);", declarations):
             self.aliases[match.group(1)] = (match.group(2), match.group(3).strip())
-        self.stack = []                                 # ["process", source], ["generate", number, branch], ["block"]
+        self.stack = []                                 # Scopes
         self.count = 0
         for start, end in split(statements, ";"):
             text = statements[start:end]
@@ -167,19 +194,37 @@ class Usage:
 
     # -- helpers ------------------------------------------------------------------------------------
 
+    def number(self):
+        self.count += 1
+        return self.count
+
+    def branches(self):
+        return tuple((scope.key, scope.branch) for scope in self.stack if scope.kind == "generate")
+
+    def local_name(self, name):
+        for scope in reversed(self.stack):
+            if name in scope.signals:
+                return scope.signals[name]
+        return name
+
+    def is_signal(self, name):
+        return name in self.known or name in self.aliases or self.local_name(name) != name
+
     def reads(self, text):
-        for name in re.findall(r"\b[a-z]\w*", text):
+        for name in re.findall(r"(?<![\w.])[a-z]\w*", text):         # not the field of a record
+            name = self.local_name(name)
             while name in self.aliases:
                 name = self.aliases[name][0]
-            self.read.add(name)
+            self.read[name].add(self.branches())
 
-    def drive(self, name, suffix, source, certain=True, shared=False):
+    def drive(self, name, suffix, source, key, certain=True, shared=False):
         self.reads(suffix)
+        name = self.local_name(name)
         while name in self.aliases:
             name, prefix = self.aliases[name]
             suffix = prefix + suffix
-        branches = tuple((entry[1], entry[2]) for entry in self.stack if entry[0] == "generate")
-        self.drivers[name].append(Driver(source, re.sub(r"\s+", " ", suffix).strip(), branches, certain, shared))
+        suffix = re.sub(r"\s+", " ", suffix).strip()
+        self.drivers[name].append(Driver(source, key, suffix, self.branches(), certain, shared))
 
     @staticmethod
     def name_and_suffix(text):
@@ -194,7 +239,7 @@ class Usage:
                 return match.group(1), text[match.end():pos], pos
             pos = closing(text, more.end() - 1) + 1 if more.group(1) == "(" else more.end()
 
-    def assignment(self, text, source):
+    def assignment(self, text, source, key):
         """Handle "target <= ..." and return whether the text is an assignment to a signal."""
         targets = []
         aggregate = re.match(r"\s*\(", text)
@@ -214,19 +259,18 @@ class Usage:
         if not arrow:
             return False
         for name, suffix, _ in targets:
-            self.drive(name, suffix, source)
+            self.drive(name, suffix, source, key)
         self.reads(text[arrow.end():])
         return True
 
-    def unknown(self, text, source):
+    def unknown(self, text, source, key):
         """A call of a procedure, for example: its arguments may be driven and read."""
         self.reads(text)
         for name in re.findall(r"\b[a-z]\w*", text):
-            self.drive(name, "", source, certain=False)
+            self.drive(name, "", source, key, certain=False)
 
     def instance(self, text):
         found = instances(text)[0]
-        source = "instance {0} in line {1}".format(found.label, self.line)
         for actuals in found.generics.values():
             for start, end in actuals:
                 self.reads(text[start:end])
@@ -234,6 +278,7 @@ class Usage:
         for formal, actuals in found.ports.items():
             port = ports.get(formal_port(formal, ports)) if ports else None
             direction = port.direction if port else None
+            source = "{0} of instance {1} in line {2}".format(port.name if port else formal, found.label, self.line)
             for start, end in actuals:
                 actual = text[start:end].strip()
                 if actual == "open":
@@ -243,12 +288,12 @@ class Usage:
                 if direction == "in":
                     continue
                 name, suffix, _ = self.name_and_suffix(actual) or ("", "", 0)
-                if name not in self.known and name not in self.aliases:
+                if not self.is_signal(name):
                     # a conversion around the signal, for example std_logic_vector(data)
-                    name = next((n for n in re.findall(r"\w+", actual) if n in self.known or n in self.aliases), name)
+                    name = next((n for n in re.findall(r"\w+", actual) if self.is_signal(n)), name)
                     suffix = ""
                 if name:
-                    self.drive(name, suffix, source, certain=direction is not None, shared=direction == "inout")
+                    self.drive(name, suffix, source, self.number(), direction is not None, direction == "inout")
 
     # -- statements ---------------------------------------------------------------------------------
 
@@ -256,11 +301,8 @@ class Usage:
         """Handle the text up to a semicolon. It can begin with several opening words."""
         label = ""
         while text.strip():
-            if self.stack and self.stack[-1][0] == "process":
-                if re.match(r"\s*end\s+(postponed\s+)?process\b", text):
-                    self.stack.pop()
-                else:
-                    self.sequential(text, self.stack[-1][1])
+            if self.stack and self.stack[-1].kind == "process":
+                self.sequential(text, self.stack[-1].source, self.stack[-1].key)
                 return
             match = re.match(r"\s*(\w+)\s*:(?!=)", text)
             if match:
@@ -276,33 +318,42 @@ class Usage:
                 if self.stack:
                     self.stack.pop()
                 return
+            if self.stack and re.match(r"\s*signal\b", text):
+                for name, info in signals_in(text).items():
+                    local = "{0} (declared in line {1})".format(name, self.line)
+                    self.local[local] = info
+                    self.stack[-1].signals[name] = local
+                return
             if re.match(r"\s*(end|signal|constant|attribute|type|subtype|component|function|procedure|for\s+all)\b", text) \
                and not re.search(r"\bgenerate\b", text):
                 return
             match = re.match(r"\s*(?:postponed\s+)?process\b\s*(\()?", text)
             if match:
                 pos = closing(text, match.end() - 1) + 1 if match.group(1) else match.end()
-                self.stack.append(["process", "{0} in line {1}".format(("process " + label).strip(), self.line)])
+                self.stack.append(Scope("process", self.number(),
+                                        "{0} in line {1}".format(("process " + label).strip(), self.line)))
                 text = re.sub(r"^\s*is\b", "", text[pos:])
                 continue
             match = re.match(r"\s*(if|elsif|case|for)\b(.*?)\bgenerate\b", text, re.S)
             if match:
                 self.reads(match.group(2))
                 if match.group(1) == "elsif":
-                    self.stack[-1][2] += 1
+                    self.next_branch()
                 else:
-                    self.count += 1
-                    self.stack.append(["generate", self.count, 0])
+                    self.stack.append(Scope("generate", self.number()))
+                    kind = match.group(1)
+                    # The first choice of a case generate follows and starts the first branch
+                    self.generates[self.stack[-1].key] = Generate(self.line, kind, int(kind != "case"), kind != "if")
                 text = text[match.end():]
                 continue
-            match = re.match(r"\s*else\s+(\w+\s*:\s*)?generate\b|\s*when\b.*?=>", text, re.S)
+            match = re.match(r"\s*(?:(else)\s+(?:\w+\s*:\s*)?generate\b|when\b.*?=>)", text, re.S)
             if match and self.stack:
-                self.stack[-1][2] += 1
+                self.next_branch(match.group(1) is not None)
                 text = text[match.end():]
                 continue
             match = re.match(r"\s*block\b(\s*\()?", text)
             if match:
-                self.stack.append(["block"])
+                self.stack.append(Scope("block"))
                 pos = closing(text, match.end() - 1) + 1 if match.group(1) else match.end()
                 text = re.sub(r"^\s*is\b", "", text[pos:])
                 continue
@@ -317,14 +368,31 @@ class Usage:
                 continue
             if re.match(r"\s*(assert|report)\b", text):
                 self.reads(text)
-            elif not self.assignment(text, "line {0}".format(self.line)):
-                self.unknown(text, "line {0}".format(self.line))
+            else:
+                key, source = self.number(), "line {0}".format(self.line)
+                if not self.assignment(text, source, key):
+                    self.unknown(text, source, key)
             return
 
-    def sequential(self, text, source):
+    def next_branch(self, last=False):
+        """The next branch of the generate statement on top of the stack begins."""
+        scope = self.stack[-1]
+        scope.next_branch()
+        if scope.key in self.generates:
+            old = self.generates[scope.key]
+            self.generates[scope.key] = old._replace(branches=old.branches + 1, complete=old.complete or last)
+
+    def sequential(self, text, source, key):
         """Handle the text up to a semicolon inside of a process."""
         while text.strip():
-            if re.match(r"\s*(variable|constant|type|subtype|file|alias|attribute|shared|use|function|procedure)\b", text):
+            if re.match(r"\s*end\s+(postponed\s+)?process\b", text):
+                self.stack.pop()
+                return
+            match = re.match(r"\s*(?:pure\s+|impure\s+)?(?:function|procedure)\b.*?\bis\b(?!\s*new\b)", text, re.S)
+            if match:                                   # the statements of its body follow
+                text = text[match.end():]
+                continue
+            if re.match(r"\s*(variable|constant|type|subtype|file|alias|attribute|shared|use|pure|impure|function|procedure)\b", text):
                 self.reads(text)
                 return
             match = re.match(r"\s*(?:if|elsif)\b(.*?)\bthen\b|\s*case\b\??(.*?)\bis\b|\s*when\b(.*?)=>"
@@ -340,36 +408,88 @@ class Usage:
             if re.match(r"\s*(wait|assert|report|exit|next|return)\b", text) or \
                re.match(r"[^<=]*:=", text):             # a variable
                 self.reads(text)
-            elif not self.assignment(text, source):
-                self.unknown(text, source)
+            elif not self.assignment(text, source, key):
+                self.unknown(text, source, key)
             return
+
+
+def numbers(suffix):
+    """Return (lowest, highest) of an index or a range in numbers, or None."""
+    match = re.match(r"\(\s*(\d+)(?:\s*(?:downto|to)\s*(\d+))?\s*\)$", suffix)
+    if not match:
+        return None
+    return tuple(sorted((int(match.group(1)), int(match.group(2) or match.group(1)))))
 
 
 def overlap(first, second):
     """Whether two suffixes can mean the same bits. Unclear cases count as no."""
     if first == second or not first or not second:
         return True
-    ranges = []
-    for suffix in (first, second):
-        match = re.match(r"\(\s*(\d+)(?:\s*(?:downto|to)\s*(\d+))?\s*\)$", suffix)
-        if not match:
-            return False
-        ranges.append(sorted((int(match.group(1)), int(match.group(2) or match.group(1)))))
-    return ranges[0][0] <= ranges[1][1] and ranges[1][0] <= ranges[0][1]
+    a, b = numbers(first), numbers(second)
+    return a is not None and b is not None and a[0] <= b[1] and b[0] <= a[1]
 
 
 def second_driver(drivers):
     """Return two drivers that drive the same signal at the same time, or None.
 
-    Two branches of one generate statement never exist together. A signal at an inout port may
-    have several drivers.
+    Drivers in different generate statements, or in different branches of one, are not compared: the
+    conditions may exclude each other. A signal at an inout port may have several drivers.
     """
     if any(driver.shared for driver in drivers):
         return None
     for i, first in enumerate(drivers):
         for second in drivers[i + 1:]:
-            exclusive = any(a[0] == b[0] and a[1] != b[1] for a in first.branches for b in second.branches)
-            if first.source != second.source and first.certain and second.certain and not exclusive and \
+            together = all(a == b for a, b in zip(first.branches, second.branches))
+            if first.key != second.key and first.certain and second.certain and together and \
                overlap(first.suffix, second.suffix):
                 return first, second
+    return None
+
+
+def undriven_bits(drivers, signal_type):
+    """Return the bits of a vector that nothing drives, for example "7 downto 4", or None. The answer
+    is None as well if an index or the range of the type is not a number, and for an array of vectors
+    such as t_words(1 downto 0)(31 downto 0)."""
+    match = re.match(r"[\w.\s]+(\(\s*\d+\s+(?:downto|to)\s+\d+\s*\))\s*$", signal_type.lower())
+    bits = numbers(match.group(1)) if match else None
+    driven = [numbers(driver.suffix) for driver in drivers]
+    if not bits or None in driven or not all(driver.certain for driver in drivers):
+        return None
+    missing = [bit for bit in range(bits[0], bits[1] + 1) if not any(low <= bit <= high for low, high in driven)]
+    if not missing:
+        return None
+    parts = []                                          # neighbors belong together
+    for bit in missing:
+        if parts and parts[-1][1] == bit - 1:
+            parts[-1][1] = bit
+        else:
+            parts.append([bit, bit])
+    return ", ".join(str(low) if low == high else "{0} downto {1}".format(high, low) for low, high in reversed(parts))
+
+
+def undriven_branch(drivers, places, generates):
+    """Return the Generate that leaves a signal without a driver, or None.
+
+    That is so if all drivers are inside of one "if generate", one of its branches has no driver (or
+    there is no "else"), and something reads the signal there or outside of all conditions. "places"
+    are the branches in which the signal is read, () for an output. Drivers in several statements are
+    not examined: together they may cover every case. The same is true for an "if generate" inside of
+    a "for generate": it may be on in some of the steps only.
+    """
+    def conditions(branches):
+        return [(key, branch) for key, branch in branches if generates[key].kind != "for"]
+
+    first = [conditions(driver.branches)[:1] for driver in drivers]
+    if [] in first or len({key for ((key, _),) in first}) != 1:
+        return None
+    if any(generates[driver.branches[0][0]].kind == "for" for driver in drivers):
+        return None
+    key = first[0][0][0]
+    generate = generates[key]
+    start = 1 if generate.kind == "case" else 0         # the first choice has the number 1
+    without = set(range(start, start + generate.branches)) - {branch for ((_, branch),) in first}
+    for place in places:
+        around = dict(conditions(place))
+        if around.get(key) in without or (not around and (without or not generate.complete)):
+            return generate
     return None

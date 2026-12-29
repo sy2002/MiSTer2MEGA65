@@ -6,7 +6,7 @@
 
 ## What you get
 
-A script that finds a forgotten, misspelled or wrongly typed port between `framework.vhd`, `mega65.vhd` and the four board tops in about 15 seconds. It also finds outputs that nothing drives, signals with two drivers and a wrong `G_BOARD`, and it checks that every pin of every top is in the constraint files and that no pin is used twice. Vivado reports such a mistake after minutes, only for the board that is built, and not at all if the port is an output or has a default value.
+A script that finds a forgotten, misspelled or wrongly typed port between `framework.vhd`, `mega65.vhd` and the four board tops in about 15 seconds. It also finds outputs that nothing drives, or of which some bits or one branch of a generate statement have no driver, signals with two drivers and a wrong `G_BOARD`, and it checks that every pin of every top is in the constraint files and that no pin is used twice. Vivado reports such a mistake after minutes, only for the board that is built, and not at all if the port is an output or has a default value.
 
 ## Who needs it
 
