@@ -116,10 +116,13 @@ PREP_LOAD_IMAGE XOR     R8, R8                  ; no errors
 
 ; PREP_START callback function:
 ;
-; Called right before the core is being started. At this point, the core
-; is ready to run, settings are loaded (if the core uses settings) and the
-; core is still held in reset (if RESET_KEEP is on). So at this point in time,
-; you can execute tasks that change the run-state of the core.
+; Called once at the start of the Shell, after the settings and the ROMs have
+; been loaded and after the welcome screen has been closed. RESET_KEEP in
+; config.vhd decides what the core does in the meantime:
+; * true:  The core is still in reset. It starts right after this callback.
+; * false: The core is already running, also behind the welcome screen. If a
+;          switch *_AT_RESET in config.vhd is false, then the core sees this
+;          device right after this callback (START_CONNECT in shell.asm).
 ;
 ; Input: None
 ; Output:

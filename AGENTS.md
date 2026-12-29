@@ -453,7 +453,7 @@ discipline; `R8=0` conventionally means "default/OK"):
 | `SUBMENU_SUMMARY` | supply the `%s` text shown in a submenu headline | `options.asm` (`OPTM_CB_SHOW`) |
 | `FILTER_FILES` | show/hide a file in the browser (by name/dir/context) | `dirbrowse.asm` (`_DIRBR_FILTWRAP`) |
 | `PREP_LOAD_IMAGE` | validate/prep a selected image, return its 2-bit type | `shell.asm` (`LOAD_IMAGE`) |
-| `PREP_START` | one-time prep before the core leaves reset (fatal on error) | `shell.asm` (`PREP_CONNECT`) |
+| `PREP_START` | one-time prep before the core starts (`RESET_KEEP` in `config.vhd` is `true`) or, if it is `false`, before keyboard and joysticks are connected (fatal on error) | `shell.asm` (`PREP_CONNECT`) |
 | `OSM_SEL_PRE` | hook before a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
 | `OSM_SEL_POST` | hook after a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
 | `HANDLE_CORE_IO` | time slice for background tasks of the core, for example write-back caches | `shell.asm` (`HANDLE_IO`) |
@@ -497,7 +497,7 @@ The editable sections:
 - **`OPTM_SIZE`** — **must equal** the number of lines in `OPTM_ITEMS` **and** the number of entries in
   `OPTM_GROUPS` (all three are 35 in the template). It also sets the size of the on-SD settings file
   (regenerate it with `M2M/tools/make_config.sh` when it changes).
-- **General settings** (`RESET_COUNTER`, `OPTM_PAUSE`, `WELCOME_ACTIVE`/`_AT_RESET`, keyboard/joystick
+- **General settings** (`RESET_COUNTER`, `RESET_KEEP`, `OPTM_PAUSE`, `WELCOME_ACTIVE`/`_AT_RESET`, keyboard/joystick
   enable during reset/OSM, `ASCAL_USAGE`/`ASCAL_MODE`, `SAVE_SETTINGS`, `VD_ANTI_THRASHING_DELAY`,
   `VD_ITERATION_SIZE`) and `DIR_START`/`CFG_FILE`/`CORENAME`.
 - Note: the template has **no single numeric `CORE_VERSION` constant** — the visible version is text

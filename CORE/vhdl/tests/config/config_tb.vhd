@@ -1,8 +1,9 @@
 ----------------------------------------------------------------------------------
 -- MiSTer2MEGA65 Framework
 --
--- Test bench for the menu tables of config.vhd: reads them like QNICE does and
--- prints one line per table: the selector and then the words.
+-- Test bench for the menu tables of config.vhd and for the switch RESET_KEEP:
+-- reads them like QNICE does and prints one line per table: the selector and
+-- then the words.
 --
 -- config_test.py runs it and judges the output.
 --
@@ -79,6 +80,11 @@ begin
       writeline(output, l);
       start_line(16#0313#);
       read_word(16#0313#, 4095);
+      writeline(output, l);
+
+      -- RESET_KEEP
+      start_line(16#0110#);
+      read_word(16#0110#, 16);
       writeline(output, l);
       wait;
    end process p_test;

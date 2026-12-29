@@ -110,5 +110,13 @@
     "needs": ["qnice", "cc"],
     "run": "python3 drive_block_test.py",
     "timeout": 60
+  },
+  {
+    "name": "system-start",
+    "about": "When the core leaves the reset and sees keyboard and joysticks",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 system_start_test.py",
+    "timeout": 60
   }
 ]

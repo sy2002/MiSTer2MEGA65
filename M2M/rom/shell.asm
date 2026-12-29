@@ -121,10 +121,9 @@ START_SHELL     MOVE    LOG_M2M, R8             ; M2M start message
                 ; so that option menu default settings that affect clock
                 ; speeds are already set in the M2M$CFM_DATA register and
                 ; therefore influencing the core directly after reset.
-                ; Of course this happens only when config.vhd is configured
-                ; such, that the core is reset at all at this point in time.
-                ; The Control & Status Register (M2M$CSR) is reset/initialized
-                ; too, so any setting done before this line is ignored
+                ; The core has been in reset since power-on. RESET_KEEP in
+                ; config.vhd decides if RP_SYSTEM_START releases it or if it
+                ; stays in reset until START_CONNECT.
                 RSUB    RP_SYSTEM_START, 1
 
                 ; ------------------------------------------------------------
@@ -136,23 +135,23 @@ START_SHELL     MOVE    LOG_M2M, R8             ; M2M start message
                 RBRA    PREP_CONNECT, !C
                 RSUB    SHOW_WELCOME, 1
 
-                ; At this point, the core is ready to run, settings are loaded
-                ; (if the core uses settings) and the core is still held in
-                ; reset (if RESET_KEEP is on). So at this point in time, the
-                ; user of the framework can execute tasks that change the
-                ; run-state of the core.
+                ; At this point the settings are loaded (if the core uses
+                ; settings). PREP_START is the place for the tasks of the core
+                ; that need to be done before the core starts (RESET_KEEP in
+                ; config.vhd is true) or at least before the keyboard and the
+                ; joysticks are connected (RESET_KEEP is false: the core is
+                ; already running).
 PREP_CONNECT    RSUB    PREP_START, 1
                 CMP     0, R8
                 RBRA    START_CONNECT, Z        ; R8=0: ready to start core
                 RBRA    FATAL, 1                ; else fatal and R8/R9 are set
                                                 ; by PREP_START
 
-                ; Unreset (in case the core is still in reset at this point
-                ; due to RESET_KEEP in config.vhd) and connect keyboard and
-                ; joysticks to the core (in case they were disconnected)
-                ; Avoid that the keypress to exit the splash screen (if any)
-                ; gets noticed by the core: Wait 0.3 second and only after
-                ; that connect the keyboard and the joysticks to the core
+                ; Release the reset, if RESET_KEEP has kept the core in reset.
+                ; Connect keyboard and joysticks, if RP_SYSTEM_START has
+                ; disconnected them. Wait 0.3 seconds first, so that the key
+                ; that closed the welcome screen (if any) does not reach the
+                ; core.
 START_CONNECT   RSUB    WAIT333MS, 1
                 MOVE    M2M$CSR, R0
                 AND     M2M$CSR_UN_RESET, @R0

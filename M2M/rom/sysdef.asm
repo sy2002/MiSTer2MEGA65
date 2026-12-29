@@ -306,6 +306,9 @@ M2M$CFG_VD_ITERSIZE .EQU 0x700E     ; Bytes that are saving per flushing-iter.
 
 M2M$CFG_SAVEOSDCFG  .EQU 0x700F     ; Remember on-screen-menu settings
 
+M2M$CFG_RP_RELEASE  .EQU 0x7010     ; 1: RP_SYSTEM_START releases the reset
+                                    ; otherwise: START_CONNECT does
+
 ; M2M$CFG_ASCAL_USAGE modes
 M2M$CFG_AUSE_CFG    .EQU 0x0000     ; use ASCAL_MODE from config.vhd
 M2M$CFG_AUSE_CUSTOM .EQU 0x0001     ; controlled via custom QNICE assembly

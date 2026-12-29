@@ -203,6 +203,11 @@ constant SEL_GENERAL       : std_logic_vector(15 downto 0) := x"0110";  -- !!! D
 -- "0" means: deactivate this feature
 constant RESET_COUNTER     : natural := 100;
 
+-- When does the core start after power-on and after a long press of the reset button?
+-- true:  It stays in reset until the welcome screen is closed and the callback PREP_START (m2m-rom.asm) has returned.
+-- false: It starts after RESET_COUNTER loops, so it already runs behind the welcome screen and during PREP_START.
+constant RESET_KEEP        : boolean := true;
+
 -- put the core in PAUSE state if any OSD opens
 constant OPTM_PAUSE        : boolean := false;
 
@@ -214,6 +219,11 @@ constant WELCOME_ACTIVE    : boolean := true;
 constant WELCOME_AT_RESET  : boolean := true;
 
 -- keyboard and joystick connection during reset and OSD
+-- What *_AT_RESET does depends on RESET_KEEP:
+-- RESET_KEEP is false: The core already runs while the welcome screen is open and while PREP_START is at work.
+--                      true: it sees the device from its start on; false: it does not see the device before all this is done.
+-- RESET_KEEP is true:  *_AT_RESET has no effect. The device is always connected, so the core knows which keys and buttons
+--                      the user holds when it leaves the reset.
 constant KEYBOARD_AT_RESET : boolean := false;
 constant JOY_1_AT_RESET    : boolean := false;
 constant JOY_2_AT_RESET    : boolean := false;
@@ -552,6 +562,7 @@ addr_decode : process(clk_i)
          when 13     => return std_logic_vector(to_unsigned(VD_ANTI_THRASHING_DELAY, 16));
          when 14     => return std_logic_vector(to_unsigned(VD_ITERATION_SIZE, 16));
          when 15     => return bool2slv(SAVE_SETTINGS);
+         when 16     => return bool2slv(not RESET_KEEP);    -- inverted: "when others" has the same meaning as true
          when others => return x"0000";
       end case;
    end function getGenConf;

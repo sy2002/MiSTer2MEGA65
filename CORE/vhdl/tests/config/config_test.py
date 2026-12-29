@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Test of the menu tables that config.vhd offers to the firmware.
+"""Test of the menu tables and of the switch RESET_KEEP that config.vhd offers to
+the firmware.
 
-The script reads OPTM_GROUPS out of config.vhd, calculates which words the
-firmware has to see, and compares them with the ones of a simulation. It does
-this twice: with config.vhd as it is, and with a copy in which some lines have
-a dependency.
+The script reads OPTM_GROUPS and RESET_KEEP out of config.vhd, calculates which
+words the firmware has to see, and compares them with the ones of a simulation.
+It does this twice: with config.vhd as it is, and with a copy in which some
+lines have a dependency and RESET_KEEP has the other value.
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
@@ -22,6 +23,8 @@ GHDL = os.environ.get("GHDL", "ghdl")
 
 # The tables of one flag per line, and the bit of the flag in OPTM_GROUPS
 FLAGS = {0x0302: 8, 0x0303: 9, 0x0304: 10, 0x0306: 11, 0x0307: 15, 0x0310: 13, 0x0311: 16}
+
+RESET_KEEP = re.compile(r"(constant\s+RESET_KEEP\s*:\s*boolean\s*:=\s*)(true|false)")
 
 
 def OPTM_DEP(mother, *items):
@@ -49,6 +52,8 @@ def expected(source):
         tables[selector] = [line >> bit & 1 for line in lines]
     rows = [(selector, tables[selector]) for selector in sorted(tables)]
     rows += [(0x0305, [len(lines)]), (0x0313, [0x2DEF])]
+    # The firmware sees 0 for true, like in a config.vhd that has no RESET_KEEP
+    rows.append((0x0110, [int(RESET_KEEP.search(source).group(2) == "false")]))
     return len(lines), ["%04X :" % selector + "".join(" %04X" % word for word in table) for selector, table in rows]
 
 
@@ -65,9 +70,11 @@ def simulate(source, count):
         return done.stdout.decode().rstrip("\n").split("\n")
 
 
-def with_dependencies(source):
+def changed(source):
     """Add a dependency to every third line, with the smallest and the largest
-    number of a group, all items, and the same item twice."""
+    number of a group, all items, and the same item twice. Give RESET_KEEP the
+    other value."""
+    source = RESET_KEEP.sub(lambda m: m.group(1) + ("false" if m.group(2) == "true" else "true"), source)
     begin, end, entries = find_groups(source)
     for i, added in enumerate(["OPTM_DEP(1, 0)", "OPTM_DEP(254, 3)", "OPTM_DEP2(85, 1, 2)", "OPTM_DEP2(170, 0, 3)",
                               "OPTM_DEP2(5, 1, 1)"]):
@@ -79,7 +86,7 @@ def main():
     with open(CONFIG) as f:
         source = f.read()
     failed = []
-    for name, text in (("config.vhd", source), ("config.vhd with dependencies", with_dependencies(source))):
+    for name, text in (("config.vhd", source), ("config.vhd with dependencies", changed(source))):
         count, wanted = expected(text)
         got = simulate(text, count)
         print("%-4s %s: %d lines" % ("ok" if got == wanted else "FAIL", name, count))
