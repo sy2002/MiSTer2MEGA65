@@ -70,5 +70,29 @@
     "needs": ["qnice", "cc"],
     "run": "python3 handle_io_test.py",
     "timeout": 60
+  },
+  {
+    "name": "optm-deps",
+    "about": "Menu lines that depend on other lines: checks and visibility",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 optm_deps_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-start",
+    "about": "The checks of the menu when the Shell starts",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_start_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "help-menu",
+    "about": "The options menu as a user sees it, and the size of its window",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 help_menu_test.py",
+    "timeout": 60
   }
 ]

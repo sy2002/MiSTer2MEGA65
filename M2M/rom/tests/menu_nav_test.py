@@ -8,8 +8,8 @@ has to happen.
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
-from menu_model import (CORNERS, KEY_CLOSE, KEY_DOWN, KEY_MENUUP, KEY_SELALT, KEY_SELECT, KEY_UP, REDRAW,
-                        SAMPLE, Session, items, source, table, words)
+from menu_model import (CORNERS, DRIVES, KEY_CLOSE, KEY_DOWN, KEY_MENUUP, KEY_SELALT, KEY_SELECT, KEY_UP, REDRAW,
+                        SAMPLE, SINGLE, Session, items, source, table, words)
 from testbed import compare, report, run
 
 
@@ -82,7 +82,113 @@ def corners():
     return s
 
 
-SCRIPTS = [sample, corners]
+def drives():
+    """Lines that appear and disappear."""
+    s = Session(DRIVES)
+    s.at(0, " Drives: %s")                          # the start line is hidden
+    s.press(KEY_SELECT)
+    s.at(1, " One drive")
+    s.go(KEY_DOWN, " A is an image")
+    s.press(KEY_SELECT, KEY_MENUUP, KEY_UP)
+    s.at(0, " A: %s")                               # now the start line is there
+    s.go(KEY_DOWN, " Drives: %s")
+    s.press(KEY_SELECT, KEY_DOWN)
+    s.at(1, " Two drives")
+    s.press(KEY_SELECT)                             # swaps the modes of drive B,
+    s.go(KEY_DOWN, " B is real")                    # the selected one is hidden
+    s.press(KEY_SELECT)
+    s.press(KEY_MENUUP, KEY_DOWN)
+    s.at(0, " Turbo")
+    s.press(KEY_CLOSE)
+    return s
+
+
+def turbo():
+    """The first line of a submenu is hidden, and the mother is a switch."""
+    s = Session(DRIVES)
+    s.go(KEY_DOWN, " Display: %s")
+    s.press(KEY_SELECT)
+    s.at(2, " 50 Hz")
+    s.press(KEY_MENUUP)
+    s.go(KEY_UP, " Turbo")
+    s.press(KEY_SELECT, KEY_DOWN)                   # on: lines appear below it
+    s.at(0, " 2x")
+    s.go(KEY_DOWN, " Display: %s")
+    s.press(KEY_SELECT)
+    s.at(2, " 60 Hz")
+    s.press(KEY_DOWN, KEY_SELECT, KEY_MENUUP)
+    s.go(KEY_UP, " Turbo")
+    s.press(KEY_SELECT, KEY_DOWN)                   # off
+    s.at(0, " Display: %s")
+    s.press(KEY_MENUUP)
+    return s
+
+
+def core():
+    """The core selects items itself, and some of them are hidden."""
+    s = Session(DRIVES, core={
+        (10, 1): (" B is an image", 1),             # a hidden line becomes selected
+        (10, 0): (" B is off", 1),
+        (SINGLE | 15, 1): (" B is off", 1),         # from a visible to a hidden line
+        (SINGLE | 15, 0): (" B is an image", 1),    # and back
+    })
+    s.press(KEY_SELECT, KEY_DOWN, KEY_SELECT)       # two drives
+    s.go(KEY_DOWN, " Use an image in B")
+    s.press(KEY_SELECT, KEY_SELECT)
+    s.go(KEY_UP, " One drive")
+    s.press(KEY_SELECT, KEY_DOWN, KEY_MENUUP, KEY_MENUUP)
+    return s
+
+
+def mother():
+    """The core selects an item of a mother itself, and the line that the user has
+    selected is not a mother."""
+    s = Session(DRIVES, core={
+        (SINGLE | 15, 1): (" Two drives", 1),
+        (SINGLE | 15, 0): (" One drive", 1),
+    })
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " Use an image in B")
+    s.press(KEY_SELECT, KEY_UP)
+    s.at(1, " B is real")
+    s.press(KEY_SELECT)
+    s.go(KEY_DOWN, " Use an image in B")
+    s.press(KEY_SELECT, KEY_UP)
+    s.at(1, " B is off")
+    s.press(KEY_MENUUP, KEY_MENUUP)
+    return s
+
+
+def background():
+    """The core changes lines while the menu waits for a key."""
+    s = Session(DRIVES)
+    s.go(KEY_UP, " Close Menu")
+    s.background(" Turbo", 1)                       # lines appear above the cursor
+    s.press(KEY_UP)
+    s.at(0, " Display: %s")
+    s.press(KEY_UP)
+    s.background(" Turbo", 1)                       # no change, and the menu goes on
+    s.background(" Use an image in B", 1)           # the line is no mother
+    s.press(KEY_SELECT, KEY_DOWN)
+    s.at(0, " Display: %s")
+    s.go(KEY_UP, " 2x")
+    s.background(" Turbo", 0)                       # the line of the cursor disappears
+    s.at(0, " Display: %s")
+    s.press(KEY_SELECT)
+    s.at(2, " 50 Hz")
+    s.background(" Turbo", 1)                       # other lines in the submenu
+    s.at(2, " 60 Hz")
+    s.press(KEY_DOWN, KEY_SELECT, KEY_MENUUP)
+    s.go(KEY_UP, " Drives: %s")
+    s.press(KEY_SELECT)
+    s.background(" Two drives", 1)                  # an item of a group
+    s.press(KEY_UP, KEY_UP, KEY_UP)
+    s.at(1, " B is real")
+    s.press(KEY_SELECT, KEY_CLOSE)
+    return s
+
+
+SCRIPTS = [sample, corners, drives, turbo, core, mother, background]
 
 
 def test():
@@ -92,8 +198,11 @@ def test():
         lines += items("ITEMS_%d" % i, s.menu.texts)
         lines += words("GROUPS_%d" % i, s.menu.groups)
         lines += words("STATE_%d" % i, s.menu.selected)
+        lines += words("DEPS_%d" % i, s.menu.depends)
+        lines += words("CORE_%d" % i, *([word, item, *action] for (word, item), action in s.core.items()), [0])
     lines += table("SCRIPTS", [
-        ([s.menu.start, len(s.menu.groups), "ITEMS_%d" % i, "GROUPS_%d" % i, "STATE_%d" % i, len(s.keys)], s.keys)
+        ([s.menu.start, len(s.menu.groups)] + ["%s_%d" % (name, i) for name in
+         ("ITEMS", "GROUPS", "STATE", "DEPS", "CORE")] + [len(s.keys)], s.keys)
         for i, s in enumerate(sessions)])
 
     # One comparison per script

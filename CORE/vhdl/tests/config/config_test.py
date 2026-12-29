@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Test of the menu tables that config.vhd offers to the firmware.
+
+The script reads OPTM_GROUPS out of config.vhd, calculates which words the
+firmware has to see, and compares them with the ones of a simulation. It does
+this twice: with config.vhd as it is, and with a copy in which some lines have
+a dependency.
+
+done by sy2002 in 2026 and licensed under GPL v3
+"""
+
+import difflib
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG = os.path.join(HERE, "..", "..", "config.vhd")
+GHDL = os.environ.get("GHDL", "ghdl")
+
+# The tables of one flag per line, and the bit of the flag in OPTM_GROUPS
+FLAGS = {0x0302: 8, 0x0303: 9, 0x0304: 10, 0x0306: 11, 0x0307: 15, 0x0310: 13, 0x0311: 16}
+
+
+def OPTM_DEP(mother, *items):
+    return 1 << 29 | sum(1 << item for item in set(items)) << 25 | mother << 17
+
+
+def find_groups(source):
+    """Return the start and the end of the aggregate behind OPTM_GROUPS and its
+    expressions, without comments."""
+    begin = re.search(r"constant\s+OPTM_GROUPS\s*:\s*\w+\s*:=\s*\(", source).end()
+    end = source.index(";", re.compile(r"(--.*\n|[^;-]|-(?!-))*").match(source, begin).end())
+    inside = re.sub(r"--.*", "", source[begin:end]).strip()
+    assert inside.endswith(")")
+    return begin, end, [" ".join(entry.split()) for entry in re.split(r",(?![^()]*\))", inside[:-1])]
+
+
+def expected(source):
+    names = {name: int(number.replace("16#", "0x").strip("#"), 0) for name, number in
+             re.findall(r"constant\s+(OPTM_\w+)\s*:\s*\w+\s*:=\s*(16#\w+#|\d+)", source)}
+    names.update(OPTM_DEP=OPTM_DEP, OPTM_DEP2=OPTM_DEP)
+    lines = [eval(entry, names) for entry in find_groups(source)[2]]
+    tables = {0x0301: [line & 0xD0FF for line in lines],
+              0x0313: [line >> 17 & 0x1FFF for line in lines]}
+    for selector, bit in FLAGS.items():
+        tables[selector] = [line >> bit & 1 for line in lines]
+    rows = [(selector, tables[selector]) for selector in sorted(tables)]
+    rows += [(0x0305, [len(lines)]), (0x0313, [0x2DEF])]
+    return len(lines), ["%04X :" % selector + "".join(" %04X" % word for word in table) for selector, table in rows]
+
+
+def simulate(source, count):
+    with tempfile.TemporaryDirectory() as folder:
+        with open(os.path.join(folder, "config.vhd"), "w") as f:
+            f.write(source)
+        for command in (["-a", "--std=08", "config.vhd", os.path.join(HERE, "config_tb.vhd")],
+                        ["-e", "--std=08", "config_tb"],
+                        ["-r", "--std=08", "config_tb", "-gG_LINES=%d" % count]):
+            done = subprocess.run([GHDL] + command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if done.returncode != 0:
+                break
+        return done.stdout.decode().rstrip("\n").split("\n")
+
+
+def with_dependencies(source):
+    """Add a dependency to every third line, with the smallest and the largest
+    number of a group, all items, and the same item twice."""
+    begin, end, entries = find_groups(source)
+    for i, added in enumerate(["OPTM_DEP(1, 0)", "OPTM_DEP(254, 3)", "OPTM_DEP2(85, 1, 2)", "OPTM_DEP2(170, 0, 3)",
+                              "OPTM_DEP2(5, 1, 1)"]):
+        entries[3 * i + 2] += " + " + added
+    return source[:begin] + ",\n".join(entries) + ")" + source[end:]
+
+
+def main():
+    with open(CONFIG) as f:
+        source = f.read()
+    failed = []
+    for name, text in (("config.vhd", source), ("config.vhd with dependencies", with_dependencies(source))):
+        count, wanted = expected(text)
+        got = simulate(text, count)
+        print("%-4s %s: %d lines" % ("ok" if got == wanted else "FAIL", name, count))
+        if got != wanted:
+            failed.append(name)
+            print("\n".join(difflib.unified_diff(wanted, got, "expected", "got", lineterm="", n=0)))
+    print("RESULT: FAIL " + ", ".join(failed) if failed else "RESULT: PASS")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

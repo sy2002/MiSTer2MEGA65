@@ -30,7 +30,7 @@
 ; One pass over the groups array. The CPU stack holds the ids of the enclosing
 ; regions (one word per nesting level) and is always unwound on return. A line
 ; is visible at the level L that is being built, if
-;   plain line or closer of region R:   L = R
+;   plain line or closer of region R:   L = R (and no dependency hides it)
 ;   opener of region R with parent P:   L = P (it is the label in the parent)
 ;
 ; On the way it records the parent and the opener of L. This is all that
@@ -115,9 +115,19 @@ _OSB_OPN_2      MOVE    R7, @R0++               ; store entry
                 ; plain line (including headlines, separator lines, etc.)
 _OSB_PLAIN      MOVE    R3, R7                  ; entry: id = current region
                 CMP     R3, R11                 ; visible <=> L == region
-                RBRA    _OSB_PLN_1, !Z
-                OR      0x8000, R7
-                ADD     1, R6
+                RBRA    _OSB_PLN_1, !Z          ; not at this level: hidden
+                ; a dependency may still hide the line. Openers and closers
+                ; are never dependent (see optm_deps.asm), so this is the only
+                ; place where the builder asks OPTM_DEP_OK
+                MOVE    R8, @--SP               ; save the output array base
+                MOVE    R0, R8                  ; flat index of this line:
+                SUB     @SP, R8                 ;   output cursor - base - 1
+                SUB     1, R8
+                RSUB    OPTM_DEP_OK, 1          ; visible? (C=1 = yes)
+                MOVE    @SP++, R8               ; restore the output array base
+                RBRA    _OSB_PLN_1, !C          ; a dependency hides this line
+                OR      0x8000, R7              ; visible: set bit 15
+                ADD     1, R6                   ; and count it
 _OSB_PLN_1      MOVE    R7, @R0++               ; store entry
 
 _OSB_NEXT       ADD     1, R2                   ; next group word
@@ -270,8 +280,9 @@ _OSV_ERR        ADD     R2, SP                  ; unwind the parse stack
 ;
 ; The default for the %s in a submenu opener: walk forward from the opener and
 ; return the first line of this region that is the selected item of a radio
-; group (group word 1..254, no flags) and that no dependency hides. Nested
-; regions are skipped with a depth counter. Reaching the closer of the region
+; group (group word 1..254, no flags) and that no dependency hides. If all of
+; them are hidden, return the first hidden one. Nested regions are skipped with
+; a depth counter. Reaching the closer of the region without any selected item
 ; means that it has no radio group of its own.
 ;
 ; Input:
@@ -294,6 +305,7 @@ OPTM_SUMM_SCAN  INCRB
                 MOVE    R10, R3                 ; R3: selected-state array
                 MOVE    R11, R4                 ; R4: groups array base
                 XOR     R1, R1                  ; R1: child region depth
+                XOR     R5, R5                  ; R5: first hidden item
 
 _OSS_LOOP       ADD     1, R0                   ; next line
                 CMP     R2, R0                  ; end of the whole menu?
@@ -327,7 +339,16 @@ _OSS_PLAIN      CMP     0, R1                   ; inside a child region?
                 MOVE    @R8, R8
                 RBRA    _OSS_LOOP, Z            ; not selected: skip the line
 
-                MOVE    R0, R8                  ; found: return the pointer
+                MOVE    R0, R8                  ; hidden by a dependency?
+                SUB     R4, R8
+                RSUB    OPTM_DEP_OK, 1
+                RBRA    _OSS_FOUND, C           ; no: this is the summary
+                CMP     0, R5                   ; yes: remember the first one
+                RBRA    _OSS_LOOP, !Z
+                MOVE    R0, R5
+                RBRA    _OSS_LOOP, 1
+
+_OSS_FOUND      MOVE    R0, R8                  ; return the pointer
                 MOVE    R2, R9                  ; restore R9 (sentinel)
                 OR      0x0004, SR              ; set Carry: found
                 DECRB
@@ -335,7 +356,9 @@ _OSS_PLAIN      CMP     0, R1                   ; inside a child region?
 
 _OSS_ERR_END    XOR     R8, R8                  ; 0 = end of menu reached
                 RBRA    _OSS_ERR, 1
-_OSS_ERR_CLS    MOVE    1, R8                   ; 1 = own closer reached
+_OSS_ERR_CLS    MOVE    R5, R0                  ; own closer reached: is there
+                RBRA    _OSS_FOUND, !Z          ; a hidden item?
+                MOVE    1, R8                   ; 1 = no radio group inside
 _OSS_ERR        MOVE    R2, R9                  ; restore R9 (sentinel)
                 AND     0xFFFB, SR              ; clear Carry: not found
                 DECRB

@@ -289,6 +289,7 @@ constant SEL_OPTM_SAVING_STR  : std_logic_vector(15 downto 0) := x"030A";
 constant SEL_OPTM_HELP        : std_logic_vector(15 downto 0) := x"0310";
 constant SEL_OPTM_CRTROM      : std_logic_vector(15 downto 0) := x"0311";
 constant SEL_OPTM_CRTROM_STR  : std_logic_vector(15 downto 0) := x"0312";
+constant SEL_OPTM_DEPS        : std_logic_vector(15 downto 0) := x"0313";
 
 -- !!! DO NOT TOUCH !!! Configuration constants for OPTM_GROUPS (shell.asm and menu.asm expect them to be like this)
 constant OPTM_G_TEXT       : integer := 16#00000#;         -- text that cannot be selected
@@ -308,7 +309,12 @@ constant OPTM_G_SUBMENU    : integer := 16#0C000#;        -- starts/ends a secti
                                                           -- OPTM_G_SUBMENU + OPTM_G_CLOSE. A submenu can contain other submenus.
 constant OPTM_G_LOAD_ROM   : integer := 16#18000#;        -- line item means: load ROM; first occurance = rom 0, second = rom 1, ...
 
-constant OPTM_GTC          : natural := 17;                -- Amount of significant bits in OPTM_G_* constants
+constant OPTM_G_DEPENDENT  : integer := 16#20000000#;     -- line that is not always visible: do not use this constant directly but
+                                                          -- the functions OPTM_DEP and OPTM_DEP2 (see below), which also fill the
+                                                          -- bits 28 to 17: item mask and group of the mother
+
+constant OPTM_GTC          : natural := 30;                -- Amount of significant bits in OPTM_G_* constants; 30 is the maximum,
+                                                           -- because the range of OPTM_GTYPE needs to fit into an integer
 
 -- @TODO/REMINDER: If we added in future more configuration constants that are not meant to be saved in the
 -- configuration file, such as OPTM_G_MOUNT_DRV and OPTM_G_LOAD_ROM, then we need to make sure that we
@@ -339,6 +345,7 @@ constant OPTM_SIZE         : natural := 35;  -- amount of items including empty 
 -- Net size of the Options menu on the screen in characters (excluding the frame, which is hardcoded to two characters)
 -- Without submenus: Use OPTM_SIZE as height, otherwise the height of the largest view, which is the main menu or one
 -- of the submenus: Count its lines including one line per submenu label, but not the contents of the submenus inside.
+-- If there are dependent lines (OPTM_DEP), then count the maximum amount of lines that are visible at the same time.
 -- CAUTION: The menu window including the frame needs to fit on the screen, which is VGA_DX/16 x VGA_DY/16 characters
 -- large (see globals.vhd), so make sure that OPTM_DX + 2 <= VGA_DX/16 and OPTM_DY + 2 <= VGA_DY/16 and that no menu
 -- level (main menu or submenu) contains more visible lines than OPTM_DY. The firmware checks both and shows a fatal
@@ -399,6 +406,43 @@ constant OPTM_G_Drive_Z    : integer := 5;
 constant OPTM_G_CRT        : integer := 6;
 constant OPTM_G_Zoom       : integer := 7;
 constant OPTM_G_Audio      : integer := 8;
+
+-- Dependent lines: a line can be visible only while a certain item of another group is selected. This other group is the
+-- "mother" of the line. Example: the menu item that selects PAL or NTSC is the mother of two lists of HDMI modes, and the
+-- user only sees the list that fits. Add one of these functions to the entry of the line in OPTM_GROUPS:
+--
+--    OPTM_DEP(mother, item)       the line is visible while this item of the mother is selected
+--    OPTM_DEP2(mother, a, b)      the line is visible while item a or item b of the mother is selected
+--
+-- The items of the mother are counted from 0, and only the items 0 to 3 can be used here, even if the mother has more.
+-- If the mother is a single-select item, then item 0 means "off" and item 1 means "on".
+--
+-- 1. This is only about what the user sees. A hidden line keeps its bit in the OSM control register, its selection and its
+--    byte in the config file. So your core needs to look at the mother, too, to find out which of the two lists is valid.
+-- 2. All items of a group need to have the same mother (or none of them has one). They can use different items of it: Then
+--    the mother replaces some items of the group by others. The firmware does not change the selection when it hides the
+--    selected item, so select a visible one: use M2M$FORCE_MENU in OSM_SEL_POST when the mother changes.
+-- 3. A mother can have a mother on its own, but no line can depend on its own group. Two mothers must not depend on each
+--    other, also not via a third one: then the user might never see them.
+-- 4. The first and the last line of a submenu, the lines that close the menu and help lines cannot be dependent. Mount lines,
+--    lines that load a ROM and the start line can.
+--
+-- The firmware checks this at startup and shows a fatal error with the index of the wrong line. It does not check the
+-- selected item of rule 2 and the circle of mothers of rule 3.
+
+-- !!! DO NOT TOUCH !!!
+function OPTM_DEP(mother : natural; item : natural) return natural is
+begin
+   return OPTM_G_DEPENDENT + ((2 ** item) * 16#02000000#) + (mother * 16#00020000#);
+end function OPTM_DEP;
+
+function OPTM_DEP2(mother : natural; item_a : natural; item_b : natural) return natural is
+begin
+   if item_a = item_b then
+      return OPTM_DEP(mother, item_a);
+   end if;
+   return OPTM_G_DEPENDENT + ((2 ** item_a + 2 ** item_b) * 16#02000000#) + (mother * 16#00020000#);
+end function OPTM_DEP2;
 
 -- !!! DO NOT TOUCH !!!
 type OPTM_GTYPE is array (0 to OPTM_SIZE - 1) of integer range 0 to 2**OPTM_GTC- 1;
@@ -572,6 +616,17 @@ begin
             when SEL_OPTM_CRTROM       => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(16));
             when SEL_OPTM_ICOUNT       => data_o <= x"00" & std_logic_vector(to_unsigned(OPTM_SIZE, 8));
             when SEL_OPTM_DIMENSIONS   => data_o <= getDXDY(OPTM_DX, OPTM_DY, index);
+
+            -- Dependent lines: The firmware reads index 4095 to find out, if and in which format we support them: 2DEF means
+            -- one word per line with flag (bit 12), item mask (bits 11 to 8) and group of the mother (bits 7 to 0)
+            when SEL_OPTM_DEPS         => if index = 4095 then
+                                             data_o <= x"2DEF";
+                                          else
+                                             data_o <= "000" &
+                                                       std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(29)) &
+                                                       std_logic_vector(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(28 downto 25)) &
+                                                       std_logic_vector(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(24 downto 17));
+                                          end if;
 
             when others                => null;
          end case;

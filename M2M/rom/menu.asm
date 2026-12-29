@@ -4,9 +4,10 @@
 ; Options Menu
 ;
 ; The Options menu is a reusable and self-contained component that consists of
-; this file, menu_struct.asm (included at the end) and menu_vars.asm. It can be
-; used independently from the Shell either in other M2M projects such as an
-; alternative to the Shell or completely independent from M2M.
+; this file, menu_struct.asm and optm_deps.asm (both included at the end) and
+; menu_vars.asm. It can be used independently from the Shell either in other
+; M2M projects such as an alternative to the Shell or completely independent
+; from M2M.
 ;
 ; done by sy2002 in 2023 - 2026 and licensed under GPL v3
 ; ****************************************************************************
@@ -68,8 +69,6 @@ OPTM_F_MENUGRP  .ASCII_P "menu.asm: OPTM_SET\n"
 OPTM_F_MENUGRP2 .ASCII_P "menu.asm: OPTM_SET\n"
                 .ASCII_P "Unsetting (R9=0) is illegal for menu\n"
                 .ASCII_W "groups. One item always needs to be 1.\n"
-OPTM_F_MENUGRP3 .ASCII_P "menu.asm: OPTM_SET\n"
-                .ASCII_W "Logic bug or memory corruption in M2M.\n"
 OPTM_F_WINX     .ASCII_P "menu.asm: OPTM_CHK_WIN:\n"
                 .ASCII_P "The menu window is wider than the\n"
                 .ASCII_P "screen: Reduce OPTM_DX in config.vhd.\n"
@@ -131,6 +130,8 @@ OPTM_FP_SELECT  .EQU 5
 
 ; Waits until one of the six Option Menu keys is pressed
 ; and returns the OPTM_KEY_* code in R8
+; If OPTM_RELIST becomes 1 in the meantime, because something in the background
+; has called OPTM_SET, then it returns at once and the value of R8 is ignored
 OPTM_FP_GETKEY  .EQU 6
 
 ; Callback function: OPTM_RUN will call it back each time the user selects
@@ -187,8 +188,12 @@ OPTM_IR_STDSEL  .EQU 17
 ; array of 0s and 1s to define horizontal separator lines
 OPTM_IR_LINES   .EQU 18
 
+; pointer to the resolved dependency array (see optm_deps.asm); 0 means that
+; there are no dependencies and every line is visible
+OPTM_IR_DEPS    .EQU 19
+
 ; size of initialization record in words
-OPTM_STRUCTSIZE .EQU 19
+OPTM_STRUCTSIZE .EQU 20
 
 OPTM_NL         .DW  0x005C, 0x006E, 0x0000     ; \n
 
@@ -678,13 +683,49 @@ OPTM_RUN        SYSCALL(enter, 1)
                 MOVE    SP, R8
                 MOVE    R0, R9
                 RSUB    _OPTM_STRUCT, 1
+                MOVE    OPTM_RELIST, R7         ; this list is up to date
+                MOVE    0, @R7
                 SUB     1, SP                   ; reserve space for (SP+1)
                 MOVE    R9, @--SP               ; size of (sub)men at (SP+0)
                 MOVE    OPTM_STRUCT, R7         ; remember pointer to struct.
                 MOVE    SP, @R7
 
+                ; Normalize the start position: a dependent line can be
+                ; selectable and can even be the start line (e.g. the mount
+                ; line of a drive), so the start position may be hidden, and
+                ; _OPTM_R_F2M below would go fatal. So go to the next visible
+                ; selectable line (with wrap-around).
+                MOVE    R0, R9                  ; R9: loop guard (N tries)
+_OPTM_RUN_INI   MOVE    SP, R7                  ; structure word of position R2
+                ADD     3, R7
+                ADD     R2, R7
+                MOVE    @R7, R7
+                SHL     1, R7                   ; bit 15: visible at this level?
+                RBRA    _OPTM_RUN_INIA, !C      ; no: advance
+                MOVE    R1, R7                  ; GROUPS[R2]
+                ADD     R2, R7
+                MOVE    @R7, R7
+                MOVE    R7, R8                  ; submenu labels are selectable
+                AND     OPTM_SUBMENU, R8
+                RBRA    _OPTM_RUN_INID, !Z
+                AND     0x00FF, R7              ; group id != 0: selectable
+                RBRA    _OPTM_RUN_INID, !Z
+_OPTM_RUN_INIA  ADD     1, R2                   ; next flat position
+                CMP     R0, R2                  ; wrap around at the end
+                RBRA    _OPTM_RUN_INIB, !Z
+                XOR     R2, R2
+_OPTM_RUN_INIB  SUB     1, R9                   ; no selectable line at all:
+                RBRA    _OPTM_RUN_INI, !Z       ; cannot happen (validators),
+                XOR     R2, R2                  ; but never loop forever
+_OPTM_RUN_INID  MOVE    R2, R3                  ; old selected item = current
+
                 ; Main loop
-_OPTM_RUN_SEL   MOVE    SP, R8                  ; update (SP+1), i.e. update..
+                ; If the core has changed a mother during the selection
+                ; callback, then redraw the level and list its lines anew
+_OPTM_RUN_SEL   MOVE    OPTM_RELIST, R7
+                CMP     0, @R7
+                RBRA    _OPTM_RUN_SM_4, !Z
+                MOVE    SP, R8                  ; update (SP+1), i.e. update..
                 ADD     3, R8                   ; ..the pointer to the curr..
                 ADD     R2, R8                  ; ..iteration pos
                 MOVE    SP, R7
@@ -702,6 +743,12 @@ _OPTM_RUN_SEL   MOVE    SP, R8                  ; update (SP+1), i.e. update..
 
                 MOVE    OPTM_FP_GETKEY, R7      ; get next keypress
                 RSUB    _OPTM_CALL, 1
+
+                ; The same for a change in the background: ignore the key, it
+                ; was meant for the old lines
+                MOVE    OPTM_RELIST, R7
+                CMP     0, @R7
+                RBRA    _OPTM_RUN_SM_4, !Z
 
                 ; Cursor up
                 CMP     OPTM_KEY_UP, R8         ; key: up?
@@ -884,7 +931,10 @@ _OPTM_RUN_6C    MOVE    R8, R11                 ; R11: remember selection key
                 MOVE    R11, R10                ; selection key
                 MOVE    OPTM_CLBK_SEL, R7       ; call callback
                 RSUB    _OPTM_CALL, 1
-                
+
+                MOVE    R12, R8                 ; R12: group word just toggled
+                RSUB    OPTM_DEPS_AFFECTS, 1    ; toggled a dependency mother?
+                RBRA    _OPTM_RUN_SM_4, C       ; yes: redraw the current level
                 RBRA    _OPTM_RUN_SEL, 1        ; continue main loop of menu
 
                 ; proceed in case of multi-sel. with the not yet selected item
@@ -925,13 +975,15 @@ _OPTM_RUN_7     CMP     R4, R0                  ; R4 < R0 (size of structure)
                 RBRA    _OPTM_RUN_9, Z          ; no
                 CMP     @R5++, R6               ; current entry group member?
                 RBRA    _OPTM_RUN_8, !Z         ; no
+                MOVE    0, @R12                 ; deselect it in memory
 
                 MOVE    OPTM_TEMP, R8           ; save R10
                 MOVE    R10, @R8
 
                 MOVE    R10, R8                 ; transform flat lst itm pos..
                 RSUB    _OPTM_R_F2M, 1          ; ..into relative list pos..
-                RBRA    _OPTM_R_FATAL, C        ; failed? fatal!                
+                RBRA    _OPTM_RUN_7A, C         ; hidden by a dependency:
+                                                ; nothing to delete on screen
                 MOVE    OPTM_Y, R7              ; ..and then..
                 ADD     @R7, R8                 ; transform into screen coord
                 ADD     1, R8                   ; add 1 because of top frame
@@ -941,12 +993,11 @@ _OPTM_RUN_7     CMP     R4, R0                  ; R4 < R0 (size of structure)
                 MOVE    R11, @--SP              ; save R11            
                 MOVE    OPTM_MENULEVEL, R11     ; R11: current (sub)menu level
                 MOVE    @R11, R11
-                MOVE    0, @R12
                 MOVE    _OPTM_RUN_SPCE, R8      ; R8: use space char to delete
                 RSUB    _OPTM_CALL, 1
 
                 MOVE    @SP++, R11              ; restore R11
-                MOVE    OPTM_TEMP, R8           ; restore R10
+_OPTM_RUN_7A    MOVE    OPTM_TEMP, R8           ; restore R10
                 MOVE    @R8, R10
 
 _OPTM_RUN_8     ADD     1, R10                  ; y-pos + 1
@@ -1014,8 +1065,17 @@ _OPTM_RUN_15    DECRB
                 RSUB    _OPTM_CALL, 1
 
                 CMP     OPTM_CLOSE, R6          ; Close?
-                RBRA    _OPTM_RUN_SEL, !Z       ; no: continue menu loop
-                MOVE    R2, R8                  ; yes: return selected item               
+                RBRA    _OPTM_RUN_SCHG, !Z      ; no: check for structure change
+                MOVE    R2, R8                  ; yes: return selected item
+                RBRA    _OPTM_RUN_RET, 1
+
+                ; If the group that just changed is the mother of a dependent
+                ; line, lines may appear or disappear: redraw the current
+                ; level. The cursor stays on the selected line.
+_OPTM_RUN_SCHG  MOVE    R6, R8                  ; R6: group word just changed
+                RSUB    OPTM_DEPS_AFFECTS, 1
+                RBRA    _OPTM_RUN_SM_4, C       ; mother changed: redraw level
+                RBRA    _OPTM_RUN_SEL, 1        ; otherwise continue menu loop
 
 _OPTM_RUN_RET   MOVE    OPTM_STRUCT, R7         ; important to reset to zero..
                 MOVE    0, @R7                  ; b/c it is also used as flag
@@ -1068,8 +1128,14 @@ _OPTM_RUN_SM_2  ADD     1, R2                   ; next item
                 RBRA    _OPTM_RUN_SM_3, Z       ; yes
                 ADD     1, R6                   ; no error
                 MOVE    @R6, R7
-                AND     0x40FF, R7              ; selectable or submenu marker?
+                MOVE    R7, R8                  ; submenu marker?
+                AND     OPTM_SUBMENU, R8
+                RBRA    _OPTM_RUN_SM_4, !Z      ; yes: stop here
+                AND     0x00FF, R7              ; selectable plain line?
                 RBRA    _OPTM_RUN_SM_2, Z       ; no: continue to search
+                MOVE    R2, R8                  ; hidden by a dependency?
+                RSUB    OPTM_DEP_OK, 1
+                RBRA    _OPTM_RUN_SM_2, !C      ; yes: continue to search
                 RBRA    _OPTM_RUN_SM_4, 1
 
                 ; Fatal: No selectable menu item found
@@ -1146,6 +1212,9 @@ _OPTM_SELECT_R  SYSCALL(leave, 1)
 ; Semantics of "index" / "cursor position" in R8: It is the position within
 ; OPTM_ITEMS and OPTM_GROUPS (both from config.vhd), i.e. R8 considers the
 ; menu to be a big flat list without submenus.
+;
+; If the state of a mother changes (see optm_deps.asm), then OPTM_RUN draws the
+; menu anew before it handles the next key.
 ; ----------------------------------------------------------------------------
 
 OPTM_SET        SYSCALL(enter, 1)
@@ -1163,6 +1232,7 @@ OPTM_SET        SYSCALL(enter, 1)
                 MOVE    @R2, R2
                 ADD     R0, R2
                 MOVE    @R2, R2
+                MOVE    R2, R4                  ; R4: group word with flags
                 MOVE    R2, R3                  ; R3: men grp id w/o flags
                 AND     0x00FF, R3
                 AND     OPTM_SINGLESEL, R2      ; R2=0|1 0=singlesel, 1=multi
@@ -1179,8 +1249,21 @@ _OPTM_SET_1A    MOVE    OPTM_DATA, R8
                 ADD     OPTM_IR_STDSEL, R8
                 MOVE    @R8, R8
                 ADD     R0, R8                  ; R0 contains menu index
+                MOVE    @R8, R11                ; R11: old value
                 MOVE    R1, @R8                 ; set new value
 
+                ; If this changes the state of a mother, then lines appear or
+                ; disappear, and OPTM_RUN has to list the visible lines anew.
+                ; Without a change there is nothing to do: a core may set the
+                ; same item again and again in the background.
+                CMP     R11, R1
+                RBRA    _OPTM_SET_1E, Z
+                MOVE    R4, R8
+                RSUB    OPTM_DEPS_AFFECTS, 1
+                RBRA    _OPTM_SET_1E, !C
+                MOVE    OPTM_RELIST, R8
+                MOVE    1, @R8
+_OPTM_SET_1E
                 ; Step #2: How to unset the old value:
                 ; a) Skip everything here in case we have a single-select item
                 ; b) Since the menu group items can be spread all over the
@@ -1247,7 +1330,7 @@ _OPTM_SET_1D    ADD     1, R5                   ; next menu group item
 _OPTM_SET_S     MOVE    R0, R8
                 MOVE    OPTM_F_MS_SET1, R9
                 RSUB    _OPTM_R_F2M_O, 1
-                RBRA    _OPTM_SET_R, C          ; idx outside curr. (sub)menu
+                RBRA    _OPTM_SET_OLD, C        ; not visible: nothing to print
                 MOVE    R8, R0
 
                 ; Have either the menu-select character or a space
@@ -1274,19 +1357,18 @@ _OPTM_SET_2     MOVE    OPTM_X, R9              ; R9: x-pos
                 ADD     1, R10                  ; y-pos on screen b/c frame
                 RSUB    _OPTM_CALL, 1
 
-                CMP     0xFFFF, R12             ; single-select item?
+_OPTM_SET_OLD   CMP     0xFFFF, R12             ; single-select item?
                 RBRA    _OPTM_SET_R, Z          ; yes: skip
 
-                ; remove old selection of menu group on screen (step #2.b.3)
+                ; remove old selection of menu group on screen (step #2.b.3);
+                ; within one group, some items can be visible while others are
+                ; hidden by a dependency, so check the old item, too
                 MOVE    R12, R8                 ; transform flat to scr coords
                 MOVE    OPTM_F_MS_SET2, R9
                 RSUB    _OPTM_R_F2M_O, 1
-                RBRA    _OPTM_SET_3, !C
-                MOVE    OPTM_CLBK_FATAL, R7     ; we must never land here
-                MOVE    OPTM_F_MENUGRP3, R8
-                MOVE    R12, R9
-                RBRA    _OPTM_CALL, 1
-_OPTM_SET_3     MOVE    OPTM_Y, R10
+                RBRA    _OPTM_SET_R, C          ; not visible: nothing to print
+                MOVE    OPTM_FP_PRINTXY, R7
+                MOVE    OPTM_Y, R10
                 MOVE    @R10, R10
                 ADD     R8, R10                 ; flt to scr transf. coord
                 ADD     1, R10
@@ -1488,3 +1570,9 @@ _OPTM_R_F2M_O2  MOVE    R2, R7
 ; ----------------------------------------------------------------------------
 
 #include "menu_struct.asm"
+
+; ----------------------------------------------------------------------------
+; Dependent menu lines
+; ----------------------------------------------------------------------------
+
+#include "optm_deps.asm"

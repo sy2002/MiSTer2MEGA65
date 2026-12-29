@@ -120,16 +120,42 @@ _HLP_SSIC1      SUB     1, R4                   ; one less menu item to go
                 MOVE    M2M$CFG_OPTM_LINES, @R0
                 MOVE    M2M$RAMROM_DATA, R8
                 MOVE    R2, R9                  ; R9: free word beh. selectors
+                ADD     R3, R2                  ; R2: free word behind lines
                 MOVE    R3, R10                 ; R10: menu items counter
                 SYSCALL(memcpy, 1)
                 MOVE    HEAP, R8
                 ADD     OPTM_IR_LINES, R8
                 MOVE    R9, @R8
 
-                ; Calculate, if the menu is within its heap boundaries
-                MOVE    HEAP, R8
+                ; Copy the dependency word of each line (OPTM_DEP, see
+                ; optm_deps.asm) to the heap and resolve them in place. If
+                ; config.vhd does not support dependencies, OPTM_IR_DEPS stays
+                ; 0 and every line is visible.
+                MOVE    R2, R9                  ; R9: dependency array on heap
+                ADD     R3, R2                  ; R2: free word behind it
+                MOVE    HEAP, R8                ; OPTM_IR_DEPS := 0 (feature off)
+                ADD     OPTM_IR_DEPS, R8
+                MOVE    0, @R8
+                RSUB    OPTM_DEPS_PROBE, 1      ; does config.vhd have it?
+                RBRA    _HLP_DEPS_OFF, !C       ; no: keep it off
+                MOVE    M2M$CFG_OPTM_DEPS, @R0  ; yes: copy the raw dep words
+                MOVE    M2M$RAMROM_DATA, R8     ; (R9: destination on heap)
+                MOVE    R3, R10                 ; R10: menu items counter
+                SYSCALL(memcpy, 1)
+                MOVE    R2, R8                  ; resolve in place:
+                SUB     R3, R8                  ; R8: dep array base (= R2 - N)
+                MOVE    R12, R9                 ; R9: groups array
+                MOVE    R3, R10                 ; R10: amount of menu items
+                RSUB    OPTM_DEPS_RESOLVE, 1
+                MOVE    HEAP, R8                ; OPTM_IR_DEPS := resolved array
+                ADD     OPTM_IR_DEPS, R8
                 MOVE    R2, R9
-                ADD     R10, R9
+                SUB     R3, R9
+                MOVE    R9, @R8
+
+_HLP_DEPS_OFF   ; Calculate, if the menu is within its heap boundaries
+                MOVE    HEAP, R8
+                MOVE    R2, R9                  ; R2: first free word on heap
                 SUB     R8, R9
                 ADD     1, R9
                 RSUB    LOG_HEAP1, 1
@@ -247,6 +273,14 @@ HELP_MENU_INIT  SYSCALL(enter, 1)
                 MOVE    0, @R8
                 MOVE    OPTM_HEAP_SIZE, R8
                 MOVE    0, @R8
+
+                ; The checks below report an error through the function pointers
+                ; of the initialization record, so it needs to be on the heap.
+                ; HELP_MENU copies it again each time the menu opens.
+                MOVE    OPT_MENU_DATA, R8
+                MOVE    HEAP, R9
+                MOVE    OPTM_STRUCTSIZE, R10
+                SYSCALL(memcpy, 1)
 
                 ; fill menu data structure (see menu.asm)
                 MOVE    HEAP, R8
@@ -551,8 +585,149 @@ _HLP_S5         MOVE    R10, R9                 ; OPTM_G_START on an item
 
 _HLP_S4         MOVE    OPTM_SCOUNT, R0         ; store amount of submenus
                 MOVE    R9, @R0
+                MOVE    OPTM_MAXHT, R0          ; store the height of the
+                MOVE    R10, @R0                ; largest view (check below)
 
-                SYSCALL(leave, 1)
+                ; Validate the dependencies (OPTM_DEP, see optm_deps.asm) once
+                ; at start-up. OPTM_DEPS_VAL needs three arrays, which we put
+                ; on the heap behind the init record (HELP_MENU overwrites
+                ; them later): the groups, the raw dependency words and a flag
+                ; per line for HELP lines, because the groups window of
+                ; config.vhd does not show this flag. Load lines need no flag:
+                ; the loader counts all of them, visible or not.
+_HLP_DEPVAL     MOVE    LOG_STR_DEPS, R8
+                SYSCALL(puts, 1)
+                RSUB    OPTM_DEPS_PROBE, 1      ; does config.vhd support it?
+                RBRA    _HLP_DEP_ON, C
+                MOVE    LOG_STR_CFG_OFF, R8     ; no: log and skip validation
+                SYSCALL(puts, 1)
+                SYSCALL(crlf, 1)
+                RBRA    _HLP_HEIGHT0, 1
+_HLP_DEP_ON     MOVE    LOG_STR_CFG_ON, R8
+                SYSCALL(puts, 1)
+                SYSCALL(crlf, 1)
+
+                MOVE    OPTM_ICOUNT, R7         ; R7: amount of menu items (N)
+                MOVE    @R7, R7
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+
+                MOVE    M2M$CFG_OPTM_GROUPS, @R0 ; groups -> scratch base
+                MOVE    M2M$RAMROM_DATA, R8
+                MOVE    HEAP, R9
+                ADD     OPTM_STRUCTSIZE, R9     ; scratch starts behind record
+                MOVE    R7, R10
+                SYSCALL(memcpy, 1)
+
+                MOVE    M2M$CFG_OPTM_DEPS, @R0  ; raw dependencies -> base + N
+                MOVE    M2M$RAMROM_DATA, R8
+                MOVE    HEAP, R9
+                ADD     OPTM_STRUCTSIZE, R9
+                ADD     R7, R9
+                MOVE    R7, R10
+                SYSCALL(memcpy, 1)
+
+                MOVE    M2M$CFG_OPTM_HELP, @R0  ; help flags -> special base+2N
+                MOVE    M2M$RAMROM_DATA, R8
+                MOVE    HEAP, R9
+                ADD     OPTM_STRUCTSIZE, R9
+                ADD     R7, R9
+                ADD     R7, R9
+                MOVE    R7, R10
+                SYSCALL(memcpy, 1)
+
+                MOVE    HEAP, R8                ; R8: masked groups array
+                ADD     OPTM_STRUCTSIZE, R8
+                MOVE    R7, R9                  ; R9: amount of menu items (N)
+                MOVE    R8, R10                 ; R10: dependency array (base+N)
+                ADD     R7, R10
+                MOVE    R10, R11                ; R11: special array (base+2N)
+                ADD     R7, R11
+                RSUB    OPTM_DEPS_VAL, 1
+                RBRA    _HLP_HEIGHT, !C         ; valid: check the height
+
+                MOVE    R10, R0                 ; R0: offending item index
+                MOVE    R9, R1                  ; R1: error class
+                MOVE    ERR_F_DEPMOTHER, R8
+                CMP     0, R1
+                RBRA    _HLP_DEPFAT, Z
+                MOVE    ERR_F_DEPIDX, R8
+                CMP     1, R1
+                RBRA    _HLP_DEPFAT, Z
+                MOVE    ERR_F_DEPMIX, R8
+                CMP     2, R1
+                RBRA    _HLP_DEPFAT, Z
+                MOVE    ERR_F_DEPSELF, R8
+                CMP     3, R1
+                RBRA    _HLP_DEPFAT, Z
+                MOVE    ERR_F_DEPSPECIAL, R8
+_HLP_DEPFAT     MOVE    R0, R9                  ; R9: offending index = err code
+                RBRA    FATAL, 1
+
+                ; Check the height of the menu: no view, i.e. neither the main
+                ; menu nor a submenu, may have more lines than the window.
+                ; OPTM_SHOW checks this as well, but only for the view that it
+                ; draws. Here we find a submenu that is too high before anybody
+                ; opens it.
+                ; Dependent lines that are never visible at the same time do
+                ; not count: OPTM_DEPS_MINHID uses the arrays of the validation
+                ; above. The height that we get can be too small, but it is
+                ; never too large. So a view with dependent lines can pass this
+                ; check and still fail in OPTM_SHOW.
+_HLP_HEIGHT0    XOR     R11, R11                ; dependencies off: adjust by 0
+                RBRA    _HLP_HEIGHT1, 1
+_HLP_HEIGHT     MOVE    OPTM_ICOUNT, R10        ; R10: amount of menu items
+                MOVE    @R10, R10
+                MOVE    HEAP, R8                ; R8: masked groups scratch
+                ADD     OPTM_STRUCTSIZE, R8
+                MOVE    R8, R9                  ; R9: raw dependency scratch
+                ADD     R10, R9
+                RSUB    OPTM_DEPS_MINHID, 1
+                MOVE    R8, R11                 ; R11: height adjustment
+_HLP_HEIGHT1    MOVE    OPTM_MAXHT, R8          ; R8: largest structural view
+                MOVE    @R8, R8
+                SUB     R11, R8                 ; dependency-aware height
+                MOVE    SCR$OSM_O_DY, R9
+                MOVE    @R9, R9
+                SUB     2, R9                   ; net height: minus the frame
+                CMP     R8, R9                  ; view height > net height?
+                RBRA    _HLP_S_RET, !N          ; no: all good
+                MOVE    R8, R9                  ; yes: fatal
+                MOVE    ERR_F_MENUHGT, R8
+                RBRA    FATAL, 1
+
+_HLP_S_RET      SYSCALL(leave, 1)
+                RET
+
+; ----------------------------------------------------------------------------
+; OPTM_DEPS_PROBE: Does config.vhd support dependent menu lines?
+;
+; Reads the magic word at address 0xFFF of the SEL_OPTM_DEPS window: 0x2DEF
+; means dependency format 2 (bits 11-8 are an item mask). Everything else
+; means no, for example 0xEEEE (an old config.vhd that does not know the
+; window) or 0x1DEF (format 1). This routine is here and not in optm_deps.asm,
+; because it uses the config device.
+;
+; Input:  none
+; Output: C=1 feature available, C=0 otherwise; all registers are preserved
+; ----------------------------------------------------------------------------
+
+OPTM_DEPS_PROBE INCRB
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    M2M$CFG_OPTM_DEPS, @R0
+                MOVE    M2M$RAMROM_DATA, R0
+                ADD     0x0FFF, R0              ; magic word at address 0xFFF
+                MOVE    @R0, R0
+                CMP     0x2DEF, R0
+                RBRA    _ODP_ON, Z
+                AND     0xFFFB, SR              ; clear Carry: feature off
+                DECRB
+                RET
+_ODP_ON         OR      0x0004, SR              ; set Carry: feature on
+                DECRB
                 RET
 
 ; ----------------------------------------------------------------------------
@@ -820,7 +995,9 @@ OPT_MENU_DATA   .DW     SCR$CLR, SCR$PRINTFRAME, OPT_PRINTSTR, SCR$PRINTSTRXY
                 .DW     OPTM_CB_SEL, OPTM_CB_SHOW, FATAL,
                 .DW     M2M$OPT_SEL_MULTI, 0    ; selection char + zero term.:
                 .DW     M2M$OPT_SEL_SINGLE, 0   ; multi- and single-select
-                .DW     0, 0, 0, 0, 0           ; will be filled dynamically
+                .DW     0, 0, 0, 0, 0, 0        ; will be filled dynamically
+                                                ; (size,items,groups,stdsel,
+                                                ;  lines,deps)
 
 ; Print function that handles everything incl. cursor pos and \n by itself
 ; R8 contains the string that shall be printed
@@ -989,8 +1166,14 @@ _OPTMGK_LOOP    RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
                 MOVE    OPTM_SEL_SEL, R9
                 RSUB    OPTM_SELECT, 1
 
+                ; If one of the tasks above has changed a mother, then return
+                ; without a key: the menu lists its visible lines anew
+_OPTMGK_KEYSCAN MOVE    OPTM_RELIST, R8
+                CMP     0, @R8
+                RBRA    _OPTMGK_RET, !Z
+
                 ; scan for any key
-_OPTMGK_KEYSCAN RSUB    KEYB$SCAN, 1            ; wait until key is pressed
+                RSUB    KEYB$SCAN, 1            ; wait until key is pressed
                 RSUB    KEYB$GETKEY, 1
                 CMP     0, R8
                 RBRA    _OPTMGK_LOOP, Z

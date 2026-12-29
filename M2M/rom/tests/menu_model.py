@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""A model of the options menu (../menu.asm and ../menu_struct.asm).
+"""A model of the options menu (../menu.asm, ../menu_struct.asm, ../optm_deps.asm).
 
 The tests of the menu engine compute their expected output with this model. It
-follows the rules that menu.asm and menu_struct.asm describe, but it is written
+follows the rules that the comments of these files describe, but it is written
 independently of their code. It also holds the menus that the tests use, and
 helpers that write them as assembly.
 
@@ -19,15 +19,25 @@ QUIT = 0x00FF           # closes the menu
 
 KEY_UP, KEY_DOWN, KEY_SELECT, KEY_CLOSE, KEY_SELALT, KEY_MENUUP = 1, 2, 3, 4, 5, 6
 REDRAW = 0x8000         # added to a key: the menu is drawn anew in the background
+CORE = 0x4000           # no key: the core sets a line in the background
+
+
+DEPENDENT = 0x1000      # in the word of config.vhd that holds the dependency
+
+
+def dep(mother, *items):
+    """The dependency of a line like OPTM_DEP and OPTM_DEP2 in config.vhd: it is
+    visible while one of these items of the group "mother" is selected."""
+    return DEPENDENT | sum(1 << item for item in items) << 8 | mother
 
 
 class Menu:
-    """lines is a list of (text, group word) or (text, group word, 1 = selected)."""
+    """lines is a list of (text, group word, 1 = selected, dependency). The last
+    two can be left out."""
 
     def __init__(self, lines, start=0):
-        self.texts = [line[0] for line in lines]
-        self.groups = [line[1] for line in lines]
-        self.selected = [line[2] if len(line) > 2 else 0 for line in lines]
+        lines = [tuple(line) + (0, 0)[len(line) - 2:] for line in lines]
+        self.texts, self.groups, self.selected, self.depends = map(list, zip(*lines))
         self.start = start
 
     def find(self, text):
@@ -47,9 +57,31 @@ def number_of_submenus(groups):
     return sum(1 for word in groups if is_open(word))
 
 
-def build(groups, level):
+def members(groups, group):
+    return [i for i, word in enumerate(groups) if word & 0xFF == group]
+
+
+def state(groups, selected, group):
+    """The number of the selected item of a group, None if there is none. Of a
+    switch: 1 = on, 0 = off."""
+    lines = members(groups, group)
+    if groups[lines[0]] & SINGLE:
+        return selected[lines[0]]
+    return next((k for k, i in enumerate(lines) if selected[i]), None)
+
+
+def not_hidden(groups, selected, depends):
+    """For each line: True if no dependency hides it."""
+    result = []
+    for word in depends:
+        item = state(groups, selected, word & 0xFF) if word else None
+        result.append(not word or item is not None and bool(word >> 8 & 0xF & 1 << item))
+    return result
+
+
+def build(groups, level, shown=None):
     """What OPTM_STRUCT_BUILD returns: a dictionary, or the index of the line
-    with the broken bracket."""
+    with the broken bracket. shown is the result of not_hidden()."""
     submenu, last_open, stack = 0, 0, []
     result = {"words": [], "visible": 0, "parent": 0, "opener": 0}
     count = 0
@@ -60,15 +92,17 @@ def build(groups, level):
             last_open = i
             if count == level:
                 result["parent"], result["opener"] = submenu, i
-            region, shown, submenu = count, level == submenu, count
+            region, visible, submenu = count, level == submenu, count
         else:
-            region, shown = submenu, level == submenu
+            region, visible = submenu, level == submenu
             if is_close(word):
                 if not stack:
                     return i
                 submenu = stack.pop()
-        result["words"].append(region | (0x8000 if shown else 0))
-        result["visible"] += shown
+            elif shown and not shown[i]:
+                visible = False
+        result["words"].append(region | (0x8000 if visible else 0))
+        result["visible"] += visible
     return last_open if stack else result
 
 
@@ -96,49 +130,128 @@ def validate(groups, start):
     return "OK", submenus, max(build(groups, level)["visible"] for level in range(submenus + 1))
 
 
-def summary(groups, selected, opener):
-    """What OPTM_SUMM_SCAN returns: ("FOUND", line) or ("ERR", class)."""
-    depth = 0
+def summary(groups, selected, opener, shown=None):
+    """What OPTM_SUMM_SCAN returns: ("FOUND", line) or ("ERR", class). A hidden
+    line only counts if there is no other one."""
+    depth, hidden = 0, None
     for i in range(opener + 1, len(groups)):
         word = groups[i]
         if is_open(word):
             depth += 1
         elif is_close(word):
             if not depth:
-                return "ERR", 1
+                return ("ERR", 1) if hidden is None else ("FOUND", hidden)
             depth -= 1
         elif not depth and 1 <= word <= 254 and selected[i]:
-            return "FOUND", i
+            if not shown or shown[i]:
+                return "FOUND", i
+            hidden = i if hidden is None else hidden
     return "ERR", 0
+
+
+def validate_dependencies(groups, depends, special):
+    """What OPTM_DEPS_VAL returns: ("OK",) or ("ERR", class, line)."""
+    for i, word in enumerate(depends):
+        if not word & DEPENDENT:
+            continue
+        if groups[i] & SUBMENU or groups[i] & 0xFF == QUIT or special[i]:
+            return "ERR", 4, i
+        mother, items = word & 0xFF, word >> 8 & 0xF
+        if mother in (0, 0xFF):
+            return "ERR", 0, i
+        if mother == groups[i] & 0xFF:
+            return "ERR", 3, i
+        lines = members(groups, mother)
+        if not lines:
+            return "ERR", 0, i
+        switch = any(groups[j] & SINGLE for j in lines)
+        if not items or items >> (2 if switch else len(lines)):
+            return "ERR", 1, i
+    for i, word in enumerate(groups):
+        group = word & 0xFF
+        if word & SUBMENU or group in (0, QUIT):
+            continue
+        first = members(groups, group)[0]
+        if (depends[i] ^ depends[first]) & (DEPENDENT | 0xFF):
+            return "ERR", 2, i
+    return ("OK",)
+
+
+def always_hidden(groups, depends):
+    """What OPTM_DEPS_MINHID returns: for each mother the number of lines that
+    are hidden in the state that hides the fewest, and the sum of them."""
+    result = 0
+    for mother in {word & 0xFF for word in depends if word & DEPENDENT}:
+        lines = members(groups, mother)
+        states = 2 if any(groups[j] & SINGLE for j in lines) else min(len(lines), 4)
+        result += min(sum(1 for word in depends if word & DEPENDENT and word & 0xFF == mother
+                          and not word >> 8 & 1 << k) for k in range(states))
+    return result
+
+
+class Stopped(Exception):
+    """A fatal error has stopped the core."""
 
 
 class Session:
     """Plays keys on a menu and writes down what menu_nav_test.asm prints:
 
-    K L=<level> C=<cursor> P=<parent> O=<opener>   the menu waits for a key
-    W I=<line>                                     a line with %s is drawn
+    K L=<level> C=<cursor> P=<parent> O=<opener> M=<rows with a mark>
+      H=<highlighted row> T=<rows with a title>    the menu waits for a key
+    W I=<line> Y=<row>                             a line with %s is drawn
     S G=<group word> I=<item> K=<key>              the selection callback runs
+    F I=<line> O=<old line>                        the core selects a line itself,
+                                                   FFFF: no other line changes
+    A H=<highlighted rows>                         after OPTM_SELECT for all lines
     R C=<cursor>                                   the menu is closed
+
+    core says what the core does in the selection callback, for example
+    {(3, 1): (" Off", 1)}: when item 1 of group 3 is selected, it calls OPTM_SET
+    to select the line " Off". background() does the same while the menu waits
+    for a key.
     """
 
-    def __init__(self, menu):
+    def __init__(self, menu, core={}):
         self.menu = menu
+        self.core = {(word, item): (menu.find(text), value) for (word, item), (text, value) in core.items()}
         self.groups = menu.groups
         self.selected = list(menu.selected)
         self.level = 0
         self.cursor = menu.start
         self.keys = []
         self.trace = []
+        self.waiting = False
         self.show()
+        self.skip_hidden()
 
     def structure(self):
-        return build(self.groups, self.level)
+        shown = not_hidden(self.groups, self.selected, self.menu.depends)
+        return build(self.groups, self.level, shown)
+
+    def rows(self):
+        """The visible lines and their rows in the window: {line: row}. The frame
+        is row 0."""
+        lines = [i for i, word in enumerate(self.structure()["words"]) if word & 0x8000]
+        return {line: row for row, line in enumerate(lines, 1)}
+
+    def wait(self):
+        """The menu waits for a key."""
+        now, rows = self.structure(), self.rows()
+        self.trace.append("K L=%04X C=%04X P=%04X O=%04X M=%s H=%s T=%s" % (
+            (self.level, self.cursor, now["parent"], now["opener"]) + tuple(
+                "".join(" %04X" % rows[i] for i in rows if shown(i)) for shown in (
+                    lambda i: self.selected[i], lambda i: i == self.cursor, lambda i: self.groups[i] & HEADLINE))))
+        self.waiting = True
+
+    def skip_hidden(self):
+        """The menu does not start on a line that is hidden."""
+        if not self.structure()["words"][self.cursor] & 0x8000:
+            self.move(1)
 
     def show(self):
-        words = self.structure()["words"]
-        for i, text in enumerate(self.menu.texts):
-            if "%s" in text and words[i] & 0x8000:
-                self.trace.append("W I=%04X" % i)
+        for line, row in self.rows().items():
+            if "%s" in self.menu.texts[line]:
+                self.trace.append("W I=%04X Y=%04X" % (line, row))
 
     def selectable(self, i):
         return self.groups[i] & (SUBMENU | 0xFF)
@@ -157,9 +270,7 @@ class Session:
 
     def enter(self):
         self.level = self.structure()["words"][self.cursor] & 0x7FFF
-        self.cursor += 1
-        while not self.selectable(self.cursor):
-            self.cursor += 1
+        self.move(1)
         self.show()
 
     def select(self, key):
@@ -171,18 +282,56 @@ class Session:
         if is_close(word):
             self.leave()
             return False
-        members = [i for i, other in enumerate(self.groups) if other == word]
+        group = [i for i, other in enumerate(self.groups) if other == word]
         if word & SINGLE:
             self.selected[line] ^= 1
             item = self.selected[line]
         elif self.selected[line]:
             return False
         else:
-            for i in members:
+            for i in group:
                 self.selected[i] = int(i == line)
-            item = members.index(line)
+            item = group.index(line)
         self.trace.append("S G=%04X I=%04X K=%04X" % (word, item, key))
-        return word == QUIT
+        changed = self.is_mother(word)
+        if (word, item) in self.core:
+            changed |= self.force(*self.core[word, item])
+        if word == QUIT:
+            return True
+        if changed:
+            self.show()
+            self.skip_hidden()
+        return False
+
+    def is_mother(self, word):
+        return any(other & 0xFF == word & 0xFF for other in self.menu.depends if other)
+
+    def force(self, line, value):
+        """The core calls OPTM_SET. Return True if this changes a mother."""
+        if self.groups[line] & SINGLE:
+            old, self.selected[line] = self.selected[line], value
+            self.trace.append("F I=%04X O=FFFF" % line)
+            return old != value and self.is_mother(self.groups[line])
+        if not value:
+            self.trace += ["menu.asm: OPTM_SET", "Unsetting (R9=0) is illegal for menu",
+                           "groups. One item always needs to be 1.", "0000"]
+            raise Stopped
+        group = members(self.groups, self.groups[line] & 0xFF)
+        old = next(i for i in group if self.selected[i])
+        self.selected[old], self.selected[line] = 0, 1
+        self.trace.append("F I=%04X O=%04X" % (line, 0xFFFF if old == line else old))
+        return old != line and self.is_mother(self.groups[line])
+
+    def background(self, text, value):
+        """The core calls OPTM_SET while the menu waits for a key."""
+        if not self.waiting:
+            self.wait()
+        line = self.menu.find(text)
+        self.keys.append(CORE | value << 8 | line)
+        if self.force(line, value):
+            self.show()
+            self.skip_hidden()
+            self.waiting = False
 
     def press(self, *keys):
         """Play some keys. If one closes the menu, the program opens it again
@@ -190,11 +339,13 @@ class Session:
         for key in keys:
             if self.trace[-1:] and self.trace[-1].startswith("R"):
                 self.show()
-            now = self.structure()
-            self.trace.append("K L=%04X C=%04X P=%04X O=%04X"
-                              % (self.level, self.cursor, now["parent"], now["opener"]))
+                self.skip_hidden()
+            if not self.waiting:
+                self.wait()
+            self.waiting = False
             self.keys.append(key)
             if key & REDRAW:
+                self.trace.append("A H=" + "".join(" %04X" % row for row in self.rows().values()))
                 self.show()
                 key &= ~REDRAW
             closed = False
@@ -282,6 +433,39 @@ CORNERS = Menu([
     (" Back from empty", CLOSE),
     (" Close Menu", QUIT),
 ])
+
+# Lines that depend on other lines. Each drive has one line for a disk image and
+# one for a real drive. Drive B has a mother, and the mother has a mother, too:
+# the number of drives decides which modes of drive B are visible.
+DRIVES = Menu([
+    (" Demo", HEADLINE),
+    (" A: %s", SINGLE | 1, 0, dep(11, 0)),
+    (" A: Real drive", 0, 0, dep(11, 1)),
+    (" B: %s", SINGLE | 2, 0, dep(12, 0)),
+    (" B: Real drive", 0, 0, dep(12, 1)),
+    (" Drives: %s", OPEN),                  # submenu 1
+    (" One drive", 10, 1),
+    (" Two drives", 10),
+    ("", 0),
+    (" A is an image", 11),
+    (" A is real", 11, 1),
+    ("", 0),
+    (" B is an image", 12, 0, dep(10, 1)),
+    (" B is real", 12, 0, dep(10, 1)),
+    (" B is off", 12, 1, dep(10, 0)),
+    (" Use an image in B", SINGLE | 15),
+    (" Back from drives", CLOSE),
+    (" Turbo", SINGLE | 13),
+    (" Turbo speed", HEADLINE, 0, dep(13, 1)),
+    (" 2x", 14, 1, dep(13, 1)),
+    (" 4x", 14, 0, dep(13, 1)),
+    (" Display: %s", OPEN),                 # submenu 2
+    (" 50 Hz", 16, 1, dep(13, 0)),
+    (" 60 Hz", 17, 1, dep(13, 1)),
+    (" 72 Hz", 17, 0, dep(13, 1)),
+    (" Back from display", CLOSE),
+    (" Close Menu", QUIT),
+], start=1)
 
 
 # ---------------------------------------------------------------------------

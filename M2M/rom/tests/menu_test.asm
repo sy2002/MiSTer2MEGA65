@@ -69,8 +69,14 @@ TB_LOOP         MOVE    TB_CUR, R0
                 MOVE    TB_RECORD, R0           ; poke menu groups pointer
                 ADD     OPTM_IR_GROUPS, R0
                 MOVE    @R1++, @R0
+                MOVE    TB_RECORD, R0           ; poke dependencies: only..
+                ADD     OPTM_IR_DEPS, R0        ; ..kind 1 has them
+                MOVE    0, @R0
+                CMP     1, R2
+                RBRA    TB_NODEPS, !Z
+                MOVE    R3, @R0
 
-                MOVE    TB_CALLS, R0            ; reset stub invocation cntr.
+TB_NODEPS       MOVE    TB_CALLS, R0            ; reset stub invocation cntr.
                 MOVE    0, @R0
 
                 MOVE    TB_RECORD, R8           ; init the menu library
@@ -172,7 +178,7 @@ TB_RECORD       .DW     TB_STUB, TB_STUB, TB_STUB, TB_STUB                      
                 .DW     TB_STUB, TB_STUB, TB_STUB                               ; LINE, SELECT, GETKEY
                 .DW     0, 0, TB_FATAL                                          ; CLBK_SEL, CLBK_SHOW, CLBK_FATAL
                 .DW     7, 0, 61, 0                                             ; selection characters
-                .DW     0, TB_ITEMS, 0, TB_ZEROS, TB_ZEROS                      ; SIZE, ITEMS, GROUPS, STDSEL, LINES
+                .DW     0, TB_ITEMS, 0, TB_ZEROS, TB_ZEROS, 0                   ; SIZE, ITEMS, GROUPS, STDSEL, LINES, DEPS
 
 TB_ITEMS        .ASCII_W "X\n"
 
@@ -185,6 +191,12 @@ TB_GRP_PLAIN    .DW     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
 TB_GRP_SUB      .DW     1, 0x4000, 1, 1, 0x40FF, 1
 TB_GRP_BAD      .DW     1, 0x4000, 1
 TB_GRP_HEAD     .DW     0x1000, 1, 1
+
+                ; a switch (off) and three items; two of them depend on the
+                ; switch (resolved words, see optm_deps.asm): one is visible
+                ; while it is on, the other one while it is off
+TB_GRP_DEP      .DW     0x8001, 2, 3, 4
+TB_DEPS         .DW     0, 0x8200, 0x8100, 0
 TB_ZEROS        .DW     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 .DW     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
@@ -195,7 +207,9 @@ TB_ZEROS        .DW     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
                 ;
                 ; kind 0 = OPTM_CHK_WIN:  uses screen dx/dy and window dx/dy
                 ; kind 1 = OPTM_SHOW fit: uses window dy, level, amount of
-                ;                         menu items and the groups pointer
+                ;                         menu items and the groups pointer;
+                ;                         screen dx is the pointer to the
+                ;                         resolved dependencies, 0 = none
                 ; ------------------------------------------------------------
 
 TB_CASES        ; window equals screen: fits: expect PASS
@@ -254,6 +268,12 @@ TB_CASES        ; window equals screen: fits: expect PASS
                 ; 5 items in a 12 high window: a menu may leave lines of the
                 ; window empty: expect PASS
                 .DW     1, 0, 0, 20, 12, 0, 5, TB_GRP_PLAIN
+
+                ; 4 items, one of them is hidden by a dependency, in a 5 high
+                ; window (3 usable): expect PASS
+                .DW     1, TB_DEPS, 0, 20, 5, 0, 4, TB_GRP_DEP
+                ; ditto in a 4 high window (2 usable): exp. FIT code 0x0003
+                .DW     1, TB_DEPS, 0, 20, 4, 0, 4, TB_GRP_DEP
 
                 .DW     0xFFFF                  ; end of test cases
 

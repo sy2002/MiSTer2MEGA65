@@ -45,9 +45,12 @@ python3 run_tests.py --list           # what there is
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
 | `polyphase` | `polyphase_test.asm`, `polyphase_test.exp` | `M2M$LOAD_POLYPHASE` of `tools.asm` copies a pair of filters into the scaler |
 | `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
-| `menu-nav` | `menu_nav_test.asm`, `menu_nav_test.py`, `menu_model.py` | the navigation of `menu.asm`: scripts press keys and look where the cursor lands and what is selected |
+| `menu-nav` | `menu_nav_test.asm`, `menu_nav_test.py`, `menu_model.py` | the navigation of `menu.asm`: scripts press keys and look where the cursor lands, which line is highlighted and what is selected |
 | `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core |
 | `handle-io` | `handle_io_test.asm`, `handle_io_test.py` | `HANDLE_IO` of `shell.asm` notices a new SD card, calls the core and serves no, three or fifteen virtual drives |
+| `optm-deps` | `optm_deps_test.asm`, `optm_deps_test.py`, `menu_model.py` | `optm_deps.asm` finds wrong dependencies of menu lines and knows which lines are visible |
+| `menu-start` | `menu_start_test.asm`, `menu_start_test.py`, `menu_model.py` | `HELP_MENU_INIT` of `options.asm` accepts good menus and stops with the right message for bad ones: submenus, dependencies, height |
+| `help-menu` | `help_menu_test.asm`, `help_menu_test.py`, `menu_model.py` | `HELP_MENU` of `options.asm` with the complete menu engine: the window as text after every key, changes by the core and by a drive while the menu is open, and the message when the window is larger than the screen |
 
 `dirbrowse` does not test every order. The browser compares two names that are
 numbers by their length and all other names by their characters, and these rules

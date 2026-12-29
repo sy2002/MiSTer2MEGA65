@@ -261,6 +261,11 @@ M2M$SET_SETTING INCRB
 ; menu is updated as well as the internal QNICE register that is associated
 ; to the menu.
 ;
+; Call it only when the state has really changed. If the item is a mother (see
+; optm_deps.asm), then the menu lists its visible lines anew before it reads the
+; next key. So a mother that changes in every call of HANDLE_CORE_IO locks the
+; menu: it never reads a key again.
+;
 ; Input:  R8: OPTM_GROUPS index
 ;         R9: value
 ; Output: R8/R9: unchanged

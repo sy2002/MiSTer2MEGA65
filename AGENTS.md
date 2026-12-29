@@ -124,7 +124,8 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   ├── QNICE/                  ← git submodule: sy2002/QNICE-FPGA, branch dev-V1.61 (see §4.4)
 │   ├── rom/                    ← the M2M SHELL, in QNICE assembly (see §4.5)
 │   │   ├── main.asm shell.asm  bootstrap + trunk (menu, browser, mounting, IO loop)
-│   │   ├── menu.asm options.asm selectfile.asm dirbrowse.asm llist.asm vdrives.asm
+│   │   ├── menu.asm menu_struct.asm optm_deps.asm options.asm  the options menu
+│   │   ├── selectfile.asm dirbrowse.asm llist.asm vdrives.asm
 │   │   ├── keyboard.asm screen.asm whs.asm filters.asm gencfg.asm crts-and-roms.asm
 │   │   ├── coreinfo.asm tools.asm strings.asm  *_vars.asm
 │   │   ├── tests/              emulator testbeds with their checkers (README.md there)
@@ -373,6 +374,11 @@ MiSTer drive wires straight to it. It is instantiated **on the core side** (in t
 - In `mega65.vhd` the `C_MENU_*` natural constants are **zero-based line indices** into
   `OPTM_ITEMS`. **Reorder/insert/delete any menu line and every index below it shifts — you must
   re-sync `C_MENU_*` in `mega65.vhd`.** This coupling is silent; nothing checks it.
+- Submenus can contain submenus (`OPTM_G_SUBMENU` … `OPTM_G_SUBMENU + OPTM_G_CLOSE`), and a line can be
+  visible only while an item of another group is selected (`OPTM_DEP`, `OPTM_DEP2`; the rules are in the
+  comment above these functions). Hidden lines keep their index, their bit and their byte in the config file.
+- The Shell checks brackets, dependencies and the height of all views at startup (`HELP_MENU_INIT`) and
+  stops with a fatal error that names the line.
 - Menu structure, welcome text, and help screens are all data in `config.vhd`; see §4.9.
 
 ### 3.10 The democore & the `CORE/` template
@@ -689,7 +695,7 @@ already in `M2M/`; grep before claiming (only the QNICE bump has landed):
 - **Reset fix** (C64MEGA65 #226), **video filter improvements** (C64MEGA65 #223 — AExp backported a
   polyphase loader as a stopgap, flagged for deletion at V2.1+), **file-browser algorithmic speedup**
   (C64MEGA65 #228 — the `llist.asm` mergesort; ✅ DONE), and moves of
-  C64MEGA65 #229/#230.
+  C64MEGA65 #229/#230 (dependent menu lines, nested submenus; ✅ DONE).
 - **AExp upstreams:** the `HANDLE_CORE_IO` core-io-hook (✅ DONE) + the `m2m-rom.asm` polling extension for
   writeable disks, and the debounce hack (AExp #4).
 - **Generic release packager** — ✅ DONE: the canonical root `make_release.py` plus a usable stock-demo

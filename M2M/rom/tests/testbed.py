@@ -90,6 +90,25 @@ def routine(file_name, label):
     return found[0]
 
 
+def sysdef():
+    """The constants of sysdef.asm for a test in which the hardware registers are
+    plain RAM: 0xFFE0 to 0xFFFF become 0x6FE0 to 0x6FFF."""
+    with open(os.path.join(HERE, "..", "sysdef.asm")) as f:
+        lines = re.findall(r"^\S+\s+\.EQU.*\n", f.read(), re.M)
+    return "".join(re.sub(r"^(M2M\$(?!CSR_)\S+\s+\.EQU\s+)0xFF([EF]\w)", r"\g<1>0x6F\2", line) for line in lines)
+
+
+def variables():
+    """The variables of the Shell (shell_vars.asm). make_rom.sh generates a part
+    of them from globals.vhd. Here there is room for one drive and one ROM."""
+    folder = os.path.join(HERE, "..")
+    with open(os.path.join(folder, "shell_vars.asm")) as f:
+        source = f.read()
+    source = re.sub(r'^#include "\.\./\.\./CORE/.*\n', "", source, flags=re.M)
+    source = source.replace('#include "', '#include "%s/' % folder)
+    return "".join("%s .EQU 1\n" % name for name in ("VDRIVES_MAX", "CRTROM_MAN_MAX", "CRTROM_AUT_MAX")) + source
+
+
 def compare(what, expected, got):
     """Print one line, and the differences if there are any. Return True if equal."""
     same = expected == got

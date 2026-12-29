@@ -16,6 +16,11 @@
 
                 .ORG    0x8000
 
+                ; There is no menu here, only its groups: without an init
+                ; record, no line depends on another one
+                MOVE    OPTM_DATA, R0
+                MOVE    0, @R0
+
                 ; ------------------------------------------------------------
                 ; Check the brackets of each menu and build it at each level
                 ; ------------------------------------------------------------
