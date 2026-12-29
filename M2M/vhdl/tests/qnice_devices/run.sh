@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
+# This suite selects every device of the framework by its id and checks that the right one gets the
+# access and answers (qnice_wrapper.vhd).
+#
 # QNICE puts every address on its bus, also while it reads nothing. A device that uses the address
-# as an index has to check it, otherwise a simulation stops. This suite walks through all addresses
+# as an index has to check it, otherwise a simulation stops. So the suite walks through all addresses
 # of the system info device (qnice_wrapper.vhd) and of the file loading registers (qnice_csr.vhd)
 # and checks the answers.
 #
@@ -45,7 +48,8 @@ cut="$work/cut"
 mkdir -p "$cut"
 
 # The wrapper is the real one. The entities inside of it have empty bodies, and
-# QNICE gets the body that contains the test.
+# QNICE gets the body that contains the test. qnice_bus_test.vhd is analyzed after
+# the empty bodies, and the simulator takes the last one.
 parts=()
 while IFS= read -r entity; do
    # relative paths, because the repository itself may lie below a folder named "tests"
@@ -55,6 +59,33 @@ while IFS= read -r entity; do
    python3 "$repo/M2M/tools/cut_entity.py" "$repo/$file" "$entity" "$cut/$entity.vhd" || fail "cannot cut the entity $entity"
    parts+=("$cut/$entity.vhd")
 done < <(sed -n -E 's/^[^-]*:[[:space:]]*entity[[:space:]]+work\.([A-Za-z0-9_]+).*/\1/p' "$m2m/qnice_wrapper.vhd" | sort -u)
+
+# The top unit: a second entity with the ports of the wrapper, around the real one. A port that has a
+# signal of the same name in qnice_bus_test_pkg is connected to it.
+python3 - "$repo" "$here/qnice_bus_test.vhd" "$cut/qnice_devices_top.vhd" <<'PYTHON' || fail "cannot write the top unit"
+import re, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1] + "/M2M/tools")
+import cut_entity, vhdl_reader
+text = open(sys.argv[1] + "/M2M/vhdl/qnice_wrapper.vhd", encoding="latin-1").read()
+code = cut_entity.blank_comments(text)
+name, start, end = cut_entity.find_entities(code)[0]
+entity = re.sub(r"(?i)\b" + name + r"\b", "qnice_devices_top", code[start:end])
+signals = re.findall(r"^ *signal +(\w+)", open(sys.argv[2]).read(), re.M)
+ports = [port.name for port in vhdl_reader.ports_of(code[start:end]).values()]
+if not set(ports) & set(signals):
+    sys.exit("no port has a signal")
+lines = ["{0} => {1}{0}".format(port, "work.qnice_bus_test_pkg." if port in signals else "") for port in ports]
+open(sys.argv[3], "w").write(entity + """
+architecture bus_test of qnice_devices_top is
+begin
+   i_wrapper : entity work.qnice_wrapper
+      generic map (G_BOARD => G_BOARD)
+      port map (
+         """ + ",\n         ".join(lines) + """);
+end architecture bus_test;
+""")
+PYTHON
 
 # The demo core has no automatically loaded ROM. The second run gives it two of them.
 python3 - "$repo/CORE/vhdl/globals.vhd" "$cut/globals_roms.vhd" <<'PYTHON' || fail "cannot change globals.vhd"
@@ -83,9 +114,9 @@ for run in demo roms; do
    run_quiet analyze "$ghdl" -a $flags --workdir="$lib" \
       "$repo/M2M/QNICE/vhdl/tools.vhd" "$m2m/QNICE/qnice_globals.vhd" \
       "$m2m/controllers/HDMI/types_pkg.vhd" "$m2m/av_pipeline/video_modes_pkg.vhd" "$globals" \
-      "${parts[@]}" "$here/qnice_bus_test.vhd" "$m2m/qnice_wrapper.vhd" || fail "analysis of qnice_wrapper.vhd"
-   echo "system info device, globals.vhd: $run"
-   simulate "$lib" qnice_wrapper "qnice_bus_test: done" -gG_BOARD=MEGA65_R6 || fail "qnice_wrapper.vhd ($run)"
+      "${parts[@]}" "$here/qnice_bus_test.vhd" "$m2m/qnice_wrapper.vhd" "$cut/qnice_devices_top.vhd" || fail "analysis of qnice_wrapper.vhd"
+   echo "device ids and system info device, globals.vhd: $run"
+   simulate "$lib" qnice_devices_top "qnice_bus_test: done" -gG_BOARD=MEGA65_R6 || fail "qnice_wrapper.vhd ($run)"
 done
 
 lib="$work/csr"
