@@ -1,0 +1,698 @@
+# The on-screen menu
+
+Read this chapter before you add, move or remove a menu line, and before you write VHDL or firmware that depends on a menu setting. It shows how a menu is written, what the menu can do, how a setting gets into the hardware and onto the SD card, and which mistakes the tools find for you.
+
+Two terms come up in every section. *QNICE* is the small CPU that the template puts next to your core. The *Shell* is the firmware that runs on it: it draws the menu, reads the keys and talks to the SD card. [The firmware](firmware.md) explains both.
+
+## One line, one index, one bit, one byte
+
+You write the menu as data, in one file: `CORE/vhdl/config.vhd`. Three parties read it, and each of them sees something else:
+
+```
+ CORE/vhdl/config.vhd          the Shell (M2M/rom)            CORE/vhdl/mega65.vhd
++------------------------+    +-------------------------+    +------------------------+
+| OPTM_ITEMS             |    | draws the lines         |    | qnice_osm_control_i(n) |
+|   the text of line n   |--->| moves the cursor        |--->| main_osm_control_i(n)  |
+| OPTM_GROUPS            |    | keeps what is selected  |    |   1 while line n is    |
+|   what line n is       |    |                         |    |   selected             |
++------------------------+    +-------------------------+    +------------------------+
+                                           |
+                                           v
+                              settings file on the SD card:
+                              byte n is 1 while line n is selected
+```
+
+What holds the three together is a number: the position of a line in the list. Count the lines from 0, from the top of the list to its end, and count everything: headlines, separators, and the lines inside of submenus. This number is the **index** of the line.
+
+The demo core shows it. Its menu starts with ` Demo Headline A` (index 0), a separator (1) and ` Item A.1` (2). These are the lines 9 to 13 in the two lists of `config.vhd`, with the index written behind them:
+
+```vhdl
+   " HDMI: %s\n"            &    --  9
+   " HDMI Settings\n"       &    -- 10
+   "\n"                     &    -- 11
+   " 720p 50 Hz 16:9\n"     &    -- 12
+   " 720p 60 Hz 16:9\n"     &    -- 13
+```
+
+```vhdl
+   OPTM_G_SUBMENU,                  --  9  opens the submenu "HDMI: %s"
+   OPTM_G_TEXT + OPTM_G_HEADLINE,   -- 10  headline "HDMI Settings"
+   OPTM_G_LINE,                     -- 11  separator
+   OPTM_G_HDMI + OPTM_G_STDSEL,     -- 12  selected by default
+   OPTM_G_HDMI,                     -- 13
+```
+
+The core gives the lines that it needs a name. This is from `CORE/vhdl/mega65.vhd`:
+
+```vhdl
+constant C_MENU_HDMI_16_9_50   : natural := 12;
+constant C_MENU_HDMI_16_9_60   : natural := 13;
+```
+
+So while "720p 60 Hz 16:9" is selected, `qnice_osm_control_i(C_MENU_HDMI_16_9_60)` is 1, and byte 13 of the settings file is 1 after the menu was closed. Lines that cannot be selected keep the bit and the byte at 0.
+
+Three things follow from this model, and most trouble with menus comes from forgetting one of them:
+
+- **A new line moves everything behind it.** Insert a line at index 5, and "720p 50 Hz 16:9" becomes line 13. Its bit is now bit 13, but `C_MENU_HDMI_16_9_50` still says 12. The core compiles, starts, and reads the bit of the neighbor.
+- **An old settings file does not fit the new menu.** Its bytes belong to the old lines. That is why the Shell compares the size of the file with the number of lines, and why the name of the file should contain the version of the core.
+- **A change of the menu needs a new bitstream.** `config.vhd` becomes a small ROM in the FPGA, and the Shell reads the menu from there.
+
+The two vectors `qnice_osm_control_i` and `main_osm_control_i` have the same content. The first one belongs to the clock of QNICE, the second one to the clock of your core. They have 512 bits, so a menu can have up to 512 lines. The menu of the C64 core has 339 lines, the one of the Amiga core 148, the one of the Game Boy core 116.
+
+## A small menu, complete
+
+This menu has a switch (an item that is on or off) and a submenu with a choice (one of several items is selected, here one of two). It uses the building blocks of every larger menu. All of it stands in the part of `config.vhd` below the line "START YOUR CONFIGURATION BELOW THIS LINE" of the menu:
+
+```vhdl
+constant OPTM_SIZE         : natural := 12;  -- number of lines
+constant OPTM_DX           : natural := 23;  -- width of the window
+constant OPTM_DY           : natural := 6;   -- height of the largest view
+
+constant OPTM_ITEMS        : string :=
+   " My Core\n"          &   --  0
+   "\n"                  &   --  1
+   " Model: %s\n"        &   --  2
+   " Model\n"            &   --  3
+   "\n"                  &   --  4
+   " PAL\n"              &   --  5
+   " NTSC\n"             &   --  6
+   "\n"                  &   --  7
+   " Back\n"             &   --  8
+   " Flip joysticks\n"   &   --  9
+   "\n"                  &   -- 10
+   " Close Menu\n";          -- 11
+
+constant OPTM_G_MODEL      : integer := 1;
+constant OPTM_G_FLIP_JOYS  : integer := 2;
+```
+
+Behind the definition of the type `OPTM_GTYPE`, which stays as it is, follows the meaning of each line:
+
+```vhdl
+constant OPTM_GROUPS       : OPTM_GTYPE := (
+   OPTM_G_HEADLINE,                                       --  0  My Core
+   OPTM_G_LINE,                                           --  1
+   OPTM_G_SUBMENU,                                        --  2  opens "Model: %s"
+   OPTM_G_HEADLINE,                                       --  3  Model
+   OPTM_G_LINE,                                           --  4
+   OPTM_G_MODEL     + OPTM_G_STDSEL,                      --  5  PAL, the default
+   OPTM_G_MODEL,                                          --  6  NTSC
+   OPTM_G_LINE,                                           --  7
+   OPTM_G_SUBMENU   + OPTM_G_CLOSE,                       --  8  closes "Model: %s"
+   OPTM_G_FLIP_JOYS + OPTM_G_SINGLESEL + OPTM_G_START,    --  9  a switch, cursor starts here
+   OPTM_G_LINE,                                           -- 10
+   OPTM_G_CLOSE                                           -- 11  closes the menu
+);
+```
+
+This is what the user sees:
+
+```
+      main menu                       after Return on "Model: PAL"
++-----------------------+            +-----------------------+
+| My Core               |            | Model                 |
+|-----------------------|            |-----------------------|
+| Model: PAL            |            |*PAL                   |
+| Flip joysticks        |            | NTSC                  |
+|-----------------------|            |-----------------------|
+| Close Menu            |            | Back                  |
++-----------------------+            +-----------------------+
+```
+
+The Shell prints the mark of a selected line into the first column, where the text has its leading space. The font has a dot for an item of a choice (`*` in the picture) and `=` for a switch that is on.
+
+In `mega65.vhd` two constants connect the menu with the core:
+
+```vhdl
+constant C_MENU_MODEL_NTSC     : natural := 6;
+constant C_MENU_FLIP_JOYS      : natural := 9;
+```
+
+The demo core has other parts that belong to its own menu. If you replace that menu, change them in the same step:
+
+- the `C_MENU_*` constants in `mega65.vhd` and the lines that use them,
+- the virtual drives, because each drive needs a menu line. For a menu without drives, like this one, set the three constants that the comment above `C_VDNUM` in `CORE/vhdl/globals.vhd` names, and delete the example `i_vdrives` in `mega65.vhd`,
+- the firmware in `CORE/m2m-rom/` where it names menu lines. In the demo core these are the keyboard shortcuts in `shortcut_keys.asm`. Their test `M2M/rom/tests/shortcut_keys_test.py` names the same lines.
+
+## Writing the lines
+
+### The text: `OPTM_ITEMS`
+
+`OPTM_ITEMS` is one long string with all lines. For the compiler it is only a string, so it checks none of these rules:
+
+- **Every line ends with `\n`, also the last one.** VHDL strings have no escape sequences, so `\n` is two characters, a backslash and a small `n`, which the Shell interprets. A capital `\N` is not a line end: the Shell counts one line less, and everything behind it is wrong.
+- **A separator is only `"\n"`.** The Shell draws the horizontal line itself.
+- **A line that can be selected starts with a space.** The mark of the selection is printed there and covers the first character. Texts and headlines start with a space too, so that they line up.
+- **A line has at most `OPTM_DX` characters.** The Shell does not wrap or cut a fixed text. A longer one runs over the frame.
+- **The whole string stays below 4,096 characters.** QNICE reads `config.vhd` through a window of 4,096 words, one word per character. `\n` counts as two characters. The string of the C64 core has 3,556.
+
+### The meaning: `OPTM_GROUPS`
+
+Each entry of `OPTM_GROUPS` is a number that you build by adding named constants. The lowest eight bits hold the **group number**. The constants called `OPTM_G_...` in the upper part of the menu section are **flags**, bits above the group number, and you never change them.
+
+You invent the group numbers, from 1 to 254, and give each a name, as `OPTM_G_MODEL` above. There are two ways to use one:
+
+- **A choice:** several lines have the same group number. One of them is selected at any time, and selecting another one takes the mark away from the old one. "PAL" and "NTSC" above are a choice. Exactly one line of a choice carries `OPTM_G_STDSEL`, the selection that the core has when there is no settings file.
+- **A switch:** one line with a group number of its own and the flag `OPTM_G_SINGLESEL`. Return turns it on or off. With `OPTM_G_STDSEL` it is on by default.
+
+The comments in the sources call a choice "multi-select" and a switch "single-select".
+
+These are the flags:
+
+| Flag | What the line is |
+| --- | --- |
+| `OPTM_G_TEXT` | plain text that cannot be selected. The value is 0, so it is the entry without any flag |
+| `OPTM_G_HEADLINE` | like text, in a brighter color |
+| `OPTM_G_LINE` | a separator; the text in `OPTM_ITEMS` is `"\n"` |
+| `OPTM_G_STDSEL` | selected by default |
+| `OPTM_G_START` | the cursor starts here. One line of the menu has it, and this line is in the main menu, not inside a submenu |
+| `OPTM_G_SINGLESEL` | a switch |
+| `OPTM_G_SUBMENU` | opens a submenu |
+| `OPTM_G_SUBMENU + OPTM_G_CLOSE` | closes a submenu |
+| `OPTM_G_CLOSE` | closes the menu. This is the group number 255, so do not use 255 for a group of your own |
+| `OPTM_G_MOUNT_DRV` | mounts a disk image in a virtual drive. The first line with this flag is drive 0, the second drive 1 |
+| `OPTM_G_LOAD_ROM` | loads a file. The first line with this flag belongs to the first entry of `C_CRTROMS_MAN` in `globals.vhd` |
+| `OPTM_G_HELP` | opens a help page. The first line with this flag opens the first help topic |
+| `OPTM_DEP(...)`, `OPTM_DEP2(...)` | functions, not flags: the line is visible only sometimes, see [Lines that depend on another item](#lines-that-depend-on-another-item) |
+
+For the menu engine, lines that mount, load or open a help page are special switches: the bit of `OPTM_G_SINGLESEL` is part of their flags. Each of them needs a group number that no other line has, because the Shell finds the line by its number.
+
+### Submenus
+
+A submenu is a pair of brackets. The line with `OPTM_G_SUBMENU` opens it, the line with `OPTM_G_SUBMENU + OPTM_G_CLOSE` closes it, and everything between them belongs to the submenu. The opening line is what the user sees in the menu above. Inside the submenu it is not shown, so most submenus repeat it as a headline. The closing line is shown inside, usually with the text "Back".
+
+A submenu can contain another one, to any depth: put a complete pair of brackets into it. The HDMI menu of the C64 core contains the submenu for the filters:
+
+```
+ HDMI: %s                  OPTM_G_SUBMENU                    opens the submenu
+  HDMI Display Mode        OPTM_G_HEADLINE
+  ...
+  Filter: %s               OPTM_G_SUBMENU                    opens the inner one
+   HDMI Filter             OPTM_G_HEADLINE
+   ...
+   Back                    OPTM_G_CLOSE + OPTM_G_SUBMENU     closes the inner one
+  Zoom-in                  OPTM_G_HDMI_ZOOM + OPTM_G_SINGLESEL
+  ...
+  Back                     OPTM_G_CLOSE + OPTM_G_SUBMENU     closes the outer one
+```
+
+The list in `config.vhd` is flat, and the indices run through all submenus. In the small menu above, "Flip joysticks" has the index 9 although it is the second line that the user can select.
+
+### The text behind `%s`
+
+A line can contain one `%s`. The Shell replaces it each time it draws the menu. What appears there depends on the line:
+
+| Line | Text for `%s` |
+| --- | --- |
+| opens a submenu | the selected item of the first visible choice inside the submenu. Submenus inside it are skipped |
+| mounts a disk image | the name of the file, or `OPTM_S_MOUNT` (`<Mount Drive>`) while the drive is empty, or `OPTM_S_SAVING` (`<Saving>`) while changed data is on its way to the SD card |
+| loads a file | the name of the file, or `OPTM_S_CRTROM` (`<Load>`) |
+
+The three constants `OPTM_S_...` stand at the beginning of the menu section in `config.vhd`. A result that is wider than the menu is shortened.
+
+If the submenu has no choice of its own, the Shell stops with the message `No selected menu group item found within submenu.` when it draws the line. Leave the `%s` out in this case, as the C64 core does for its submenu "Keyboard Shortcuts", which contains only other submenus. Or provide the text in the firmware.
+
+For the second way the firmware of your core has a callback. A *callback* is a routine in `CORE/m2m-rom/m2m-rom.asm` that the Shell calls at a certain moment and that you fill in. `SUBMENU_SUMMARY` is called for every submenu line with a `%s`. It gets the text of the line in `R8`, and in `R9` a pointer to the group entry of the line: `R9` minus `M2M$RAMROM_DATA` is the index. It returns 0 in `R8` for "use the normal text", or the address of a complete new line. The C64 core uses it for three lines. For example its line "Model" says `Model: PAL C128 2x` while a turbo mode is on, because three choices together make up the model: the machine, the turbo mode and the turbo speed. Return a line of at most `OPTM_DX` characters, with its leading space: the Shell prints it as it is.
+
+### The size of the window
+
+`OPTM_DX` and `OPTM_DY` are the width and the height of the menu window in characters, without the frame. The Shell draws the window in the upper right corner of the screen.
+
+- `OPTM_DY` is the number of lines of the **largest view**. A view is what the user sees at once: the main menu or one submenu. Count the opening line of a submenu in the menu above it and the closing line inside. Of lines that are never visible together, count only as many as can be visible at the same time.
+- The frame takes one character on each side, and a character has 16 by 16 pixels. So `OPTM_DX + 2` must not be larger than `VGA_DX / 16`, and `OPTM_DY + 2` not larger than `VGA_DY / 16`. `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` are the size of the visible picture of your core.
+
+The demo core has 720 by 576 pixels, which is 45 by 36 characters, so its menu can have at most 43 characters in a line and 34 lines in a view. The Amiga core has the same picture and uses all 34 lines. The Game Boy core has only 28 rows and therefore at most 26 lines.
+
+`OPTM_SIZE` is the number of all lines. The compiler checks that `OPTM_GROUPS` has exactly this many entries. For `OPTM_ITEMS` it cannot do that, because this is only a string.
+
+## How the user moves through the menu
+
+| Key | What it does in the menu |
+| --- | --- |
+| Help | closes the menu. While the menu is closed, it opens it |
+| Cursor up, Cursor down | go to the previous or next line that can be selected, and wrap around at the end |
+| Cursor left, Cursor right | jump to the first or last line that can be selected |
+| Return | selects the line, enters a submenu, or leaves it on the line "Back" |
+| Space | like Return. On the line of a drive with a disk image it takes the image out |
+| Run/Stop | goes one level up. In the main menu it closes the menu |
+
+A core can choose another key than Help for opening and closing the menu, see [Inputs](inputs.md).
+
+When the menu opens again, the cursor is where the user left it, also inside a submenu. Only after "Close Menu" it starts again at the line with `OPTM_G_START`.
+
+The core keeps running while the menu is open, but by default it gets no keys and no joysticks, so that Return does not end up in a game. Four constants in `config.vhd` change that: `OPTM_PAUSE` pauses the core, and `KEYBOARD_AT_OSD`, `JOY_1_AT_OSD` and `JOY_2_AT_OSD` leave the inputs connected.
+
+## What a menu line can do
+
+### Lines that depend on another item
+
+Some lines make sense only together with another setting. The C64 core has a list of HDMI modes with 50 Hz for PAL and one with 59.94 Hz for NTSC, and the user should see only the list that fits the machine. So each of these lines names an item of another group and is visible only while this item is selected. The other group is called the **mother** of the line. These are two of the lines, from `C64MEGA65: CORE/vhdl/config.vhd`:
+
+```vhdl
+OPTM_G_HDMI_MODES_PAL  + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_MACHINE_MODE, 0), -- 16:9 720p 50 Hz
+OPTM_G_HDMI_MODES_NTSC + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_MACHINE_MODE, 1), -- 16:9 720p 59.94 Hz
+```
+
+`OPTM_G_MACHINE_MODE` is the choice "PAL" (item 0) or "NTSC" (item 1). The items of the mother count from 0, in the order of their lines. `OPTM_DEP2(mother, a, b)` makes a line visible for two items. If the mother is a switch, item 0 means "off" and item 1 means "on".
+
+**This is only about what the user sees.** A hidden line keeps its index, its bit, its selection and its byte in the settings file. That is useful: PAL and NTSC have a group of their own here, so each remembers its own HDMI mode. It also means that the hardware sees the bits of both groups all the time. Your VHDL has to look at the mother first and then at the group that belongs to it.
+
+The rules, which the Shell checks when it starts:
+
+- Only the items 0 to 3 of a mother can be named, because the entry has four bits for them. A mother can have more items. While one of those is selected, all its dependent lines are hidden.
+- All lines of one group have the same mother, or none of them has one. They may name different items of it.
+- A mother can have a mother itself. A line cannot depend on its own group.
+- The lines that open or close a submenu, "Close Menu" and help lines cannot depend on anything. Everything else can: texts, headlines, separators, lines that mount or load, and the start line. If the start line is hidden, the cursor starts on the next visible line.
+
+Different items of the same mother within one group are for a choice that shrinks and grows. The Amiga core has a choice "Drives" with the items 1, 2 and 3, and the choice "Drive df1" depends on it:
+
+```vhdl
+OPTM_G_DF1MODE + OPTM_DEP2(OPTM_G_DRIVES, 1, 2),                  -- Disk Image
+OPTM_G_DF1MODE + OPTM_DEP2(OPTM_G_DRIVES, 1, 2),                  -- Hardware Floppy
+OPTM_G_DF1MODE + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_DRIVES, 0),      -- Off
+```
+
+With one drive the user sees only "Off", with two or three drives the other two items. Here is a trap: when the user changes from one drive to two, "Off" disappears but stays selected, because hiding never changes a selection. The core has to select a visible item itself, in the callback after the selection, with `M2M$FORCE_MENU` (see [Reading and changing a setting in the firmware](#reading-and-changing-a-setting-in-the-firmware)).
+
+### Text that changes while the menu is open
+
+A `%s` is filled in when the menu is drawn. For a status that changes while the user looks at it there is the routine `OPTM_LIVE_TEXT` in `M2M/rom/menu.asm`. It replaces some characters of a line and paints only them, so nothing flickers. The C64 core shows with it what the disk drive of the MEGA65 is doing:
+
+```
+  8:Internal 1581              nothing happens
+  8:Internal 1581 Motor        the motor turns
+  8:Internal 1581 Reading      a sector is read
+  8:Internal 1581 Writing      a sector is written
+```
+
+The line in `OPTM_ITEMS` is a plain text (`OPTM_G_TEXT`) that already has its full length, filled up with spaces: `" 8:Internal 1581        \n"`. The routine can only replace characters, not make a line longer. It wants four things:
+
+| Register | Content |
+| --- | --- |
+| `R8` | the index of the line |
+| `R9` | the first character to replace, counted from 0. Character 0 is the leading space |
+| `R10` | the address of the new text |
+| `R11` | the number of characters. The new text has exactly this length, so fill it up with spaces |
+
+Call it from the callback `HANDLE_CORE_IO` in `CORE/m2m-rom/m2m-rom.asm`. The Shell calls this callback all the time, also while the menu waits for a key. Three things belong in your code:
+
+- **Do nothing while `OPTM_FOREGROUND` is 0.** This variable is 1 while the menu is on the screen and waits for a key. It is 0 while the menu is closed and while a file browser or a help page covers it.
+- **Paint only when the status has changed.** The callback runs many times per second.
+- **Forget the last status whenever `OPTM_FOREGROUND` is 0.** Each time the menu opens, the Shell reads all texts from `config.vhd` again, and your line shows its original text. If your code still remembers the old status, it sees no change and paints nothing.
+
+### Lines that mount or load
+
+A line with `OPTM_G_MOUNT_DRV` or `OPTM_G_LOAD_ROM` opens the file browser. Its position among the lines of its kind says which drive or which memory it belongs to, also while it is hidden. [Drives and loading](drives.md) explains what happens from there on.
+
+### Lines that open a help page
+
+A line with `OPTM_G_HELP` shows one or more pages of text, see [Welcome and help pages](#welcome-and-help-pages).
+
+### Lines that start an action
+
+"Format disk" is not a setting but an order: do it now, once. A normal switch is wrong for it. Its mark would stay in the menu, the bit would be saved, and the core would format a disk at the next start.
+
+<!-- RECHECK A -->
+A line with the flag `OPTM_G_ACTION` in addition to `OPTM_G_SINGLESEL` is made for this. The Shell calls the callbacks for it like for a switch, and afterwards it clears the mark and the bit. It always writes 0 into the settings file and ignores a 1 that it finds there. Do the work in `OSM_SEL_POST` (see [The callbacks around a selection](#the-callbacks-around-a-selection)). The Amiga core has a line of this kind, "Reload Screen Config", which reads the position of the picture from the SD card again.
+
+### Several switches with one group number
+
+Switches may share a group number. Each keeps its own mark, bit and byte, because these belong to the line and not to the group. This saves names when a core has a block of similar switches. Two rules come with it:
+
+- **The callbacks cannot tell the switches apart.** They get the group number and "on" or "off". If your firmware has to know which line it was, read the bits, or give the switches numbers of their own.
+- **Such a number belongs to plain switches only.** Lines that mount, load or open a help page need a number of their own, and a shared number cannot be the mother of other lines. In all these cases the Shell takes the first line with the number and ignores the others.
+
+### Refusing a selection
+
+Sometimes a selection is wrong at this moment. The C64 core does not let the user change the mode of a drive while that drive is writing. The place to say no is the callback `OSM_SEL_PRE`, which the Shell calls before the core sees the new selection. There are two ways:
+
+<!-- RECHECK B -->
+- **Cancel it.** Return `OSM_SEL_CANCEL` in `R8`. The Shell takes the selection back, draws the menu again and does nothing else. In particular it does not call `OSM_SEL_POST`. The C64 core does this when it has shown a warning and the user goes back instead of confirming it.
+- **Put the old item back.** Select it with `M2M$FORCE_MENU` and return 0. The C64 core does this while the drive is busy. For the Shell this is a normal selection: it goes on and calls `OSM_SEL_POST`, and `R9` still names the item that the user has pressed, not the one that is selected now. An `OSM_SEL_POST` that resets the machine for "item 2 selected" would do so although the selection was refused. Let it read the bits with `M2M$GET_SETTING` instead.
+
+Every other value in `R8` is the address of an error message, and the Shell stops with it.
+
+The same callback can also change another group before the selection takes effect. When the user gives the internal floppy drive to drive 8 while drive 9 has it, the C64 core accepts this, but first it switches drive 9 to another mode with `M2M$FORCE_MENU`. So the hardware never sees two owners.
+
+### Settings without a menu line
+
+<!-- RECHECK C -->
+Some settings have to be saved but do not belong in the menu, for example "do not show this warning again". The sources call them flags, but they have nothing to do with the flags of a menu line. `config.vhd` lists them behind the menu:
+
+```vhdl
+constant OPTM_FLAGS              : natural := 7;
+constant OPTM_FLAG_WARN_REU      : natural := 0;
+```
+
+This is from the C64 core, which has seven of them, one for each warning that the user can switch off. Flag n takes the place behind the last menu line: it is bit `OPTM_SIZE + n` of the menu state and byte `OPTM_SIZE + n` of the settings file. The firmware reads and writes it like a menu line. A flag is off until something sets it. `OPTM_SIZE + OPTM_FLAGS` must not be larger than 512.
+
+## From a menu bit to the hardware
+
+### Which vector to read
+
+Read `qnice_osm_control_i` in logic that runs with the clock of QNICE, and `main_osm_control_i` in logic that runs with the clock of your core. The outputs of `mega65.vhd` whose names start with `qnice_`, for example `qnice_video_mode_o`, belong to the first kind. A switch needs one line:
+
+```vhdl
+qnice_zoom_crop_o          <= qnice_osm_control_i(C_MENU_HDMI_ZOOM);       -- 0 = no zoom/crop
+```
+
+For a choice you need a decoder, some lines of VHDL that turn several bits into one value. This is the one for the HDMI modes in the demo core, shortened:
+
+```vhdl
+qnice_video_mode_o <= C_VIDEO_SVGA_800_60   when qnice_osm_control_i(C_MENU_SVGA_800_60)    = '1' else
+                      C_VIDEO_HDMI_16_9_60  when qnice_osm_control_i(C_MENU_HDMI_16_9_60)   = '1' else
+                      C_VIDEO_HDMI_16_9_50;
+```
+
+It has a priority, the order of the lines, and a default, the last line. The item that is the default needs no condition of its own. If the choice depends on a mother, the first condition is the mother: the C64 core asks for `C_MENU_MACHINE_NTSC` before it looks at the modes of NTSC.
+
+### The moment without a bit
+
+In the menu, exactly one item of a choice is selected. In the hardware that is not always true. After a selection the Shell writes the state of all lines into the vector, one bit after the other, from index 0 to the end. In the small menu of this chapter, "PAL" is line 5 and "NTSC" is line 6:
+
+```
+ from PAL to NTSC                       from NTSC to PAL
+
+ bit 5   --------________________       bit 5   ________----------------
+ bit 6   ________________--------       bit 6   ----------------________
+                 ^                                      ^
+           no bit is set                         both bits are set
+```
+
+A decoder has to be built so that both moments do no harm. The volume shows what can go wrong. It is a choice of 21 lines from 100% to 0% in the C64 core and in the Amiga core. Imagine a decoder that says "100%, unless one of the other bits is set". The user goes from 10% to 5%: the bit of 10% is cleared, then the bit of 5% is set, and in between the machine plays at full volume. The C64 core uses a register that changes only when it sees a bit:
+
+```vhdl
+if rising_edge(main_clk_o) then
+   for b in C_MENU_VOLUME'low to C_MENU_VOLUME'high loop
+      if main_osm_control_i(b) = '1' then
+         main_volume <= C_MENU_VOLUME'high - b;           -- bit 142 -> 20 (100%) .. bit 162 -> 0 (0%)
+      end if;
+   end loop;
+end if;
+```
+
+While no bit is set, `main_volume` keeps its value. While two bits are set, one is the old and one the new value, and both are harmless. [Audio](audio.md) shows what the core does with the number.
+
+So ask for every choice: what does my logic do for a short time without any bit, and with two? A default is fine where a wrong value for a moment does not matter, as with the HDMI mode, where the display has to find the new picture anyway. Where it matters, use a register like the one above. Never build logic that needs exactly one bit, for example a `case` over the bits whose `others` branch resets something.
+
+### Reading and changing a setting in the firmware
+
+The firmware should not contain a line number, because the next menu line would make it wrong. `CORE/m2m-rom/make_rom.sh`, which builds the firmware, reads the constants out of the VHDL files and writes them as names into `osm_const.asm`:
+
+| In the VHDL | In the firmware |
+| --- | --- |
+| `C_MENU_HDMI_ZOOM` in `mega65.vhd`: the index of a line | `OSM_HDMI_ZOOM` |
+| `OPTM_G_HDMI` in `config.vhd`: a group number | `OPTM_G_HDMI` |
+
+For this the constants have to stand on a line of their own with a plain number, `constant C_MENU_HDMI_ZOOM : natural := 31;`. The build stops with a message if it cannot read one. A line that only the firmware needs gets a `C_MENU_*` constant as well.
+
+Three routines in `M2M/rom/tools.asm` work with these names. All take the index of the line in `R8`:
+
+| Routine | What it does |
+| --- | --- |
+| `M2M$GET_SETTING` | returns the bit of the line in `R9` |
+| `M2M$SET_SETTING` | writes `R9` (0 or 1) into this one bit. It does not know about groups and does not touch the menu |
+| `M2M$FORCE_MENU` | writes the bit, sets or clears the mark in the menu, and in a choice it also deselects the old item |
+
+While the menu is open, use `M2M$FORCE_MENU`. The menu has its own copy of the selection and writes it over all bits when the user selects the next line, so a change with `M2M$SET_SETTING` would be lost. `M2M$FORCE_MENU` works as soon as the menu was opened once. In a choice it can only select, not deselect: one item has to stay.
+
+While the menu is closed, for example in a keyboard shortcut, use `M2M$SET_SETTING`. In a choice, set the new item first and clear the old one afterwards, so that the hardware never sees the moment without a bit. The Shell saves settings when the menu closes and compares with the state at its opening, so it does not notice this change. Call `SC$SAVE_LATER`: it saves the settings about three seconds after the last change.
+
+### The callbacks around a selection
+
+Two callbacks in `CORE/m2m-rom/m2m-rom.asm` run for each selection:
+
+```
+ the user presses Return on a line
+          |
+          v
+ the menu changes the mark and its own copy of the selection
+          |
+          v
+ OSM_SEL_PRE          the hardware still has the old state
+          |
+          v
+ the file browser or a help page, if the line has one
+          |
+          v
+ the Shell writes the bits of all lines into the vector
+          |
+          v
+ OSM_SEL_POST         the hardware has the new state
+          |
+          v
+ the menu waits for the next key
+```
+
+`OSM_SEL_PRE` gets three values: `R8` is the group number, `R9` the selected item of the choice, counted from 0, and for a switch 1 for "on" and 0 for "off". `R10` says whether it was Return (`OPTM_KEY_SELECT`) or Space (`OPTM_KEY_SELALT`). `OSM_SEL_POST` gets the same three, except for a line that mounts a drive or loads a file. Both callbacks return 0 in `R8` when all is well.
+
+**For a line that mounts or loads, `OSM_SEL_POST` can rely only on `R8`.** `R10` does not hold the key there, because the Shell has used the register for the file browser. `R9` was set before the file browser opened: it is 1 after Return on an empty drive, even if the user has left the browser without a file, and 0 after Return on a drive with an image, although the drive has one afterwards too. So read the bit of the line with `M2M$GET_SETTING`: it is 1 when the drive has an image or the file is loaded. If you need the key, look at it in `OSM_SEL_PRE` and store it in a variable of your own.
+
+Use `OSM_SEL_PRE` to refuse or to correct a selection, because the hardware has not seen it yet. In this callback `M2M$GET_SETTING` still returns the old state. Use `OSM_SEL_POST` for what has to follow the new state, for example a reset of the machine after the user has selected another ROM.
+
+The callbacks are not called when the user enters or leaves a submenu, and not when the user selects an item of a choice that is selected already. In both cases nothing changes. They are called for the line "Close Menu", with 255 in `R8`, but not when the user closes the menu with Help or Run/Stop.
+
+## The settings file
+
+The menu saves itself into a file on the SD card, the settings file. The sources call it the config file. Its path is the constant `CFG_FILE` in `config.vhd`, in the demo core `/m2m/m2mcfg`, and saving is on while `SAVE_SETTINGS` is `true`.
+
+<!-- RECHECK C -->
+The file has one byte per menu line, 1 for a selected line and 0 for all others, and then one byte per flag of `OPTM_FLAGS`. That is all: no header, no names, no version. So the bytes of one menu mean nothing in another one, even if both have the same number of lines.
+
+<!-- RECHECK D -->
+For this reason the version belongs in the name. Then a new version of the core never reads the file of the old one. The three cores have a constant `CORE_VERSION` in `config.vhd` and build the name with it. This is from the C64 core:
+
+```vhdl
+constant CFG_FILE          : string := "/c64/c64mega65-" & CORE_VERSION & ".cfg";
+```
+
+### Making the file
+
+The FAT32 code of QNICE can overwrite the bytes of a file, but it cannot create a file or make it longer. So the file has to be on the card before the core starts, with exactly the right size. A script makes it:
+
+```
+cd M2M/tools
+./make_config.sh m2mcfg auto
+```
+
+With `auto` the script reads the size from `config.vhd`. It fills the file with the value `0xFF`, which tells the Shell that the file is new. The file is then in `M2M/tools`, where git does not ignore it. Move it onto the SD card, into the folder that `CFG_FILE` names, `/m2m` for the demo core. `make_release.py` puts such a file into every release, see [Building](building.md).
+
+Make a new file after each change of the number of lines. After a change that keeps the number, for example two lines that changed their places, the Shell cannot see that the old file is wrong. Then make a new one as well.
+
+### When the Shell loads it
+
+The Shell reads the file at its start, before the core leaves its reset. The last column is what it writes to the serial console (see [Debugging](debugging.md)):
+
+| What it finds | What it does | Message |
+| --- | --- | --- |
+| `SAVE_SETTINGS` is `false` | default settings, never saves | `Remember settings: OFF` |
+| no SD card | default settings, never saves | `Unable to mount SD card.` |
+| no file with this name | default settings, never saves | `Config file not found:` |
+| a file with another size | default settings, never saves | `Corrupt config file:` |
+| a file whose first byte is `0xFF` | default settings, saves from now on | `New config file found:` |
+| any other first byte, and a value in the file that is not 0 or 1 | stops with a fatal error | `Corrupt: Illegal config value.` |
+| a good file | takes the settings from it | `Using config file:` |
+
+The default settings are the lines with `OPTM_G_STDSEL`. "Never saves" means until the next start of the core.
+
+### When the Shell saves it
+
+The Shell saves when the user closes the menu, and only if a setting is different from the moment when the menu was opened. Two things can stop it:
+
+- **A virtual drive has data that is not on the SD card yet.** The settings and the drive would use the same buffer. The console says `New settings cannot be saved because the core is currently saving to a disk image.` The Shell does not try again by itself. The change gets into the file together with the next one.
+- **The other SD card slot has become active.** The MEGA65 has a slot in the bottom tray and one at the back, and the Shell works with one of them at a time. The settings file is on the card that was active at the start, and on another card the Shell must not write to the same place. The active slot changes when somebody puts a card into the slot at the back or takes it out, and when the user chooses the other slot in the file browser with F1 or F3. From then on the Shell saves nothing until the next start, also when the first slot is active again. The console says `Reason: SD card changed.`
+
+The Shell watches the slot and not the card. It does not notice when the card in the bottom tray is exchanged for another one, and then it can write the settings to the old place on the new card and damage a file there. So do not exchange this card while the core runs.
+
+Lines that mount a drive or load a file are always written as 0. Otherwise the menu would show a disk at the next start that is not there.
+
+## Welcome and help pages
+
+The Shell can show full pages of text: a welcome screen at the start, and help topics that the user opens with a menu line. Both are strings in the first part of `config.vhd`. The array `WHS` (welcome and help screens) says which pages belong together:
+
+```
+ WHS(0)   the welcome screen
+ WHS(1)   the topic of the first menu line with OPTM_G_HELP
+ WHS(2)   the topic of the second one, and so on
+```
+
+The array has at most 16 entries, so a menu can have up to 15 help lines. A topic can have up to 256 pages. Cursor left and right turn them, Space or Run/Stop closes them.
+
+A new page needs four steps, all in `config.vhd`. For a page of the demo core they look like this:
+
+```vhdl
+-- 1. the text
+constant HELP_3 : string :=
+   "\n Help Screens\n\n" &
+   -- ...
+   " 1 menu item per topic.\n\n\n\n" &
+   -- ...
+   " Press Space to close the help screen.";
+
+-- 2. all texts in one long string
+constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3;
+
+-- 3. where the page starts in this string
+constant HELP_3_START      : natural := HELP_2_START + HELP_2'length;
+```
+
+The fourth step is the entry in `WHS`: the number of pages of the topic, their starts and their lengths. `WHS_RECORDS` is the number of topics including the welcome screen, and `WHS_MAX_PAGES` the largest number of pages in a topic. Entries with fewer pages are filled up with zeros. If you have no welcome screen, set `WELCOME_ACTIVE` to `false` and keep the first entry, filled with zeros, because the help lines count from `WHS(1)`.
+
+Then the menu needs a line for the topic, for example `" About & Help\n"` with a group number of its own and `OPTM_G_HELP`.
+
+Rules for the text:
+
+- `\n` is written as in the menu, with a small `n`, and counts as two characters. A page can have 4,094 characters.
+- The Shell does not wrap lines. A page fills the whole screen, so a line has room for `VGA_DX / 16 - 2` characters, 43 in the demo core and 30 in the Game Boy core.
+  <!-- RECHECK E -->
+- The first line that contains `==` is the title of the page and gets the color of the headlines.
+- Write the version of the core into a page with the constant `CORE_VERSION`, not as a fixed text. Otherwise one of the two is wrong some day.
+
+`WELCOME_AT_RESET` says whether the welcome screen comes back after a long press of the reset button, which restarts the Shell, or only when the MEGA65 is switched on.
+
+## Keyboard shortcuts
+
+While the menu is closed, the keys F9 to F14 can do what a menu line does, without showing the menu. The keyboard has three keys for this: F10, F12 and F14 are F9, F11 and F13 together with Shift. What each of the six does is a decision of your core. The Shell calls the callback `SC_KEY` in `CORE/m2m-rom/shortcut_keys.asm` with the number of the key in `R8`, 0 for F9 to 5 for F14. The file has a table with one action per key, and `SC_KEY` jumps to the right one. This is the table of the demo core with the action of F9:
+
+```
+SC_KEY_ACTIONS  .DW     _SCK_MOUNT_X            ; F9
+                .DW     _SCK_NEXT_X             ; F10
+                .DW     _SCK_ZOOM               ; F11
+                .DW     _SCK_NONE               ; F12
+                .DW     _SCK_NONE               ; F13
+                .DW     _SCK_NONE               ; F14
+
+_SCK_MOUNT_X    MOVE    OPTM_G_Drive_X, R8      ; same as Return on this line
+                RSUB    SC$PRESS, 1
+                RBRA    _SCK_NONE, 1
+```
+
+F9 opens the file browser for "Drive X". F10 mounts the next disk image of the same folder, for games that come on several disks. If the drive is empty or the SD card was changed, F10 opens the file browser instead. F11 switches "HDMI: Zoom-in". The other three keys do nothing.
+
+An action works in one of three ways:
+
+- **It selects a menu line.** `SC$PRESS` gets a group number in `R8` and selects the first line of this group with the real menu engine, but invisibly. So the callbacks, the file browser and the saving work as if the user had pressed Return in the menu. The line has to be in the main menu. If it is in a submenu, or hidden at this moment, nothing happens and `R8` comes back as 0 instead of 1. In a choice the first line is always the same item, so for a choice the second way is the better one.
+- **It changes a setting.** Read it with `M2M$GET_SETTING`, write it with `M2M$SET_SETTING` and call `SC$SAVE_LATER`, as [Reading and changing a setting in the firmware](#reading-and-changing-a-setting-in-the-firmware) shows. F11 does this. It works for a line in a submenu as well, but no callback runs. If a drive has data that is not on the SD card yet, `SC$SAVE_LATER` tries again every three seconds until the settings are saved.
+- **It runs a routine that needs the menu but has no line in it.** `SC$SESSION` gets the address of the routine in `R8` and a value for it in `R9`, and runs it while the menu is open but invisible. F10 does this: mounting works with the data of the menu, for example with the mark of the line "Drive X", and the Shell puts this data together when the menu opens.
+
+The user does not see the menu, so say what happened. `SC$TOAST` shows one line of text at the bottom of the screen for a second while the machine goes on, and `SC$TOAST2` puts two strings into this line, for example `HDMI zoom-in: ` and `on`. The line has room for `VGA_DX / 16 - 4` characters, 41 in the demo core, but never for more than 47. The Shell cuts off the rest.
+
+`SC_KEY` returns with the carry flag at 0. With 1 the Shell runs the action again for as long as the user holds the key, first after half a second and then every 0.15 seconds. This is right for a volume and wrong for a switch.
+
+Your machine sees these keys too. If its software uses them, or if Shift does something there, hide them in `CORE/vhdl/keyboard.vhd`: [Inputs](inputs.md#the-keys-that-the-shell-uses) shows how.
+
+## Adding a line, step by step
+
+The example is a new switch "Fast loader" in the demo menu, behind "Audio improvements".
+
+1. **Write the text.** Add `" Fast loader\n"` to `OPTM_ITEMS` in `CORE/vhdl/config.vhd`.
+2. **Give it a group number.** Add a constant with the next free number: `constant OPTM_G_Fast : integer := 9;`.
+3. **Write its meaning** at the same place in `OPTM_GROUPS`: `OPTM_G_Fast + OPTM_G_SINGLESEL,`. Add `+ OPTM_G_STDSEL` if it is on by default.
+4. **Increase `OPTM_SIZE`** by one, and `OPTM_DY` if the largest view grew.
+5. **Move the constants.** In `CORE/vhdl/mega65.vhd`, every `C_MENU_*` behind the new line grows by one. Add the new one: the line behind "Audio improvements" (32) has the index 33.
+6. **Use the bit.** Read `main_osm_control_i(C_MENU_FAST_LOADER)` or `qnice_osm_control_i(C_MENU_FAST_LOADER)` where the feature is. For a choice, think about [the moment without a bit](#the-moment-without-a-bit).
+7. **Run the menu checker and the suites** of [How to test a change](#how-to-test-a-change).
+8. **Make a new settings file,** and give the core a new version before you hand it to other people.
+
+## What finds a mistake
+
+`OPTM_ITEMS`, `OPTM_GROUPS` and the constants `C_MENU_*` have to agree, and the compiler compares only one thing: the number of entries in `OPTM_GROUPS` with `OPTM_SIZE`. For everything else there are a checker that you run, the Shell when it starts, and you.
+
+### The menu checker
+
+<!-- RECHECK F -->
+The menu checker is a script that reads `config.vhd`, `mega65.vhd` and `m2m-rom.asm` and compares them. It needs no build and answers in a second, so run it after every change of the menu. It finds:
+
+- a different number of lines in `OPTM_ITEMS`, `OPTM_GROUPS` and `OPTM_SIZE`,
+- a line without its leading space, and a line that is wider than `OPTM_DX`,
+- submenus that are not balanced, and a menu without exactly one `OPTM_G_START`,
+- a choice without exactly one default, and a default that is hidden when the core starts while other items of the same choice are visible,
+- wrong dependencies,
+- an `OPTM_DY` that is smaller than the largest view, in every combination of the mothers,
+- a `C_MENU_*` constant that points to the wrong line. The checker compares the text of the line with the text that you expect,
+- too little memory for the menu (`MENU_HEAP_SIZE`).
+
+The seventh point is the reason why the checker exists. A wrong constant is the most frequent mistake with menus, and neither the compiler nor the Shell can see it.
+
+### The checks of the Shell
+
+When the core starts, the Shell looks at the menu and stops with a message on the screen if something is wrong. It also writes the message to the serial console.
+
+| Message | What is wrong |
+| --- | --- |
+| `Illegal menu size (OPTM_SIZE)` | `OPTM_SIZE` is 0 or larger than 512 |
+| `No start menu item tag` | no line has `OPTM_G_START` |
+| `OPTM_G_START must be on a menu item that is visible in the main menu` | the start line is inside a submenu |
+| `The submenus in OPTM_GROUPS are not balanced` | a line that opens or closes a submenu is missing or too many |
+| `An OPTM_DEP() refers to a mother group that does not exist` | wrong group number in `OPTM_DEP` |
+| `An OPTM_DEP() item index is out of range for its mother group` | the mother has fewer items |
+| `The items of one menu group must all have an OPTM_DEP() with the same mother group` | one line of the group has another mother or none |
+| `An OPTM_DEP() must not refer to the group of its own menu item` | a line depends on itself |
+| `OPTM_DEP() is not allowed on a submenu, close or help item` | see the rules of dependent lines |
+| `The main menu or a submenu has more lines than OPTM_DY` | a view is too high |
+| `The menu window is wider than the screen` and `The menu window is higher than the screen` | `OPTM_DX` or `OPTM_DY` is too large for `VGA_DX` and `VGA_DY`. The error code is the largest valid value |
+
+If the message ends with `Item index = error code.`, the error code is the index of the wrong line. All error codes are hexadecimal.
+
+Some mistakes show only when the menu is opened or drawn:
+
+| Message | What is wrong |
+| --- | --- |
+| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory, see [Things that break easily](#things-that-break-easily) |
+| `Each line in OPTM_ITEMS needs to be terminated by a newline character` | `OPTM_ITEMS` has fewer lines than `OPTM_SIZE` |
+| `No selected menu group item found within submenu` | a `%s` in the line of a submenu that has no choice, or a choice without a default |
+| `More menu items have the attribute OPTM_G_MOUNT_DRV than there are virtual drives` | a mount line too many, or `C_VDNUM` is too small |
+| `The active menu level contains more visible items` | a view is too high, but only in a combination of dependent lines that the check at the start does not count exactly |
+
+### What only you can find
+
+- **A decoder that does the wrong thing.** The checker knows that a constant points to the right line. It does not know what your VHDL does with the bit.
+- **Two groups with the same number by accident.** For the Shell they are one group: selecting an item here clears the mark there.
+- **A selected item that becomes hidden** when the user changes the mother.
+- **A settings file of an old menu that has the same number of lines.**
+
+So go through the menu once on the MEGA65 after a change: select every new line, look at what the core does, close the menu, switch off and on, and see that the setting is still there.
+
+## Things that break easily
+
+- **A new line moves the bits of all lines behind it.** Change `OPTM_ITEMS`, `OPTM_GROUPS`, `OPTM_SIZE` and the constants `C_MENU_*` in the same step, because a constant that was forgotten reads the bit of a neighbor and nobody complains.
+- **`OPTM_SIZE` is the number of lines and the number of groups.** With too few lines the Shell stops when the menu opens. With too many, there is no message: from the extra line on, each text gets the meaning that belongs to the next text, and the last one is missing in the menu.
+- **A decoder must survive a moment without a bit and with two bits.** The Shell writes the bits one after the other. A default like "full volume" is heard.
+- **Do not use `M2M$SET_SETTING` while the menu is open.** The next selection writes the menu's own copy over it. Use `M2M$FORCE_MENU`.
+- **Do not force a mother while the user selects something else in the same view.** The menu makes a list of the visible lines when it opens a view, and makes it again only when the user changes the mother. If your callback changes it with `M2M$FORCE_MENU`, the lines on the screen stay as they were. When the menu is drawn again for another reason, for example after a help page or the file browser, the screen shows the right lines, but the cursor still uses the old list. Then the highlighted line and the line that Return selects are different ones, until the user leaves the view. It is safe if the dependent lines are in another submenu, because their list is made when the user opens it.
+- **A line that mounts or loads is a bad mother.** Its state can change without the user, for example when a reset takes the disk out, and then the menu does not make its list again either.
+- **Hiding a line never changes a selection.** If a choice loses its selected item, select another one in `OSM_SEL_POST`.
+- **The memory of the menu grows with the menu.** Each line needs 4 words and its text, and each submenu, mount line and load line needs a buffer that is as wide as the window. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. If you make it larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. The second constant, in the `#else` branch, is the one of the normal build. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
+- **The open menu keeps one word per line on the stack, and a second one while it is drawn.** With some hundred lines this is a large part of the stack. [The firmware](firmware.md) explains how to check it.
+- **A changed menu needs a new settings file.** With the old one the core starts with the default settings and saves nothing, and only the serial console says why.
+- **The part of `config.vhd` below "DO NOT TOUCH ANYTHING BELOW THIS LINE" belongs to the Shell.** It hands your lists to the firmware in a fixed format. A change there needs the same change in `M2M/rom/`.
+
+## How to test a change
+
+Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `make-rom`, `menu-start` and `optm-deps` about ten, and `menu-bits` half a minute.
+
+| You changed | Run |
+| --- | --- |
+| the menu in `config.vhd` | `python3 run_tests.py core-vhdl config-menu make-rom` |
+| a `C_MENU_*` constant or a group number | `python3 run_tests.py make-rom core-vhdl` |
+| the lower part of `config.vhd` | `python3 run_tests.py config-menu` |
+| `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start optm-deps optm-live shortcuts` |
+| `M2M/rom/options.asm` | `python3 run_tests.py menu-start menu-keys menu-update menu-bits rosm-save shortcuts` |
+| the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys |
+| `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits` |
+| a call that goes deeper than before | `python3 run_tests.py bank-depth` |
+| the vector of the menu bits in `M2M/vhdl/QNICE/qnice.vhd` | `python3 run_tests.py menu-bits` |
+
+`python3 run_tests.py gate` runs all of them together with the rest. [Testing](testing.md) explains the suites and how to write one.
+
+The suites test the menu engine with small menus of their own. They do not open the menu of your core, and they do not look at your decoders. What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
+
+## Where to read next
+
+- [The firmware](firmware.md): the Shell around the menu, all callbacks, the memory of QNICE
+- [Drives and loading](drives.md): what happens behind a line that mounts or loads
+- [Video](video.md): how the menu is drawn over the picture, and its sizes
+- [Inputs](inputs.md): the key that opens the menu, and the keyboard while it is open
+- `CORE/vhdl/config.vhd`: the menu of the demo core, with a comment at each constant
+- `M2M/rom/options.asm`: what the Shell does with the menu, from the settings file to the callbacks
+- `M2M/rom/menu.asm`, `menu_struct.asm` and `optm_deps.asm`: the engine that draws the lines and moves the cursor
