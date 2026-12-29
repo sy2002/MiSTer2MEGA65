@@ -432,6 +432,7 @@ architecture synthesis of mega65_r5 is
 
    -- flip joystick ports
    signal qnice_flip_joyports    : std_logic;
+   signal qnice_paddle_atari     : std_logic_vector(1 downto 0);
 
    -- window of the zoomed-in view
    signal qnice_zoom_window      : std_logic;
@@ -734,6 +735,7 @@ begin
       qnice_ascal_triplebuf_i => qnice_ascal_triplebuf,
       qnice_flip_joyports_i   => qnice_flip_joyports,
       qnice_zoom_window_i     => qnice_zoom_window,
+      qnice_paddle_atari_i    => qnice_paddle_atari,
       qnice_osm_control_m_o   => qnice_osm_control_m,
       qnice_gp_reg_o          => qnice_gp_reg,
       qnice_ramrom_dev_o      => qnice_ramrom_dev,
@@ -799,6 +801,7 @@ begin
 
          -- Flip joystick ports
          qnice_flip_joyports_o   => qnice_flip_joyports,
+         qnice_paddle_atari_o    => qnice_paddle_atari,
 
          -- Window of the zoomed-in view
          qnice_zoom_window_o     => qnice_zoom_window,

@@ -2,6 +2,7 @@
 -- see AUTHORS details and license
 --
 -- Added to MiSTer2MEGA65 by sy2002 in January 2023
+-- Measurement for Atari CX30 paddles (1 MOhm) added by sy2002 in November 2026
 
 use WORK.ALL;
 
@@ -18,6 +19,10 @@ entity mouse_input is
     amiga_mouse_assume_a : in std_logic;
     amiga_mouse_assume_b : in std_logic;
     
+    -- '1': the paddles of this socket have 1 MOhm potentiometers (Atari CX30)
+    atari_paddles_a : in std_logic;
+    atari_paddles_b : in std_logic;
+
     pot_drain : buffer std_logic;
     fa_potx : in std_logic;
     fa_poty : in std_logic;
@@ -61,12 +66,16 @@ end mouse_input;
 
 architecture behavioural of mouse_input is
 
-  signal pot_counter : integer := 0;
+  signal pot_counter : integer range 0 to 768 := 0;
   signal phi_counter : integer := 0;
-  signal pota_x_counter : integer := 0;
-  signal pota_y_counter : integer := 0;
-  signal potb_x_counter : integer := 0;
-  signal potb_y_counter : integer := 0;
+  signal pota_x_counter : integer range 0 to 510 := 0;
+  signal pota_y_counter : integer range 0 to 510 := 0;
+  signal potb_x_counter : integer range 0 to 510 := 0;
+  signal potb_y_counter : integer range 0 to 510 := 0;
+
+  -- Modes of the current measuring cycle, taken over at the latch tick: '1' = Atari CX30
+  signal atari_mode_a : std_logic := '0';
+  signal atari_mode_b : std_logic := '0';
 
   -- Synchronizer of the four comparator outputs (3 downto 0: fb_poty, fb_potx, fa_poty, fa_potx),
   -- '0' at power-up like a pin during the discharge
@@ -362,12 +371,16 @@ begin
         potb_y <= potb_y_internal;
       end if;
 
+      -- Measuring cycle, one tick per microsecond: the ticks 0 to 255 discharge the pins, then a pin counts
+      -- the ticks from 258 on in which it reads '0'. Commodore mode counts up to tick 512 (1 us per step,
+      -- like the SID). Atari mode counts up to tick 767 and halves the result, so a 1 MOhm paddle reads like
+      -- a 500 kOhm paddle. While a socket is in Atari mode, the cycle latches at tick 768 instead of 513.
       -- Assumes 50MHz clock
       if phi_counter < 49 then
         phi_counter <= phi_counter + 1;
       else
         phi_counter <= 0;
-        if pot_counter < 513 then
+        if pot_counter < 513 or (pot_counter < 768 and (atari_mode_a or atari_mode_b) = '1') then
           pot_counter <= pot_counter + 1;
           if pot_counter = 0 then
             -- Begin draining capacitor
@@ -376,33 +389,49 @@ begin
             -- Stop draining, begin counting
             pot_drain <= '0';
           elsif (pot_counter > 257) then
-            if pot_pins_dd(0)='0' then
-              if pota_x_counter /= 255 then
-                pota_x_counter <= pota_x_counter + 1;
+            if pot_counter < 513 or atari_mode_a = '1' then
+              if pot_pins_dd(0)='0' then
+                if pota_x_counter /= 510 then
+                  pota_x_counter <= pota_x_counter + 1;
+                end if;
+              end if;
+              if pot_pins_dd(1)='0' then
+                if pota_y_counter /= 510 then
+                  pota_y_counter <= pota_y_counter + 1;
+                end if;
               end if;
             end if;
-            if pot_pins_dd(1)='0' then
-              if pota_y_counter /= 255 then
-                pota_y_counter <= pota_y_counter + 1;
+            if pot_counter < 513 or atari_mode_b = '1' then
+              if pot_pins_dd(2)='0' then
+                if potb_x_counter /= 510 then
+                  potb_x_counter <= potb_x_counter + 1;
+                end if;
               end if;
-            end if;
-            if pot_pins_dd(2)='0' then
-              if potb_x_counter /= 255 then
-                potb_x_counter <= potb_x_counter + 1;
-              end if;
-            end if;
-            if pot_pins_dd(3)='0' then
-              if potb_y_counter /= 255 then
-                potb_y_counter <= potb_y_counter + 1;
+              if pot_pins_dd(3)='0' then
+                if potb_y_counter /= 510 then
+                  potb_y_counter <= potb_y_counter + 1;
+                end if;
               end if;
             end if;
           end if;
         else
           pot_counter <= 0;
-          pota_x_internal <= to_unsigned(pota_x_counter,8);
-          pota_y_internal <= to_unsigned(pota_y_counter,8);
-          potb_x_internal <= to_unsigned(potb_x_counter,8);
-          potb_y_internal <= to_unsigned(potb_y_counter,8);
+          if atari_mode_a = '1' then
+            pota_x_internal <= to_unsigned(pota_x_counter / 2, 8);
+            pota_y_internal <= to_unsigned(pota_y_counter / 2, 8);
+          else
+            pota_x_internal <= to_unsigned(pota_x_counter,8);
+            pota_y_internal <= to_unsigned(pota_y_counter,8);
+          end if;
+          if atari_mode_b = '1' then
+            potb_x_internal <= to_unsigned(potb_x_counter / 2, 8);
+            potb_y_internal <= to_unsigned(potb_y_counter / 2, 8);
+          else
+            potb_x_internal <= to_unsigned(potb_x_counter,8);
+            potb_y_internal <= to_unsigned(potb_y_counter,8);
+          end if;
+          atari_mode_a <= atari_paddles_a;
+          atari_mode_b <= atari_paddles_b;
           pota_x_counter <= 0;
           pota_y_counter <= 0;
           potb_x_counter <= 0;

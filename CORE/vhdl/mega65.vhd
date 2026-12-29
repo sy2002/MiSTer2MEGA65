@@ -50,6 +50,10 @@ port (
    -- Flip joystick ports
    qnice_flip_joyports_o   : out std_logic;
 
+   -- Paddles per connector of the MEGA65, independent of "flip joystick ports": bit 0 = port 1,
+   -- bit 1 = port 2. '0' = Commodore paddles (470 kOhm) or a 1351 mouse, '1' = Atari CX30 paddles (1 MOhm)
+   qnice_paddle_atari_o    : out std_logic_vector(1 downto 0);
+
    -- On-Screen-Menu selections
    qnice_osm_control_i     : in  std_logic_vector(255 downto 0);
 
@@ -511,6 +515,9 @@ begin
 
    -- Flip joystick ports (i.e. the joystick in port 2 is used as joystick 1 and vice versa)
    qnice_flip_joyports_o      <= '0';
+
+   -- Commodore paddles in both ports
+   qnice_paddle_atari_o       <= "00";
 
    ---------------------------------------------------------------------------------------------
    -- Core specific device handling (QNICE clock domain)

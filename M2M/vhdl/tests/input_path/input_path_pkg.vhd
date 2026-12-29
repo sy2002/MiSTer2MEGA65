@@ -17,7 +17,10 @@ package input_path_pkg is
    signal qnice_gp_reg   : std_logic_vector(255 downto 0) := (others => '0');
    signal qnice_rtc      : std_logic_vector(64 downto 0) := (others => '0');
 
-   -- paddle values: port 2 Y, port 2 X, port 1 Y, port 1 X
-   signal qnice_paddles  : std_logic_vector(31 downto 0) := (others => '0');
+   -- what mouse_input measures at the connectors: port 2 Y, port 2 X, port 1 Y, port 1 X
+   signal paddle_pins    : std_logic_vector(31 downto 0) := (others => '0');
+
+   -- the setting that arrives at mouse_input: Atari paddles at port 2 and port 1
+   signal paddle_type    : std_logic_vector(1 downto 0);
 
 end package input_path_pkg;

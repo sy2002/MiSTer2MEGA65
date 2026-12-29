@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the way of the inputs through the real framework.vhd, see input_path_test.vhd.
+"""Runs the way of the inputs through the real framework.vhd and qnice_wrapper.vhd, see input_path_test.vhd.
 
 Needs GHDL ($GHDL or ghdl on the path). Runs for a few seconds.
 
@@ -22,10 +22,11 @@ GHDL = os.environ.get("GHDL", "ghdl")
 FLAGS = ["--std=08", "-frelaxed", "-P."]
 
 PACKAGES = ["M2M/QNICE/vhdl/tools.vhd", "M2M/vhdl/controllers/HDMI/types_pkg.vhd",
-            "M2M/vhdl/av_pipeline/video_modes_pkg.vhd"]
+            "M2M/vhdl/av_pipeline/video_modes_pkg.vhd", "M2M/vhdl/QNICE/qnice_globals.vhd"]
 
 # the entities of the input path, with the files that they need
-REAL = {"cdc_stable": ["cdc_stable.vhd"],
+REAL = {"qnice_wrapper": ["qnice_wrapper.vhd"],
+        "cdc_stable": ["cdc_stable.vhd"],
         "debouncer": ["debounce.vhd", "debouncer.vhd"]}
 
 
@@ -55,8 +56,8 @@ def ghdl(work, what, *arguments):
 
 
 def entity_files():
-    """Return {entity: path} of M2M/vhdl."""
-    files = {}
+    """Return {entity: path} of M2M/vhdl, and of config.vhd, which qnice_wrapper.vhd instantiates."""
+    files = {"config": os.path.join(ROOT, "CORE", "vhdl", "config.vhd")}
     for folder, _, names in os.walk(os.path.join(ROOT, "M2M", "vhdl")):
         if "tests" in folder.split(os.sep) or "democore" in folder.split(os.sep):
             continue
@@ -66,6 +67,12 @@ def entity_files():
                 for entity, _, _ in cut_entity.find_entities(code):
                     files[entity.lower()] = os.path.join(folder, name)
     return files
+
+
+def children_of(path):
+    """Return the entities that a file instantiates."""
+    code = cut_entity.blank_comments(read(path))
+    return [name.lower() for name in re.findall(r":\s*entity\s+work\.(\w+)", code, re.I)]
 
 
 def ports_of(path, entity):
@@ -113,14 +120,13 @@ def run(work, joy_filter):
         ghdl(work, "stub of " + library, "-a", "--std=08", "--work=" + library,
              os.path.join(ROOT, "M2M/vhdl/tests/stubs", library + "_vcomponents.vhd"))
 
-    children = re.findall(r":\s*entity\s+work\.(\w+)", cut_entity.blank_comments(read(framework)), re.I)
+    children = children_of(framework) + children_of(files["qnice_wrapper"])
     sources = [os.path.join(ROOT, name) for name in PACKAGES]
     sources += [globals_with(work, joy_filter), os.path.join(HERE, "input_path_pkg.vhd")]
-    for child in sorted(set(name.lower() for name in children)):
-        if child in REAL:
-            sources += [os.path.join(ROOT, "M2M/vhdl", name) for name in REAL[child]]
-        else:
-            sources.append(write(os.path.join(work, child + ".vhd"), cut_entity.cut(read(files[child]), child)))
+    for child in sorted(set(children) - set(REAL)):
+        sources.append(write(os.path.join(work, child + ".vhd"), cut_entity.cut(read(files[child]), child)))
+    for names in REAL.values():
+        sources += [os.path.join(ROOT, "M2M/vhdl", name) for name in names]
     test = read(os.path.join(HERE, "input_path_test.vhd"))
     sources += [os.path.join(HERE, "input_path_stubs.vhd"), framework,
                 write(os.path.join(work, "input_path_test.vhd"), complete_port_map(test, ports))]

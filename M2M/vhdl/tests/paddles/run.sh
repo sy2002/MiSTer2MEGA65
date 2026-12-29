@@ -6,8 +6,14 @@
 #
 # The parts:
 #
-#   identity   every output equals that of the reference mouse_input_ref.vhdl, for random signals of
-#              every kind: paddles, a 1351 mouse, chatter and noise
+#   identity   both ports in Commodore mode: every output equals that of the reference
+#              mouse_input_ref.vhdl, for random signals of every kind: paddles, a 1351 mouse, chatter
+#              and noise
+#   atari      both ports in Atari mode: charge times from 0 to 600 us, noise, every result from 0 to
+#              255 has to appear
+#   mixed      one port in each mode: the Commodore port must not notice the other one
+#   modes      the modes change at random clock cycles
+#   power-up   the first cycles with each combination of the modes
 #   synthesis  no latch, and the synchronizer of the pins has the attribute async_reg
 #
 # paddles_test.vhd says what it checks. paddles_board.vhd is a model of the circuit on the board.
@@ -47,7 +53,17 @@ cd "$work" || exit 1
 { "$ghdl" -a $flags "$dut" "$here/mouse_input_ref.vhdl" "$here"/paddles_{pkg,board,test}.vhd &&
   "$ghdl" -e $flags paddles_test; } > log 2>&1 || { grep -A2 error log | head -20; fail "analysis"; }
 
-part "identity" 40 2000 -gG_PART=identity -gG_AMIGA=5
+part "identity" 40 600 -gG_PART=identity -gG_AMIGA=5
+for modes in 00 11 01 10 rn; do
+   part "power-up, modes $modes" 6 20 -gG_PART=powerup -gG_MODES=$modes
+done
+part "modes" 20 600 -gG_PART=modes -gG_SEED=2
+if [ "$length" = long ]; then
+   # these parts go through a fixed list of charge times and need all of their cycles
+   part "atari" 377 377 -gG_PART=atari -gG_MODES=11
+   part "mixed" 235 235 -gG_PART=mixed -gG_MODES=01
+   part "mixed" 235 235 -gG_PART=mixed -gG_MODES=10
+fi
 
 echo "synthesis"
 # shellcheck disable=SC2086

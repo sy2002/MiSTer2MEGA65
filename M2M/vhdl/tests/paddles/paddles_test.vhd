@@ -149,6 +149,8 @@ begin
          amiga_mouse_enable_b => amg(1),
          amiga_mouse_assume_a => amg(2),
          amiga_mouse_assume_b => amg(3),
+         atari_paddles_a      => atari(0),
+         atari_paddles_b      => atari(1),
          pot_drain            => drain(0),
          fa_potx              => pins(0)(0),
          fa_poty              => pins(0)(1),

@@ -1,13 +1,15 @@
 ----------------------------------------------------------------------------------------------------
 -- Test of the way of the inputs through framework.vhd to the core
 --
--- The real framework.vhd runs with the real entities of the input path. The other entities are empty
--- or have a small body from input_path_stubs.vhd. The clock of the core has no relation to that of
--- QNICE.
+-- The real framework.vhd and qnice_wrapper.vhd run with the real entities of the input path. The other
+-- entities are empty or have a small body from input_path_stubs.vhd. The clock of the core has no
+-- relation to that of QNICE.
 --
---  * registers: every bit that crosses in i_qnice2main arrives at the right port of the core
+--  * registers: every bit that crosses in i_qnice2main arrives at the right port of the core, and the
+--    type of the paddles arrives at mouse_input
 --  * paddles: the four values change with the clock of QNICE, and each bit has its own delay, as on
 --    the way through an FPGA. The core must see every value, in the right order and never a mix of two.
+--    The core gets 255 minus the measured value, and "flip joystick ports" exchanges the ports.
 --  * joysticks: every line in both directions, with "flip joystick ports" and with the switches of the
 --    Shell. The core never sees that it pulls a line low itself. With JOY_FILTER the lines are filtered.
 --    During the reset of the core the board pulls nothing.
@@ -34,7 +36,7 @@ end entity input_path_test;
 architecture sim of input_path_test is
 
    constant C_MAIN_HALF : time    := 9.259 ns;                          -- 54 MHz
-   constant C_CHANGES   : natural := 5_000;
+   constant C_CHANGES   : natural := 2_000;
 
    signal running       : boolean   := true;
    signal main_clk      : std_logic := '0';
@@ -57,7 +59,9 @@ architecture sim of input_path_test is
    signal core_pull_n   : std_logic_vector(9 downto 0) := (others => '1');    -- what the core pulls
 
    signal paddles       : std_logic_vector(31 downto 0) := (others => '0');
+   signal paddles_core  : std_logic_vector(31 downto 0);                      -- as the core should see it
    signal paddles_check : boolean := false;
+   signal atari         : std_logic_vector(1 downto 0) := "00";
 
 begin
 
@@ -81,6 +85,7 @@ begin
          main_pot2_x_o        => main_paddles(23 downto 16),
          main_pot2_y_o        => main_paddles(31 downto 24),
          qnice_flip_joyports_i => flip,
+         qnice_paddle_atari_i => atari,
          joy_1_up_n_i         => pins_n(0),
          joy_1_down_n_i       => pins_n(1),
          joy_1_left_n_i       => pins_n(2),
@@ -127,17 +132,19 @@ begin
    pins_n <= device_n and board_n;
 
    skew : for i in paddles'range generate
-      qnice_paddles(i) <= transport paddles(i) after ((i * 37 + 11) mod 31) * 100 ps;     -- 0 to 3 ns
+      paddle_pins(i) <= transport paddles(i) after ((i * 37 + 11) mod 31) * 100 ps;     -- 0 to 3 ns
    end generate skew;
 
    -- The core sees the current value or the next one
+   paddles_core <= not paddles when flip = '0' else not (paddles(15 downto 0) & paddles(31 downto 16));
+
    check_paddles : process (main_clk)
       variable current : std_logic_vector(31 downto 0) := (others => '0');
    begin
-      if falling_edge(main_clk) and paddles_check then
-         assert main_paddles = current or main_paddles = paddles
+      if falling_edge(main_clk) then
+         assert main_paddles = current or main_paddles = paddles_core or not paddles_check
             report "paddles: the core sees " & to_hstring(main_paddles) & ", but the value changes from " &
-                   to_hstring(current) & " to " & to_hstring(paddles) severity failure;
+                   to_hstring(current) & " to " & to_hstring(paddles_core) severity failure;
          current := main_paddles;
       end if;
    end process check_paddles;
@@ -192,17 +199,25 @@ begin
          assert main_osm = qnice_osm(main_osm'range) report "menu bits" severity failure;
          assert main_gp_reg = qnice_gp_reg report "general purpose register" severity failure;
          assert main_rtc = qnice_rtc       report "clock"  severity failure;
+         atari <= std_logic_vector(to_unsigned(i mod 4, 2));
+         wait for 1 us;
+         assert paddle_type = atari        report "type of the paddles" severity failure;
       end loop;
 
       report "paddles";
-      assert main_paddles = x"00000000" report "paddles: not 0 at the start" severity failure;
-      paddles_check <= true;
-      for i in 1 to C_CHANGES loop
-         uniform(seed1, seed2, x);
-         wait for 200 ns + x * 300 ns;
-         assert main_paddles = paddles report "paddles: a value does not arrive" severity failure;
-         wait until rising_edge(qnice_clk);
-         random(paddles);
+      for f in std_logic range '0' to '1' loop
+         flip <= f;
+         wait for 1 us;
+         paddles_check <= true;
+         for i in 1 to C_CHANGES loop
+            uniform(seed1, seed2, x);
+            wait for 200 ns + x * 300 ns;
+            assert main_paddles = paddles_core report "paddles: a value does not arrive" severity failure;
+            wait until rising_edge(qnice_clk);
+            random(paddles);
+         end loop;
+         wait for 1 us;
+         paddles_check <= false;
       end loop;
 
       report "joysticks";

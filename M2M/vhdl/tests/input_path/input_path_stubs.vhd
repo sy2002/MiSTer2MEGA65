@@ -22,19 +22,26 @@ end architecture test;
 
 use work.input_path_pkg.all;
 
-architecture test of qnice_wrapper is
+architecture test of QNICE is
 begin
-   qnice_csr_reset_o       <= qnice_csr(0);
-   qnice_csr_pause_o       <= qnice_csr(1);
-   qnice_csr_keyboard_on_o <= qnice_csr(2);
-   qnice_csr_joy1_on_o     <= qnice_csr(3);
-   qnice_csr_joy2_on_o     <= qnice_csr(4);
-   qnice_osm_control_m_o   <= qnice_osm(qnice_osm_control_m_o'range);
-   qnice_gp_reg_o          <= qnice_gp_reg;
-   qnice_pot1_x_n_o        <= unsigned(qnice_paddles( 7 downto  0));
-   qnice_pot1_y_n_o        <= unsigned(qnice_paddles(15 downto  8));
-   qnice_pot2_x_n_o        <= unsigned(qnice_paddles(23 downto 16));
-   qnice_pot2_y_n_o        <= unsigned(qnice_paddles(31 downto 24));
+   csr_reset_o    <= qnice_csr(0);
+   csr_pause_o    <= qnice_csr(1);
+   csr_keyboard_o <= qnice_csr(2);
+   csr_joy1_o     <= qnice_csr(3);
+   csr_joy2_o     <= qnice_csr(4);
+   control_m_o    <= qnice_osm(control_m_o'range);
+   control_d_o    <= qnice_gp_reg;
+end architecture test;
+
+use work.input_path_pkg.all;
+
+architecture test of mouse_input is
+begin
+   pota_x      <= unsigned(paddle_pins( 7 downto  0));
+   pota_y      <= unsigned(paddle_pins(15 downto  8));
+   potb_x      <= unsigned(paddle_pins(23 downto 16));
+   potb_y      <= unsigned(paddle_pins(31 downto 24));
+   paddle_type <= atari_paddles_b & atari_paddles_a;
 end architecture test;
 
 use work.input_path_pkg.all;

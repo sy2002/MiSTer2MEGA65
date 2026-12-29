@@ -66,6 +66,7 @@ port (
    qnice_ascal_polyphase_i   : in  std_logic;
    qnice_ascal_triplebuf_i   : in  std_logic;
    qnice_flip_joyports_i     : in  std_logic;
+   qnice_paddle_atari_i      : in  std_logic_vector(1 downto 0);   -- '1': Atari CX30 paddles; 0 = port 1, 1 = port 2
    qnice_osm_control_m_o     : out std_logic_vector(255 downto 0);
    qnice_gp_reg_o            : out std_logic_vector(255 downto 0);
 
@@ -534,6 +535,10 @@ begin
          amiga_mouse_enable_b    => '0',
          amiga_mouse_assume_a    => '0',
          amiga_mouse_assume_b    => '0',
+
+         -- Atari CX30 paddles (1 MOhm) per connector of the MEGA65: port 1, port 2
+         atari_paddles_a         => qnice_paddle_atari_i(0),
+         atari_paddles_b         => qnice_paddle_atari_i(1),
 
          -- These are the 1351 mouse / C64 paddle inputs and drain control
          fa_potx                 => paddle_i(0),
