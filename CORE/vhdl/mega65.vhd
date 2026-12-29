@@ -300,6 +300,17 @@ begin
    cart_a_o             <= (others => '0');
    cart_d_o             <= (others => '0');
 
+   -- The CBM-488/IEC serial port is not used. An output without a driver may become '0' in synthesis,
+   -- and then the reset line would hold all drives at the port in reset.
+   iec_reset_n_o        <= '1';
+   iec_atn_n_o          <= '1';
+   iec_clk_en_o         <= '0';
+   iec_clk_n_o          <= '1';
+   iec_data_en_o        <= '0';
+   iec_data_n_o         <= '1';
+   iec_srq_en_o         <= '0';
+   iec_srq_n_o          <= '1';
+
    main_joy_1_up_n_o    <= '1';
    main_joy_1_down_n_o  <= '1';
    main_joy_1_left_n_o  <= '1';
