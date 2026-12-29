@@ -16,9 +16,14 @@ package env1_globals is
 constant QNICE_CLK_SPEED      : natural   := 50_000_000;
 
 -- size of lower register bank: needs to be 256 for standard QNICE
--- depending on the ROM/firmware we ca reduce it to save FPGA resources
--- for MiSTer2MEGA65 we assume that 32 is enough
-constant SHADOW_REGFILE_SIZE  : natural   := 32;
+-- depending on the ROM/firmware we can reduce it to save FPGA resources (use a power of two)
+--
+-- Every routine of the firmware takes one bank (INCRB) or two (SYSCALL(enter, 1)). A call chain that needs
+-- more banks than there are is not an error on the hardware: the bank number wraps around, and the registers
+-- of the outermost routines are overwritten. The QNICE emulator has 256 banks, so it does not show this.
+-- M2M/rom/tests/bankdepth_test.py computes the deepest call chain from the sources and compares it with
+-- this constant.
+constant SHADOW_REGFILE_SIZE  : natural   := 64;
 
 -- size of the block RAM in 16bit words:
 --   standard QNICE (development mode): 32768

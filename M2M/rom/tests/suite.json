@@ -8,6 +8,14 @@
     "timeout": 120
   },
   {
+    "name": "bank-depth",
+    "about": "The deepest call chain of the firmware fits into the register banks",
+    "groups": ["gate"],
+    "needs": ["cc"],
+    "run": "python3 bankdepth_test.py",
+    "timeout": 60
+  },
+  {
     "name": "menu-size",
     "about": "The menu has to fit into its window and the window onto the screen",
     "groups": ["gate"],

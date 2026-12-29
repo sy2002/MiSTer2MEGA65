@@ -40,6 +40,7 @@ python3 run_tests.py --list           # what there is
 | Suite | Files | What it checks |
 |---|---|---|
 | `make-rom` | `make_rom_test.py` | `CORE/m2m-rom/make_rom.sh` stops when the firmware is too large or does not assemble |
+| `bank-depth` | `bankdepth_test.py` | the deepest call chain of the firmware needs fewer register banks than `qnice_globals.vhd` provides. This test reads the sources and runs nothing. When you add a jump table or a call through a register, add its targets to the table `INDIRECT` in there |
 | `menu-size` | `menu_test.asm`, `menu_test.exp` | `menu.asm` stops with an error when the menu is larger than its window or the window larger than the screen |
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
@@ -138,4 +139,6 @@ Some rules that save time:
   does.
 - `INCRB` and `SYSCALL(enter, 1)` switch to other registers `R0` to `R7`. So a
   routine of your test program gets its arguments in `R8` to `R12`.
+- The emulator has 256 register banks, the hardware 64. So a test program cannot
+  show that the firmware nests too deep. The suite `bank-depth` does.
 - A program that runs away never ends. `testbed.py` stops it after a minute.

@@ -605,6 +605,9 @@ has none — use a Python `subprocess(..., timeout=...)`); in the interactive `Q
   - `$` is a legal identifier char, namespaced by subsystem (`M2M$CSR`, `FAT32$FDH_*`, `SLL$NEXT`).
   - ABI: args/returns in `R8..R12`; helpers open `SYSCALL(enter,1)` / close `SYSCALL(leave,1)`; the
     carry flag is the common boolean return.
+  - QNICE has 64 register banks (`SHADOW_REGFILE_SIZE` in `M2M/vhdl/QNICE/qnice_globals.vhd`). `INCRB` takes one,
+    `SYSCALL(enter,1)` two. A call chain that needs more silently overwrites registers on the hardware, and
+    the emulator does not show it. The suite `bank-depth` computes the deepest chain.
   - Generated `*.asm` files (`globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`) and `m2m-rom.rom`
     are build products — never hand-edit; re-run `make_rom.sh`.
 - **Append-only, newest-on-top READMEs** (e.g. `M2M/video_filters/README.md`): add a new dated section
