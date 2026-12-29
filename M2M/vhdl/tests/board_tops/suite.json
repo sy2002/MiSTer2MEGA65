@@ -1,0 +1,18 @@
+[
+  {
+    "name": "board-tops",
+    "about": "Ports, drivers, widths and pins of the four board tops, framework.vhd and MEGA65_Core",
+    "groups": ["gate"],
+    "needs": ["ghdl"],
+    "run": "python3 check.py",
+    "timeout": 180
+  },
+  {
+    "name": "board-tops-test",
+    "about": "The check of the board tops finds each mistake in a small design",
+    "groups": ["gate"],
+    "needs": ["ghdl"],
+    "run": "python3 test_check.py",
+    "timeout": 180
+  }
+]

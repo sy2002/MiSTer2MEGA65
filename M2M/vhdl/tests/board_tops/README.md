@@ -1,0 +1,31 @@
+# Board tops: is every signal connected on every board?
+
+A new signal between the framework and the core touches six files: `framework.vhd`, `CORE/vhdl/mega65.vhd` and the four board tops `M2M/vhdl/top_mega65-r3.vhd` to `-r6.vhd`. One forgotten line in one of them is the most frequent mistake in this work. Vivado reports it late and only for the board that is built. If the port is an output or has a default value, VHDL allows to leave it out, and Vivado builds a core with a dead signal.
+
+`check.py` finds these mistakes for all four boards in about 15 seconds. Run it after every change of a port:
+
+```
+python3 M2M/vhdl/tests/board_tops/check.py
+```
+
+It needs Python 3 and GHDL (`$GHDL`, or `ghdl` on the path). `--without-ghdl` leaves out the last part and answers in a second.
+
+## What it checks
+
+1. **Port maps.** Every instance of an entity in the tops and in `framework.vhd` names every port. Write `=> open` for an output that a board does not use, and a constant for such an input. So the file shows that nobody forgot the port. The generic `G_BOARD` has to name the board of the top. The name of every port of the tops, `framework` and `MEGA65_Core` ends with its direction: `_i`, `_o` or `_io`.
+2. **Drivers and readers.** In the tops and in `framework.vhd` every signal has a driver and a reader, and `framework.vhd` reads all its inputs. The tops, `framework.vhd` and `mega65.vhd` drive all their outputs, unless the port has a default value: many of these signals are low active, and a forgotten one can start the internal floppy drive or hold a disk drive in reset. Nothing has two drivers.
+3. **Pins.** Every bit of every port of a top has one pin and an I/O standard in `M2M/MEGA65-R*.xdc`, no pin is used twice, and every port that the constraints name exists, in upper and lower case as written. `M2M/common.xdc` and `CORE/CORE.xdc` belong to the check.
+4. **GHDL.** The script cuts the entity declarations out of the real files with `M2M/tools/cut_entity.py`, gives them empty bodies, and lets GHDL analyze and elaborate the four tops. This finds wrong names, types and widths, also the widths of assignments. The same happens once more with the real `framework.vhd` and empty bodies for the entities inside of it.
+
+The exceptions, for example pins that no board uses, are in the lists at the beginning of the script. `test_check.py` tests the script itself with a small design; add a case there when you change the script.
+
+## What it does not check
+
+- **The right signal at the wrong place.** Two swapped ports of the same type, a missing term in a reset, a missing `not`, or a vector that runs the other way (`0 to 7` instead of `7 downto 0`) look correct to the script.
+- **`=> open` on one board only.** The script takes it as your decision.
+- **Input pins that no top reads.** There are 15 to 20 on each board, for example the unused lines of the SD cards. If you add an input pin and forget to use it, nothing complains.
+- **Pins and cells that do not exist.** The script does not know the package of the FPGA, and it does not check the names of cells and nets in the constraints. The build does (`CORE/signoff_gates.tcl`).
+- **What it cannot read.** Statements and modules that the script does not know, for example a Verilog module without a component declaration, count as a driver and as a reader.
+- **The rest of `mega65.vhd`.** Only its outputs and second drivers are checked here. The types and widths are checked by `CORE/vhdl/tests/static`.
+- **The entities below `framework.vhd`.** They are only declarations here. Several video files do not analyze in GHDL at all, because Vivado is more tolerant than the language standard.
+- **Timing.** The script does not replace a synthesis.

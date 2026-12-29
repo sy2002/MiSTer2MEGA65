@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""Test of check.py: it accepts a small design with four tops, and it finds each mistake that is
+put into a copy of this design.
+
+    test_check.py [part of the name of a case]
+
+The design contains the legal constructs that are easy to misread: a signal that is read only
+on the left of "<=" in a comparison, a signal that a component drives, aliases, a function
+in front of the "begin" of the architecture, two branches of a generate statement, and the
+different ways to write get_ports.
+
+Needs GHDL. The last line is "RESULT: PASS" or "RESULT: FAIL ...".
+
+MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+FRAMEWORK = """library ieee;
+use ieee.std_logic_1164.all;
+
+library xpm;
+use xpm.vcomponents.all;
+
+entity framework is
+generic (
+   G_BOARD       : string
+);
+port (
+   clk_i         : in    std_logic;
+   sda_io        : inout std_logic;
+   main_data_o   : out   std_logic_vector(7 downto 0);
+   main_ready_i  : in    std_logic
+);
+end entity framework;
+
+architecture synthesis of framework is
+   signal data   : std_logic_vector(7 downto 0);
+   signal ready  : std_logic;
+   signal unused : std_logic;
+begin
+   i_inner : entity work.inner
+      port map (
+         clk_i                  => clk_i,
+         enable_i               => ready,
+         std_logic_vector(data_o) => data
+      );
+
+   i_ready : xpm_cdc_single
+      port map (src_clk => '0', src_in => main_ready_i, dest_clk => clk_i, dest_out => ready);
+
+   main_data_o <= data;
+   sda_io      <= '0' when ready = '1' else 'Z';
+   sda_io      <= 'Z';
+end architecture synthesis;
+"""
+
+INNER = """library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+entity inner is
+port (
+   clk_i    : in  std_logic;
+   enable_i : in  std_logic;
+   data_o   : out unsigned(7 downto 0)
+);
+end entity inner;
+
+architecture synthesis of inner is
+begin
+   data_o <= (others => enable_i);
+end architecture synthesis;
+"""
+
+CORE = """library ieee;
+use ieee.std_logic_1164.all;
+
+entity MEGA65_Core is
+generic (
+   G_BOARD       : string
+);
+port (
+   clk_i         : in  std_logic;
+   main_data_i   : in  std_logic_vector(7 downto 0);
+   main_ready_o  : out std_logic;
+   main_led_o    : out std_logic
+);
+end entity MEGA65_Core;
+
+architecture synthesis of MEGA65_Core is
+begin
+   main_led_o <= main_data_i(0);
+   p_ready : process (clk_i)
+   begin
+      if rising_edge(clk_i) then
+         main_ready_o <= '0';
+         if main_data_i <= x"03" then
+            main_ready_o <= '1';
+         end if;
+      end if;
+   end process p_ready;
+end architecture synthesis;
+"""
+
+TOP = """library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+library xpm;
+use xpm.vcomponents.all;
+
+entity mega65_r3 is
+port (
+   clk_i         : in    std_logic;
+   Button_i      : in    std_logic;
+   sda_io        : inout std_logic;
+   leds_o        : out   std_logic_vector(3 downto 0);
+   spare_o       : out   std_logic := '0'
+);
+end entity mega65_r3;
+
+architecture synthesis of mega65_r3 is
+   function invert(value : std_logic) return std_logic is
+      variable result : std_logic;
+   begin
+      if value = '1' then
+         result := '0';
+      else
+         result := '1';
+      end if;
+      return result;
+   end function invert;
+
+   signal main_data   : std_logic_vector(7 downto 0);
+   signal main_ready  : std_logic;
+   signal main_led    : std_logic;
+   signal counter     : unsigned(3 downto 0) := (others => '0');
+   signal button      : std_logic;
+   signal branch      : std_logic;
+   signal pads        : std_logic_vector(1 downto 0);
+   alias pad_low      : std_logic is pads(0);
+   alias pad_high     : std_logic is pads(1);
+ begin
+   i_framework : entity work.framework
+      generic map (
+         G_BOARD       => "MEGA65_R3"
+      )
+      port map (
+         clk_i         => clk_i,
+         sda_io        => sda_io,
+         main_data_o   => main_data,
+         main_ready_i  => main_ready
+      );
+
+   CORE : entity work.MEGA65_Core
+      generic map (
+         G_BOARD       => "MEGA65_R3"
+      )
+      port map (
+         clk_i         => clk_i,
+         main_data_i   => main_data,
+         main_ready_o  => main_ready,
+         main_led_o    => main_led
+      );
+
+   i_button : xpm_cdc_single
+      port map (src_clk => '0', src_in => Button_i, dest_clk => clk_i, dest_out => button);
+
+   p_count : process (clk_i)
+   begin
+      if rising_edge(clk_i) then
+         if button = '1' then
+            counter <= counter + 1;
+         end if;
+      end if;
+   end process p_count;
+
+   gen_branch : if true generate
+      branch <= invert(main_led);
+   else generate
+      branch <= main_led;
+   end generate gen_branch;
+
+   pad_low   <= branch;
+   pad_high  <= main_led;
+
+   leds_o(0) <= '1' when counter <= x"3" else '0';
+   leds_o(3 downto 1) <= pad_high & pad_low & '1';
+end architecture synthesis;
+"""
+
+PINS = """# A comment with [get_ports {no_port}]
+set_property -dict {PACKAGE_PIN A1  IOSTANDARD LVCMOS33} [get_ports {clk_i}];
+set_property -dict {PACKAGE_PIN A2  IOSTANDARD LVCMOS33} [get_ports Button_i]
+set_property -dict {PACKAGE_PIN A3  IOSTANDARD LVCMOS33} [get_ports -quiet {sda_io}]
+set_property -dict {PACKAGE_PIN B0  IOSTANDARD LVCMOS33} [get_ports {leds_o[0]}]
+set_property -dict {PACKAGE_PIN B1  IOSTANDARD LVCMOS33} [get_ports "leds_o[1]"]
+set_property -dict {PACKAGE_PIN B2  IOSTANDARD LVCMOS33} [get_ports {leds_o[2]}]
+set_property -dict {PACKAGE_PIN B3  IOSTANDARD LVCMOS33} [get_ports {leds_o[3]}]
+set_property -dict {PACKAGE_PIN C1  IOSTANDARD LVCMOS33} [get_ports {spare_o}]
+"""
+
+COMMON = """create_clock -period 10.000 -name clk [get_ports {clk_i}]
+set_false_path -from [get_ports [list Button_i sda_io]]
+set_false_path -to [get_ports {leds_o[*] spare_o}]
+set_false_path -to [get_ports leds_o]
+"""
+
+R3, R4, R5, R6 = ("M2M/vhdl/top_mega65-r{0}.vhd".format(i) for i in (3, 4, 5, 6))
+FW, IN, CO = "M2M/vhdl/framework.vhd", "M2M/vhdl/inner.vhd", "CORE/vhdl/mega65.vhd"
+XDC = "M2M/MEGA65-R5.xdc"
+
+# (name, file, old text, new text, what the message contains)
+STATIC = (
+    ("input left out", R4, "         main_data_i   => main_data,\n", "", "CORE does not connect main_data_i"),
+    ("output left out", R5, ",\n         main_led_o    => main_led\n", "\n", "CORE does not connect main_led_o"),
+    ("port left out inside of the framework", FW, "         enable_i               => ready,\n", "", "does not connect enable_i"),
+    ("port that does not exist", R6, "main_led_o    =>", "main_lamp_o   =>", "connects main_lamp_o"),
+    ("output is open", R6, "main_led_o    => main_led", "main_led_o    => open", "nothing drives the signal main_led"),
+    ("constant instead of a signal", R3, "main_ready_i  => main_ready", "main_ready_i  => '1'", "nothing reads the signal main_ready"),
+    ("wrong board", R5, "G_BOARD       => \"MEGA65_R5\"\n      )\n      port map (\n         clk_i         => clk_i,\n         sda_io",
+     "G_BOARD       => \"MEGA65_R4\"\n      )\n      port map (\n         clk_i         => clk_i,\n         sda_io", "G_BOARD of i_framework"),
+    ("inout became out", R4, "sda_io        : inout", "sda_io        : out  ", "sda_io has the direction out"),
+    ("inout became out in the framework", FW, "sda_io        : inout", "sda_io        : out  ", "sda_io has the direction out"),
+    ("name without a direction", CO, "main_led_o    :", "main_led      :", "main_led has the direction out"),
+    ("output of the core without a driver", CO, "   main_led_o <= main_data_i(0);\n", "", "mega65.vhd: nothing drives the output main_led_o"),
+    ("output of the framework without a driver", FW, "   main_data_o <= data;\n", "", "nothing drives the output main_data_o"),
+    ("output of a top without a driver", R3, "   spare_o       : out   std_logic := '0'", "   spare_o       : out   std_logic", "nothing drives the output spare_o"),
+    ("input of the framework that nothing reads", FW, "src_in => main_ready_i", "src_in => '1'", "nothing reads the input main_ready_i"),
+    ("two drivers in a top", R5, "   pad_low   <= branch;", "   main_led  <= '0';\n   pad_low   <= branch;", "main_led has two drivers"),
+    ("two drivers through an alias", R5, "   pad_low   <= branch;", "   pads(0)   <= '0';\n   pad_low   <= branch;", "pads has two drivers"),
+    ("two drivers of a slice", R6, "leds_o(3 downto 1)", "leds_o(3 downto 0)", "leds_o has two drivers"),
+    ("two drivers in the core", CO, "   p_ready : process", "   main_ready_o <= '0';\n   p_ready : process", "main_ready_o has two drivers"),
+    ("two drivers, one is a component", R4, "   p_count : process", "   button <= '0';\n   p_count : process", "button has two drivers"),
+    ("pin used twice", XDC, "PACKAGE_PIN A2", "PACKAGE_PIN A1", "pin A1 belongs to"),
+    ("second pin for a port", XDC, "{leds_o[2]}", "{leds_o[3]}", "second pin for leds_o[3]"),
+    ("no pin", XDC, "{spare_o}", "{clk_i}", "no pin for spare_o"),
+    ("no I/O standard", XDC, "A2  IOSTANDARD LVCMOS33", "A2 ", "no I/O standard for Button_i"),
+    ("port name in the wrong case", XDC, "Button_i", "button_i", "has no port button_i"),
+    ("wrong name behind an option", XDC, "-quiet {sda_io}", "-quiet {scl_io}", "has no port scl_io"),
+    ("wrong name in a list", "M2M/common.xdc", "[list Button_i sda_io]", "[list Button_i sdb_io]", "has no port sdb_io"),
+    ("wrong name in quotes", XDC, "\"leds_o[1]\"", "\"led_o[1]\"", "has no port led_o[1]"),
+)
+WITH_GHDL = (
+    ("wrong width of a port", CO, "main_data_i   : in  std_logic_vector(7", "main_data_i   : in  std_logic_vector(6", "top_mega65-r3.vhd: GHDL"),
+    ("wrong type of a signal", R4, "signal main_ready  : std_logic", "signal main_ready  : bit", "top_mega65-r4.vhd: GHDL"),
+    ("wrong width of an assignment", R6, "leds_o(3 downto 1) <= pad_high & pad_low & '1'", "leds_o(3 downto 1) <= pad_high & pad_low", "top_mega65-r6.vhd: GHDL"),
+    ("wrong width inside of the framework", IN, "data_o   : out unsigned(7", "data_o   : out unsigned(8", "framework.vhd"),
+)
+
+
+def write_design(root):
+    files = {FW: FRAMEWORK, IN: INNER, CO: CORE, "M2M/common.xdc": COMMON, "CORE/CORE.xdc": "# empty\n"}
+    for board in "3456":
+        files["M2M/vhdl/top_mega65-r{0}.vhd".format(board)] = \
+            TOP.replace("mega65_r3", "mega65_r" + board).replace("MEGA65_R3", "MEGA65_R" + board)
+        files["M2M/MEGA65-R{0}.xdc".format(board)] = PINS
+    for name, text in files.items():
+        os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+        with open(os.path.join(root, name), "w") as f:
+            f.write(text)
+    return files
+
+
+def check(root, *options):
+    result = subprocess.run([sys.executable, os.path.join(HERE, "check.py"), "--root", root] + list(options),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    return result.returncode, result.stdout
+
+
+def main():
+    wanted = sys.argv[1] if len(sys.argv) > 1 else ""
+    failed = []
+    cases = [("the design without a mistake", None, None, None, None, True)]
+    cases += [case + (False,) for case in STATIC] + [case + (True,) for case in WITH_GHDL]
+    for name, path, old, new, message, ghdl in cases:
+        if wanted not in name:
+            continue
+        root = tempfile.mkdtemp(prefix="m2m-test-check.")
+        try:
+            files = write_design(root)
+            if path:
+                if files[path].count(old) != 1:
+                    failed.append(name)
+                    print("BAD  {0}: the text to change is there {1} times".format(name, files[path].count(old)))
+                    continue
+                with open(os.path.join(root, path), "w") as f:
+                    f.write(files[path].replace(old, new))
+            status, output = check(root, *([] if ghdl else ["--without-ghdl"]))
+        finally:
+            shutil.rmtree(root)
+        last = output.splitlines()[-1] if output else ""
+        good = (status == 0 and last == "RESULT: PASS") if message is None else (status == 1 and message in output)
+        print("{0} {1}: {2}".format("ok  " if good else "BAD ", name, last))
+        if not good:
+            failed.append(name)
+            print("     " + output.replace("\n", "\n     "))
+    print("RESULT: FAIL {0}".format(", ".join(failed)) if failed else "RESULT: PASS")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
