@@ -98,6 +98,8 @@ port (
    video_hs_o              : out std_logic;
    video_hblank_o          : out std_logic;
    video_vblank_o          : out std_logic;
+   video_fl_o              : out std_logic := '0';       -- only for an interlaced picture: '0' while the core sends the
+                                                         -- lines 0, 2, 4, ... and '1' while it sends 1, 3, 5, ...
 
    --------------------------------------------------------------------------------------------------------
    -- Core Clock Domain
@@ -337,6 +339,7 @@ begin
    main_rst_o  <= main_rst;
    video_clk_o <= main_clk;
    video_rst_o <= main_rst;
+   video_fl_o  <= '0';              -- the demo core sends a progressive picture
 
    ---------------------------------------------------------------------------------------------
    -- main_clk (MiSTer core's clock)

@@ -47,6 +47,7 @@ entity av_pipeline is
       video_hs_i              : in  std_logic;
       video_hblank_i          : in  std_logic;
       video_vblank_i          : in  std_logic;
+      video_fl_i              : in  std_logic := '0'; -- field of an interlaced picture
       audio_clk_i             : in  std_logic; -- 12.288 MHz
       audio_rst_i             : in  std_logic;
       audio_left_i            : in  std_logic_vector(15 downto 0);
@@ -603,6 +604,7 @@ begin
          video_vs_i               => video_crop_vs,
          video_hblank_i           => video_crop_hblank,
          video_vblank_i           => video_crop_vblank,
+         video_fl_i               => video_fl_i, -- goes around i_crop: the scaler looks at it once in a field, not in every pixel
          video_hdmax_o            => video_hdmax,
          video_vdmax_o            => video_vdmax,
          audio_clk_i              => audio_clk_i,

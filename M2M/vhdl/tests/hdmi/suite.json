@@ -22,5 +22,13 @@
     "needs": ["nvc"],
     "run": "python3 test_zoom_window.py",
     "timeout": 300
+  },
+  {
+    "name": "interlace",
+    "about": "The scaler weaves the two fields of an interlaced picture into one steady picture",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_interlace.py",
+    "timeout": 600
   }
 ]

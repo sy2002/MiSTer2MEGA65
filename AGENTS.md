@@ -209,7 +209,8 @@ Declared in `CORE/vhdl/mega65.vhd:21-219`. One generic `G_BOARD : string`
   ("core too fast / too slow" — the flicker-free feedback). Template ties outputs to `0`.
 - **Video clock domain** `mega65.vhd:88-98` — core provides everything: `video_clk_o`,
   `video_rst_o`, `video_ce_o`, `video_ce_ovl_o`, 8-bit `video_{red,green,blue}_o`,
-  `video_{vs,hs,hblank,vblank}_o`.
+  `video_{vs,hs,hblank,vblank}_o`, and `video_fl_o` with the field of an interlaced picture (`'0'` if
+  the picture is progressive).
 - **Core (main) clock domain** `mega65.vhd:104-162` — `clk_i` is the raw 100 MHz. Core
   provides `main_clk_o`/`main_rst_o` (its own 54 MHz + reset) **back to the framework**.
   Framework provides `main_reset_m2m_i` (hard), `main_reset_core_i` (soft), `main_pause_core_i`,

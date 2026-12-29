@@ -114,10 +114,9 @@ class Stage:
             for used in re.findall(r"\bentity\s+work\.(\w+)", blank_comments(text), re.I):
                 self.compile_entity(used.lower(), real, done)
         else:
-            # Before the first event some values are out of range. A real part does not mind, an
-            # empty one has to take them, too.
-            text = re.sub(r"(:\s*in\s+)natural(\s+range\s+\w+\s+to\s+\w+)?", r"\1integer",
-                          cut(text, entity), flags=re.I)
+            text = cut(text, entity)
+        # Before the first event some values are out of range. Hardware does not mind, a simulator stops.
+        text = re.sub(r"(:\s*in\s+)natural(\s+range\s+\w+\s+to\s+\w+)?", r"\1integer", text, flags=re.I)
         self.compile_text(entity + ".vhd", text)
 
     def compile_framework(self, real):
