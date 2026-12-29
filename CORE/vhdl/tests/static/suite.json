@@ -1,0 +1,8 @@
+{
+  "name": "core-vhdl",
+  "about": "All VHDL files of the core analyze, OPTM_GROUPS in config.vhd has OPTM_SIZE entries",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "python3 ../../../../M2M/tools/check_vhdl.py files.txt",
+  "timeout": 120
+}

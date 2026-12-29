@@ -1,0 +1,41 @@
+# All VHDL of the core is checked in seconds, without Vivado
+
+- Kind: tool
+- Area: build
+- Size: S
+
+## What you get
+
+A script that analyzes every VHDL file of your core in the right order with nvc or GHDL and elaborates `config.vhd`. It takes less than a second with nvc and about 5 seconds with GHDL. It finds wrong names, types and widths, forgotten inputs, and a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries. It does not count the lines of `OPTM_ITEMS`. Vivado needs minutes for the same answer.
+
+Use nvc if you can. With GHDL the check does not find a wrong width in an assignment, and it says so.
+
+## Who needs it
+
+Every core. Run it before each synthesis.
+
+## Does your core have it?
+
+```
+ls M2M/tools/check_vhdl.py CORE/vhdl/tests/static/files.txt
+```
+
+## Files
+
+- `M2M/tools/check_vhdl.py`
+- `CORE/vhdl/tests/static/files.txt` (the list of files) and `suite.json`
+- `M2M/vhdl/tests/stubs/` (stubs of the Xilinx libraries)
+
+## How to take it over
+
+Copy the files. Then write the list for your core into `files.txt`: first the packages, then the files of M2M that your core instantiates, then the files below `CORE/vhdl`, each one after the files that it uses. The script tells you which file of `CORE/vhdl` is missing in the list.
+
+Verilog modules are not in the list. An instance through a VHDL component needs no source. If a file instantiates a Verilog module with `entity work.<name>`, declare a component for it. In this case leave out the line `elaborate MEGA65_Core` and keep `elaborate config`.
+
+## Test
+
+`python3 M2M/tools/check_vhdl.py CORE/vhdl/tests/static/files.txt` needs Python 3 and nvc or GHDL. `--tool ghdl` or `--tool nvc` selects one of them.
+
+## Origin
+
+The Amiga 500 core (AExp), `CORE/sim/run_nvc_chain.sh` (sy2002), with the stubs of C64MEGA65.
