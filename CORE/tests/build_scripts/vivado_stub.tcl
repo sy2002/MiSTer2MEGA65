@@ -93,18 +93,18 @@ proc get_timing_paths {args} {
 
 proc get_runs {name} { return run:$name }
 
-proc get_objects {args} {
+proc get_objects {word args} {
     set name [lindex $args end]
     if {[lsearch $args -regexp] >= 0} {
         note search $name
         return [lsearch -all -inline -regexp $::objects "^(?:$name)\$"]
     }
-    note look $name
+    note $word $name
     if {![info exists ::found($name)]} { return {} }
     return [lrepeat $::found($name) $name]
 }
-foreach command {get_cells get_pins get_ports} {
-    interp alias {} $command {} get_objects
+foreach {command word} {get_cells look get_pins look get_ports port} {
+    interp alias {} $command {} get_objects $word
 }
 
 proc get_clocks {args} {

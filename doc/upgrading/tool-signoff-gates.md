@@ -33,7 +33,8 @@ No output means no. AExp and gbc4mega65 have a short list inside `CORE/build_bit
 
 - `CORE/signoff_gates.tcl`
 - `CORE/build_bitstream.tcl` and `CORE/build_all.sh`, which use it
-- `CORE/tests/build_scripts/`
+- `CORE/tests/build_scripts/` (the test, with `design_names.py`, which reads the names of all instances, registers and ports from the VHDL files)
+- `M2M/tools/cut_entity.py`, `M2M/tools/vhdl_reader.py` and `M2M/vhdl/tests/stubs/`, which `design_names.py` uses
 
 ## How to take it over
 
@@ -46,7 +47,9 @@ A gate that names a wrong object fails every build. So build one board first.
 
 ## Test
 
-`CORE/tests/build_scripts/test_build_tcl.py` compares the gates with the constraint files of all four boards and with the clock in `CORE/vhdl/clk.vhd`, removes one object after the other and expects one `GATE` line for it. It needs `tclsh` and no Vivado, and it takes a few seconds, so run it after each change of a clock.
+`CORE/tests/build_scripts/test_build_tcl.py` compares the gates with the constraint files of all four boards and with the clock in `CORE/vhdl/clk.vhd`, removes one object after the other and expects one `GATE` line for it. It also looks for every name of a constraint and of a gate in the VHDL files of the Vivado projects, at its place in the hierarchy. So a renamed instance or register shows up in seconds and not after a build. A gate may ask with `get_ports` whether a board has a pin: this name has to be a port of at least one board top. The test needs `tclsh` and no Vivado. Run it after each change of a clock and after each renaming.
+
+The test does not look into Verilog modules: a name behind one of them always counts as found.
 
 ## Origin
 

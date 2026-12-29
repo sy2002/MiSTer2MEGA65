@@ -510,7 +510,7 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | You changed | Suite | Time | What it does |
 | --- | --- | --- | --- |
 | `CORE/build_all.sh` | `build-all` | 9 seconds | runs the script with a program that only acts like Vivado, and compares every form of the summary |
-| `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, a clock, a constraint file | `build-tcl` | 3 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, and compares the gates with the constraint files and with `CORE/vhdl/clk.vhd` |
+| `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, a clock, a constraint file, the name of an instance or a register | `build-tcl` | 10 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, compares the gates with the constraint files and with `CORE/vhdl/clk.vhd`, and looks for every name of a constraint in the VHDL files |
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |
 | a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board |
 | a Verilog file, or a file list | `project-verilog` | less than a second, needs `iverilog` | reads every Verilog file of the projects |

@@ -5,12 +5,16 @@ The scripts run in a plain tclsh with stubs for the Vivado commands
 (vivado_stub.tcl). Every case describes a build in a few lines of Tcl and looks
 at the RESULT line, the exit status and the commands that were called.
 
-The design of these builds has exactly the clocks, cells and pins that the
+The design of these builds has exactly the clocks, cells, pins and ports that the
 constraint files name, main_clk has the period that the MMCM in clk.vhd makes,
 the two buffers of the scaler are in LUTRAM if ascal.vhd says so, and a word that
 crosses in cdc_stable.vhd has the bits that common.xdc finds. So the sign-off
 gates pass only if signoff_gates.tcl, the constraint files, clk.vhd, ascal.vhd,
 framework.vhd, cdc_stable.vhd and CORE_CLK_SPEED in globals.vhd agree.
+
+design_names.py reads the names of all instances, registers and ports from the
+VHDL files of the Vivado projects. Every name in a constraint file and in the
+gates has to be one of them.
 
 Run it without arguments. The last line is "RESULT: PASS" or "RESULT: FAIL ..".
 """
@@ -23,6 +27,8 @@ import tempfile
 from fnmatch import fnmatchcase
 from pathlib import Path
 from xml.etree import ElementTree
+
+import design_names
 
 HERE = Path(__file__).resolve().parent
 CORE = HERE.parent.parent
@@ -38,20 +44,26 @@ def check(case, what, ok, detail=""):
         print(f"  FAIL {what}" + (f"\n{detail}" if detail else ""))
 
 
-def object_names(text, kinds="cells|pins"):
-    """The names in all [get_cells ..] and [get_pins ..] of a constraint file.
-    Searches with -hierarchical, -of and so on name no single object."""
-    names = []
-    for start in re.finditer(rf"\[get_(?:{kinds})\s", text):
+def objects(text, commands="cells|pins"):
+    """(command, name, options) for each name in the [get_cells ..] and [get_pins ..]
+    of a constraint file. Searches that need Vivado are left out."""
+    result = []
+    for start in re.finditer(rf"\[get_({commands})\s", text):
         depth, end = 1, start.end()
         while depth:                            # up to the bracket that closes it
             depth += {"[": 1, "]": -1}.get(text[end], 0)
             end += 1
         words = re.sub(r"^\[list\s(.*)\]$", r"\1", text[start.end():end - 1].strip())
-        words = words.replace("{", " ").replace("}", " ").split()
-        if not any(w.startswith("-") for w in words if w not in ("-quiet", "-include_replicated")):
-            names += [w for w in words if not w.startswith("-")]
-    return names
+        words = re.sub(r'[{}"]', " ", words).split()
+        options = {w for w in words if w.startswith("-")} - {"-quiet", "-include_replicated"}
+        if options <= {"-hierarchical", "-regexp"}:
+            result += [(start.group(1), w, options) for w in words if not w.startswith("-")]
+    return result
+
+
+def object_names(text, commands="cells|pins"):
+    """The names of single objects, so without the searches."""
+    return [name for _, name, options in objects(text, commands) if not options]
 
 
 # What the gates have to look at, apart from the clocks
@@ -90,10 +102,12 @@ def main_clk_period():
     instance, output = object_names(line)[0].split("/")[-2:]
     vhdl = re.sub(r"--.*", "", (CORE / "vhdl" / "clk.vhd").read_text())
     settings = re.search(rf"\b{instance}\s*:[^;]*?generic\s+map\s*\((.*?)\)\s*port\s+map",
-                         vhdl, re.S | re.I).group(1)
+                         vhdl, re.S | re.I)
+    if not settings:
+        raise ValueError(f"clk.vhd has no clock generator {instance}, which CORE.xdc names")
 
     def setting(name):
-        return float(re.search(rf"\b{name}(?:_F)?\s*=>\s*([0-9.]+)", settings, re.I).group(1))
+        return float(re.search(rf"\b{name}(?:_F)?\s*=>\s*([0-9.]+)", settings.group(1), re.I).group(1))
     return (setting("CLKIN1_PERIOD") * setting("DIVCLK_DIVIDE") * setting(output + "_DIVIDE")
             / setting("CLKFBOUT_MULT"))
 
@@ -290,21 +304,49 @@ Slack ({'MET' if slack >= 0 else 'VIOLATED'}) :             {slack:.3f}ns  (requ
 GATED = "RESULT R6 SIGNOFF-FAILED WNS=0.312 WHS=0.036"
 
 
-def case_gates_match_sources(name, box):
-    """Every instance and register that a gate names is a word of the VHDL. This
-    finds a name that is gone from all sources, and not one that moved."""
-    box.run("build_bitstream.tcl", "R6")
-    words = set()
-    for folder in ("M2M/vhdl", "M2M/QNICE/vhdl", "CORE/vhdl"):
-        for path in (ROOT / folder).rglob("*.vhd*"):
-            text = path.read_text(encoding="latin-1")
-            words |= set(re.findall(r"\w+", re.sub(r"--.*", "", text).lower()))
-    paths = [c.split(None, 1)[1] for c in box.calls if c.startswith("look ")]
-    check(name, "the gates look something up", len(paths) > 5)
-    for path in paths:
-        for part in re.split(r"[/.]", path):
-            part = re.sub(r"(_reg)?(\[\*\])?$", "", part).lower()
-            check(name, f"{part} of {path} is in the VHDL sources", part in words)
+def case_names_match_sources(name, box):
+    """Every instance, register and pin that a constraint or a gate names is in the
+    design, at this place in the hierarchy."""
+    for board in BOARDS:
+        design_of_board = design_names.Names(board)
+        text = constraint_text(board)
+        wanted = objects(text)
+        check(name, f"{board}: the constraints name something", len(wanted) > 20)
+        for command, path, options in wanted:
+            check(name, f"{board}: the design has no {command} {path}, which a constraint names",
+                  design_of_board.is_known(path, "-regexp" in options, "-hierarchical" in options))
+
+        box.run("build_bitstream.tcl", board)
+        paths = [c.split(None, 1)[1] for c in box.calls if c.startswith("look ")]
+        check(name, f"{board}: the gates look something up", len(paths) > 5)
+        for path in paths:
+            check(name, f"{board}: the design has no {path}, which signoff_gates.tcl names",
+                  design_of_board.is_known(path))
+        for search in (c.split(None, 1)[1] for c in box.calls if c.startswith("search ")):
+            check(name, f"{board}: the design has nothing like {search}, which signoff_gates.tcl names",
+                  design_of_board.is_known(search, regexp=True))
+
+        clocks = constraints(board)[0]
+        for _, clock, _ in objects(text, "clocks"):
+            check(name, f"{board}: no constraint makes the clock {clock}", clock in clocks)
+
+
+def case_ports_of_the_gates(name, box):
+    """At least one board has each port that signoff_gates.tcl asks for. One board may
+    lack it: a gate can ask for a pin to find out whether the board has a chip."""
+    designs = {board: design_names.Names(board) for board in BOARDS}
+    some = next(port for port in designs["R6"].ports if not designs["R3"].has_port(port))
+    box.change("signoff_gates.tcl", r"^proc signoff_gates \{\} \{$",
+               f"proc signoff_gates {{}} {{\n    get_ports -quiet {some}\n    get_ports -quiet no_such_port")
+    wanted = set()
+    for board in BOARDS:
+        box.run("build_bitstream.tcl", board)
+        wanted |= {c.split(None, 1)[1] for c in box.calls if c.startswith("port ")}
+    check(name, f"the gates look for {some} and no_such_port", {some, "no_such_port"} <= wanted, box.out)
+    missing = {port for port in wanted if not any(d.has_port(port) for d in designs.values())}
+    check(name, "the test notices a port that no board has", "no_such_port" in missing)
+    missing -= {"no_such_port"}
+    check(name, f"no board has the ports {sorted(missing)}, which signoff_gates.tcl names", not missing)
 
 
 def case_gates_find_a_loss(name, box):
