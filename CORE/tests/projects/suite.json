@@ -1,0 +1,8 @@
+{
+  "name": "vivado-projects",
+  "about": "The Vivado projects of all boards list the same files, and nothing is missing in them",
+  "groups": ["gate"],
+  "needs": [],
+  "run": "python3 ../../../M2M/tools/check_xpr.py boards.txt",
+  "timeout": 60
+}
