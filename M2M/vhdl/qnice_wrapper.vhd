@@ -103,6 +103,7 @@ port (
    qnice_avm_readdata_i      : in  std_logic_vector(15 downto 0);
    qnice_avm_readdatavalid_i : in  std_logic;
    qnice_avm_waitrequest_i   : in  std_logic;
+   qnice_hr_rst_i            : in  std_logic;                     -- the HyperRAM is in reset, see qnice2hyperram.vhd
 
    qnice_pps_i               : in  std_logic;
    qnice_hdmi_clk_freq_i     : in  std_logic_vector(27 downto 0);
@@ -500,6 +501,7 @@ begin
          s_qnice_writedata_i   => qnice_ramrom_data_out_o,
          s_qnice_byteenable_i  => "11",
          s_qnice_readdata_o    => qnice_ramrom_data_in_hyperram,
+         m_avm_rst_i           => qnice_hr_rst_i,
          m_avm_write_o         => qnice_avm_write_o,
          m_avm_read_o          => qnice_avm_read_o,
          m_avm_address_o       => qnice_avm_address_o,

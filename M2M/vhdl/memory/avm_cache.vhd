@@ -44,16 +44,23 @@
 --      it reaches the end of the buffer. Such a client should set all byte
 --      enables when it reads. The cache returns the whole word in any case.
 --
---   3. A client that reads word by word slides the window with a word that then
---      leaves the buffer. If the client still shows the address of this word in
---      the next cycle, readdatavalid and waitrequest are both '1': here is your
---      answer, but no new request yet. (A client that already asks for the next
---      word is accepted in this cycle.) A client that works on the other clock
---      edge, like qnice2hyperram, sees this half a cycle after its request, takes
---      it for "not accepted" and sends the same read again. The data is correct,
---      but the word has just left the buffer, so a whole line is fetched again
---      and the read-ahead is wasted. Directly behind qnice2hyperram the cache
---      therefore causes more traffic than it saves.
+--   3. The client has to take waitrequest at the rising edge of clk_i. After a read
+--      that slides the window, a client that still shows the address of this read
+--      sees readdatavalid and waitrequest both at '1': here is your answer, but no
+--      new request yet. (A client that already asks for the next word is accepted in
+--      this cycle.) A client that works on the other clock edge and looks at
+--      waitrequest half a cycle later takes this for "not accepted" and sends the
+--      same read again. The word has just left the buffer, so a whole line is
+--      fetched again. And when waitrequest falls, such a client takes its request
+--      back before the cache has seen it, and waits forever for the data.
+--      qnice2hyperram works on the falling edge, but takes waitrequest at the
+--      rising edge. Even so, this cache does not belong between qnice2hyperram and
+--      its avm_fifo, because the reset button resets the HyperRAM and not QNICE. If
+--      this happens in the middle of a line, the cache waits for the rest of the
+--      line forever. It takes no other request meanwhile, so the watchdog of
+--      qnice2hyperram cannot help, and QNICE stands still. To reset the cache, too,
+--      is no way out: a line that still waits in the avm_fifo comes after the reset,
+--      and the cache takes it for the next line that it asks for.
 --
 -- Bus interfaces:
 --   s_* : Avalon-MM slave  (toward the client / upstream master)

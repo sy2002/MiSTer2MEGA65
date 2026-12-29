@@ -35,6 +35,11 @@ use work.avm_test_pkg.all;
 
 entity tb_qnice2hyperram is
    generic (
+      -- What happens at the QNICE side when the HyperRAM is in reset:
+      --    hold    the watchdog of the bridge stands still
+      --    none    nothing
+      --    flush   the QNICE end of avm_fifo is reset, too
+      G_CURE           : string   := "hold";
       G_TIMEOUT_CYCLES : natural  := 200;      -- watchdog of the bridge
       G_REAL           : boolean  := false;    -- see bridge_memory.vhd
       G_INIT_CLOCKS    : natural  := 60;       -- see bridge_memory.vhd
@@ -203,6 +208,8 @@ architecture simulation of tb_qnice2hyperram is
    signal hr_rst          : std_logic;
    signal hr_arst         : std_logic := '1';    -- the reset button, not synchronous to any clock
    signal qnice_hr_rst    : std_logic;           -- hr_rst in the clock domain of QNICE
+   signal bridge_hold     : std_logic;
+   signal fifo_rst        : std_logic;
 
    signal qnice_cs        : std_logic := '0';
    signal qnice_we        : std_logic := '0';
@@ -273,7 +280,7 @@ begin
          dest_arst => hr_rst
       ); -- hr_rst_inst
 
-   -- The bench needs to know when the reset is over
+   -- As in framework.vhd
    qnice_hr_rst_inst : xpm_cdc_single
       port map (
          src_clk  => hr_clk,
@@ -281,6 +288,12 @@ begin
          dest_clk => qnice_clk,
          dest_out => qnice_hr_rst
       ); -- qnice_hr_rst_inst
+
+   assert G_CURE = "hold" or G_CURE = "none" or G_CURE = "flush"
+      report "Unknown G_CURE" severity failure;
+
+   bridge_hold <= qnice_hr_rst when G_CURE = "hold" else '0';
+   fifo_rst    <= qnice_rst or qnice_hr_rst when G_CURE = "flush" else qnice_rst;
 
    b_readdata      <= X"DEAD" when surplus = '1' else q_readdata;
    b_readdatavalid <= q_readdatavalid or surplus;
@@ -299,6 +312,7 @@ begin
          s_qnice_writedata_i   => qnice_wdata,
          s_qnice_byteenable_i  => "11",
          s_qnice_readdata_o    => qnice_rdata,
+         m_avm_rst_i           => bridge_hold,
          m_avm_write_o         => q_write,
          m_avm_read_o          => q_read,
          m_avm_address_o       => q_address,
@@ -321,7 +335,7 @@ begin
       )
       port map (
          s_clk_i               => qnice_clk,
-         s_rst_i               => qnice_rst,
+         s_rst_i               => fifo_rst,
          s_avm_waitrequest_o   => q_waitrequest,
          s_avm_write_i         => q_write,
          s_avm_read_i          => q_read,

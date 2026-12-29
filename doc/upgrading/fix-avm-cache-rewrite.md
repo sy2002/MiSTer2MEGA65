@@ -11,7 +11,7 @@
 - A write burst over words that are in the buffer goes to the memory, but the buffer keeps the old words. Later reads return them.
 - A client may send its next read before the data of the last one has arrived. The cache then answers the second read too early: one of the answers gets lost, or they come in the wrong order.
 
-The new file also fetches no needless line after a read burst, drives all byte enables when it reads, checks its generics, has a generic for the width of the burst counter, and explains itself. Its header holds three rules about the FIFO behind the cache, about clients that use one byte lane only, and about `qnice2hyperram`.
+The new file also fetches no needless line after a read burst, drives all byte enables when it reads, checks its generics, has a generic for the width of the burst counter, and explains itself. Its header holds three rules about the FIFO behind the cache, about clients that use one byte lane only, and about clients that work on the other clock edge.
 
 ## Who needs it
 

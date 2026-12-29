@@ -360,6 +360,7 @@ signal qnice_avm_burstcount    : std_logic_vector( 7 downto 0);
 signal qnice_avm_readdata      : std_logic_vector(15 downto 0);
 signal qnice_avm_readdatavalid : std_logic;
 signal qnice_avm_waitrequest   : std_logic;
+signal qnice_hr_rst            : std_logic;
 
 signal qnice_pps               : std_logic;
 signal qnice_hdmi_clk_freq     : std_logic_vector(27 downto 0);
@@ -675,6 +676,7 @@ begin
       qnice_avm_readdata_i      => qnice_avm_readdata,
       qnice_avm_readdatavalid_i => qnice_avm_readdatavalid,
       qnice_avm_waitrequest_i   => qnice_avm_waitrequest,
+      qnice_hr_rst_i            => qnice_hr_rst,
       qnice_pps_i               => qnice_pps,
       qnice_hdmi_clk_freq_i     => qnice_hdmi_clk_freq,
       qnice_hr_count_long_i     => qnice_hr_count_long,
@@ -876,6 +878,8 @@ begin
       ); -- i_qnice2main_rtc
 
    -- Clock domain crossing: QNICE to HR
+   -- The QNICE side has only the reset of QNICE: the commands of QNICE that are still in the queue
+   -- survive a reset of the HyperRAM. qnice2hyperram.vhd relies on this.
    i_avm_fifo_qnice : entity work.avm_fifo
       generic map (
          G_WR_DEPTH     => 16,
@@ -908,6 +912,15 @@ begin
          m_avm_readdata_i      => hr_qnice_readdata,
          m_avm_readdatavalid_i => hr_qnice_readdatavalid
       ); -- i_avm_fifo_qnice
+
+   -- Clock domain crossing: HR to QNICE
+   i_hr_rst2qnice: xpm_cdc_single
+      port map (
+         src_clk  => hr_clk,
+         src_in   => hr_rst,
+         dest_clk => qnice_clk,
+         dest_out => qnice_hr_rst
+      ); -- i_hr_rst2qnice
 
    -- Clock domain crossing: HR to QNICE
    i_hr2qnice: entity work.cdc_stable

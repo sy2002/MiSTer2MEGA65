@@ -320,7 +320,7 @@ The cache makes five demands on what is around it. The header of the file explai
 2. Nobody else writes to its region. The cache cannot know that the memory has changed. The Amiga core has the case: the firmware loads a new disk image while the cache still holds words of the old one. The core resets the cache after each change of a disk, and only when no read and no write is on its way.
 3. The reader takes the high byte last. The line moves forward when the reader takes a word with the highest byte enable set, because a machine that reads bytes asks for each word twice, low byte first. A reader that only ever sets the low byte enable gets correct data, but no read-ahead. Let it set all byte enables when it reads; the cache returns the whole word in any case.
 4. `G_CACHE_SIZE` is an even number, because the line moves by half. The build stops otherwise.
-5. It does not belong behind `qnice2hyperram`, the bridge from QNICE to the HyperRAM. The bridge works on the falling edge of its clock and sends some reads twice when the cache is behind it. The data is right, but the cache then causes more traffic than it saves.
+5. It does not belong behind `qnice2hyperram`, the bridge from QNICE to the HyperRAM. A short press of the reset button resets the HyperRAM, but not QNICE. If it comes in the middle of a line, the cache waits forever for the rest of the line and takes no other request. The watchdog of the bridge cannot help then, and QNICE stands still.
 
 ### An arbiter of your own
 
