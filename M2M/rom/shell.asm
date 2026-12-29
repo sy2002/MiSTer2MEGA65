@@ -351,7 +351,8 @@ _HM_SDCHANGED   MOVE    LOG_STR_SD, R8
                 MOVE    HANDLE_DEV, R8          ; reset device handle
                 MOVE    0, @R8
                 RSUB    FB_RE_INIT, 1           ; reset file browser
-                MOVE    0, @R0                  ; reset SD_CHANGED
+                MOVE    SD_CHANGED, R0          ; reset SD_CHANGED: not every
+                MOVE    0, @R0                  ; path to this line sets R0
                 RBRA    _HM_SDUNMOUNTED, 1      ; re-mount, re-browse files
 
                 ; Cancelled via Run/Stop

@@ -165,7 +165,10 @@ class Shell:
 
 def sessions():
     s = Shell()
-    s.session("the first image", DRIVE, 0, CARD, pick("GAME.D64"), loaded(2))
+    # Behind the first browser in here, R0 has never been set. END has a guard
+    # word that notices when somebody writes to the address in it.
+    s.session("the SD card changes in the very first file browser", DRIVE, 0, CARD, CHANGED, CARD, CANCEL)
+    s.session("the first image", DRIVE, 0, pick("GAME.D64"), loaded(2))
     s.session("a name that just fits", DRIVE, 1, pick("0123456789"), loaded(1))
     s.session("a name that is too long", DRIVE, 2, pick("A long name of a disk.D64"), loaded())
     s.session("another image for a mounted drive", DRIVE, 2, pick("Other.D64"), loaded())
