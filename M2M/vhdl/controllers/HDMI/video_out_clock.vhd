@@ -23,7 +23,11 @@
 -- multiplexer, but since the latter is stateful, the switch-over has to be timed
 -- carefully, so that the active clock is always valid.
 
--- To generate the entries in these tables:
+-- To generate the entries in these tables, use M2M/tools/mmcm_tables.py: "find" looks for the
+-- settings that come closest to a pixel clock, "gen" prints the table, and "check" compares all
+-- tables of this file with the parameters in the comments above them.
+--
+-- The way without the tool, which made the tables that are here:
 -- 1. Download the MMCM and PLL Dynamic Reconfiguration Application Note (XAPP888)
 --    reference files.
 -- 2. Use the Vivado Clock Wizard to generate the values of CLKFBOUT_MULT_F,
@@ -54,9 +58,12 @@ entity video_out_clock is
           -- 010 =  74.250 MHz. E.g. 1280x720 @ 60.00 Hz
           -- 011 = 148.500 MHz.
           -- 100 =  25.175 MHz. E.g.  640x480 @ 59.94 Hz
+          --         25.175 MHz nominal, 25.1786 MHz actual
           -- 101 =  27.027 MHz. E.g.  720x480 @ 60.00 Hz
+          --         27.027 MHz nominal, 27.0313 MHz actual
           -- 110 =  74.176 MHz. E.g. 1280x720 @ 59.94 Hz
-          -- 111 = undefined
+          --         74.176 MHz nominal, 74.1667 MHz actual
+          -- 111 =  40.000 MHz. E.g.  800x600 @ 60.32 Hz
     rsto    : out   std_logic;                    -- output clock synchronous reset
     clko    : out   std_logic;                    -- pixel clock
     clko_x5 : out   std_logic                     -- serialiser clock (5x pixel clock)
@@ -165,7 +172,7 @@ begin
           -- DIVCLK_DIVIDE     = 5
           -- CLKOUT0_DIVIDE_F  = 7.000
           -- CLKOUT1_DIVIDE    = 35
-          -- Actual frequency  = 74.250 MHz
+          -- Actual frequency  = 27.000 MHz
           when x"20" => data := x"06" & x"1145" & x"1000";  -- CLKOUT5 Register 1
           when x"21" => data := x"07" & x"0000" & x"8000";  -- CLKOUT5 Register 2
           when x"22" => data := x"08" & x"10C4" & x"1000";  -- CLKOUT0 Register 1

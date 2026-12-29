@@ -1,5 +1,13 @@
 [
   {
+    "name": "hdmi-audio-clock",
+    "about": "The display gets the right audio clock in every HDMI mode",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_audio_clock.py",
+    "timeout": 300
+  },
+  {
     "name": "hdmi-modes",
     "about": "Clock, timing, picture rectangle and menu position of every HDMI mode",
     "groups": ["gate"],

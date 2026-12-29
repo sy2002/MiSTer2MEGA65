@@ -35,13 +35,15 @@ import mmcm_tables  # noqa: E402
 
 # mode: (shape of the display, frames per second)
 MODES = {
-    "c_video_hdmi_16_9_50":  ((16, 9), 50),
-    "c_video_hdmi_16_9_60":  ((16, 9), 60),
-    "c_video_hdmi_4_3_50":   ((4, 3), 50),
-    "c_video_hdmi_5_4_50":   ((5, 4), 50),
-    "c_video_hdmi_640_60":   ((4, 3), 60),
-    "c_video_hdmi_720_5994": ((4, 3), 59.94),
-    "c_video_svga_800_60":   ((4, 3), 60.32),
+    "c_video_hdmi_16_9_50":   ((16, 9), 50),
+    "c_video_hdmi_16_9_60":   ((16, 9), 60),
+    "c_video_hdmi_4_3_50":    ((4, 3), 50),
+    "c_video_hdmi_5_4_50":    ((5, 4), 50),
+    "c_video_hdmi_640_60":    ((4, 3), 60),
+    "c_video_hdmi_720_5994":  ((4, 3), 59.94),
+    "c_video_svga_800_60":    ((4, 3), 60.32),
+    "c_video_hdmi_16_9_5994": ((16, 9), 59.94),
+    "c_video_hdmi_5_4_5994":  ((5, 4), 59.94),
 }
 
 # name of the list: (HDMI_VIEW, wanted shape of the normal view, of the zoomed-in view, its sizes)
@@ -106,10 +108,12 @@ def check(line, view, pixel_clocks, errors):
     clock = pixel_clocks[int(fields["sel"], 2)]
     if not near(clock / (h[3] * v[3]), rate, 0.02):
         errors.append("%s: %.3f frames per second, wanted %s" % (mode, clock / (h[3] * v[3]), rate))
-    # The display calculates the audio clock from CTS: 128 * 48000 Hz = pixel clock * N / CTS
-    audio = clock * int(fields["n"]) / int(fields["cts"]) / 128
-    if not near(audio, 48000, 0.5):
-        errors.append("%s: audio at %.1f Hz" % (mode, audio))
+    # The display calculates the audio clock from CTS: 128 * 48000 Hz = pixel clock * N / CTS. The
+    # audio clock stands still in this bench, so this is CTS without the fraction, see
+    # test_audio_clock.py.
+    rest = clock * int(fields["n"]) / (128 * 48000) - int(fields["cts"])
+    if not 0 <= rest < 1:
+        errors.append("%s: CTS is %s, wanted %.3f, rounded down" % (mode, fields["cts"], rest + int(fields["cts"])))
     if not (h[0] < h[1] < h[2] < h[3] and v[0] < v[1] < v[2] < v[3]):
         errors.append("%s: the sync pulse is not in the blanking" % mode)
     _, normal, zoomed, sizes = VIEWS[view]

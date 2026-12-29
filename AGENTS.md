@@ -302,8 +302,9 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
   tables are elaboration-time constants. The default `C_HDMI_VIEW_LEGACY` is a 4:3 picture in every
   mode; when all slots are full-size, the selector CDC and mux are omitted at elaboration.
   HDMI PCM is fixed at 48 kHz.
-- **7 HDMI output modes** (`video_modes_pkg.vhd`, table `C_VIDEO_MODES`): `720p@50` (default,
-  16:9), `720p@60`, `576p@50` (4:3), `576p@50` (5:4), `640×480@60`, `720×480@59.94`, `800×600@60`.
+- **9 HDMI output modes** (`video_modes_pkg.vhd`, table `C_VIDEO_MODES`): `720p@50` (default,
+  16:9), `720p@60`, `720p@59.94`, `576p@50` (4:3), `576p@50` (5:4), `480p@59.94` (4:3), `480p@59.94`
+  (5:4), `640×480@60`, `800×600@60`.
   To add a mode, add a name to `video_mode_type` and a row to the table; everything else follows
   from the row. `M2M/vhdl/tests/hdmi/test_modes.py` checks what comes out.
   The core selects one via `qnice_video_mode_o`. Analog VGA is **not** one of these — it emits the

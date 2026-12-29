@@ -138,6 +138,8 @@ architecture synthesis of digital_pipeline is
    signal audio_pcm_cts             : std_logic_vector(19 downto 0); -- HDMI ACR CTS value
    signal audio_pcm_audio_counter   : integer := 0;
    signal audio_pcm_acr_counter     : integer range 0 to AUDIO_PCM_ACR_CNT_RANGE := 0;
+   signal audio_cts_acc             : natural range 0 to 255 := 0;   -- CTS accumulator in units of 1/CTS_FRAC_D kHz
+   signal audio_cts_inc             : natural range 0 to 1 := 0;     -- 1: this packet carries CLK_KHZ + 1
 
    signal vs_hsync               : std_logic;
    signal vs_vsync               : std_logic;
@@ -265,10 +267,27 @@ begin
 
    -- N and CTS values for HDMI Audio Clock Regeneration.
    -- depends on pixel clock and audio sample rate
+   -- With N = 6144 at 48 kHz, CTS is the pixel clock in kHz: CLK_KHZ, plus 1 in the fraction
+   -- CTS_FRAC_N / CTS_FRAC_D of the packets (see p_pcm_acr).
    audio_pcm_n   <= std_logic_vector(to_unsigned((HDMI_PCM_SAMPLING * 128) / 1000, audio_pcm_n'length)); -- 6144 is correct according to HDMI spec.
-   audio_pcm_cts <= std_logic_vector(to_unsigned(hdmi_video_mode.CLK_KHZ, audio_pcm_cts'length));
+   audio_pcm_cts <= std_logic_vector(to_unsigned(hdmi_video_mode.CLK_KHZ + audio_cts_inc, audio_pcm_cts'length));
+
+   -- The CTS accumulator of p_pcm_acr holds values below CTS_FRAC_D
+   gen_assert_cts_frac : for i in 0 to C_VIDEO_MODES'high generate
+      assert C_VIDEO_MODES(i).TIMING.CTS_FRAC_N >= 0 and
+             C_VIDEO_MODES(i).TIMING.CTS_FRAC_N < C_VIDEO_MODES(i).TIMING.CTS_FRAC_D and
+             C_VIDEO_MODES(i).TIMING.CTS_FRAC_D <= 256
+         report "digital_pipeline: CTS_FRAC_N and CTS_FRAC_D of a video mode are out of range"
+         severity failure;
+   end generate gen_assert_cts_frac;
 
    -- ACR packet rate should be 128fs/N = 1kHz
+   -- A pixel clock is not always a whole number of kHz. The display makes its audio clock from CTS, and
+   -- with a rounded CTS it plays a little too fast or too slow, and every few seconds a sample is lost or
+   -- heard twice. So the accumulator audio_cts_acc lets CTS_FRAC_N of every CTS_FRAC_D packets carry
+   -- CLK_KHZ + 1, which is exact on average. It steps half a packet period before the strobe, so CTS is
+   -- stable when vga_to_hdmi takes it. CTS_FRAC_N and CTS_FRAC_D come from the HDMI clock domain, but they
+   -- change only with the mode, and a value that is out of range after such a change is cleared.
    p_pcm_acr : process (audio_clk_i)
    begin
       if rising_edge(audio_clk_i) then
@@ -281,6 +300,22 @@ begin
                audio_pcm_acr <= '1';
                audio_pcm_acr_counter <= 0;
             end if;
+
+            -- CTS of the next packet
+            if audio_pcm_acr_counter = AUDIO_PCM_ACR_CNT_RANGE / 2 - 1 then
+               if audio_cts_acc + hdmi_video_mode.CTS_FRAC_N >= hdmi_video_mode.CTS_FRAC_D then
+                  audio_cts_acc <= audio_cts_acc + hdmi_video_mode.CTS_FRAC_N - hdmi_video_mode.CTS_FRAC_D;
+                  audio_cts_inc <= 1;
+               else
+                  audio_cts_acc <= audio_cts_acc + hdmi_video_mode.CTS_FRAC_N;
+                  audio_cts_inc <= 0;
+               end if;
+            end if;
+         end if;
+
+         if hdmi_video_mode.CTS_FRAC_N = 0 or audio_cts_acc >= hdmi_video_mode.CTS_FRAC_D then
+            audio_cts_acc <= 0;
+            audio_cts_inc <= 0;
          end if;
       end if;
    end process p_pcm_acr;
