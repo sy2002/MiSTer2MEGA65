@@ -55,7 +55,7 @@ av_pipeline.vhd       generic, port, signal             G_VGA_ADJUST, qnice_vga_
                       port map of i_analog_pipeline     video_pos_*, video_edge_*, and video_fl_i => video_fl_i
 ```
 
-The values belong to the clock of QNICE, and `analog_pipeline.vhd` needs them in the clock of the picture. So do not leave out the block `gen_vga_adjust` with its `xpm_cdc_array_single`: a core without it builds, but the values can arrive damaged. The two entities have no default for the generic and for the new inputs, so that a forgotten line of a map stops the build.
+The values belong to the clock of QNICE, and `analog_pipeline.vhd` needs them in the clock of the picture. So do not leave out the block `gen_vga_adjust` with its `xpm_cdc_array_single`: a core without it builds, but the values can arrive damaged. The new inputs of `framework.vhd`, `av_pipeline.vhd` and `analog_pipeline.vhd` and the generic `G_VGA_ADJUST` have no default, so a forgotten line of a map stops the build.
 
 3. In `analog_pipeline.vhd` take these places, in the order of the picture:
    - `gen_overscan` and `gen_no_overscan` in front of `i_video_mixer`. The overscan makes a new blanking. The block also has the process `p_pixel_length` and the signal `core_delay`: the scandoubler shows the picture a little later than HSYNC, and the overscan has to leave room for it.

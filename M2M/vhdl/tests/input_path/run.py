@@ -98,6 +98,7 @@ def complete_port_map(text, ports):
         if direction == "in" and not initialized:
             value = "'0'" if re.match(r"std_logic$", kind) else \
                     "(others => '0')" if "(" in kind else \
+                    "C_VGA_ADJUST_OFF" if kind == "vga_adjust_t" else \
                     "0" if kind.startswith("integer") else kind + "'left"
         lines.append("{0} => {1}".format(port, value))
     return text.replace("@OTHER_PORTS@", ",\n         ".join(lines))

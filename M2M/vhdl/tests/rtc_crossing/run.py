@@ -76,6 +76,7 @@ def other_ports(ports, named):
             if port.direction == "in" and not port.initialized:
                 value = "'0'" if port.type.lower() == "std_logic" else \
                         "(others => '0')" if "(" in port.type else \
+                        "C_VGA_ADJUST_OFF" if port.type.lower() == "vga_adjust_t" else \
                         "0" if port.type.lower().startswith(("integer", "natural")) else port.type + "'left"
             lines.append("{0} => {1}".format(port.name, value))
     return ",\n         ".join(lines)
