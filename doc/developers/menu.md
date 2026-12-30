@@ -630,7 +630,7 @@ A new page needs four steps, all in `config.vhd`. For a page of the demo core th
 ```vhdl
 -- 1. the text
 constant HELP_3 : string :=
-   "\n Help Screens\n\n" &
+   "\n Help Screens ===================== 3 of 3\n\n" &
    -- ...
    " 1 menu item per topic.\n\n\n\n" &
    -- ...
@@ -652,7 +652,7 @@ Rules for the text:
 - `\n` is written as in the menu, with a small `n`, and counts as two characters. A page can have 4,094 characters.
 - The Shell does not wrap lines. A page fills the whole screen, so a line has room for `VGA_DX / 16 - 2` characters, 43 in the demo core and 30 in the Game Boy core.
   <!-- RECHECK E -->
-- The first line that contains `==` is the title of the page and gets the color of the headlines.
+- The first line that contains two equals signs in a row is the title of the page. The Shell shows this line in the color of the headlines, also on the welcome screen. The demo core fills its titles up with these signs and writes the number of the page behind them, as in the example above. Do not underline a headline with a line of equals signs: that line would be the title.
 - Write the version of the core into a page with the constant `CORE_VERSION`, not as a fixed text. Otherwise one of the two is wrong some day.
 
 `WELCOME_AT_RESET` says whether the welcome screen comes back after a long press of the reset button, which restarts the Shell, or only when the MEGA65 is switched on.
@@ -787,6 +787,7 @@ Run the menu checker first. Then run the suites that fit your change, from the r
 | `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start help-menu optm-deps optm-live shortcuts`, then `sim-menu` |
 | `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits drive-lines rosm-save shortcuts`, then `sim-menu sim-settings` |
 | `M2M/rom/shortcuts.asm`, or `HANDLE_HELP` in `M2M/rom/whs.asm` | `python3 run_tests.py shortcuts main-loop`, then `sim-shortcuts` |
+| `WHS_SHOW_PAGES` or `_WHS_TITLE` in `M2M/rom/whs.asm`, which show a page and color its title | `python3 run_tests.py help-titles` |
 | the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys. The same holds for `sim-shortcuts` |
 | `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits` |
 | `M2M$FORCE_MENU` in `M2M/rom/tools.asm` | `python3 run_tests.py help-menu` |
