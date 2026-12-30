@@ -8,7 +8,7 @@
 
 The firmware ROM has 28,672 words, and QNICE needs a full 16-bit word for each character of a message. In the template the messages took 32 percent of the firmware.
 
-Now they are in a string ROM of 16,384 characters. The firmware of the template shrinks from 26,329 to 17,932 words, and the user sees no difference. The build says how full both are:
+With this change they are in a string ROM of 16,384 characters. The change alone makes the firmware of the template smaller, from 26,329 to 17,932 words, and the user sees no difference. The build says how full both ROMs are, for example:
 
 ```
 String ROM: 8775/16384 characters in 182 strings.
@@ -57,7 +57,7 @@ The strings between the two comment lines do not become a part of the firmware R
 
 A handle that reaches other code, for example `strlen`, `strcpy` or `M2M$RPL_S`, assembles without an error and prints garbage on the machine. The suite `strrom` looks at every use of every handle.
 
-1. Take `fix-rom-ceiling-guard.md` first if you do not have it. Then take the files and the changes above. In `qnice_wrapper.vhd` these are the device id, the two constants, the three signals, the line `when C_DEV_STRROM` and the instance `i_strrom`. Your core needs `ROM_FILE_HEX` in `dualport_2clk_ram`; every core that is based on V2.0.0 or newer has it.
+1. Take `fix-rom-ceiling-guard.md` in the same step if you do not have it, and make one commit of both: the two cards share the end of `make_rom.sh`. Take the files and the changes above. In `qnice_wrapper.vhd` these are the device id, the two constants, the three signals, the line `when C_DEV_STRROM` and the instance `i_strrom`. Your core needs `ROM_FILE_HEX` in `dualport_2clk_ram`; every core that is based on V2.0.0 or newer has it.
 2. If you do not have the `make_rom.sh` of the template, keep the parts of yours that generate files and take everything from the comment "Assemble and generate various output files" on, and also the line `export LC_ALL=C` from the top of the script. Without it, the `awk` in this part stops at a letter in Latin-1 in the firmware sources, with a misleading message about `END_OF_ROM`. The script reads the size of the string ROM from `C_STRROM_ADDR_WIDTH`, so that line has to stay on one line.
 3. Build. The Vivado projects do not change: `synth_pre.tcl` calls `make_rom.sh`, which writes `CORE/m2m-rom/m2m-strings.rom`, and `.gitignore` ignores `CORE/m2m-rom/*.rom`. If you list the files one by one in your `.gitignore`, add this one, and also `m2m-strings.lis` and `m2m-strings.out`.
 4. If the files of your Shell have messages that the ones of the template do not have, put them between the two comment lines as well.
@@ -77,6 +77,13 @@ A firmware for RAM (without `RELEASE`) and the test programs do not use the stri
 - `strrom` compares every string with a firmware that keeps the strings in place, and checks the uses of the handles.
 - `strrom-tool` gives `asm_strrom.sh` many small programs, good ones and broken ones.
 - `strrom-sim` runs the real CPU with the real `qnice_wrapper.vhd` in GHDL and prints strings from all four 4k windows.
+- `make-rom` checks the complete `make_rom.sh` of the template, so it needs `fix-qasm-bootstrap.md` and `fix-rom-ceiling-guard.md`.
+
+Three functions of `make-rom` test other cards. Without such a card the suite says FAIL, although this change is right. Then remove the call of this function from `run` in `make_rom_test.py`:
+
+- `ram_test` needs the constant `RMB_FILES` of `feature-remember-files.md` in `config.vhd` (0 is enough).
+- `names_test` needs `tool-osm-const-export.md` and `feature-settings-flags.md`.
+- `filters_test` needs `feature-filter-rom-device.md`.
 
 ## Origin
 
