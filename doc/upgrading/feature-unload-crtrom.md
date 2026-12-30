@@ -33,7 +33,10 @@ If it finds nothing, you do not have it.
 
 ## How to take it over
 
-1. Take the pieces of the firmware and the empty callback. Read the next section before you build: **the order of a load has changed**, and a core that writes back through the file handle of a ROM line can lose data.
+1. Take the pieces of the firmware and the empty callback. Read the next section before you build: **the order of a load has changed**, and a core that writes back through the file handle of a ROM line can lose data. Some lines in these pieces belong to other cards. Leave them out as long as your core does not have the card, otherwise the firmware does not assemble:
+   - behind `_HM_UNLOADED` the line `RSUB _HM_FORGET, 1`: `feature-remember-files.md`
+   - behind it the three lines that ask for `OPTM_DIRECT`: `feature-keyboard-shortcuts.md`
+   - behind `_LI_FOPEN_OK` the two lines with `LOAD_IMAGE_TYPE`: `fix-image-type.md`
 2. Teach your device that the status "idle" (`CRTROM_CSR_ST_IDLE`) means "nothing is loaded". In the C64 core, `sw_cartridge_csr.vhd` and `crt_parser.vhd` do this. The other states, "loading" and "error", leave the cartridge as it is in the C64 core. The floppy device of the Amiga core drops its disk when it sees "loading".
 3. Write `UNLOAD_CRTROM`: call `CRTROM_M_UNLD` and return with Carry set. The C64 core has an example with a reset around it. If the unload resets the machine, look at the drives first, as the example does: a drive loses its unsaved data in a reset. Call `VD_ANY_DIRTY` for this, see step 4 of `fix-load-wait.md`.
 4. If your `OSM_SEL_PRE` or `OSM_SEL_POST` does something when a cartridge is loaded, check whether the key in `R10` is Space.
@@ -64,6 +67,11 @@ The template cannot keep the old order for everybody: "loading" is the very sign
 ## Test
 
 `python3 run_tests.py crt-unload mounting load-image`
+
+`crt-unload` needs only this card. The other two test the complete way of a mount and of a load. In a core without the other cards they do not assemble, or they say FAIL although your change is right:
+
+- `mounting`: `fix-rom-string-sharing.md`, `fix-sdchange-r0.md`, `fix-mount-reject.md`, `feature-keyboard-shortcuts.md`, `feature-next-disk.md`, and the question at `_HM_MOUNTED` of `fix-load-wait.md`.
+- `load-image`: `fix-image-type.md` and `fix-mount-reject.md`.
 
 ## Origin
 
