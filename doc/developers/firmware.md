@@ -272,7 +272,7 @@ The Shell does not know which machine it serves. Everything that is special abou
 | `UNLOAD_CRTROM` | Space on the line of a loaded ROM or cartridge | `R8` number of the ROM | carry flag 1 if you handled it |
 | `CUSTOM_MSG` | when the Shell needs a text that fits your machine | `R8` situation, `R9` context | `R8` 0, or a message |
 | `SC_KEY` | F9 to F14 while the menu is closed | `R8` 0 for F9 to 5 for F14 | carry flag 1 to repeat while the key is held |
-| `RMB_SLOT` | whenever it works with a file that the core remembers over a restart, see [the on-screen menu](menu.md) | `R8` number of the slot | `R8` 0 for a virtual drive, 1 for a ROM or cartridge; `R9` its number; `R10` the menu line of its switch; `R11` 1 if the device is there now; `R12` 1, 2 or 3: when its turn comes at the start |
+| `RMB_SLOT` | whenever it works with a file that the core remembers over a restart, see [the on-screen menu](menu.md#files-that-the-core-remembers) | `R8` number of the slot | `R8` 0 for a virtual drive, 1 for a ROM or cartridge; `R9` its number; `R10` the menu line of its switch; `R11` 1 if the device is there now; `R12` 1, 2 or 3: when its turn comes at the start |
 | `RMB_SLOT_TEXT` | when such a file cannot be mounted or loaded again | `R8` number of the slot; `R9` which text: 0 the title of the window, 1 the words for the file and for what the core does with it (`disk image and\n mounts`), 2 why `PREP_LOAD_IMAGE` refused it | none. Print the text with `SCR$PRINTSTR` |
 
 "Context" is one of two constants of `sysdef.asm`: `CTX_MOUNT_DISKIMG` while the user looks for a disk image, `CTX_LOAD_ROM` while he looks for a ROM or a cartridge. The *menu group* is the number that a menu line has in `OPTM_GROUPS` of `config.vhd`. A *message* is the address of a string. The label of a text in [the string ROM](#the-string-rom) is such an address, too.
@@ -381,6 +381,9 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `VD_NEXT_DISK` | `R8` drive; returns `R8` 0 and `R9` the file name, or `R8` the reason why not | mounts the next disk image of the folder. Run it with `SC$SESSION`, see [Drives and loading](drives.md#next-disk-the-image-that-follows-with-one-key) |
 | `SC$TOAST`, `SC$TOAST2` | `R8`, `R9` texts | shows one line for a second while the machine runs |
 | `SC$SAVE_LATER` | | saves the settings about three seconds after the last change |
+| `RMB$SWITCH` | `R8` slot, `R9` 1 for on, 0 for off | call it in `OSM_SEL_POST` when the user has used the switch of a [remembered file](menu.md#files-that-the-core-remembers) |
+| `WARN$CONFIRM` | `R8` text, `R9` number of a flag, `R10` 1 if the setting resets the machine; returns the carry flag | shows a [warning window](menu.md#warning-windows). Call it in `OSM_SEL_PRE`. The carry flag is 1 if the user has left the window |
+| `VD_ANY_DIRTY` | returns the carry flag | 1 while a virtual drive holds unsaved data. Call `HANDLE_IO` right before, so that a block counts that a drive has handed in |
 | `LOG_STR`, `SYSCALL(puts, 1)`, `SYSCALL(puthex, 1)` | `R8` text or number | write to the serial port |
 | `SAVE_DEVSEL`, `RESTORE_DEVSEL` | `R8` address of two words | keep and restore the device selection |
 | `FATAL` | `R8` message, `R9` error code | shows the message and stops. It never returns |

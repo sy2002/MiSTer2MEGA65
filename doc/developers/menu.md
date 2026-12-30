@@ -604,14 +604,77 @@ The default settings are the lines with `OPTM_G_STDSEL`. All flags are off then.
 
 ### When the Shell saves it
 
-The Shell saves when the user closes the menu, and only if a setting is different from the moment when the menu was opened. Two things can stop it:
+The Shell saves when the user closes the menu, and only if a setting is different from the moment when the menu was opened, or if a [remembered file](#files-that-the-core-remembers) has changed. Two things can stop it:
 
-- **A virtual drive has data that is not on the SD card yet.** The settings and the drive would use the same buffer. The console says `New settings cannot be saved because the core is currently saving to a disk image.` The Shell does not try again by itself. The change gets into the file together with the next one.
+- **A virtual drive has data that is not on the SD card yet.** The settings and the drive would use the same buffer. The console says `New settings cannot be saved because the core is currently saving to a disk image.` For a changed setting the Shell does not try again by itself, and the change gets into the file together with the next one. For a changed path of a remembered file it tries again every three seconds until the drive is done, and then it saves the settings as well.
 - **The other SD card slot has become active.** The MEGA65 has a slot in the bottom tray and one at the back, and the Shell works with one of them at a time. The settings file is on the card that was active at the start, and on another card the Shell must not write to the same place. The active slot changes when somebody puts a card into the slot at the back or takes it out, and when the user chooses the other slot in the file browser with F1 or F3. From then on the Shell saves nothing until the next start, also when the first slot is active again. The console says `Reason: SD card changed.`
 
 The Shell watches the slot and not the card. It does not notice when the card in the bottom tray is exchanged for another one, and then it can write the settings to the old place on the new card and damage a file there. So do not exchange this card while the core runs.
 
-Lines that mount a drive or load a file are always written as 0. Otherwise the menu would show a disk at the next start that is not there.
+Lines that mount a drive or load a file are always written as 0. Otherwise the menu would show a disk at the next start that is not there. A disk that is to come back has its path in the third part of the file, as the next section shows.
+
+## Files that the core remembers
+
+On a real machine a disk stays in its drive until somebody takes it out. The core can do the same with the files that the user has picked in the menu: disk images, cartridges and ROMs. When the core starts again, the Shell mounts and loads them once more. The user decides about each of them with a switch in the menu. In the demo core this is "Remember Drive X".
+
+Each file that can be remembered has a *slot*: a virtual drive, or a menu line that loads a file. The slot holds the complete path of the file, for example `/m2m/games/disk1.d64`, and the path is saved in the [settings file](#the-settings-file). Without a settings file on the SD card nothing is remembered.
+
+### Giving the user such a switch
+
+The machinery is in `M2M/rom/remember.asm`. Your core says what its slots are, in these places:
+
+1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. With 0 the firmware contains nothing of all this. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256.
+2. **Each slot gets a switch,** a normal line with `OPTM_G_SINGLESEL` and a group number of its own, and a constant `C_MENU_*` in `mega65.vhd`. Only the firmware uses its number.
+3. **The callback `RMB_SLOT`** in `CORE/m2m-rom/remembered_files.asm` describes a slot. It gets the number of the slot in `R8`, counted from 0. The demo core has only one, so it does not look at the number. Here is its code, with the meaning of each register that it returns:
+
+```
+RMB_SLOT        XOR     R8, R8                  ; R8:  0 = virtual drive, 1 = cartridge or ROM
+                XOR     R9, R9                  ; R9:  number of the drive, or of the cartridge or ROM
+                MOVE    OSM_REMEMBER_X, R10     ; R10: menu line of the switch
+                MOVE    1, R11                  ; R11: 1 = the device is there, 0 = not at the moment
+                MOVE    1, R12                  ; R12: when its turn comes at the start: 1, 2 or 3
+                RET
+```
+
+4. **The callback `RMB_SLOT_TEXT`** in the same file prints the words that name the file in the window for a file that does not come back.
+5. **`OSM_SEL_POST` tells the Shell** when the user has used a switch: it calls `RMB$SWITCH` with the slot in `R8`, and 1 for "on" or 0 for "off" in `R9`. In the demo core the routine `RMB_POST` in `remembered_files.asm` does this.
+6. **Each further slot costs 257 words of RAM.** Lower the second `HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` by this number. `make_rom.sh` stops if you forget it and says how many words are missing.
+7. **The settings file grows by 256 bytes for each slot,** so make a new one.
+
+Two rules for the line that mounts the drive or loads the file: it has to be in the main menu and not in a submenu, and it must not be hidden while `R11` is 1. The Shell selects this line at the start without showing the menu, as a [keyboard shortcut](#keyboard-shortcuts) does. If it cannot find the line, a window says at every start that the file could not be used. So a core whose user can switch a drive off returns 0 in `R11` while the drive is off. The slot is then skipped without a message, and its path stays.
+
+### What the core remembers, and what makes it forget
+
+Only the user makes the core forget a file. A reset does not, although it takes the disk out of the drive:
+
+| What happens | The path in the slot |
+| --- | --- |
+| a file is mounted or loaded, in the menu, with a shortcut, or with [Next disk](drives.md#next-disk-the-image-that-follows-with-one-key) | becomes the path of this file |
+| Space on the menu line unmounts the drive or unloads the file | is empty |
+| the user uses the switch while the drive is empty or nothing is loaded | is empty |
+| the user switches it off while a file is there | stays, but the settings file gets an empty path as long as the switch is off |
+| a reset empties the drive; the MEGA65 is switched off | stays |
+
+Two files cannot be remembered: one whose path has more than 255 characters (and what "Next disk" mounts after it), and one that was picked after the other SD card slot has become active, because the Shell does not save anything then. If the switch is on, a window says so, for the second reason only once per start.
+
+### What happens at the start
+
+The Shell brings the files back at the very end of its start, when the machine runs and the welcome screen is closed. It cannot do it earlier, because `vdrives.vhd` ignores a mount while the core is in reset. So the machine sees the disk appear, as if the user had inserted it quickly. A slot is skipped if its switch is off, if its path is empty, or if `RMB_SLOT` returns 0 in `R11`.
+
+**The order is `R12` of `RMB_SLOT`:** first all slots with 1, then those with 2, then those with 3. It matters if loading a cartridge or a ROM resets the machine, because the reset empties the drives. Give the cartridge 1 and the drives 2.
+
+The restore shows no [warning window](#warning-windows): the user has seen it when he loaded the file for the first time. If he holds Run/Stop at this moment, nothing is restored, and all paths stay. So a file that stops the core cannot lock him out.
+
+If a file does not come back, a window names its path and the reason, and the user chooses:
+
+| Answer | What it does |
+| --- | --- |
+| Try again | tries the same file once more |
+| Select another file | opens the file browser |
+| Not now (ask again at the next start) | goes on without the file. Run/Stop means the same |
+| Forget this file | empties the slot. The switch stays on |
+
+This window has the size of a warning window, so it needs a screen of 45 by 33 characters, too. In a firmware that [runs in RAM](firmware.md#firmware-in-ram) nothing is remembered, and the paths in the settings file stay as they are.
 
 ## Welcome and help pages
 
@@ -772,6 +835,7 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 - **Hiding a line never changes a selection.** If a choice loses its selected item, select another one in `OSM_SEL_POST`.
 - **The memory of the menu grows with the menu.** Each line needs 4 words and its text. Each submenu and each load line needs a buffer that is as wide as the window with its frame, and each mount line needs two. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. `python3 run_tests.py menu-heap` does this calculation for your menu ([The firmware](firmware.md#the-menu-heap)). If you make `MENU_HEAP_SIZE` larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. The second constant, in the `#else` branch, is the one of the normal build. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
 - **The open menu keeps one word per line on the stack, and a second one while it is drawn.** With some hundred lines this is a large part of the stack. [The firmware](firmware.md) explains how to check it.
+- **A mount line that moves into a submenu is out of reach for the remembered files.** The restore at the start finds only visible lines of the main menu, and the user gets a window at every start.
 - **A changed menu needs a new settings file.** With the old one the core starts with the default settings and saves nothing, and only the serial console says why.
 - **The part of `config.vhd` below "DO NOT TOUCH ANYTHING BELOW THIS LINE" belongs to the Shell.** It hands your lists to the firmware in a fixed format. A change there needs the same change in `M2M/rom/`.
 
@@ -793,6 +857,8 @@ Run the menu checker first. Then run the suites that fit your change, from the r
 | `M2M$FORCE_MENU` in `M2M/rom/tools.asm` | `python3 run_tests.py help-menu` |
 | a call that goes deeper than before | `python3 run_tests.py bank-depth` |
 | the vector of the menu bits in `M2M/vhdl/QNICE/qnice.vhd` | `python3 run_tests.py menu-bits` |
+| `M2M/rom/remember.asm`, a call of one of its routines, or `CORE/m2m-rom/remembered_files.asm` | `python3 run_tests.py remember remember-full shell-session settings-file next-disk mounting make-rom bank-depth strrom`, then `sim-remembered` |
+| `M2M/rom/warnings.asm`, or `CORE/m2m-rom/warning_windows.asm` | `python3 run_tests.py warnings load-wait strrom bank-depth` |
 
 `python3 run_tests.py gate` runs all of them except the ones of the group `long`, together with the rest. [Testing](testing.md) explains the suites and how to write one.
 

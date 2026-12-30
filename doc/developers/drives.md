@@ -237,7 +237,7 @@ Four rules for this callback:
 
 - **Refuse everything that does not fit into the mount buffer.** Nobody else checks it.
 - **Leave the read pointer of a disk image at the first byte.** You may read a header, but go back to the start afterwards: `SYSCALL(f32_fseek, 1)` with the file handle in `R8` and the position 0 in `R9` (low word) and `R10` (high word). It returns 0 in `R9`, or an error code. `LOAD_IMAGE` copies from the read pointer to the end, while the write-back writes the buffer to the file from its first byte on. If the buffer started behind a header, the first save would shift the whole file. For a ROM, which is never written back, skipping a header is fine.
-- **Do nothing but check.** For a disk image the callback runs twice, once in step 4 and once in step 5. And [Next disk](#next-disk-the-image-that-follows-with-one-key) calls it for each file that it tries, also for one that it does not mount afterwards. So do not remember anything here that is only true for a file that is loaded.
+- **Do nothing but check.** For a disk image the callback runs twice, once in step 4 and once in step 5. [Next disk](#next-disk-the-image-that-follows-with-one-key) calls it for each file that it tries, also for one that it does not mount afterwards, and before a [remembered file](#a-disk-that-comes-back-at-the-next-start) is mounted or loaded, the Shell asks once more. So do not remember anything here that is only true for a file that is loaded.
 - **Always return a message, and end it without a prompt.** The Shell prints `Error code: ` with your code, then your message, then its own line that asks for Space. Without a message it prints neither and waits for Space all the same, so the user looks at a bare number. Start the message with `\n\n` and end it with `\n`, and the three parts are separated by empty lines.
 
 Why does step 4 use a file handle of its own? The write-back goes through the handle of the drive. If a refused file had already taken over this handle, the old image would still be in the buffer, and the next save of the machine would write it over the file that was refused.
@@ -270,6 +270,15 @@ Two rules for a core that uses it:
 
 - **Make the message inside of the session.** The name in `R9` is a part of the list of the file browser and is valid only until the next file operation. `SC_NEXT_IN` copies it with `SC$MSG_START` and `SC$MSG_ADD` into the buffer of the message.
 - **Write one action per drive, and check whether the drive is switched on** if the user can switch it off. `VD_NEXT_DISK` does not look at the other drives. If the next image is already in another drive, for example side 2 of a game in the second one, both drives work with a copy of their own and write it back to the same file, and the last one wins. The file browser allows this as well, but with one key it happens more easily.
+
+### A disk that comes back at the next start
+
+The core can remember the image of a drive, and also a cartridge or a ROM, and mount or load it again when it starts. The user switches this on in the menu. [The on-screen menu](menu.md#files-that-the-core-remembers) explains the switch, the callbacks and the window for a file that is gone. Four points concern the drives:
+
+- **The mount comes when the machine runs.** `vdrives.vhd` ignores every write while the core is in reset, so the Shell mounts the image behind `START_CONNECT`, where it has ended the reset. If your core makes this reset longer, for example with a counter of its own, the mount is lost, and a window says that the file could not be used. Then keep the additional time away from `reset_core_i` of `vdrives.vhd`.
+- **A machine that looks for a disk only once, right after its start, can be faster than the Shell.** Starting it again afterwards helps only if this reset does not reach `reset_core_i`, because that input empties the drives.
+- **A cartridge comes before the disks** if loading it resets the machine. The callback `RMB_SLOT` sets the order.
+- **A reset does not bring the disk back.** After a short press of the reset button the drive is empty, but the core still remembers the image. It comes back when the Shell starts again: after a long press, or when the MEGA65 is switched on.
 
 ## Following a read
 
@@ -471,7 +480,7 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
                                                          x"EEEE");                     -- Always finish the array using x"EEEE"
 ```
 
-These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once. It may move the read pointer behind a header that your machine does not want.
+These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once, or twice for a remembered file at the start. It may move the read pointer behind a header that your machine does not want.
 
 `PREP_LOAD_IMAGE` can do more than look at the size. The Game Boy core reads the header of the cartridge there: it refuses files of more than 1 MB, cartridges with a memory controller that the core does not have, and games for the Game Boy Color while the user has selected the old Game Boy. A file that is refused at this point does not touch the machine: the cartridge that is loaded keeps running, its device hears nothing about the attempt, and its name stays in the menu line. For this, the message in `R9` has to be a text of the firmware ROM or of [the string ROM](firmware.md#the-string-rom), or 0 for none. The Shell takes every address from `0x7000` on for a message of the device, as in the next section. So after a message that your firmware has put together in the RAM, the line of a loaded ROM would show the name of the refused file.
 
@@ -608,6 +617,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | `HANDLE_MOUNTING` | `python3 run_tests.py mounting` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file and the name in the menu line after it, an empty folder, a new SD card, loading a ROM, and Space on a loaded one |
 | `OPTM_CB_SHOW` in `options.asm`, which writes the text of a mount line | `python3 run_tests.py drive-lines` | three drives save in every order, with short and long names, and each line gets its own name back |
 | `VD_NEXT_DISK`, the file browser | `python3 run_tests.py next-disk` | a user mounts images from an SD card and asks for the next one, with the real file browser, loader and FAT32 library |
+| `remember.asm`, or a place that calls it | `python3 run_tests.py remember remember-full` | two disks and a ROM come back in the right order, and a new disk is remembered although another drive is saving. `remember-full`, in the group `long`, starts a core several times, with files that are gone, refused or unreadable, with paths of 255 and 256 characters, and with another SD card |
 | `CRTROM_M_UNLD`, `CRTROM_G_ID` | `python3 run_tests.py crt-unload` | the unload, also with a device that never answers |
 | `LOAD_IMAGE` | `python3 run_tests.py load-image` | an image arrives completely in the buffer, and its type at the drive; a file that the core refuses touches neither the file handle of the drive nor the ROM that is loaded |
 | `HANDLE_IO`, the order of the write-back | `python3 run_tests.py handle-io` | requests of several drives, one write-back at a time, the call of `HANDLE_CORE_IO` |
@@ -616,6 +626,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | `qnice_csr.vhd`, the constants for drives and ROMs in `globals.vhd` | `python3 run_tests.py qnice-devices` | the registers of the handshake, and the device through which the Shell reads your constants |
 | any VHDL file of the core | `python3 run_tests.py core-vhdl` | the files analyze |
 | the way of an image through all of these parts | `python3 run_tests.py sim-drive sim-unmount sim-together sim-save-delay` | the complete Shell with `vdrives.vhd` and an SD card in a simulation: a drive reads and writes blocks, and they arrive in the file on the card; Space and a reset empty the drives; two drives and the settings save in turns; when the write-back begins |
+| the restore of a remembered image, with the real `vdrives.vhd` | `python3 run_tests.py sim-remembered` | the image of a drive comes back behind the reset of the core, and the core reads a block of it |
 | what the Shell does when the SD card is missing or another one | `python3 run_tests.py sim-no-card sim-other-card` | the message and the way on, and that the settings do not go to the other card |
 
 In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out, and why `sim-save-delay` carries the mark of a known defect. The other firmware suites run single routines of the Shell in the QNICE emulator, against a model of the registers. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:

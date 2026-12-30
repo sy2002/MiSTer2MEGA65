@@ -348,7 +348,7 @@ The disks are no example for this difference. `M2M/vhdl/vdrives.vhd`, the part t
 | --- | --- | --- | --- | --- |
 | Soft reset of the core, `main_reset_core_i` | yes, see below | yes | yes | yes, until the Shell clears bit 0 |
 | Hard reset of the core, `main_reset_m2m_i` | no | yes | no | yes |
-| Disks in the virtual drives (`vdrives.vhd`) | all unmounted, see below | all unmounted | all unmounted | none mounted yet |
+| Disks in the virtual drives (`vdrives.vhd`) | all unmounted, see below | all unmounted; the Shell mounts the remembered ones again | all unmounted | none mounted; the remembered ones come at the end of the start |
 | HyperRAM, SDRAM and the HDMI scaler (`hr_rst`) | yes, see below | yes | no | yes |
 | QNICE, the Shell and the menu (`qnice_rst`) | no | they start again | no | they start |
 | Clock generator of HDMI | no | programmed again | no | programmed |
@@ -526,7 +526,8 @@ This is what happens in the demo core after the FPGA has been configured:
 6. **`RP_SYSTEM_START`** in `M2M/rom/gencfg.asm` looks at `RESET_KEEP`. If it is true, as in the demo core, the core stays in reset, and the keyboard and the joysticks stay connected to it. If it is false, the core starts here: the routine takes away each input device whose constant `KEYBOARD_AT_RESET`, `JOY_1_AT_RESET` or `JOY_2_AT_RESET` in `config.vhd` is false, waits for `RESET_COUNTER` rounds of a loop, and clears bit 0.
 7. **The welcome screen** appears, if `config.vhd` switches it on, and the Shell waits for a key.
 8. **`PREP_START`**, a function that the core can fill in `CORE/m2m-rom/m2m-rom.asm`, is called.
-9. **The core starts.** A third of a second later, at `START_CONNECT` in `shell.asm`, the Shell clears bit 0. The wait keeps the key that closed the welcome screen away from the machine. (With `RESET_KEEP` at false the core has been running since step 6, and at this moment it gets back the input devices that step 6 has taken away.) A moment later the core draws its first picture, and the Shell enters its main loop.
+9. **The core starts.** A third of a second later, at `START_CONNECT` in `shell.asm`, the Shell clears bit 0. The wait keeps the key that closed the welcome screen away from the machine. (With `RESET_KEEP` at false the core has been running since step 6, and at this moment it gets back the input devices that step 6 has taken away.) A moment later the core draws its first picture.
+10. **The remembered files come back.** If the user has switched this on, `RMB$RESTORE` mounts the disk images and loads the cartridges and ROMs of the last time ([The on-screen menu](menu.md#files-that-the-core-remembers)). It has to wait for step 9, because `vdrives.vhd` ignores a mount while the core is in reset. Then the Shell enters its main loop.
 
 So a machine that shows nothing for more than two seconds is normal, and with a welcome screen it waits for the user. `RESET_KEEP` also decides how late a core may prepare its machine. With true, `PREP_START` runs before the first clock of the machine and may still load a ROM or change a setting. With false the machine is already running then, and everything that it needs at its first clock has to be there in step 5.
 
