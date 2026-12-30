@@ -398,9 +398,9 @@ The files that Quartus has generated, such as `rtl/pll.v`, carry the license of 
 **26. Joystick lines, mice and paddles.** The joystick lines can be filtered for 1 ms, which removes the bouncing of old joysticks, or raw. The lines have to be raw if the machine itself counts the lines of a mouse, as the Amiga does, or if the core drives a line and waits for the answer of the device. A Commodore 1351 mouse needs only the paddle signals, so it works with both.
 
 - *Read first:* `ps2_mouse` and `paddle_0` at `hps_io`, or the mouse signals of `hps_ext`.
-- *The three cores:* raw (C64 and Amiga), filtered (Game Boy).
+- *The three cores:* raw (the C64 core drives lines, the Amiga core counts a mouse), filtered (Game Boy).
 - *Where:* `JOY_FILTER` in `CORE/vhdl/globals.vhd`, `true` for filtered lines, and the signals for paddles and for an Amiga mouse in `CORE/vhdl/mega65.vhd`. [Inputs](developers/inputs.md).
-- *Default:* filtered, and raw for a machine that has one of the two reasons.
+- *Default:* filtered, also for a home computer that only reads joysticks, and raw for a machine that has one of the two reasons.
 
 **27. The key that opens the menu.** Help, unless the machine has a Help key that its software uses. Then the core offers other keys, as the Amiga core does with F11, F13 and MEGA with Run/Stop.
 
