@@ -7,6 +7,7 @@ Read this chapter when you connect the sound of your machine, or when the sound 
 | Word | Meaning |
 | --- | --- |
 | core side, `M2M/` | Your machine lives in `CORE/`. The code around it, which knows the board, lives in `M2M/`. The two meet in the entity `MEGA65_Core` in `CORE/vhdl/mega65.vhd` |
+| demo core | the small ball game in `M2M/vhdl/democore/` that the template runs until your machine takes its place |
 | board top | the outermost file of the FPGA, one per board revision: `M2M/vhdl/top_mega65-r3.vhd` (R3 and R3A) to `top_mega65-r6.vhd` |
 | sample | one number that says where the sound wave is at one moment. A row of samples describes the wave. The template uses two samples of 16 bits at a time, one for the left and one for the right side |
 | full scale | the largest value that a sample can have: 32767 upwards and -32768 downwards |
@@ -132,9 +133,9 @@ The numbers of the stage are the `audio_*` constants at the end of `CORE/vhdl/gl
 
 | Constant | Value | Meaning |
 | --- | --- | --- |
-| `audio_flt_rate` | 7056000 | how many samples per second the low-pass calculates for each channel |
+| `audio_flt_rate` | 7056000 | how many samples per second the low-pass should calculate for each channel. With the audio clock of the template it reaches 6.14 million, see the next section |
 | `audio_cx`, `audio_cx0` to `audio_cx2` | 4258969; 3, 3, 1 | the weights of the input samples: `audio_cx` for the newest one, and `audio_cx0` to `audio_cx2` for the three before it, as sixteenths of `audio_cx` |
-| `audio_cy0` to `audio_cy2` | -6216759, 6143386, -2023767 | the weights of the last three output samples |
+| `audio_cy0` to `audio_cy2` | -6216759, 6143386, -2023767 | the weights of the last three output samples, which are subtracted. 2097152, that is 2 to the power of 21, stands for 1.0 |
 | `audio_att` | `"00000"` | attenuator: the lower four bits say how many times the sound is halved, the upper bit mutes it |
 | `audio_mix` | `"00"` | mixes left and right: 0, 25, 50 or 100 percent |
 
@@ -166,7 +167,7 @@ The slower clock leaves one difference to MiSTer. The low-pass works on both cha
 
 The menu line drives `qnice_audio_filter_o` in `mega65.vhd`, and `select_or_mute_audio` in `av_pipeline.vhd` selects the raw samples (`'0'`) or the output of the stage (`'1'`). A second signal, `qnice_audio_mute_o`, makes both outputs silent. The demo core keeps it at `'0'`. The stage runs all the time, also while it is not selected, so its filters are always settled and the switch acts at once. A click is normal if the sound of the machine has an offset: the raw samples have it, and the output of the stage does not.
 
-Whether the line is on by default is a choice of the core. The C64 core has it on. The Game Boy core has it off, so its user hears the sharper raw sound first. The Amiga core has no such line and keeps `qnice_audio_filter_o` at `'0'`, because it has the filters of the real machine. In the demo core the line is off. To have it on, add `OPTM_G_STDSEL` to its entry in `OPTM_GROUPS` of `config.vhd`.
+Whether the line is on by default is a choice of the core. The C64 core has it on. The Game Boy core has it off, so its user hears the sharper raw sound first. The Amiga core has no such line and keeps `qnice_audio_filter_o` at `'0'`, because it has the filters of the real machine. In the demo core the line is off. To have it on, add `OPTM_G_STDSEL`, the mark of a default, to its entry in `OPTM_GROUPS`, the list in `config.vhd` that says what each menu line is.
 
 ## Stereo Mix and volume
 
@@ -226,7 +227,7 @@ Each setting is one *choice*: a group of lines of which exactly one is selected.
    " Back to main menu\n"   &    -- OPTM_G_CLOSE + OPTM_G_SUBMENU
 ```
 
-`OPTM_G_VOLUME` and `OPTM_G_STEREO_MIX` are group numbers that you define, and `OPTM_G_STDSEL` marks the default. The Shell puts the selected line in the place of `%s`: "Volume: 80%". This needs no code in the firmware.
+`OPTM_G_VOLUME` and `OPTM_G_STEREO_MIX` are group numbers that you define, and `OPTM_G_STDSEL` marks the default. The Shell puts the selected line in the place of `%s`: "Volume: 80%". This needs no code in the firmware. But as with every new line, `OPTM_SIZE` grows, the constants `C_MENU_*` in `mega65.vhd` move for all lines behind the new ones, and a core that saves its settings needs a new settings file. [Adding a line, step by step](menu.md#adding-a-line-step-by-step) has the complete list.
 
 Then connect the bits in `mega65.vhd`, in the place of the two constants. With the line of 100% at number 42 and "Full Stereo" at number 68 this is:
 
@@ -242,7 +243,7 @@ subtype C_MENU_STEREO is natural range 71 downto 68;       -- Full Stereo is lin
 
 Take `main_osm_control_i` and not `qnice_osm_control_i`, because the entity runs on the clock of the core.
 
-The submenu "Volume" is high: 21 steps, a headline, two separator lines and the line that leads back are 25 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the highest submenu. If it is not, the Shell stops with a fatal error when it starts. There is an upper limit as well: 25 lines and the two of the frame are 27 rows of 16 pixels, so the picture of your core needs at least 432 lines (`VGA_DY` in `globals.vhd`). With fewer, the Shell stops with another fatal error. Then use steps of 10%: connect the even bits of `volume_menu_i` to your 11 lines and the odd bits to `'0'`.
+The submenu "Volume" is high: 21 steps, a headline, two separator lines and the line that leads back are 25 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the largest view, which is the main menu or one of the submenus. The main menu grows too, by one line for each submenu: in the demo core it has 26 lines with both of them, so `OPTM_DY` has to be 26 there and not 25. If it is too small, the Shell stops with a fatal error when it starts. There is an upper limit as well: 25 lines and the two of the frame are 27 rows of 16 pixels, so `VGA_DY` in `globals.vhd` has to be at least 432, and 448 for a menu of 26 lines. This is the height behind the scandoubler, which shows each line of a 15 kHz machine twice: a machine with 224 visible lines has 448. If `VGA_DY` is too small, the Shell stops with another fatal error. Then use steps of 10%: connect the even bits of `volume_menu_i` to your 11 lines and the odd bits to `'0'`.
 
 The menu also takes more memory, about 300 words for the volume and 160 for the Stereo Mix. If `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` is too small for it, everything builds, and the Shell stops when the user opens the menu for the first time. `python3 run_tests.py menu-heap` finds this before. [The on-screen menu](menu.md#things-that-break-easily) has the rule for this size and says what to change together with it.
 
@@ -305,7 +306,7 @@ The tone is a sine wave from `M2M/vhdl/democore/democore_audio.vhd`. The ball of
 
 So one bounce through the picture tests both channels, and whether they are exchanged. The tone is quiet: its largest value is about 5,550 of 32,767, which is 15 dB below the full scale. A core that uses the whole range is much louder. Turn the amplifier down before you change from the demo to your own core.
 
-The tone also helps when your core is in place and you hear nothing: instantiate `democore_audio` in `main.vhd` next to your machine and connect it to `audio_left_o` and `audio_right_o`. With the clock of 54 MHz the frequency is about half of `freq_i`. A volume of 4096 gives nearly the full scale, and one above 4224 overflows.
+The tone also helps when your core is in place and you hear nothing. A port usually takes the files of the demo core out of the four Vivado projects and out of `CORE/vhdl/tests/static/files.txt`, so first put `M2M/vhdl/democore/democore_audio.vhd` back into both. [Porting](porting.md#phase-7-the-four-vivado-projects) has a script for the projects. Then instantiate `democore_audio` in `main.vhd` next to your machine and connect it to `audio_left_o` and `audio_right_o`. Its generic `G_CLOCK_FREQ_HZ` needs a value, but nothing reads it. The frequency of the tone is `freq_i` x clock / 105.4 MHz, so with a clock of 54 MHz it is about half of `freq_i`. A volume of 4096 gives nearly the full scale, and one above 4224 overflows.
 
 ## When something sounds wrong
 
@@ -340,21 +341,22 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 
 ## How to test a change
 
-`python3 run_tests.py <name>` in the root of the repository runs a suite, and [Testing](testing.md) explains the runner.
+`python3 run_tests.py <name>` in the root of the repository runs a suite, and [Testing](testing.md) explains the runner. `python3 run_tests.py gate` runs all quick suites, but not `audio_out` and `audio_out_mutants`, which take longer. Start these two yourself after a change of the filter stage or of the `audio_*` constants.
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
 | `audio_out.v`, `iir_filter.v`, the instance `i_audio_out`, `G_AUDIO_CLOCK_RATE`, the `audio_*` constants | `python3 run_tests.py audio_out` | the real stage with the values from your sources: 48,000 new samples per second, the levels of 1, 11 and 15 kHz in the table above, no mirrored tones, the DC blocker, the silent start. It does not read the clock generator in `clk_m2m.vhd`. Icarus Verilog, one to three minutes |
 | the same, at the end of a bigger change | `python3 run_tests.py audio_out_mutants` | whether the bench above finds 20 errors that are built in on purpose. About 45 minutes with one job |
+| `cdc_stable.vhd`, the block of the crossing `i_main2audio` | `python3 run_tests.py cdc-stable` | no mix of two values gets through, although each of the 32 bits has a delay of its own. It needs GHDL and takes seconds |
 | `audio_volume.vhd` | `python3 run_tests.py audio-volume` | the output in every clock cycle against a model in Python that follows MiSTer's arithmetic: the largest and smallest samples, all steps, and thousands of moves in the menu with no bit or two bits in between. It needs GHDL and takes seconds |
 | a video mode, `p_pcm_acr` | `python3 run_tests.py hdmi-audio-clock` | in every HDMI mode, and after each change of the mode, the average of CTS is exactly the pixel clock that the registers of the clock generator make. It needs nvc and takes seconds |
 | `main.vhd`, `mega65.vhd` | `python3 run_tests.py core-vhdl board-tops` | types and port maps of the core side, and that `mega65.vhd` drives each of its outputs. They do not see an output of `main.vhd` that nothing drives, for example a forgotten `audio_right_o`, and not how it sounds. Less than a minute each |
 
-If your core has its own `audio_*` constants, the levels of the first suite change and its check `response` fails, while the check `formula` has to pass. Enter your levels in `RESPONSE_DB` in `M2M/vhdl/tests/audio_out/stage.py`. The bench prints them.
+If your core has its own `audio_*` constants, the levels of the first suite change and its check `response` fails, while the check `formula` has to pass. Enter your levels in `RESPONSE_DB` in `M2M/vhdl/tests/audio_out/stage.py` and in the table of the `README.md` next to it. The bench prints them.
 
 The conversion in your `main.vhd` has no suite, because it is different in every core. It is worth a small bench: feed it the lowest value, the highest value and silence, and look at the three results. The suite `audio-volume` in `M2M/vhdl/tests/audio_volume/` is a pattern for it: a script calculates the right answers with a model in Python, and a short bench compares them with what comes out.
 
-No suite covers the menu lines that you connect to `i_audio_volume`, the frequency of the clock generator, the crossing `i_main2audio`, the switch `select_or_mute_audio`, the samples on their way through HDMI, the driver of the DAC chip or the bit stream of R3. For these, and for the question whether it sounds right, listen on the hardware, on both outputs.
+No suite covers the menu lines that you connect to `i_audio_volume`, the frequency of the clock generator, the connection of `i_main2audio`, the switch `select_or_mute_audio`, the samples on their way through HDMI, the driver of the DAC chip or the bit stream of R3. For these, and for the question whether it sounds right, listen on the hardware, on both outputs.
 
 ## Where to read next
 
