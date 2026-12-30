@@ -64,6 +64,10 @@ class Tree:
     def path(self, name):
         return os.path.join(self.rom_dir, name)
 
+    def no_result(self):
+        """Is there nothing that Vivado could take for a firmware?"""
+        return not any(os.path.exists(self.path(name)) for name in ("m2m-rom.rom", "m2m-strings.rom"))
+
     def words(self, name):
         with open(self.path(name)) as f:
             return [line.split() for line in f]
@@ -82,7 +86,7 @@ class Tree:
 
     def expect_error(self, name, text, **defect):
         status, out = self.build_stand_in(**defect)
-        check(name, status == 1 and text in out and not os.path.exists(self.path("m2m-rom.rom")), out)
+        check(name, status == 1 and text in out and self.no_result(), out)
 
 
 def names_test(tree):
@@ -112,7 +116,7 @@ def names_test(tree):
             f.write(re.sub(r".*%s.*\n" % remove, "", texts[file]) if remove else texts[file] + add)
         status, out = tree.build_stand_in()
         if error:
-            check(name, status == 1 and error in out and not os.path.exists(tree.path("m2m-rom.rom")), out)
+            check(name, status == 1 and error in out and tree.no_result(), out)
         else:
             check(name, status == 0 and names() == dict(expected, **more), out)
         with open(os.path.join(vhdl, file), "w", encoding="latin-1") as f:
@@ -183,6 +187,15 @@ def run(folder):
                                    for address, (word, record) in enumerate(zip(rom, image))))
     check("everything behind the ROM is a variable",
           len(image) > size and all(int(record[0], 16) >= 0x8000 for record in image[size:]))
+    wrapper = os.path.join(folder, "M2M", "vhdl", "qnice_wrapper.vhd")
+    with open(wrapper) as f:
+        vhdl = f.read()
+    characters = 1 << int(re.search(r"constant C_STRROM_ADDR_WIDTH\s*:\s*natural\s*:=\s*(\d+);", vhdl).group(1))
+    used = re.search(r"String ROM: (\d+)/(\d+) characters", out)
+    strings = tree.words("m2m-strings.rom")
+    check("the string ROM has the size of its block RAM and holds the messages",
+          used and 0 < int(used.group(1)) <= int(used.group(2)) == len(strings) == characters
+          and b"FATAL ERROR" in bytes(int(word[0], 16) for word in strings), out)
 
     names_test(tree)
     filters_test(tree)
@@ -201,6 +214,17 @@ def run(folder):
     tree.expect_error("a missing include file is an error", "preprocessor failed",
                       code='#include "no-such-file.asm"')
 
+    # A core that does not use the Shell has no strings to move
+    status, out = tree.build_stand_in()
+    check("without strrom.asm the string ROM is empty",
+          status == 0 and "String ROM: not used" in out
+          and set(word[0] for word in tree.words("m2m-strings.rom")) == {"00"}, out)
+    with open(wrapper, "w") as f:
+        f.write(vhdl.replace("C_STRROM_ADDR_WIDTH ", "C_OTHER_WIDTH "))
+    tree.expect_error("an unknown size of the string ROM is an error", "C_STRROM_ADDR_WIDTH")
+    with open(wrapper, "w") as f:
+        f.write(vhdl)
+
     status, out = tree.build_stand_in(start="0x8000", variables="0x9000")
     check("a firmware for RAM builds and is not judged as a ROM",
           status == 0 and "Firmware for RAM" in out, out)
@@ -211,7 +235,7 @@ def run(folder):
     old = os.path.exists(tree.path("m2m-rom.rom"))
     status, out = tree.build()
     check("a missing assembler is an error, and no old firmware is left",
-          old and status == 1 and "make_qasm.sh" in out and not os.path.exists(tree.path("m2m-rom.rom")), out)
+          old and status == 1 and "make_qasm.sh" in out and tree.no_result(), out)
 
     left = [name for name in os.listdir(tree.rom_dir) if name.startswith("__") or name.endswith(".tmp")]
     check("no temporary file is left", not left, " ".join(left))

@@ -210,6 +210,7 @@ M2M$ASCAL_PPHASE    .EQU 0x0003     ; ascal.vhd Polyphase filter RAM
 M2M$VFILTERS        .EQU 0x0008     ; Tables for this RAM, read-only: filters.asm
 M2M$HYPERRAM        .EQU 0x0004     ; Device for the built-in 8MB of HyperRAM
 M2M$SDRAM           .EQU 0x0005     ; @TODO/RESERVED for future R4 boards 
+M2M$STRROM          .EQU 0x0007     ; String ROM, read-only (see strrom.asm)
 
 M2M$SYS_INFO        .EQU 0x00FF     ; Device for System Info
 

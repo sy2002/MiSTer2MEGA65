@@ -39,8 +39,11 @@ python3 run_tests.py --list           # what there is
 
 | Suite | Files | What it checks |
 |---|---|---|
-| `make-rom` | `make_rom_test.py` | `CORE/m2m-rom/make_rom.sh` stops when the firmware is too large or does not assemble, and it gives the firmware the names of the menu lines, menu groups and devices |
+| `make-rom` | `make_rom_test.py` | `CORE/m2m-rom/make_rom.sh` stops when the firmware is too large or does not assemble, and it gives the firmware the names of the menu lines, menu groups and devices. The string ROM always has the size of its block RAM |
 | `bank-depth` | `bankdepth_test.py` | the deepest call chain of the firmware needs fewer register banks than `qnice_globals.vhd` provides. This test reads the sources and runs nothing. When you add a jump table or a call through a register, add its targets to the table `INDIRECT` in there |
+| `strrom` | `strrom_test.py` | the string ROM (`../strrom.asm`): every string arrived there, and every use of a handle ends in a routine that accepts handles. When your code hands a message on in a new way, follow it and add an entry to `ALLOWLIST` in there. `--report` lists the strings that are still in the firmware ROM |
+| `strrom-tool` | `strrom_tool_test.py` | `M2M/tools/asm_strrom.sh` builds the string ROM from good programs and rejects broken ones |
+| `strrom-sim` | `strrom_sim_test.asm`, `strrom_sim_test.py`, `strrom_sim_tb.vhd` | the string ROM on the real CPU, in a simulation of `qnice_wrapper.vhd` with GHDL: `SYSCALL(puts, 1)`, `LOG_STR` and `SCR$PRINTSTR` print strings from all of its windows and leave no trace |
 | `menu-size` | `menu_test.asm`, `menu_test.exp` | `menu.asm` stops with an error when the menu is larger than its window or the window larger than the screen |
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
@@ -141,6 +144,10 @@ Break the code under test once on purpose and look whether the test notices.
 
 Some rules that save time:
 
+- A test program has no string ROM. The labels of all strings are ordinary
+  pointers there, also the ones between `;STRROM_BEGIN` and `;STRROM_END`. So a
+  wrong use of a handle does not show up in the emulator. The suite `strrom`
+  finds it. `LOG_STR` and `SCR$PRINTSTR` need `../strrom.asm` all the same.
 - No apostrophe and no single double quote in a comment of an `.asm` file. The
   sources go through the C preprocessor, which takes them for the beginning of
   a text.

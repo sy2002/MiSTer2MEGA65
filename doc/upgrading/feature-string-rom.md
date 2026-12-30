@@ -1,0 +1,83 @@
+# The messages of the firmware move into a block RAM of their own
+
+- Kind: feature
+- Area: firmware
+- Size: L
+
+## What you get
+
+The firmware ROM has 28,672 words, and QNICE needs a full 16-bit word for each character of a message. In the template the messages took 32 percent of the firmware.
+
+Now they are in a string ROM of 16,384 characters. The firmware of the template shrinks from 26,329 to 17,932 words, and the user sees no difference. The build says how full both are:
+
+```
+String ROM: 8775/16384 characters in 182 strings.
+Shell ROM: 17932/28672 words.
+```
+
+The string ROM is a block RAM of four RAMB36. The firmware ROM shrinks by about the same amount, so there is nearly no cost. This is an estimate.
+
+## Who needs it
+
+Every core that takes over the larger features of V2.1.0: the Shell of the C64 core would need far more than 28,672 words without it. If your firmware is nearly full, start here.
+
+## Does your core have it?
+
+Run this in the root of your core:
+
+```
+grep -c STRROM_BEGIN M2M/rom/strings.asm
+```
+
+A 0 means that you do not have it.
+
+## Files
+
+New:
+
+- `M2M/rom/strrom.asm`: `STRROM$OPEN` and `STRROM$CLOSE`, the table of the strings, and the rules
+- `M2M/tools/asm_strrom.sh`: assembles the firmware and moves the strings. It replaces the `asm` wrapper of QNICE
+- `M2M/rom/tests/strrom_test.py`, `strrom_tool_test.py`, `strrom_sim_test.py`, `strrom_sim_test.asm`, `strrom_sim_tb.vhd`
+
+Changed:
+
+- `M2M/vhdl/qnice_wrapper.vhd`: the device `C_DEV_STRROM` and the block RAM `i_strrom`
+- `M2M/rom/sysdef.asm`: the device id `M2M$STRROM`
+- `M2M/rom/main.asm`: includes `strrom.asm`, once for a firmware in ROM and once for one in RAM
+- `M2M/rom/monitor/io_library_m2m.asm` (`IO$PUTS`), `M2M/rom/tools.asm` (`LOG_STR`), `M2M/rom/screen.asm` (`SCR$PRINTSTR`): they accept the new strings
+- `M2M/rom/strings.asm`, `M2M/rom/menu.asm`, `M2M/rom/monitor/qmon_m2m.asm`: the comment lines `;STRROM_BEGIN` and `;STRROM_END` around the messages. `ERR_F_ATRMLOAD` moves out of them
+- `M2M/rom/shell.asm`: `HANDLE_MOUNTING` compares the address of a message with `M2M$RAMROM_DATA`
+- `CORE/m2m-rom/make_rom.sh`: calls `asm_strrom.sh`
+- `CORE/m2m-rom/m2m-rom.asm`: a comment that shows how a core stores its own messages. `shortcut_keys.asm`: a comment that says why its texts stay outside
+- `M2M/rom/tests/make_rom_test.py`, `polyphase_test.asm`, `help_menu_test.asm`, `suite.json`
+
+## How to take it over
+
+The strings between the two comment lines do not become a part of the firmware ROM. One word per label stays behind: the position of the string in the string ROM. The label is the address of this word. It is called a handle, and it is not a pointer to characters any more. `SYSCALL(puts, 1)`, `LOG_STR`, `SCR$PRINTSTR`, `SCR$PRINTSTRXY`, `FATAL` and `FATAL_IDX` accept handles and pointers.
+
+A handle that reaches other code, for example `strlen`, `strcpy` or `M2M$RPL_S`, assembles without an error and prints garbage on the machine. The suite `strrom` looks at every use of every handle.
+
+1. Take `fix-rom-ceiling-guard.md` first if you do not have it. Then take the files and the changes above. In `qnice_wrapper.vhd` these are the device id, the two constants, the three signals, the line `when C_DEV_STRROM` and the instance `i_strrom`. Your core needs `ROM_FILE_HEX` in `dualport_2clk_ram`; every core that is based on V2.0.0 or newer has it.
+2. If you do not have the `make_rom.sh` of the template, keep the parts of yours that generate files and take everything from the comment "Assemble and generate various output files" on. The script reads the size of the string ROM from `C_STRROM_ADDR_WIDTH`, so that line has to stay on one line.
+3. Build. The Vivado projects do not change: `synth_pre.tcl` calls `make_rom.sh`, which writes `CORE/m2m-rom/m2m-strings.rom`, and `.gitignore` ignores `CORE/m2m-rom/*.rom`. If you list the files one by one in your `.gitignore`, add this one, and also `m2m-strings.lis` and `m2m-strings.out`.
+4. If the files of your Shell have messages that the ones of the template do not have, put them between the two comment lines as well.
+5. Move the messages of your own `m2m-rom.asm`. A message that is only printed goes between the two comment lines. Everything that your code compares, copies, measures or changes stays outside: file extensions, texts for `OPTM_LIVE_TEXT` and `SC$TOAST`, texts for the `%s` of a menu line. `python3 M2M/rom/tests/strrom_test.py --report` lists the strings that are still in the firmware ROM and says which ones could move.
+6. Run the suite `strrom`. When it does not know a use of a handle, follow the handle through your code and add an entry to `ALLOWLIST` in the test. The comment there has an example for a message of `PREP_LOAD_IMAGE`. If your Shell differs from the one of the template, some of the entries and pins have to follow your code.
+
+On the machine with Vivado: look for `m2m-strings.rom` in the log of the synthesis, and make sure that `i_strrom` became block RAM and is not removed as unused logic. When the file is missing, Vivado stops. When its content is old, the Shell shows wrong messages.
+
+If you have test programs of your own that include `tools.asm` or `screen.asm`, add `#include "../strrom.asm"` to them: `LOG_STR` and `SCR$PRINTSTR` call it.
+
+A firmware for RAM (without `RELEASE`) and the test programs do not use the string ROM. The strings stay where they are, and all routines treat them as before.
+
+## Test
+
+`python3 run_tests.py strrom strrom-tool strrom-sim make-rom`
+
+- `strrom` compares every string with a firmware that keeps the strings in place, and checks the uses of the handles.
+- `strrom-tool` gives `asm_strrom.sh` many small programs, good ones and broken ones.
+- `strrom-sim` runs the real CPU with the real `qnice_wrapper.vhd` in GHDL and prints strings from all four 4k windows.
+
+## Origin
+
+C64MEGA65, commit `622a0f49` by sy2002, 2026-11-12. The three messages of the size checks in `menu.asm` and two in `strings.asm` exist only in the template. The simulation test is a shorter one than the one of the C64 core.

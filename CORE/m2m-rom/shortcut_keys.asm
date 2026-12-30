@@ -114,6 +114,8 @@ _SCNI_RET       MOVE    R0, @--SP               ; bring R0 over "leave"
                 MOVE    @SP++, R8
                 RET
 
+; SC$MSG_START, SC$MSG_ADD and SC$TOAST copy these texts, so they cannot be in
+; the string ROM (M2M/rom/strrom.asm)
 SC_S_DRIVE_X    .ASCII_W "Drive X: "
 SC_S_NO_OTHER   .ASCII_W "no other disk image"
 SC_S_SAVING     .ASCII_W "still saving"

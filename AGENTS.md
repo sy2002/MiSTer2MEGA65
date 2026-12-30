@@ -127,10 +127,11 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   │   ├── menu.asm menu_struct.asm optm_deps.asm options.asm  the options menu
 │   │   ├── selectfile.asm dirbrowse.asm llist.asm vdrives.asm
 │   │   ├── keyboard.asm shortcuts.asm screen.asm whs.asm filters.asm gencfg.asm crts-and-roms.asm
-│   │   ├── coreinfo.asm tools.asm strings.asm  *_vars.asm
+│   │   ├── coreinfo.asm tools.asm strings.asm strrom.asm  *_vars.asm
 │   │   ├── tests/              emulator testbeds with their checkers (README.md there)
 │   │   └── sysdef.asm          THE software↔hardware register contract (mirrors the VHDL MMIO map)
-│   ├── tools/                  make_config.sh (SD settings file), optm_heap.py, bin2qnice.py
+│   ├── tools/                  make_config.sh (SD settings file), asm_strrom.sh (assembles the
+│   │                           firmware and moves its messages into the string ROM), optm_heap.py, bin2qnice.py
 │   ├── video_filters/          polyphase FIR coefficient sources + convert.py (+ append-only README)
 │   └── font/                   Anikki-16x16-m2m.* OSM font (.rom is the synthesizable artifact)
 │
@@ -143,8 +144,8 @@ The single VHDL contract between them is the entity **`MEGA65_Core`** in
 │   │   ├── globals.vhd   constants: firmware switch, clock speeds, video res, vdrives, ROMs, HyperRAM map
 │   │   └── keyboard.vhd  MEGA65 keyboard → core-key adapter (template mirrors all 80 keys)
 │   ├── m2m-rom/         core-side QNICE firmware: m2m-rom.asm (#includes the Shell + callback stubs),
-│   │                    shortcut_keys.asm (what F9 to F14 do), make_rom.sh (builds m2m-rom.rom),
-│   │                    synth_pre.tcl (Vivado pre-synth hook)
+│   │                    shortcut_keys.asm (what F9 to F14 do), make_rom.sh (builds m2m-rom.rom and
+│   │                    m2m-strings.rom), synth_pre.tcl (Vivado pre-synth hook)
 │   ├── CORE-R{3,4,5,6}.xpr  one Vivado project per board (+ generated .cache/.runs/.hw/.sim dirs)
 │   ├── CORE.xdc         optional core-specific constraints
 │   ├── release.toml     release identity, naming, metadata, and artifact policies
@@ -266,7 +267,8 @@ QNICE-FPGA is a 16-bit CPU + minimal SoC. In M2M it runs the **Shell** firmware 
 - **The MMIO "4k-window" device model (the core-facing contract).** Software writes a 16-bit
   device id to `0xFFF4` and a 16-bit window to `0xFFF5`, then reads/writes the 4k data window at
   `0x7000`. Hardware forms a 28-bit address `window*4096 + offset`. **Device IDs `< 0x0100` are
-  framework-reserved** (VRAM, OSM config, ascal, HyperRAM `0x0004`, I2C, RTC, SysInfo `0x00FF`);
+  framework-reserved** (VRAM, OSM config, ascal, HyperRAM `0x0004`, I2C, RTC, string ROM `0x0007`,
+  HDMI filters `0x0008`, SysInfo `0x00FF`);
   IDs `>= 0x0100` fall through to the core's own `qnice_dev_*` bus. The authoritative map is
   `M2M/rom/sysdef.asm` (mirrored bit-for-bit by `qnice.vhd` and `qnice_wrapper.vhd`).
 - **Data-bus convention:** the CPU input is a wired-OR of every device's data-out — **every
@@ -437,8 +439,8 @@ stale. **`dev-V1.61` is THE only branch that matters.** The delta vs `V1.6` is d
   candidate for a *future* M2M V2.1+).
 
 Other M2M QNICE glue: `qnice_wrapper.vhd` (framework device decode: VRAM `0x0000/0x0001`, OSM config
-`0x0002`, ascal `0x0003`, HyperRAM `0x0004`, I2C `0x0005`, RTC `0x0006`, tables of the HDMI
-filters `0x0008`, SysInfo `0x00FF`);
+`0x0002`, ascal `0x0003`, HyperRAM `0x0004`, I2C `0x0005`, RTC `0x0006`,
+string ROM `0x0007` (§4.5), tables of the HDMI filters `0x0008`, SysInfo `0x00FF`);
 `qnice2hyperram.vhd` (QNICE→Avalon single-beat bridge, device `0x0004`); `sdmux.vhd` (dual-SD-slot
 mux — auto-prefers the external/back slot; **the bottom-tray card can't be detected on R3**, a bug
 fixed on R3A); `qnice_csr.vhd` (a file-parse request/response CSR helper the framework *offers* to
@@ -463,6 +465,15 @@ VDRIVES/CRTROM counts in `CORE/vhdl/globals.vhd` (they say "DO NOT MANUALLY EDIT
 (`C_MENU_<name>` in `mega65.vhd`), `OPTM_G_<name>` for the menu groups (`config.vhd`) and `DEV_<name>` for
 the devices (`C_DEV_<name>` in `globals.vhd`). Each of these constants has to stand on a line of its own
 with a plain number; otherwise the build stops. The flags of `config.vhd` (values above `16#FF#`) get no name.
+
+**The string ROM.** The firmware ROM ends at `0x7000` (28,672 words), and a character costs one word. So
+`make_rom.sh` (with `M2M/tools/asm_strrom.sh`) moves all strings between the comment lines `;STRROM_BEGIN`
+and `;STRROM_END` into a block RAM of their own (`m2m-strings.rom`, device `0x0007`, `i_strrom` in
+`qnice_wrapper.vhd`). **The label of such a string is a handle, not a pointer.** Pass it only to
+`SYSCALL(puts,1)`, `LOG_STR`, `SCR$PRINTSTR(XY)`, `FATAL` or `FATAL_IDX`, or return it from a callback as a
+message. A string that other code reads (`strlen`, `strcpy`, `M2M$RPL_S`, `SC$TOAST`, …) stays outside of
+these lines. A mistake assembles and prints garbage; the suite `strrom` finds it. The rules are in
+`M2M/rom/strrom.asm`.
 
 **The core↔Shell callback contract.** A porter overrides these labelled stubs in
 `CORE/m2m-rom/m2m-rom.asm` (args/returns in `R8..R12`; keep the `INCRB`/`DECRB` register-bank
@@ -563,7 +574,7 @@ cd M2M/QNICE/tools && ./make-toolchain.sh && cd ../../..
 #    Quick alt, enough to build the Shell ROM:  CORE/make_qasm.sh   (assembler + Monitor; needs cc and Perl)
 
 # 2) Build the Shell ROM (whenever you touch CORE/m2m-rom/*.asm, M2M/rom/*.asm, or the counts in globals.vhd)
-cd CORE/m2m-rom && ./make_rom.sh && cd ../..      # → m2m-rom.rom (+ .out/.def/.lis)
+cd CORE/m2m-rom && ./make_rom.sh && cd ../..      # → m2m-rom.rom, m2m-strings.rom (+ .out/.def/.lis)
 #    (Vivado also rebuilds it automatically at synth via CORE/m2m-rom/synth_pre.tcl, so this is optional.)
 
 # 3) Open the per-board Vivado project and Run Synthesis → Implementation → Generate Bitstream
@@ -629,8 +640,8 @@ has none — use a Python `subprocess(..., timeout=...)`); in the interactive `Q
   - QNICE has 64 register banks (`SHADOW_REGFILE_SIZE` in `M2M/vhdl/QNICE/qnice_globals.vhd`). `INCRB` takes one,
     `SYSCALL(enter,1)` two. A call chain that needs more silently overwrites registers on the hardware, and
     the emulator does not show it. The suite `bank-depth` computes the deepest chain.
-  - Generated `*.asm` files (`globals.asm`, `osm_const.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`) and `m2m-rom.rom`
-    are build products — never hand-edit; re-run `make_rom.sh`.
+  - Generated `*.asm` files (`globals.asm`, `osm_const.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`),
+    `m2m-rom.rom` and `m2m-strings.rom` are build products — never hand-edit; re-run `make_rom.sh`.
 - **Append-only, newest-on-top READMEs** (e.g. `M2M/video_filters/README.md`): add a new dated section
   at the top for new work; never rewrite historical sections.
 - **Timing-constrained CDC:** `cdc_stable.vhd` (and friends) require a `set_max_delay ... -datapath_only`

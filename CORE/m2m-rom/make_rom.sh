@@ -5,14 +5,15 @@
 #
 # Generates the files that bring constants of the VHDL into the firmware
 # (osm_const.asm, globals.asm, shell_fhandles.asm, shell_fh_ptrs.asm) and
-# assembles m2m-rom.asm into the firmware ROM m2m-rom.rom. Run it in this
-# folder. Vivado runs it before every synthesis (synth_pre.tcl).
+# assembles m2m-rom.asm into the firmware ROM m2m-rom.rom and the string ROM
+# m2m-strings.rom. Run it in this folder. Vivado runs it before every synthesis
+# (synth_pre.tcl).
 #
 # done by MJoergen and sy2002 in 2021 - 2026 and licensed under GPL v3
 ##############################################################################
 
 # Whatever goes wrong below, Vivado must not find the firmware of an earlier run
-rm -f m2m-rom.rom
+rm -f m2m-rom.rom m2m-strings.rom
 
 # All tools read the sources byte by byte
 export LC_ALL=C
@@ -238,51 +239,45 @@ print_file_handles "HNDL_RM_FILES" "HANDLE_RM_FILE" $crtrom_man_max
 
 ##############################################################################
 # M2M framework: Assemble and generate various output files:
-#   m2m-rom.def: QNICE Monitor operating system calls
-#   m2m-rom.lis: List file containing the complete listing & assembled code
-#   m2m-rom.out: File that can be loaded in the QNICE Monitor using M/L
-#   m2m-rom.rom: Vivado ROM compatible 16-bit binary
+#   m2m-rom.def:     QNICE Monitor operating system calls
+#   m2m-rom.lis:     List file containing the complete listing & assembled code
+#   m2m-rom.out:     File that can be loaded in the QNICE Monitor using M/L
+#   m2m-rom.rom:     Vivado ROM compatible 16-bit binary
+#   m2m-strings.rom: Content of the string ROM, one character per line as two
+#                    hexadecimal digits
+#   m2m-strings.lis: Listing of the string ROM strings as they are written in
+#                    the sources, before they are placed in the string ROM
 #
-# This does the same as the "asm" wrapper of QNICE. We do not call the wrapper,
-# because it reports a missing clipboard as an error and hides an error of the
-# C preprocessor.
+# The strings between the marker comments ";STRROM_BEGIN" and ";STRROM_END" in
+# the firmware sources go into the string ROM, see ../../M2M/rom/strrom.asm.
+# asm_strrom.sh does this. It replaces the "asm" wrapper of QNICE, which reports
+# a missing clipboard as an error and hides an error of the C preprocessor.
 ##############################################################################
 
-QNICE_ASM_DIR=../../M2M/QNICE/assembler
-FW_SRC=__m2m-rom__.asm
-
-# m2m-rom.rom only exists if everything went well, so that a failed run cannot
-# pass an old or an unusable firmware on to Vivado.
+# m2m-rom.rom and m2m-strings.rom only exist if everything went well, so that a
+# failed run cannot pass an old or an unusable firmware on to Vivado.
 fw_fail() {
     echo "ERROR: $1"
-    rm -f m2m-rom.rom
+    rm -f m2m-rom.rom m2m-strings.rom
     exit 1
 }
 
-rm -f m2m-rom.out m2m-rom.lis m2m-rom.def
-trap 'rm -f "$FW_SRC" m2m-rom.rom.tmp' EXIT
+trap 'rm -f m2m-rom.rom.tmp' EXIT
 trap 'fw_fail "interrupted."' HUP INT TERM
 
-if command -v cc > /dev/null 2>&1; then
-    FW_CPP=cc
-elif command -v gcc > /dev/null 2>&1; then
-    FW_CPP=gcc
-else
-    fw_fail "neither cc nor gcc has been found; the C preprocessor is needed to assemble m2m-rom.asm."
-fi
+# The string ROM holds 2 ** C_STRROM_ADDR_WIDTH characters. The constant stands
+# next to the block RAM.
+STRROM_VHDL=../../M2M/vhdl/qnice_wrapper.vhd
+STRROM_AW=$(awk '/^[ \t]*constant[ \t]+C_STRROM_ADDR_WIDTH[ \t]*:/ {
+    sub(/\r$/, ""); sub(/^.*:=[ \t]*/, ""); sub(/[ \t]*;.*$/, ""); print; exit }' "$STRROM_VHDL")
+case "$STRROM_AW" in
+    ''|*[!0-9]*) fw_fail "cannot read the constant C_STRROM_ADDR_WIDTH from ${STRROM_VHDL}." ;;
+esac
 
-"$FW_CPP" -xc -E m2m-rom.asm | sed '/^#.*/d' > "$FW_SRC"
-FW_PIPE=("${PIPESTATUS[@]}")
-if [ "${FW_PIPE[0]}" -ne 0 ] || [ "${FW_PIPE[1]}" -ne 0 ]; then
-    fw_fail "the C preprocessor failed on m2m-rom.asm."
-fi
-
-if ! "$QNICE_ASM_DIR/qasm" "$FW_SRC" m2m-rom.out || [ ! -f m2m-rom.out ] || [ ! -f m2m-rom.lis ]; then
+# Called through bash, so that it also runs when the file mode got lost
+if ! bash ../../M2M/tools/asm_strrom.sh m2m-rom.asm m2m-strings "$STRROM_AW" ||
+   [ ! -f m2m-rom.rom ] || [ ! -f m2m-rom.lis ] || [ ! -f m2m-strings.rom ]; then
     fw_fail "assembling m2m-rom.asm failed."
-fi
-
-if ! "$QNICE_ASM_DIR/qasm2rom" m2m-rom.out m2m-rom.rom || [ ! -f m2m-rom.rom ]; then
-    fw_fail "converting m2m-rom.out to m2m-rom.rom failed."
 fi
 
 # Offer the result for pasting it into the QNICE Monitor (M/L). It does not

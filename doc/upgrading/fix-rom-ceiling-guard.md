@@ -27,13 +27,14 @@ A 0 means that you do not have it.
 ## Files
 
 - `CORE/m2m-rom/make_rom.sh`, everything from the comment "Assemble and generate various output files" to the end
+- `M2M/tools/asm_strrom.sh`, which it calls, and `M2M/vhdl/qnice_wrapper.vhd`, where it reads the size of the string ROM: both come with `feature-string-rom.md`
 - `M2M/rom/tests/make_rom_test.py`
 
 ## How to take it over
 
-1. In your `make_rom.sh`, replace the call of `../../M2M/QNICE/assembler/asm` and everything behind it by the end of the template's script. Keep the parts above it, where your core generates its own files.
+1. In your `make_rom.sh`, replace the call of `../../M2M/QNICE/assembler/asm` and everything behind it by the end of the template's script. It also builds the string ROM, so take `feature-string-rom.md` together with this one. Keep the parts above it, where your core generates its own files.
 2. Make sure that the line with `END_OF_ROM` in your `m2m-rom.asm` is the last one before the variables. Code, strings and include files of your core belong above it. If they do not, the build stops and says so.
-3. Compare the new `m2m-rom.rom` with the old one. The new file is shorter, and all lines that it has are the same.
+3. A comparison of the new `m2m-rom.rom` with the old one does not help: the messages have moved to the string ROM, so nearly every line is different. Run the suites `make-rom` and `strrom` instead.
 
 A core that counts the lines of `m2m-rom.rom` to find the size, as the Game Boy core does, can drop that check. It counts the variables too and reports a full ROM too early.
 

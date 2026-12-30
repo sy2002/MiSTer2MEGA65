@@ -142,6 +142,7 @@ M2M$ASCAL_SBILINEAR .EQU 0x0002
 M2M$ASCAL_BICUBIC   .EQU 0x0003
 M2M$ASCAL_POLYPHASE .EQU 0x0004
 M2M$ASCAL_PPHASE    .EQU 0x0003
+M2M$STRROM          .EQU 0x0007
 M2M$ASCAL_PP_HORIZ  .EQU 0x0000
 M2M$ASCAL_PP_VERT   .EQU 0x0100
 M2M$CFM_ADDR        .EQU 0xFFF0
@@ -149,6 +150,7 @@ M2M$CFM_DATA        .EQU 0xFFF1
 
 #include "../filters.asm"
 #include "../tools.asm"
+#include "../strrom.asm"
 
 ; Stand-ins for the parts of the Shell that tools.asm needs
 FATAL           HALT

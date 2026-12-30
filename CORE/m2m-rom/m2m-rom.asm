@@ -275,6 +275,21 @@ CUSTOM_MSG      XOR     R8, R8
 #include "osm_const.asm"
 
 ; Add your core specific constants and strings here
+;
+; A message that is only printed belongs into the string ROM, because each
+; character of an ordinary string costs one word of the firmware ROM. Write it
+; between two comment lines:
+;
+;    ;STRROM_BEGIN
+;    WRN_WRONG_SIZE  .ASCII_P "\n\nA disk image of this machine must have\n"
+;                    .ASCII_W "174848 bytes.\n"
+;    ;STRROM_END
+;
+; The label of such a string is a handle and no pointer: return it to the Shell
+; as the message of a callback, or pass it to SYSCALL(puts, 1), LOG_STR,
+; SCR$PRINTSTR or FATAL. A string that is read by other code, like the file
+; extensions that you compare, stays outside of these two lines. More about it
+; is in M2M/rom/strrom.asm.
 
 ; This needs to be the last thing before the "Variables" sections starts
 END_OF_ROM      .DW 0

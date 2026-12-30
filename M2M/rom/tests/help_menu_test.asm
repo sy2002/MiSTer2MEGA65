@@ -388,6 +388,7 @@ TB_COLORS       .EQU    0x6800
 #include "help_menu_code.asm"
 #include "../menu.asm"
 #include "../strings.asm"
+#include "../strrom.asm"
 #include "help_menu_cases.asm"
 
 #include "help_menu_vars.asm"
