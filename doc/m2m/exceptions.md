@@ -1,7 +1,7 @@
 How to update NAME-OF-YOUR-PROJECT
 ==================================
 
-The following changes have been made to MiSTer, MiSTer2MEGA65 and QNICE.
+The following changes have been made to the MiSTer core and to QNICE.
 As soon as you update one of these modules, make sure you are applying the
 changes described here.
 
@@ -29,7 +29,9 @@ files in the folder `rtl` with `dualport_2clk_ram`:
 MiSTer2MEGA65
 -------------
 
-No changes
+Changes to files in the folder `M2M` are not described here. They have a list of
+their own: `M2M/TEMPLATE.md` has one row for each change, next to the version of
+the template that this core started from.
 
 QNICE
 -----
