@@ -250,9 +250,11 @@ begin
       res_v := (("00" & unsigned(address)) + unsigned(burstcount) - 1) / C_RATIO -
                (("00" & unsigned(address)) / C_RATIO) + 1;
 
+      -- synthesis translate_off
       assert res_v(res_v'high downto G_BURST_SIZE) = 0
         report "avm_increase: calc_m_avm_burstcount overflow; G_BURST_SIZE too small"
         severity failure;
+      -- synthesis translate_on
 
       return std_logic_vector(res_v(G_BURST_SIZE - 1 downto 0));
     end function calc_m_avm_burstcount;
@@ -297,9 +299,11 @@ begin
       variable byteenable_v : in std_logic_vector(C_MASTER_BYTEENABLE_SIZE - 1 downto 0)
     ) is
     begin
+      -- synthesis translate_off
       assert wr_fifo_s_ready = '1' or rst_i = '1'
         report "Write FIFO overflow: packed master write word could not be buffered"
         severity failure;
+      -- synthesis translate_on
 
       wr_fifo_s_valid <= '1';
       wr_fifo_s_data  <= data_v & byteenable_v;
@@ -329,6 +333,7 @@ begin
 
         when IDLE_ST =>
           if s_avm_write_i = '1' and s_avm_waitrequest_o = '0' then
+            -- synthesis translate_off
             assert unsigned(s_avm_burstcount_i) /= 0 or rst_i = '1'
               report "Avalon-MM: write burstcount must be >= 1"
               severity failure;
@@ -340,6 +345,7 @@ begin
             assert m_avm_read = '0' or rst_i = '1'
               report "Internal error: read command still pending when accepting write"
               severity failure;
+            -- synthesis translate_on
 
             master_burst_v        := calc_m_avm_burstcount(s_avm_address_i, s_avm_burstcount_i);
 
@@ -379,6 +385,7 @@ begin
               state            <= WRITING_ST;
             end if;
           elsif s_avm_read_i = '1' and s_avm_waitrequest_o = '0' then
+            -- synthesis translate_off
             assert unsigned(s_avm_burstcount_i) /= 0 or rst_i = '1'
               report "Avalon-MM: read burstcount must be >= 1"
               severity failure;
@@ -386,6 +393,7 @@ begin
             assert s_avm_write_i = '0' or rst_i = '1'
               report "Simultaneous read+write not allowed"
               severity failure;
+            -- synthesis translate_on
 
             m_avm_read       <= '1';
             m_avm_address    <= s_avm_master_address;
@@ -406,15 +414,19 @@ begin
         --------------------------------------------------------------------
 
         when WRITING_ST =>
+          -- synthesis translate_off
           assert unsigned(s_avm_burstcount) > 0 or rst_i = '1'
             report "Internal error: WRITING_ST: s_avm_burstcount must be greater than zero"
             severity failure;
+          -- synthesis translate_on
 
           -- The read would count as a missing word and the word on the bus would
           -- get the next address, so the rest of the burst would be misplaced.
+          -- synthesis translate_off
           assert (s_avm_write_i and s_avm_read_i) = '0' or rst_i = '1'
             report "Simultaneous read+write not allowed inside a write burst"
             severity failure;
+          -- synthesis translate_on
 
           -- A read here: the writer has died. Go on as if the missing words had
           -- arrived, but leave their byte enables at zero.
@@ -472,9 +484,11 @@ begin
         --------------------------------------------------------------------
 
         when WAIT_WRITE_FIFO_ST =>
+          -- synthesis translate_off
           assert unsigned(m_avm_write_remaining) /= 0 or rst_i = '1'
             report "Internal error: WAIT_WRITE_FIFO_ST entered with no master write beats remaining"
             severity failure;
+          -- synthesis translate_on
 
           if wr_fifo_m_valid = '1' then
             state <= EMIT_WRITE_ST;
@@ -491,9 +505,11 @@ begin
         --------------------------------------------------------------------
 
         when EMIT_WRITE_ST =>
+          -- synthesis translate_off
           assert wr_fifo_m_valid = '1' or unsigned(m_avm_write_remaining) = 0 or rst_i = '1'
             report "Write FIFO underflow: master write burst would contain a bubble"
             severity failure;
+          -- synthesis translate_on
 
           if wr_fifo_m_valid = '1' and m_avm_waitrequest_i = '0' then
             if unsigned(m_avm_write_remaining) = 1 then
@@ -580,6 +596,7 @@ begin
   -- FIFO safety checks
   --------------------------------------------------------------------
 
+  -- synthesis translate_off
   read_fifo_overflow_check_proc : process (clk_i)
   begin
     if rising_edge(clk_i) then
@@ -599,6 +616,7 @@ begin
       end if;
     end if;
   end process write_fifo_bubble_check_proc;
+  -- synthesis translate_on
 
   --------------------------------------------------------------------
   -- Instantiate read FIFO

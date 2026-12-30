@@ -78,8 +78,10 @@ begin
    begin
       if rising_edge(clk_i) then
          if s_avm_readdatavalid_o then
+            -- synthesis translate_off
             assert rst_i = '1' or rd_burstcount /= 0
                report "s_avm_readdatavalid_o asserted when rd_burstcount = 0";
+            -- synthesis translate_on
             rd_burstcount <= rd_burstcount - 1;
          end if;
 

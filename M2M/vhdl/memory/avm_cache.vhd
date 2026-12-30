@@ -296,11 +296,13 @@ begin
 
    begin
       if rising_edge(clk_i) then
+         -- synthesis translate_off
          if rst_i = '0' then
             assert not (s_avm_write_i = '1' and s_avm_read_i = '1')
                report "Simultaneous read and write not supported"
                severity failure;
          end if;
+         -- synthesis translate_on
 
          -- Default: clear slave read outputs every cycle (overridden below on hit/valid)
          s_avm_readdata_o      <= (others => '0');

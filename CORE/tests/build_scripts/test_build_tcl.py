@@ -985,6 +985,9 @@ def case_assertions_over_signals(name, box):
             if path.suffix.lower() in (".vhd", ".vhdl"):
                 sources.add(path)
     check(name, "the projects have VHDL files", len(sources) > 50, str(len(sources)))
+    # Files that are in no project of the template: a core can add them at any time, for example a cache
+    vhdl = (ROOT / "M2M" / "vhdl").resolve()
+    sources |= {path for path in vhdl.rglob("*.vhd*") if "tests" not in path.relative_to(vhdl).parts}
     for path in sorted(sources):
         short = path.relative_to(ROOT.resolve()).as_posix()
         if short not in REVIEWED_ASSERTIONS:
