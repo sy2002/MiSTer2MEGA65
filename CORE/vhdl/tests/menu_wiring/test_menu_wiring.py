@@ -17,7 +17,8 @@ the firmware writes the bits:
 * M2M$FORCE_MENU (M2M/rom/tools.asm) sets the new bit first.
 
 In between, no port may show a third value: for the display mode this would program the clock
-generator of HDMI twice.
+generator of HDMI twice. The size of the menu is an exception. Its nine bits go to the framework as
+they are, and the framework keeps the last size while there is none (test_av_wiring.py).
 
 After power-on all bits are 0 until the firmware has read the settings. In this time each port has to
 have the value of the line that is selected by default (OPTM_G_STDSEL).
@@ -58,6 +59,10 @@ MEANING = {
     " 15 kHz with HS/VS": {"scandoubler": "0", "retro": "1", "csync": "0", "overlay": "4"},
     " 15 kHz with CSYNC": {"scandoubler": "0", "retro": "1", "csync": "1", "overlay": "4"},
 }
+# The nine sizes of the menu: 100% is the lowest bit of the port
+SIZES = ["100%", "94%", "88%", "81%", "75%", "69%", "63%", "56%", "50%"]
+MEANING.update({" " + size: {"scaling": "{:09b}".format(1 << bit)} for bit, size in enumerate(SIZES)})
+IN_BETWEEN_IS_HARMLESS = ("scaling",)
 # Single lines: (text, port, value while the line is off, while it is on)
 SWITCHES = [(" HDMI: CRT emulation", "polyphase", "0", "1"), (" HDMI: Zoom-in", "zoom", "0", "1"),
             (" Audio improvements", "filter", "0", "1")]
@@ -140,7 +145,7 @@ def main():
         for group in checked:
             for line in group:
                 for port, value in MEANING[text[line]].items() if lines[line][1] & STDSEL else ():
-                    if ports[0][-1][port].lower() != value:
+                    if ports[0][-1][port].lower() != value and port not in IN_BETWEEN_IS_HARMLESS:
                         errors.append("after power-on %s is %s, but \"%s\" is selected by default" % (
                             port, ports[0][-1][port], text[line]))
 
@@ -157,7 +162,7 @@ def main():
             for port, value in wanted.items():
                 if final[port].lower() != value:
                     errors.append("\"%s\": %s is %s, wanted %s" % (text[line], port, final[port], value))
-                if old is not None and new is not None:
+                if old is not None and new is not None and port not in IN_BETWEEN_IS_HARMLESS:
                     before = MEANING[text[old]][port]
                     seen = [state[port].lower() for number in range(first + 1, last + 1) for state in ports[number]]
                     strange = [value for value in seen if value not in (wanted[port], before)]

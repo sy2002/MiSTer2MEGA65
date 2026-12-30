@@ -161,7 +161,9 @@ constant HELP_2 : string :=
    " and never without the SD card.\n\n" &
 
    " If the VGA picture flickers, switch off\n" &
-   " the line HDMI: Flicker-free.\n\n" &
+   " the line HDMI: Flicker-free.\n" &
+   " With 15 kHz the letters of the menu are\n" &
+   " complete at 100, 88, 75, 63 and 50%.\n\n" &
 
    " Cursor left: Back   Cursor right: Next\n" &
    " Press Space to close the help screen.";
@@ -381,7 +383,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 49;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 63;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -396,7 +398,7 @@ constant OPTM_SIZE         : natural := 49;  -- amount of items including empty 
 -- level (main menu or submenu) contains more visible lines than OPTM_DY. The firmware checks both and shows a fatal
 -- error if the menu does not fit.
 constant OPTM_DX           : natural := 23;
-constant OPTM_DY           : natural := 29;
+constant OPTM_DY           : natural := 30;
 
 constant OPTM_ITEMS        : string :=
 
@@ -448,6 +450,21 @@ constant OPTM_ITEMS        : string :=
    "\n"                     &
    " Back to main menu\n"   &
 
+   " OSM: %s\n"             &    -- submenu for the size of this menu
+   " OSM Scaling\n"         &
+   "\n"                     &
+   " 100%\n"                 &
+   " 94%\n"                  &
+   " 88%\n"                  &
+   " 81%\n"                  &
+   " 75%\n"                  &
+   " 69%\n"                  &
+   " 63%\n"                  &
+   " 56%\n"                  &
+   " 50%\n"                  &
+   "\n"                     &
+   " Back to main menu\n"   &
+
    " Audio improvements\n"  &
    " Remember Drive X\n"    &    -- mount the disk image of drive X again when the core starts, see RMB_FILES
    " About & Help\n"        &
@@ -480,9 +497,10 @@ constant OPTM_G_Flicker    : integer := 7;
 constant OPTM_G_CRT        : integer := 8;
 constant OPTM_G_Zoom       : integer := 9;
 constant OPTM_G_VGA        : integer := 10;
-constant OPTM_G_Audio      : integer := 11;
-constant OPTM_G_Remember_X : integer := 12;
-constant OPTM_G_About      : integer := 13;
+constant OPTM_G_OSM        : integer := 11;
+constant OPTM_G_Audio      : integer := 12;
+constant OPTM_G_Remember_X : integer := 13;
+constant OPTM_G_About      : integer := 14;
 
 -- Dependent lines: a line can be visible only while a certain item of another group is selected. This other group is the
 -- "mother" of the line. Example: the menu item that selects PAL or NTSC is the mother of two lists of HDMI modes, and the
@@ -594,6 +612,22 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
                                              OPTM_G_LINE,                              -- Line
                                              OPTM_G_CLOSE + OPTM_G_SUBMENU,            -- Close submenu / back to main menu
                                                                                        -- VGA submenu block: END
+
+                                             OPTM_G_SUBMENU,                           -- OSM submenu block: START: "OSM: %s"
+                                             OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "OSM Scaling"
+                                             OPTM_G_LINE,                              -- Line
+                                             OPTM_G_OSM + OPTM_G_STDSEL,               -- 100%, selected by default
+                                             OPTM_G_OSM,                               -- 94%
+                                             OPTM_G_OSM,                               -- 88%
+                                             OPTM_G_OSM,                               -- 81%
+                                             OPTM_G_OSM,                               -- 75%
+                                             OPTM_G_OSM,                               -- 69%
+                                             OPTM_G_OSM,                               -- 63%
+                                             OPTM_G_OSM,                               -- 56%
+                                             OPTM_G_OSM,                               -- 50%
+                                             OPTM_G_LINE,                              -- Line
+                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,            -- Close submenu / back to main menu
+                                                                                       -- OSM submenu block: END
 
                                              OPTM_G_Audio   + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
                                              OPTM_G_Remember_X + OPTM_G_SINGLESEL,     -- On/Off toggle ("Single Select")

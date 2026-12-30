@@ -317,8 +317,11 @@ constant C_MENU_HDMI_ZOOM      : natural := 32;
 constant C_MENU_VGA_STD        : natural := 36;
 constant C_MENU_VGA_15KHZHSVS  : natural := 40;
 constant C_MENU_VGA_15KHZCS    : natural := 41;
-constant C_MENU_IMPROVE_AUDIO  : natural := 44;
-constant C_MENU_REMEMBER_X     : natural := 45;    -- only the firmware uses this one (remembered_files.asm)
+constant C_MENU_IMPROVE_AUDIO  : natural := 58;
+constant C_MENU_REMEMBER_X     : natural := 59;    -- only the firmware uses this one (remembered_files.asm)
+
+-- The nine sizes of the menu. The first line is 100%, and this is the lowest bit of the port: so the range counts down.
+subtype  C_MENU_OSM_SCALING    is natural range 55 downto 47;
 
 -- Which line of a group is selected?
 --
@@ -662,11 +665,10 @@ begin
    qnice_hdmi_view_size_o     <= (others => '0');                             -- use the first cropped-view size
    qnice_zoom_window_o        <= '0';                                         -- use the first window of HDMI_ZOOM_WINDOWS
 
-   -- Size of the On-Screen-Menu: the lowest bit that is '1' selects it, from bit 0 = 100%
-   -- in steps of one pixel per character (94%, 88%, 81%, 75%, 69%, 63%, 56%) to bit 8 = 50%.
-   -- While no bit is '1' the menu keeps its size.
-   -- To let the user choose, connect nine consecutive menu items of one group.
-   qnice_osm_cfg_scaling_o    <= (others => '1');
+   -- Size of the On-Screen-Menu: the lowest bit that is '1' selects it, from bit 0 = 100% in steps of one pixel per
+   -- character (94%, 88%, 81%, 75%, 69%, 63%, 56%) to bit 8 = 50%. This choice needs no register: while no bit is
+   -- '1' the framework keeps the last size, and while two bits are '1' it shows the old or the new size.
+   qnice_osm_cfg_scaling_o    <= qnice_osm_control_i(C_MENU_OSM_SCALING);
 
    -- Position and overscan of the analog VGA picture: works only if VGA_ADJUST in globals.vhd is true.
    -- For example qnice_vga_adjust_o.POS_X <= 8 moves the picture 16 clocks of video_clk_o to the right.
