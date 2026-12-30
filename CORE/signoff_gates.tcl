@@ -17,19 +17,24 @@
 #    set_false_path, set_max_delay, set_bus_skew.
 #  - When you rename an instance or a signal that a constraint names, update the
 #    constraint and this file in the same commit.
-#  - main_clk needs no change here as long as the core has one clock: its period
-#    is compared with CORE_CLK_SPEED of globals.vhd. A core that switches between
-#    several clocks (PAL and NTSC, or a flicker-free one) is timed at the fastest
-#    of them, which is not always CORE_CLK_SPEED. Write the period of the fastest
-#    clock into signoff_main_clk_period then.
+#  - A core that switches between several clocks (PAL and NTSC, or the two of
+#    "flicker-free") is timed at the fastest of them, which is not always
+#    CORE_CLK_SPEED. Write the period of the fastest clock into
+#    signoff_main_clk_period. A core with one clock writes "" there and deletes the
+#    gate of hr_core_speed below: then its period is compared with CORE_CLK_SPEED of
+#    globals.vhd.
 #
 # CORE/tests/build_scripts compares this file with the constraint files and with
 # clk.vhd, in seconds and without Vivado. Run it after each change of a clock.
 #
 # done by sy2002 in 2026 and licensed under GPL v3
 
-# The period of main_clk in ns, or "" to take it from CORE_CLK_SPEED.
-set signoff_main_clk_period ""
+# The period of main_clk in ns, or "" to take it from CORE_CLK_SPEED. The demo core
+# has a second clock for "flicker-free" (54.12844 MHz, see clk.vhd), and this is the
+# faster one.
+# @PORT-TODO: Replace it by the period of the fastest clock of your core, or write "" if
+# your core has one clock, and delete the gate of hr_core_speed below in this case.
+set signoff_main_clk_period 18.475
 
 # The folder CORE
 set signoff_folder [file dirname [file normalize [info script]]]
@@ -79,6 +84,13 @@ proc signoff_gates {} {
         lappend gate "main_clk: $origin is not a plain number, so set signoff_main_clk_period in signoff_gates.tcl"
     } elseif {abs([get_property PERIOD $mc] - $want) > 0.001 * $want} {
         lappend gate "main_clk has a period of [get_property PERIOD $mc] ns (clk.vhd, CORE.xdc), but $origin says [format %.3f $want] ns, see signoff_gates.tcl"
+    }
+
+    # set_case_analysis on the register that selects one of the two clocks of the
+    # core (CORE.xdc): Vivado has to time the core with the faster one.
+    set pin {CORE/hr_core_speed_reg/Q}
+    if {[llength [get_pins -quiet $pin]] == 0} {
+        lappend gate "set_case_analysis pin $pin missing (CORE.xdc)"
     }
 
     # set_case_analysis on the multiplexer of the HDMI pixel clock (common.xdc):

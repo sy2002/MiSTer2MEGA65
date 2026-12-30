@@ -381,7 +381,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 47;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 48;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -396,7 +396,7 @@ constant OPTM_SIZE         : natural := 47;  -- amount of items including empty 
 -- level (main menu or submenu) contains more visible lines than OPTM_DY. The firmware checks both and shows a fatal
 -- error if the menu does not fit.
 constant OPTM_DX           : natural := 23;
-constant OPTM_DY           : natural := 27;
+constant OPTM_DY           : natural := 28;
 
 constant OPTM_ITEMS        : string :=
 
@@ -431,6 +431,7 @@ constant OPTM_ITEMS        : string :=
    "\n"                     &
    " Another Headline\n"    &
    "\n"                     &
+   " HDMI: Flicker-free\n"  &
    " HDMI: CRT emulation\n" &
    " HDMI: Zoom-in\n"       &
 
@@ -473,12 +474,13 @@ constant OPTM_G_HDMI       : integer := 2;
 constant OPTM_G_Drive_X    : integer := 3;
 constant OPTM_G_Drive_Y    : integer := 4;
 constant OPTM_G_Drive_Z    : integer := 5;
-constant OPTM_G_CRT        : integer := 6;
-constant OPTM_G_Zoom       : integer := 7;
-constant OPTM_G_VGA        : integer := 8;
-constant OPTM_G_Audio      : integer := 9;
-constant OPTM_G_Remember_X : integer := 10;
-constant OPTM_G_About      : integer := 11;
+constant OPTM_G_Flicker    : integer := 6;
+constant OPTM_G_CRT        : integer := 7;
+constant OPTM_G_Zoom       : integer := 8;
+constant OPTM_G_VGA        : integer := 9;
+constant OPTM_G_Audio      : integer := 10;
+constant OPTM_G_Remember_X : integer := 11;
+constant OPTM_G_About      : integer := 12;
 
 -- Dependent lines: a line can be visible only while a certain item of another group is selected. This other group is the
 -- "mother" of the line. Example: the menu item that selects PAL or NTSC is the mother of two lists of HDMI modes, and the
@@ -573,6 +575,7 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
                                              OPTM_G_LINE,                              -- Line
                                              OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "Another Headline"
                                              OPTM_G_LINE,                              -- Line
+                                             OPTM_G_Flicker + OPTM_G_SINGLESEL + OPTM_G_STDSEL,   -- On/Off toggle, on by default
                                              OPTM_G_CRT     + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
                                              OPTM_G_Zoom    + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
 

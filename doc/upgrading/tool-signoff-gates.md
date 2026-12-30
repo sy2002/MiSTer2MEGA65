@@ -15,7 +15,7 @@ RESULT R6 SIGNOFF-FAILED WNS=0.312 WHS=0.036
     GATE R6: clock hr_clk missing (common.xdc)
 ```
 
-The gates also compare the period of `main_clk` with `CORE_CLK_SPEED`, and they read Vivado's bus skew report, because a violated bus skew constraint shows neither in WNS nor in WHS.
+The gates also compare the period of `main_clk` with `CORE_CLK_SPEED` or with the number that you write down for it, and they read Vivado's bus skew report, because a violated bus skew constraint shows neither in WNS nor in WHS.
 
 ## Who needs it
 
@@ -39,7 +39,9 @@ No output means no. AExp and gbc4mega65 have a short list inside `CORE/build_bit
 ## How to take it over
 
 1. Copy `CORE/signoff_gates.tcl`, and take over the lines with `signoff` in `CORE/build_bitstream.tcl` and the line with `GATE` in `CORE/build_all.sh`.
-2. `main_clk` needs no change if your core has one clock: the gate takes its period from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. If your core switches between several clocks, for example for PAL and NTSC, Vivado times it at the fastest of them. Write the period of that one into `signoff_main_clk_period`. For C64MEGA65 this is 30.497, for AExp 35.165 and for gbc4mega65 29.644.
+2. The clock of the core. The file has the numbers of the demo core, which has two clocks (see `feature-flicker-free.md`), so this step is necessary for every core:
+   - **One clock:** write `""` into `signoff_main_clk_period`. The gate then takes the period from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. And delete the gate of the pin `CORE/hr_core_speed_reg/Q`, because your core has no such register. If you forget one of the two, every build ends with `SIGNOFF-FAILED`.
+   - **Two or more clocks,** for flicker-free or for PAL and NTSC: Vivado times the core at the fastest of them. Write the period of that one into `signoff_main_clk_period`: for C64MEGA65 this is 30.497, for AExp 35.165 and for gbc4mega65 29.644. In the gate write the name of the register that selects the clock in your core. If it is a vector, the name has an index: `CORE/hr_core_speed_reg[0]/Q` in AExp and gbc4mega65. C64MEGA65 has a second one with `[1]`.
 3. Compare the other names of the list with your `M2M/common.xdc` and `M2M/MEGA65-R6.xdc`. C64MEGA65, for example, has two more clocks in `common.xdc`. Some parts of the list belong to other cards:
    - The block "SDRAM" belongs to `feature-sdram-framebuffer.md`. In a core without that change remove the block, or every build of R4, R5 and R6 ends with `SIGNOFF-FAILED`. It asks for the SDRAM controller on every board whose top has the port `sdram_clk_o`, and the tops of M2M V2.0.1 have this port, too, although nothing uses the SDRAM there.
    - The two loops with `scaler` belong to `fix-ascal-lutram-cdc.md`: take that fix as well. A core can also leave them out, but the case `gates_match_constraints` of the test below expects them.
@@ -51,7 +53,7 @@ A gate that names a wrong object fails every build. So build one board first.
 
 ## Test
 
-`CORE/tests/build_scripts/test_build_tcl.py` compares the gates with the constraint files of all four boards and with the clock in `CORE/vhdl/clk.vhd`, removes one object after the other and expects one `GATE` line for it. It also looks for every name of a constraint and of a gate in the VHDL files of the Vivado projects, at its place in the hierarchy. So a renamed instance or register shows up in seconds and not after a build. A gate may ask with `get_ports` whether a board has a pin: this name has to be a port of at least one board top. The test needs `tclsh` and no Vivado. Run it after each change of a clock and after each renaming.
+`CORE/tests/build_scripts/test_build_tcl.py` compares the gates with the constraint files of all four boards and with the clock in `CORE/vhdl/clk.vhd`. In a core with several clocks it follows the multiplexers in `clk.vhd`: `set_case_analysis` in `CORE.xdc` has to select the clock that is called `main_clk` there, this has to be the fastest one, and `CORE_CLK_SPEED` has to be the one that runs while all select signals are 0. Vivado does not warn about a wrong value of `set_case_analysis`, and no gate finds it. The test also removes one object after the other and expects one `GATE` line for it. It also looks for every name of a constraint and of a gate in the VHDL files of the Vivado projects, at its place in the hierarchy. So a renamed instance or register shows up in seconds and not after a build. A gate may ask with `get_ports` whether a board has a pin: this name has to be a port of at least one board top. The test needs `tclsh` and no Vivado. Run it after each change of a clock and after each renaming.
 
 The test does not look into Verilog modules: a name behind one of them always counts as found, and a search with `-hierarchical` (or `-hier`) counts as found if a Verilog file has a word that fits. In a `-filter` the test looks only at the conditions about `NAME`. If a search has no name at all, for example `get_cells -hier -filter {REF_NAME == FDRE}`, or an option that the test does not know, the test fails. Look at such a search in Vivado, and then write it into `REVIEWED_SEARCHES` in `test_build_tcl.py`.
 

@@ -62,6 +62,7 @@ SWITCHES = [(" HDMI: CRT emulation", "polyphase", "0", "1"), (" HDMI: Zoom-in", 
             (" Audio improvements", "filter", "0", "1")]
 # Lines without a port that this bench could watch. Only their numbers are compared with the text.
 ELSEWHERE = {
+    "C_MENU_FLICKER_FREE": " HDMI: Flicker-free",     # selects a clock: see CORE/vhdl/tests/flicker_free
     "C_MENU_REMEMBER_X": " Remember Drive X",         # only for the firmware
 }
 

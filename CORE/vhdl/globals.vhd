@@ -40,6 +40,7 @@ constant QNICE_FIRMWARE           : string  := QNICE_FIRMWARE_M2M;
 -- then add all the clocks speeds here by adding more constants.
 ----------------------------------------------------------------------------------------------------------
 
+-- With "flicker-free" the core has a second clock (clk.vhd). The original one counts here.
 -- @TODO: Your core's clock speed
 constant CORE_CLK_SPEED       : natural := 54_000_000;   -- @TODO YOURCORE expects 54 MHz
 

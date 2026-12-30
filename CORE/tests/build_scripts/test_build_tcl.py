@@ -13,6 +13,10 @@ constraint has as many cells as its declaration says. So the sign-off gates pass
 only if signoff_gates.tcl, the constraint files, clk.vhd, ascal.vhd,
 framework.vhd, cdc_stable.vhd and CORE_CLK_SPEED in globals.vhd agree.
 
+A core that switches between several clocks is timed at one of them: set_case_analysis
+in CORE.xdc has to select the clock that CORE.xdc calls main_clk, this has to be the
+fastest one, and CORE_CLK_SPEED has to be the original one.
+
 design_names.py reads the names of all instances, registers and ports from the
 VHDL files of the Vivado projects. Every name in a constraint file and in the
 gates has to be one of them.
@@ -142,13 +146,20 @@ def constraints(board):
     return clocks, object_names(text)
 
 
+def main_clk_pin(xdc):
+    """The MMCM or PLL that makes main_clk, and its output: CORE.xdc names the pin."""
+    line = re.search(r"^\s*create_generated_clock\s+-name\s+main_clk\s.*", xdc, re.M).group(0)
+    return tuple(object_names(line)[0].split("/")[-2:])
+
+
 def main_clk_period():
-    """The period of main_clk in ns: CORE.xdc names an output of an MMCM or PLL, and
-    clk.vhd has the settings of that one."""
-    line = re.search(r"^\s*create_generated_clock\s+-name\s+main_clk\s.*",
-                     (CORE / "CORE.xdc").read_text(), re.M).group(0)
-    instance, output = object_names(line)[0].split("/")[-2:]
-    vhdl = re.sub(r"--.*", "", (CORE / "vhdl" / "clk.vhd").read_text())
+    """The period of main_clk in ns. clk.vhd has the settings of its clock generator."""
+    return clock_period((CORE / "vhdl" / "clk.vhd").read_text(), *main_clk_pin((CORE / "CORE.xdc").read_text()))
+
+
+def clock_period(vhdl, instance, output):
+    """The period of an output of an MMCM or PLL in clk.vhd, in ns"""
+    vhdl = re.sub(r"--.*", "", vhdl)
     settings = re.search(rf"\b{instance}\s*:[^;]*?generic\s+map\s*\((.*?)\)\s*port\s+map",
                          vhdl, re.S | re.I)
     if not settings:
@@ -158,6 +169,53 @@ def main_clk_period():
         return float(re.search(rf"\b{name}(?:_F)?\s*=>\s*([0-9.]+)", settings.group(1), re.I).group(1))
     return (setting("CLKIN1_PERIOD") * setting("DIVCLK_DIVIDE") * setting(output + "_DIVIDE")
             / setting("CLKFBOUT_MULT"))
+
+
+def clock_tree(vhdl, clock="main_clk_o", selects=()):
+    """[(selects, MMCM, its output)] for each clock that a signal of clk.vhd can be. selects
+    are the values of the multiplexers on the way: {signal at the input S: 0 or 1}"""
+    for label, kind, maps in re.findall(r"\b(\w+)\s*:\s*(BUFG\w*|MMCM\w+|PLL\w+)\b([^;]*);",
+                                        re.sub(r"--.*", "", vhdl), re.I):
+        ports = {port.upper(): signal.lower() for port, signal in re.findall(r"(\w+)\s*=>\s*(\w+(?:\(\d+\))?)", maps)}
+        output = [port for port, signal in ports.items() if signal == clock and re.fullmatch(r"O|CLKOUT\d", port)]
+        if output and "I0" in ports:
+            return [leaf for value in (0, 1) for leaf in
+                    clock_tree(vhdl, ports[f"I{value}"], selects + ((ports["S"], value),))]
+        if output:
+            return [(dict(selects), label, output[0])] if output[0] != "O" else clock_tree(vhdl, ports["I"], selects)
+    return []
+
+
+def clock_problems(xdc, vhdl, top, speed):
+    """What is wrong with the timing of a core that switches between several clocks.
+    xdc, vhdl and top: the text of CORE.xdc, clk.vhd and mega65.vhd. speed: CORE_CLK_SPEED"""
+    clocks = clock_tree(vhdl)
+    if len(clocks) < 2:
+        return []
+
+    def pin(select):                   # the register that drives an input S of a multiplexer
+        port, _, index = select.rstrip(")").partition("(")
+        signal = re.search(rf"^\s*{port}\s*=>\s*(\w+)", top, re.M | re.I).group(1)
+        return f"CORE/{signal}_reg" + (f"[{index}]" if index else "") + "/Q"
+
+    fixed = {name: int(value) for value, name in
+             re.findall(r"^\s*set_case_analysis\s+([01])\s+\[get_pins\s+\{?(CORE/[\w./]+(?:\[\d+\])?/Q)", xdc, re.M)}
+    timed = [(label, output) for selects, label, output in clocks
+             if all(fixed.get(pin(select)) == value for select, value in selects.items())]
+    main_clk = main_clk_pin(xdc)
+    result = []
+    if timed != [main_clk]:
+        result.append("set_case_analysis in CORE.xdc selects %s, but main_clk is %s" % (
+            " ".join("/".join(clock) for clock in timed) or "no clock", "/".join(main_clk)))
+    periods = {(label, output): clock_period(vhdl, label, output) for _, label, output in clocks}
+    fastest = min(periods, key=periods.get)
+    if main_clk in periods and periods[main_clk] > periods[fastest]:
+        result.append("main_clk in CORE.xdc is %s, but %s is faster" % ("/".join(main_clk), "/".join(fastest)))
+    original = [(label, output) for selects, label, output in clocks if not any(selects.values())][0]
+    if abs(1e9 / periods[original] - speed) > 1:
+        result.append("the original clock %s has %.0f Hz, but CORE_CLK_SPEED in globals.vhd says %d" % (
+            "/".join(original), 1e9 / periods[original], speed))
+    return result
 
 
 def scaler_objects():
@@ -601,6 +659,38 @@ def case_core_clock_problem(name, box):
     check(name, "a core with several clocks", found ==
           "CORE/vhdl/clk.vhd makes a main_clk of 32,000,000 Hz (31.250 ns), but signoff_main_clk_period"
           " in CORE/signoff_gates.tcl says 40,000,000 Hz (25.000 ns)", str(found))
+
+
+def case_several_clocks(name, box):
+    """Vivado times a core with several clocks at the fastest one, and CORE_CLK_SPEED is the original one."""
+    xdc, vhdl, top, text = [(CORE / path).read_text() for path in (
+        "CORE.xdc", "vhdl/clk.vhd", "vhdl/mega65.vhd", "vhdl/globals.vhd")]
+    speeds = dict(re.findall(r"^ *constant +(CORE_CLK_SPEED\w*) *: *natural *:= *(\w+) *;", text, re.M | re.I))
+    speed = speeds["CORE_CLK_SPEED"]                                       # a number, or the name of another constant
+    problems = clock_problems(xdc, vhdl, top, int(speeds.get(speed, speed).replace("_", "")))
+    check(name, "; ".join(problems), not problems)
+
+    # An example that does not depend on the core: 27 MHz, and a faster clock with 27.064 MHz
+    generator = ("%s : MMCME2_ADV generic map (CLKIN1_PERIOD => 10.0, DIVCLK_DIVIDE => 1, CLKFBOUT_MULT_F => %s,"
+                 " CLKOUT0_DIVIDE_F => %s) port map (CLKOUT0 => %s, LOCKED => open);\n")
+    vhdl = (generator % ("i_original", "6.750", "25.000", "a") + generator % ("i_fast", "7.375", "27.250", "b") +
+            "i_mux : BUFGMUX_CTRL port map (I0 => a, I1 => b, S => core_speed_i(0), O => c);\n"
+            "i_out : BUFG port map (I => c, O => main_clk_o);\n")
+    top = "clk_gen : entity work.clk port map (\n   core_speed_i => hr_core_speed,\n   main_clk_o => main_clk);\n"
+    xdc = ("set_case_analysis %s [get_pins CORE/hr_core_speed_reg[0]/Q]\n"
+           "create_generated_clock -name main_clk [get_pins CORE/clk_gen/%s/CLKOUT0]\n")
+    wrong_clock = "set_case_analysis in CORE.xdc selects %s, but main_clk is %s"
+    for what, constraints, hertz, found in (
+            ("timed at the faster clock", xdc % (1, "i_fast"), 27000000, []),
+            ("the wrong value", xdc % (0, "i_fast"), 27000000, [wrong_clock % ("i_original/CLKOUT0", "i_fast/CLKOUT0")]),
+            ("no set_case_analysis", xdc[xdc.index("\n") + 1:] % "i_fast", 27000000,
+             [wrong_clock % ("no clock", "i_fast/CLKOUT0")]),
+            ("timed at the slower clock", xdc % (0, "i_original"), 27000000,
+             ["main_clk in CORE.xdc is i_original/CLKOUT0, but i_fast/CLKOUT0 is faster"]),
+            ("a wrong CORE_CLK_SPEED", xdc % (1, "i_fast"), 27000100,
+             ["the original clock i_original/CLKOUT0 has 27000000 Hz, but CORE_CLK_SPEED in globals.vhd says 27000100"])):
+        result = clock_problems(constraints, vhdl, top, hertz)
+        check(name, f"{what}: {found or 'fine'}", result == found, str(result))
 
 
 def case_gate_bus_skew(name, box):

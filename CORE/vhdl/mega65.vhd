@@ -311,13 +311,14 @@ constant C_MENU_HDMI_4_3_50    : natural := 14;
 constant C_MENU_HDMI_5_4_50    : natural := 15;
 constant C_MENU_HDMI_720_5994  : natural := 16;
 constant C_MENU_SVGA_800_60    : natural := 17;
-constant C_MENU_CRT_EMULATION  : natural := 29;
-constant C_MENU_HDMI_ZOOM      : natural := 30;
-constant C_MENU_VGA_STD        : natural := 34;
-constant C_MENU_VGA_15KHZHSVS  : natural := 38;
-constant C_MENU_VGA_15KHZCS    : natural := 39;
-constant C_MENU_IMPROVE_AUDIO  : natural := 42;
-constant C_MENU_REMEMBER_X     : natural := 43;    -- only the firmware uses this one (remembered_files.asm)
+constant C_MENU_FLICKER_FREE   : natural := 29;
+constant C_MENU_CRT_EMULATION  : natural := 30;
+constant C_MENU_HDMI_ZOOM      : natural := 31;
+constant C_MENU_VGA_STD        : natural := 35;
+constant C_MENU_VGA_15KHZHSVS  : natural := 39;
+constant C_MENU_VGA_15KHZCS    : natural := 40;
+constant C_MENU_IMPROVE_AUDIO  : natural := 43;
+constant C_MENU_REMEMBER_X     : natural := 44;    -- only the firmware uses this one (remembered_files.asm)
 
 -- Which line of a group is selected?
 --
@@ -384,12 +385,20 @@ constant C_VGA_MODES : vga_modes_t(C_VGA_LINES'range) := (
 -- The selected lines, as positions in the lists above
 signal qnice_hdmi_line        : natural range C_HDMI_LINES'range := 0;
 signal qnice_vga_line         : natural range C_VGA_LINES'range  := 0;
+signal qnice_flicker_free     : std_logic := '0';
 
 ---------------------------------------------------------------------------------------------
 -- main_clk (MiSTer core's clock)
 ---------------------------------------------------------------------------------------------
 
 signal main_vga_line          : natural range C_VGA_LINES'range  := 0;
+
+---------------------------------------------------------------------------------------------
+-- hr_clk (HyperRAM)
+---------------------------------------------------------------------------------------------
+
+signal hr_flicker_free        : std_logic;
+signal hr_core_speed          : std_logic := '0';        -- 0 = original clock, 1 = the faster one, see clk.vhd
 
 ---------------------------------------------------------------------------------------------
 -- Democore & example stuff: Delete before starting to port your own core
@@ -499,10 +508,11 @@ begin
 
 
    -- MMCME2_ADV clock generators:
-   --   @TODO YOURCORE:       54 MHz
+   --   @TODO YOURCORE:       54 MHz, and the faster twin for "flicker-free"
    clk_gen : entity work.clk
       port map (
          sys_clk_i         => clk_i,           -- expects 100 MHz
+         core_speed_i      => hr_core_speed,
          main_clk_o        => main_clk,        -- CORE's 54 MHz clock
          main_rst_o        => main_rst         -- CORE's reset, synchronized
       ); -- clk_gen
@@ -610,6 +620,15 @@ begin
       if rising_edge(qnice_clk_i) then
          qnice_hdmi_line <= selected_line(qnice_osm_control_i, C_HDMI_LINES, qnice_hdmi_line);
          qnice_vga_line  <= selected_line(qnice_osm_control_i, C_VGA_LINES,  qnice_vga_line);
+
+         -- Flicker-free needs an HDMI mode with 50 pictures per second, because the two clocks of the core are made
+         -- for this number. In a mode with 60 Hz the measurement of the framework jumps between too fast and too slow.
+         case C_HDMI_MODES(qnice_hdmi_line) is
+            when C_VIDEO_HDMI_16_9_50 | C_VIDEO_HDMI_4_3_50 | C_VIDEO_HDMI_5_4_50 =>
+               qnice_flicker_free <= qnice_osm_control_i(C_MENU_FLICKER_FREE);
+            when others =>
+               qnice_flicker_free <= '0';
+         end case;
       end if;
    end process p_menu_qnice;
 
@@ -661,6 +680,45 @@ begin
 
    -- Commodore paddles in both ports
    qnice_paddle_atari_o       <= "00";
+
+   ---------------------------------------------------------------------------------------------
+   -- Flicker-free (HyperRAM clock domain)
+   ---------------------------------------------------------------------------------------------
+
+   -- HDMI shows exactly 50 pictures per second and the demo core 49.92, so they drift apart, and every 12 seconds
+   -- there is a tear line. The framework measures how far the core is in front of HDMI. When the distance gets too
+   -- small, the core gets its faster clock, until the distance is too large: on average it runs as fast as HDMI. The
+   -- whole machine becomes 0.16 percent faster.
+   --
+   -- @PORT-TODO: Here the faster clock is the second one. In a core whose original clock is too fast for HDMI,
+   -- "too slow" (hr_low_i) selects the original clock and "too fast" (hr_high_i) the other one.
+   --
+   -- The timing analysis has to know the register hr_core_speed: see CORE.xdc. If you rename it, rename it there, too.
+   p_core_speed : process (hr_clk_i)
+   begin
+      if rising_edge(hr_clk_i) then
+         if hr_low_i = '1' then
+            hr_core_speed <= '1';
+         end if;
+         if hr_high_i = '1' then
+            hr_core_speed <= '0';
+         end if;
+         if hr_flicker_free = '0' then
+            hr_core_speed <= '0';
+         end if;
+      end if;
+   end process p_core_speed;
+
+   i_cdc_flicker_free : entity work.cdc_stable
+      generic map (
+         G_DATA_SIZE   => 1
+      )
+      port map (
+         src_clk_i     => qnice_clk_i,
+         src_data_i(0) => qnice_flicker_free,
+         dst_clk_i     => hr_clk_i,
+         dst_data_o(0) => hr_flicker_free
+      ); -- i_cdc_flicker_free
 
    ---------------------------------------------------------------------------------------------
    -- Core specific device handling (QNICE clock domain)

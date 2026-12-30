@@ -11,6 +11,7 @@ M2M/vhdl/av_pipeline/video_modes_pkg.vhd
 CORE/vhdl/globals.vhd
 
 # What the core uses of M2M
+M2M/vhdl/cdc_stable.vhd
 M2M/vhdl/vdrives.vhd
 M2M/vhdl/audio_volume.vhd
 
