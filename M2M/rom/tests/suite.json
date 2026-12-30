@@ -40,6 +40,14 @@
     "timeout": 240
   },
   {
+    "name": "shell-session",
+    "about": "The complete firmware starts with the menu of this core, and a user works with it",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 shell_session_test.py",
+    "timeout": 180
+  },
+  {
     "name": "menu-size",
     "about": "The menu has to fit into its window and the window onto the screen",
     "groups": ["gate"],

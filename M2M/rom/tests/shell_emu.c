@@ -1,0 +1,447 @@
+/*
+** MiSTer2MEGA65: run the complete firmware on your computer
+**
+** The QNICE emulator (M2M/QNICE/emulator) knows the CPU, the UART and the SD
+** card, but not the devices of MiSTer2MEGA65. This file adds what the Shell
+** needs: the registers at 0xFFE0 to 0xFFFF, the window at 0x7000 with the
+** devices behind it, the virtual drives of vdrives.vhd, devices that load
+** cartridges and ROMs, and a user who presses keys.
+**
+** shell_emu.py builds it: it takes qnice.c, renames main(), lets
+** access_memory() ask m2m_access() first, and includes this file at the end.
+** It also writes the two input files and reads the output:
+**
+**    shell_emu <firmware .out> <devices> <script>
+**
+** Devices, all numbers hexadecimal:
+**
+**    M <device> <window> <offset> <word> <word> ...    content of a device
+**    R <device>                                        loads cartridges or ROMs
+**    S <0 or 1> <file name>                            SD card: tray, back
+**
+** Script, one command per line. Before each command the Shell gets the time to
+** ask for a key a few times, so that the screen is complete:
+**
+**    key <mask> <ms>       press the keys of this mask (M2M$KEY_...) for this
+**                          time, or as short as possible if it is 0
+**    screen                print the screen, as far as the menu is switched on
+**    settings              print the bits of the menu
+**    wait <ms>             let time go by
+**    write <drive> <byte>  the core writes a block full of this byte
+**    at <address> <command> ...  execute this command when the CPU comes to this
+**                          address of the firmware the next time
+**    restart               a long press of the reset button: QNICE starts
+**                          again, the RAM keeps its content
+**    card <0 or 1>         a card in the slot at the back: no, yes
+**    refuse <0 or 1>       the parser of the cartridge and ROM devices finds
+**                          an error in every file: no, yes
+**
+** Lines that begin with "@" come from this file, all others are the serial
+** console of the Shell.
+**
+** What the core does here is less than on the hardware: it never asks for a block
+** (VD_RD), and it always writes the first block of the image. The suite
+** drive-block tests the two routines that copy a block. And there is no short
+** press of the reset button, which unmounts the drives while the Shell runs on.
+**
+** done by sy2002 in 2026 and licensed under GPL v3
+*/
+
+#define CYCLES_PER_INSTRUCTION  4
+#define CYCLES_PER_MS           50000ULL
+#define POLLS                   12      /* how often the Shell asks for a key before each command */
+#define MAX_SILENCE             (60000 * CYCLES_PER_MS)     /* without a question for a key: the Shell hangs */
+
+enum { DEV_VRAM = 0, DEV_COLOR = 1, DEV_CONFIG = 2, DEV_STRINGS = 7, DEV_SYSINFO = 0xFF };
+enum { CSR = 0xFFE0, OSM_XY = 0xFFE1, OSM_DXDY = 0xFFE2, KEYBOARD = 0xFFE8, CFD_ADDR = 0xFFF0, CFD_DATA = 0xFFF1,
+       CFM_ADDR = 0xFFF2, CFM_DATA = 0xFFF3, RAMROM_DEV = 0xFFF4, RAMROM_WIN = 0xFFF5 };
+enum { CSR_RESET = 0x0001, CSR_OSM = 0x0004, CSR_CONNECT = 0x0038, CSR_SD_MODE = 0x0040, CSR_SD_FORCE = 0x0080,
+       CSR_SD_ACTIVE = 0x0100, CSR_START = 0x0839 };
+/* window 0 of vdrives.vhd, and the windows of the drives */
+enum { VD_MOUNT = 0, VD_SIZE_L = 2, VD_SIZE_H = 3, VD_TYPE = 4, VD_MOUNTED = 0xA };
+enum { VD_BLOCKS = 2, VD_BYTES = 5, VD_WR = 9, VD_ACK = 0xA, VD_DIN = 0xB, VD_DIRTY = 0xC, VD_FLUSHING = 0xD,
+       VD_FLUSH = 0xE, VD_DELAY = 0xF };
+enum { ROM_WINDOW = 0xFFFF, ROM_STATUS = 0, ROM_PARSER = 0x10, ROM_ERROR = 0x11, ROM_TEXT = 0x100 };
+
+typedef struct window { unsigned device, number; unsigned short word[4096]; struct window *next; } window;
+
+static window *windows, *selected;
+static unsigned short registers[32], menu_bits[32], data_bits[32];
+static unsigned drives, drives_device = 0x10000;        /* from the system info */
+static unsigned long long flush_at[16];                 /* 0: the drive has no unsaved data */
+static int rom_devices[16], rom_device_count, rom_refuses;
+static char *card[2];
+static int back_card, attached = -1;
+static unsigned long long now, last_poll, due;
+static unsigned keys_down;
+static unsigned long long key_down;                     /* when the last key went down */
+static char at_command[200];                            /* the command that waits for an address */
+static unsigned at_address;
+static int polls;
+static int column;                                      /* of the serial console */
+static int uart_polls;
+static const char *stopped;
+
+static void say(const char *format, ...) {
+  va_list arguments;
+  if (column) putchar('\n');
+  column = 0;
+  va_start(arguments, format);
+  vprintf(format, arguments);
+  va_end(arguments);
+  putchar('\n');
+}
+
+/* ---- the serial console ------------------------------------------------- */
+
+unsigned int uart_read_register(uart *state, unsigned int address) {
+  if (address == SRA && ++uart_polls > 1000) stopped = "MONITOR";       /* it waits for a command */
+  return address == SRA ? 2 : 0;                        /* nothing received, ready to transmit */
+}
+
+void uart_write_register(uart *state, unsigned int address, unsigned int value) {
+  if (address != THRA) return;
+  uart_polls = 0;
+  if (value == '\r') return;
+  putchar(value);
+  column = value == '\n' ? 0 : column + 1;
+}
+
+void uart_hardware_initialization(uart *state) {}
+void uart_run_down() {}
+
+/* ---- the devices behind the window at 0x7000 ---------------------------- */
+
+static window *find_window(unsigned device, unsigned number) {
+  window *w;
+  int i;
+  for (w = windows; w; w = w->next)
+    if (w->device == device && w->number == number) return w;
+  w = calloc(1, sizeof(window));
+  w->device = device;
+  w->number = number;
+  w->next = windows;
+  if (device == DEV_CONFIG)
+    for (i = 0; i < 4096; i++) w->word[i] = 0xEEEE;
+  return windows = w;
+}
+
+static int is_rom_device(unsigned device) {
+  int i;
+  for (i = 0; i < rom_device_count; i++)
+    if (rom_devices[i] == device) return 1;
+  return 0;
+}
+
+static int in_reset(void) { return registers[CSR - 0xFFE0] & CSR_RESET; }
+
+/* vdrives.vhd forgets everything while the core is in reset, also a block that the
+   core has handed in and that the Shell has not taken yet */
+static void reset_drives(void) {
+  unsigned drive;
+  unsigned short *all = find_window(drives_device, 0)->word;
+  for (drive = 0; drive < drives; drive++) {
+    unsigned short *own = find_window(drives_device, drive + 1)->word;
+    if (own[VD_DIRTY] || own[VD_WR]) say("@LOST DRIVE %d", drive);
+    own[VD_WR] = own[VD_ACK] = own[VD_DIRTY] = own[VD_FLUSHING] = own[VD_FLUSH] = 0;
+    own[VD_DELAY] = 2000;
+    flush_at[drive] = 0;
+  }
+  memset(all, 0, 8 * sizeof(all[0]));
+  all[VD_MOUNTED] = 0;
+}
+
+static void drive_written(unsigned number, unsigned offset, unsigned value) {
+  unsigned drive;
+  unsigned short *all = find_window(drives_device, 0)->word;
+  if (number == 0 && offset == VD_MOUNT && value) {
+    unsigned long size = all[VD_SIZE_H] << 16 | all[VD_SIZE_L];
+    for (drive = 0; drive < drives; drive++)
+      if (value >> drive & 1) {
+        say("@%s DRIVE %d SIZE %ld TYPE %d", size ? "MOUNT" : "UNMOUNT", drive, size, all[VD_TYPE]);
+        all[VD_MOUNTED] = (all[VD_MOUNTED] & ~(1 << drive)) | (size != 0) << drive;
+      }
+  }
+  if (number >= 1 && number <= drives) {
+    unsigned short *own = find_window(drives_device, number)->word;
+    drive = number - 1;
+    if (offset == VD_ACK && value && own[VD_WR]) {              /* the block arrived in the buffer */
+      own[VD_WR] = 0;
+      own[VD_DIRTY] = 1;
+      own[VD_FLUSHING] = own[VD_FLUSH] = 0;
+      flush_at[drive] = now + own[VD_DELAY] * CYCLES_PER_MS;
+    }
+    if (offset == VD_FLUSHING && value) own[VD_FLUSH] = 0;
+    if (offset == VD_DIRTY && !value) {
+      own[VD_FLUSHING] = own[VD_FLUSH] = 0;
+      flush_at[drive] = 0;
+      say("@SAVED DRIVE %d", drive);
+    }
+  }
+}
+
+static void rom_written(unsigned device, unsigned short *word, unsigned offset, unsigned value) {
+  static const char *names[] = {"UNLOADED", "LOADING", "ERROR", "LOADED"};
+  static unsigned last[0x10000];                        /* the Shell sets idle at the start: no event */
+  if (offset != ROM_STATUS || last[device] == value) return;
+  last[device] = value;
+  say("@ROM %04X %s", device, value < 4 ? names[value] : "?");
+  word[ROM_PARSER] = value == 3 ? 2 + rom_refuses : 0;
+  word[ROM_ERROR] = value == 3 && rom_refuses ? 0x0042 : 0;
+}
+
+/* ---- the SD cards ------------------------------------------------------- */
+
+/* sdmux.vhd: the card at the back is preferred, unless QNICE decides */
+static int active_card(void) {
+  unsigned csr = registers[CSR - 0xFFE0];
+  int active = csr & CSR_SD_MODE ? (csr & CSR_SD_FORCE) != 0 : back_card;
+  if (active != attached) {
+    attached = active;
+    sd_detach();
+    if (card[active] && (active == 0 || back_card)) sd_attach(card[active]);
+  }
+  return active;
+}
+
+/* ---- all accesses of the CPU to the memory ------------------------------ */
+
+static int m2m_access(unsigned address, int write, unsigned value) {
+  unsigned short *reg = &registers[address & 0x1F];
+  unsigned old, offset = address & 0xFFF;
+
+  if (address < 0x7000) {
+    if (write) { say("@ROM WRITE %04X", address); stopped = "WRITE INTO THE FIRMWARE"; }
+    return write ? value : -1;
+  }
+  if (address < 0x8000) {
+    if (!selected) selected = find_window(registers[RAMROM_DEV - 0xFFE0], registers[RAMROM_WIN - 0xFFE0]);
+    if (!write) return selected->word[offset];
+    if (selected->device == DEV_CONFIG || selected->device == DEV_STRINGS || selected->device == DEV_SYSINFO) {
+      say("@WRITE INTO DEVICE %04X", selected->device);
+      return value;
+    }
+    if (selected->device == drives_device && in_reset()) return value;          /* no effect */
+    selected->word[offset] = value;
+    if (selected->device == drives_device) drive_written(selected->number, offset, value);
+    if (selected->number == ROM_WINDOW && is_rom_device(selected->device))
+      rom_written(selected->device, selected->word, offset, value);
+    return value;
+  }
+  switch (address) {
+    case IO_CYC_LO:  return write ? value : now & 0xFFFF;
+    case IO_CYC_MID: return write ? value : now >> 16 & 0xFFFF;
+    case IO_CYC_HI:  return write ? value : now >> 32 & 0xFFFF;
+    case KEYBOARD:
+      if (write) return value;
+      last_poll = now;
+      polls++;
+      return ~keys_down & 0xFFFF;
+    case CSR:
+      if (!write) return (*reg & ~CSR_SD_ACTIVE) | (active_card() ? CSR_SD_ACTIVE : 0);
+      old = *reg;
+      *reg = value;
+      if ((old ^ value) & CSR_RESET) {
+        say(value & CSR_RESET ? "@RESET" : "@RUN");
+        if (value & CSR_RESET) reset_drives();
+      }
+      if ((old ^ value) & CSR_CONNECT)
+        say("@CONNECTED %s %d MS AFTER THE LAST KEY", (value & CSR_CONNECT) == CSR_CONNECT ? "ALL" :
+            value & CSR_CONNECT ? "SOME" : "NONE", (int)((now - key_down) / CYCLES_PER_MS));
+      if (~old & value & CSR_OSM)
+        say("@OPEN %dx%d", registers[OSM_DXDY - 0xFFE0] >> 8, registers[OSM_DXDY - 0xFFE0] & 0xFF);
+      active_card();
+      return value;
+    case CFD_DATA:
+      if (write) data_bits[registers[CFD_ADDR - 0xFFE0] & 31] = value;
+      return data_bits[registers[CFD_ADDR - 0xFFE0] & 31];
+    case CFM_DATA:
+      if (write) menu_bits[registers[CFM_ADDR - 0xFFE0] & 31] = value;
+      return menu_bits[registers[CFM_ADDR - 0xFFE0] & 31];
+    case RAMROM_DEV:
+    case RAMROM_WIN:
+      if (write) { *reg = value; selected = NULL; }
+      return *reg;
+  }
+  if (address >= 0xFFE0) {
+    if (write) *reg = value;
+    return *reg;
+  }
+  return -1;
+}
+
+/* ---- the user ----------------------------------------------------------- */
+
+/* One line per line of the window. Behind it stands the color: ">" if a part of
+   the line is highlighted, "#" if it has the color of a title. Then follow the
+   first and the last column of each part in one of these colors. */
+static void print_screen(void) {
+  unsigned short *text = find_window(DEV_VRAM, 0)->word, *color = find_window(DEV_COLOR, 0)->word;
+  int width = find_window(DEV_SYSINFO, 0x10)->word[0] >> 8;
+  int left = registers[1] >> 8, top = registers[1] & 0xFF, dx = registers[2] >> 8, dy = registers[2] & 0xFF, x, y;
+  if (!(registers[0] & CSR_OSM)) { say("@SCREEN OFF"); return; }
+  say("@SCREEN %d %d %d %d", left, top, dx, dy);
+  for (y = top; y < top + dy; y++) {
+    char sign = ' ', last = ' ', parts[1000] = "";
+    int first = 0;
+    putchar('|');
+    for (x = left; x < left + dx; x++) {
+      int c = text[y * width + x] & 0xFF, a = color[y * width + x] & 0xFF;
+      char now = a == 0x8B || a == 0x8E ? '>' : a == 0x0E ? '#' : ' ';
+      if (now == '>' || (now == '#' && sign == ' ')) sign = now;
+      if (now != last) {
+        if (last != ' ') sprintf(parts + strlen(parts), " %d-%d", first, x - left - 1);
+        first = x - left;
+        last = now;
+      }
+      switch (c) {
+        case 0: c = ' '; break;
+        case 7: c = '*'; break;
+        case 16: c = '>'; break;
+        case 17: c = '<'; break;
+        case 251: c = 'x'; break;
+        case 186: c = '#'; break;
+        case 196: case 205: c = '-'; break;
+        case 254: c = '.'; break;
+        case 182: case 185: case 187: case 188: case 199: case 200: case 201: case 204: c = '+'; break;
+        default: if (c < 32 || c > 126) c = '?';
+      }
+      putchar(c);
+    }
+    if (last != ' ') sprintf(parts + strlen(parts), " %d-%d", first, dx - 1);
+    printf("|%c%s\n", sign, parts);
+  }
+}
+
+static void restart(void) {
+  say("@RESTART");
+  memset(menu_bits, 0, sizeof menu_bits);
+  registers[0] = CSR_START;
+  registers[RAMROM_DEV - 0xFFE0] = registers[RAMROM_WIN - 0xFFE0] = 0;
+  selected = NULL;
+  reset_drives();
+  write_register(SR, 1);
+  write_register(PC, 0);
+}
+
+/* Return 0 if there is no such command. */
+static int execute_command(const char *line) {
+  char name[20] = "";
+  unsigned a = 0, b = 0;
+  int i;
+  sscanf(line, "%19s %x %x", name, &a, &b);
+  if (!strcmp(name, "key")) {
+    say("@KEY %04X", a);
+    keys_down = a;
+    key_down = now;
+    polls = -4;                                         /* a round of a loop may ask more than once */
+    due = now + b * CYCLES_PER_MS;
+  }
+  else if (!strcmp(name, "wait")) due = now + a * CYCLES_PER_MS;
+  else if (!strcmp(name, "screen")) print_screen();
+  else if (!strcmp(name, "settings")) {
+    say("@SETTINGS");
+    for (i = 0; i < 32; i++) printf("%04X%s", menu_bits[i], i % 16 == 15 ? "\n" : " ");
+  }
+  else if (!strcmp(name, "write")) {
+    unsigned short *own = find_window(drives_device, a + 1)->word;
+    own[VD_BLOCKS] = 1;
+    own[VD_BYTES] = 512;
+    own[VD_DIN] = b;
+    own[VD_WR] = 1;
+  }
+  else if (!strcmp(name, "at")) { at_address = a; strcpy(at_command, strchr(line + 3, ' ') + 1); }
+  else if (!strcmp(name, "restart")) restart();
+  else if (!strcmp(name, "card")) back_card = a;
+  else if (!strcmp(name, "refuse")) rom_refuses = a;
+  else { say("@UNKNOWN COMMAND %s", name); return 0; }
+  return 1;
+}
+
+/* Execute the next command of the script. Return 0 at its end. */
+static int next_command(FILE *script) {
+  char line[200];
+  return fgets(line, sizeof line, script) && execute_command(line);
+}
+
+static void read_devices(const char *file_name) {
+  static char line[70000];
+  FILE *f = fopen(file_name, "r");
+  if (!f) { perror(file_name); exit(2); }
+  while (fgets(line, sizeof line, f)) {
+    char *p = line + 1;
+    unsigned device = strtoul(p, &p, 16);
+    if (*line == 'R') rom_devices[rom_device_count++] = device;
+    else if (*line == 'S') { card[device] = strdup(p + 1); card[device][strcspn(card[device], "\n")] = 0; }
+    else if (*line == 'M') {
+      unsigned number = strtoul(p, &p, 16), offset = strtoul(p, &p, 16);
+      unsigned short *word = find_window(device, number)->word;
+      char *end;
+      for (;; p = end) {
+        unsigned value = strtoul(p, &end, 16);
+        if (end == p) break;
+        word[offset++ & 0xFFF] = value;
+      }
+    }
+  }
+  fclose(f);
+  drives = find_window(DEV_SYSINFO, 0)->word[0];
+  if (drives) drives_device = find_window(DEV_SYSINFO, 0)->word[1];
+}
+
+int main(int argc, char **argv) {
+  unsigned i, lowest = 0xFFFF, lowest_browser = 0xFFFF, deepest = 0, browser_stack;
+  FILE *script;
+
+  if (argc != 5) { fprintf(stderr, "usage: shell_emu <firmware> <devices> <script> <end of the stack of the browser>\n"); return 2; }
+  reset_machine();
+  if (load_binary_file(argv[1])) return 2;
+  read_devices(argv[2]);
+  if (!(script = fopen(argv[3], "r"))) { perror(argv[3]); return 2; }
+  browser_stack = strtoul(argv[4], NULL, 16);
+  srand(1);                                             /* the RAM contains anything after a power-on */
+  for (i = 0x8000; i < 0xFF00; i++) gbl$memory[i] = rand() & 0xFFFF;
+  registers[0] = CSR_START;
+  reset_drives();
+  write_register(PC, 0);
+  m2m_active = 1;
+
+  while (!stopped) {
+    unsigned sp;
+    if (*at_command && read_register(PC) == at_address) {
+      char command[sizeof at_command];
+      strcpy(command, at_command);
+      *at_command = 0;
+      execute_command(command);
+    }
+    if (execute()) { stopped = "HALT"; break; }
+    now += CYCLES_PER_INSTRUCTION;
+
+    /* what the test needs to know about the memory */
+    sp = read_register(SP);
+    if (sp > 0x8000) {
+      if (sp <= browser_stack) { if (sp < lowest) lowest = sp; }
+      else if (sp < lowest_browser) lowest_browser = sp;
+    }
+    i = read_register(SR) >> 8;
+    if (i > deepest) deepest = i;
+
+    for (i = 0; i < drives; i++)
+      if (flush_at[i] && now >= flush_at[i]) {          /* no block for a while: it can be saved */
+        find_window(drives_device, i + 1)->word[VD_FLUSH] = 1;
+        flush_at[i] = 0;
+      }
+    if (now - last_poll > MAX_SILENCE) stopped = "SILENCE";
+    if (polls < 0 || now < due) continue;
+    if (keys_down) { keys_down = 0; polls = 0; }
+    if (polls >= POLLS) {
+      polls = 0;
+      if (!next_command(script)) stopped = "END";
+    }
+  }
+  m2m_active = 0;
+  if (strcmp(stopped, "END")) { say("@PC %04X", read_register(PC)); print_screen(); }
+  say("@STACK %04X %04X BANK %d", lowest, lowest_browser, deepest);
+  say("@%s", stopped);
+  return 0;
+}

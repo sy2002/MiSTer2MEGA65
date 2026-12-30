@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 QNICE = os.path.join(HERE, "..", "..", "QNICE")
@@ -123,11 +124,15 @@ def screen():
 
 
 def compare(what, expected, got):
-    """Print one line, and the differences if there are any. Return True if equal."""
+    """Print one line, and the differences if there are any. Return True if equal.
+    The values are lists of lines, or anything else that can be compared."""
     same = expected == got
     print("%-4s %s" % ("ok" if same else "FAIL", what))
     if not same:
-        for line in difflib.unified_diff(expected, got, "expected", "got", lineterm="", n=1):
+        def lines(value):
+            value = list(value) if isinstance(value, (list, tuple)) else [value]
+            return value if all(isinstance(line, str) for line in value) else [repr(part) for part in value]
+        for line in difflib.unified_diff(lines(expected), lines(got), "expected", "got", lineterm="", n=1):
             print("     | " + line)
     return same
 
@@ -143,6 +148,9 @@ def report(test):
     except TestbedError as e:
         print(e)
         reason = str(e).split("\n")[0].rstrip(":")
+    except Exception as e:                      # for example a screen that is not there
+        traceback.print_exc(file=sys.stdout)
+        reason = "%s: %s" % (type(e).__name__, str(e).split("\n")[0])
     print("RESULT: FAIL " + reason if reason else "RESULT: PASS")
     sys.exit(1 if reason else 0)
 

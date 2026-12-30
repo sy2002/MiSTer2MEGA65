@@ -44,6 +44,7 @@ python3 run_tests.py --list           # what there is
 | `strrom` | `strrom_test.py` | the string ROM (`../strrom.asm`): every string arrived there, and every use of a handle ends in a routine that accepts handles. When your code hands a message on in a new way, follow it and add an entry to `ALLOWLIST` in there. `--report` lists the strings that are still in the firmware ROM |
 | `strrom-tool` | `strrom_tool_test.py` | `M2M/tools/asm_strrom.sh` builds the string ROM from good programs and rejects broken ones |
 | `strrom-sim` | `strrom_sim_test.asm`, `strrom_sim_test.py`, `strrom_sim_tb.vhd` | the string ROM on the real CPU, in a simulation of `qnice_wrapper.vhd` with GHDL: `SYSCALL(puts, 1)`, `LOG_STR` and `SCR$PRINTSTR` print strings from all of its windows and leave no trace |
+| `shell-session` | `shell_session_test.py`, `shell_emu.py`, `shell_emu.c`, `shell_devices.vhd` | the complete firmware runs from power-on on, first with the menu of this core, then with a small one: submenu, help page, file browser, mount, and a block that the core writes. The test also prints how much of the stacks is in use |
 | `menu-size` | `menu_test.asm`, `menu_test.exp` | `menu.asm` stops with an error when the menu is larger than its window or the window larger than the screen |
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
@@ -146,6 +147,14 @@ The checker is one of these:
   share the file `menu_model.py`, which knows how the menu has to behave. When
   you change the menu engine, change the model as well.
 
+- A session with the complete firmware, when several parts have to work together
+  or when it matters what the user sees. `shell_emu.py` builds the firmware with
+  a small core that the test describes, plays the devices of the MEGA65 and an SD
+  card, presses keys and returns the screens as text. A session takes less than a
+  second, building the firmware some seconds. `shell_session_test.py` is an
+  example. The full-system simulation does the same with the real VHDL of QNICE,
+  but it needs minutes for each second.
+
 Add the test to `suite.json`. The head of `run_tests.py` explains the format.
 
 Break the code under test once on purpose and look whether the test notices.
@@ -169,5 +178,7 @@ Some rules that save time:
 - `INCRB` and `SYSCALL(enter, 1)` switch to other registers `R0` to `R7`. So a
   routine of your test program gets its arguments in `R8` to `R12`.
 - The emulator has 256 register banks, the hardware 64. So a test program cannot
-  show that the firmware nests too deep. The suite `bank-depth` does.
+  show that the firmware nests too deep. The suite `bank-depth` does, and a
+  session of `shell_emu.py` fails when it uses bank 64 or when the stack runs
+  into the heap.
 - A program that runs away never ends. `testbed.py` stops it after a minute.
