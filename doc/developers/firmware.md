@@ -303,7 +303,7 @@ The two show how such a routine is built:
 
 You may change the device selection. All registers have to stay as they are, so use `SYSCALL(enter, 1)` and `SYSCALL(leave, 1)`.
 
-Your routine can also change the open menu. `OPTM_LIVE_TEXT` replaces a fixed number of characters inside a line, and `M2M$FORCE_MENU` selects another item. Check first that `OPTM_FOREGROUND` is 1, which means that the menu is on the screen and waits for a key. Otherwise remember the change and do it in a later call, because `M2M$FORCE_MENU` stops the Shell with a fatal error while the menu is closed or the file browser is open. The on-screen menu has the details of [the text](menu.md#text-that-changes-while-the-menu-is-open) and of [the item](menu.md#reading-and-changing-a-setting-in-the-firmware).
+Your routine can also change the open menu. `OPTM_LIVE_TEXT` replaces a fixed number of characters inside a line, and `M2M$FORCE_MENU` selects another item. Check first that `OPTM_FOREGROUND` is 1, which means that the menu is on the screen and waits for a key. Otherwise remember the change and do it in a later call, because `M2M$FORCE_MENU` stops the Shell with a fatal error while the file browser is open. While the menu is closed, you do not have to wait: change the setting with `M2M$SET_SETTING`. The on-screen menu has the details of [the text](menu.md#text-that-changes-while-the-menu-is-open) and of [the item](menu.md#reading-and-changing-a-setting-in-the-firmware).
 
 ### `OSM_SEL_PRE` and `OSM_SEL_POST`: when the user selects a line
 
@@ -380,7 +380,7 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `SAVE_DEVSEL`, `RESTORE_DEVSEL` | `R8` address of two words | keep and restore the device selection |
 | `FATAL` | `R8` message, `R9` error code | shows the message and stops. It never returns |
 
-`M2M$FORCE_MENU` needs care, because it works on the data of the open menu. While the menu is closed, as in `PREP_START`, and while the file browser is open, the Shell stops with a fatal error. Use `M2M$SET_SETTING` while the menu is closed, and follow the rule of [`HANDLE_CORE_IO`](#handle_core_io-a-job-in-the-background) in the background. And never use it to switch off an item of a group: the Shell stops here as well, because then nothing would be selected. Select another item instead.
+`M2M$FORCE_MENU` needs care, because it works on the data of the open menu. While the file browser is open, the Shell stops with a fatal error. While the menu is closed, this data is out of date, and before the first opening, as in `PREP_START`, there is none. Use `M2M$SET_SETTING` while the menu is closed, and follow the rule of [`HANDLE_CORE_IO`](#handle_core_io-a-job-in-the-background) in the background. And never use it to switch off an item of a group: the Shell stops here as well, because then nothing would be selected. Select another item instead.
 
 ## How the firmware is built
 
