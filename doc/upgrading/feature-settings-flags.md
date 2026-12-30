@@ -2,7 +2,7 @@
 
 - Kind: feature
 - Area: menu
-- Size: S
+- Size: M
 
 ## What you get
 
@@ -37,14 +37,14 @@ If it finds nothing, you do not have it.
 - `M2M/rom/tools.asm`: the limit in `M2M$GET_SETTING` and `M2M$SET_SETTING`
 - `M2M/rom/strings.asm`: the message about the size of the menu
 - `M2M/tools/make_config.sh`: the size of the settings file
-- `M2M/rom/tests/settings_file_test.py` and the tool that it uses, `shell_emu.py`
+- `M2M/rom/tests/settings_file_test.py`, and the tools that this test and others like it use: `shell_emu.py`, `shell_emu.c`, `shell_devices.vhd`, `make_rom_test.py` and `mkfat32.py` in the same folder
 
 ## How to take it over
 
 1. Take over `feature-menu-512-items.md` and `tool-osm-const-export.md` first.
 2. Add `OPTM_FLAGS` to `config.vhd`, with 0 if your core has no flags. It has to be there: `make_rom.sh` stops without it.
-3. In `make_rom.sh`, take the function `export_number` and its call, the line for `OPTM_FLAG_` and the exception for it in `export_names`.
-4. Take the five places in `options.asm` together: the check of the number of lines, the size of the file, the loops that load and save, and `ROSM_CHANGES`. In the last two, the test "is this a menu line?" has to come before the tables of `config.vhd` are read, because they end with the menu.
+3. In `make_rom.sh`, take the function `export_number` and its call for `OPTM_FLAGS`, the line for `OPTM_FLAG_` and the exception for it in `export_names`.
+4. Take the five places in `options.asm` together: the check of the number of lines, the size of the file, the loops that load and save, and `ROSM_CHANGES`. The loops and `ROSM_CHANGES` ask the routine `ROSM_NO_SETTING` whether a line holds a setting. It says "yes" for every flag before it reads the tables of `config.vhd`, because they end with the menu. The routine and the constant `OPTM_ACTION` in `menu.asm`, which it uses, belong to `feature-menu-action-items.md`: take that card along, or at least these two. Leave out what belongs to `feature-remember-files.md` until you take that card: the line with `RMB_CFG_BYTES` in the check of the size, and the calls of `RMB$...`. Otherwise the firmware does not assemble.
 5. Take the limit in `tools.asm`, too: `_M2M$GOSSTTNG`, which `M2M$GET_SETTING` and `M2M$SET_SETTING` call, has to accept `OPTM_SIZE + OPTM_FLAGS` settings. Without this, the first use of a flag stops the Shell with a fatal error, although the check above says that you have the feature. The sum can be 512 at most.
 6. With one flag more, the settings file is one byte longer. An old file is not accepted any more, so make a new one with `M2M/tools/make_config.sh` and give the file a new name with each version of your core.
 7. Test programs that include `tools.asm` or pieces of `options.asm` have to define `OPTM_FLAGS`.
@@ -52,6 +52,12 @@ If it finds nothing, you do not have it.
 ## Test
 
 `python3 run_tests.py settings-file menu-start menu-bits`
+
+The suites also need other cards. Without them they stop, or they say FAIL although your change is right:
+
+- `settings-file` builds the complete firmware and runs it in the QNICE emulator: `feature-string-rom.md`, `feature-keyboard-shortcuts.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`.
+- `menu-start`: `feature-osm-deps.md` and the cards that it needs.
+- `menu-bits`: the routine `ROSM_NO_SETTING`, see step 4.
 
 ## Origin
 
