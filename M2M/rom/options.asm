@@ -338,12 +338,15 @@ HELP_MENU_INIT  SYSCALL(enter, 1)
                 MOVE    OPTM_ICOUNT, R0
                 MOVE    R7, @R0
 
-                ; check, if menu size in config.vhd is between 1 and 512:
-                ; the menu state is one bit per item in the 512-bit
-                ; M2M$CFM_DATA register (M2M$CFM_BANKS windows of 16 bits)
+                ; check, if menu size in config.vhd is between 1 and 512
+                ; minus OPTM_FLAGS: the menu state is one bit per item in the
+                ; 512-bit M2M$CFM_DATA register (M2M$CFM_BANKS windows of 16
+                ; bits), followed by the invisible settings (OPTM_FLAG_* in
+                ; config.vhd)
                 MOVE    1, R9
                 MOVE    R7, R8
                 MOVE    513, R10
+                SUB     OPTM_FLAGS, R10
                 SYSCALL(in_range_u, 1)          ; R9 <= R8 < R10?
                 RBRA    _HLP_ITEM, C           ; yes: search start item
                 MOVE    ERR_F_MENUSIZE, R8      ; no: fatal error and end
@@ -379,13 +382,14 @@ _HLP_START      MOVE    OPTM_START, R8
                 ;
                 ; a) In config.vhd: If SAVE_SETTINGS is true and the file
                 ;    specified by CFG_FILE exists and is exactly OPTM_SIZE
-                ;    bytes in size and the first byte of this file is not
-                ;    0xFF, then this file is read and each byte of this file
-                ;    that is 1 represents a set bit (byte 0 = bit 0).
+                ;    plus OPTM_FLAGS bytes in size and the first byte of this
+                ;    file is not 0xFF, then this file is read and each byte of
+                ;    this file that is 1 represents a set bit (byte 0 = bit 0):
+                ;    first the menu items, then the invisible settings.
                 ;
                 ; b) If the conditions of (a) are not met, then M2M$CFM_DATA
                 ;    is initialized using the standard selectors specified by
-                ;    OPTM_G_STDSEL in config.vhd
+                ;    OPTM_G_STDSEL in config.vhd; all invisible settings are 0
 
                 ; ------------------------------------------------------------
                 ; Case (a): Config file / Remember settings
@@ -457,7 +461,9 @@ _HLP_CA_5       MOVE    R9, R8                  ; R9: file handle
                 RBRA    _HLP_CA_CCF, !Z         ; yes: corrupt config file
                 MOVE    R9, R8
                 ADD     FAT32$FDH_SIZE_LO, R8
-                CMP     R7, @R8                 ; filesize = menu size?
+                MOVE    R7, R2                  ; filesize = menu size plus..
+                ADD     OPTM_FLAGS, R2          ; ..invisible settings?
+                CMP     R2, @R8
                 RBRA    _HLP_CA_CCF, !Z         ; no: corrupt config file
                 RBRA    _HLP_CA_6, 1            ; yes
 
@@ -501,8 +507,9 @@ _HLP_CA_8       MOVE    R8, R0
                 MOVE    M2M$CFM_ADDR, R0        ; R0: select "bank" (0..31)
                 MOVE    M2M$CFM_DATA, R1        ; R1: menu settings
                 XOR     R2, R2                  ; R2: current "bank"/"window"
-                MOVE    OPTM_ICOUNT, R3         ; R3: amount of bits to write
-                MOVE    @R3, R3
+                MOVE    OPTM_ICOUNT, R3         ; R3: amount of bits to write:
+                MOVE    @R3, R3                 ; menu items plus invisible..
+                ADD     OPTM_FLAGS, R3          ; ..settings
 
 _HLP_CA_9       MOVE    R2, @R0                 ; currently active window
                 MOVE    1, R4                   ; R4: bit-pointer (bit 0)
@@ -825,13 +832,20 @@ ROSM_CHANGES    SYSCALL(enter, 1)
                 MOVE    M2M$CFM_DATA, R2
                 MOVE    OLD_SETTINGS, R3
                 XOR     R4, R4                  ; R4: currently active bit
-                MOVE    OPTM_ICOUNT, R5         ; R5: amount of bits to write
-                MOVE    @R5, R5                
+                MOVE    OPTM_ICOUNT, R5         ; R5: amount of bits to check:
+                MOVE    @R5, R5                 ; menu items plus invisible..
+                ADD     OPTM_FLAGS, R5          ; ..settings
 
 _ROSMC_LOOP     MOVE    R0, @R1                 ; new M2M$CFM_DATA "window"
                 MOVE    1, R7                   ; R7: "pointer" to curr. bit 0
 
-_ROSMC_NEXTBIT  MOVE    M2M$RAMROM_DEV, R6      ; do we need to ignore the..
+                ; an invisible setting has no entry in the tables of
+                ; config.vhd and is never ignored
+_ROSMC_NEXTBIT  MOVE    OPTM_ICOUNT, R6
+                CMP     @R6, R4                 ; menu item?
+                RBRA    _ROSMC_COMPARE, !N      ; no: invisible setting
+
+                MOVE    M2M$RAMROM_DEV, R6      ; do we need to ignore the..
                 MOVE    M2M$CONFIG, @R6         ; current bit?
 
                 ; exclude OPTM_G_MOUNT_DRV items
@@ -851,7 +865,7 @@ _ROSMC_NEXTBIT  MOVE    M2M$RAMROM_DEV, R6      ; do we need to ignore the..
                 RBRA    _ROSMC_INCBIT, Z
 
                 ; do not exclude
-                MOVE    @R2, R8
+_ROSMC_COMPARE  MOVE    @R2, R8
                 AND     R7, R8
                 MOVE    @R3, R9
                 AND     R7, R9
@@ -881,6 +895,7 @@ _ROSMC_RET      SYSCALL(leave, 1)
 
 ; Save the current state of M2M$CFG_DATA to the SD card
 ; Byte 0 in the file represents bit 0 in the register, byte 1 = bit1, ...
+; The invisible settings (OPTM_FLAG_* in config.vhd) follow the menu items
 ROSM_SAVE       SYSCALL(enter, 1)
 
                 ; If CONFIG_FILE is null: We are not remembering the settings
@@ -952,12 +967,19 @@ _ROSMS_2        XOR     R0, R0                  ; R0: M2M$CFM_ADDR
                 MOVE    M2M$CFM_ADDR, R1
                 MOVE    M2M$CFM_DATA, R2
                 XOR     R3, R3                  ; no. of currently active bit
-                MOVE    OPTM_ICOUNT, R5         ; R5: amount of bits to write
-                MOVE    @R5, R5
+                MOVE    OPTM_ICOUNT, R5         ; R5: amount of bits to write:
+                MOVE    @R5, R5                 ; menu items plus invisible..
+                ADD     OPTM_FLAGS, R5          ; ..settings
 _ROSMS_3        MOVE    R0, @R1                 ; new M2M$CFM_DATA "window"
                 MOVE    1, R7                   ; R7: "pointer" to curr. bit 0
 
-_ROSMS_4A       MOVE    M2M$RAMROM_DEV, R4      ; do we need to ignore the..
+                ; an invisible setting has no entry in the tables of
+                ; config.vhd and is never ignored
+_ROSMS_4A       MOVE    OPTM_ICOUNT, R4
+                CMP     @R4, R3                 ; menu item?
+                RBRA    _ROSMS_4C, !N           ; no: invisible setting
+
+                MOVE    M2M$RAMROM_DEV, R4      ; do we need to ignore the..
                 MOVE    M2M$CONFIG, @R4         ; current bit?
 
                 ; exclude OPTM_G_MOUNT_DRV items

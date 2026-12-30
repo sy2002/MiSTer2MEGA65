@@ -175,6 +175,7 @@ TB_OTHER_LINE   .EQU 18
 TB_TABLE
 #include "../../video_filters/Scanlines_80.asm"
 
+OPTM_FLAGS      .EQU 0
 ERR_FATAL_TS    .DW 0
 ERR_FATAL_TG    .DW 0
 

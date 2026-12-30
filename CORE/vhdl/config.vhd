@@ -243,8 +243,8 @@ constant ASCAL_USAGE       : natural := 2;
 constant ASCAL_MODE        : natural := 0;   -- see ascal.vhd for the meaning of this value
 
 -- Save on-screen-display settings if the file specified by CFG_FILE exists and if it has
--- the length of OPTM_SIZE bytes. If the first byte of the file has the value 0xFF then it
--- is considered as "default", i.e. the menu items specified by OPTM_G_STDSEL are selected.
+-- the length of OPTM_SIZE + OPTM_FLAGS bytes. If the first byte of the file has the value 0xFF
+-- then it is considered as "default", i.e. the menu items specified by OPTM_G_STDSEL are selected.
 -- If the file does not exists, then settings are not saved and OPTM_G_STDSEL always denotes the standard settings.
 constant SAVE_SETTINGS     : boolean := true;
 
@@ -351,7 +351,7 @@ constant OPTM_SIZE         : natural := 35;  -- amount of items including empty 
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
-                                             -- Valid range: 1 to 512 (the menu state is the 512-bit osm_control vector)
+                                             -- Valid range: 1 to 512 - OPTM_FLAGS (the menu state is the 512-bit osm_control vector)
 
 -- Net size of the Options menu on the screen in characters (excluding the frame, which is hardcoded to two characters)
 -- Without submenus: Use OPTM_SIZE as height, otherwise the height of the largest view, which is the main menu or one
@@ -502,6 +502,22 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
                                            );
 
 --------------------------------------------------------------------------------------------------------------------
+-- Settings without a menu line ("flags")
+--
+-- A flag is a setting that is saved together with the menu, but the user does not see it there. Example: "do not show
+-- this warning again". 0 means off, which is the factory default, and 1 means on.
+--
+-- The flags follow the menu lines: Flag n is bit OPTM_SIZE + n of the OSM control register and byte OPTM_SIZE + n of the
+-- config file, so the file has OPTM_SIZE + OPTM_FLAGS bytes. The firmware reads and writes a flag like a menu line, with
+-- M2M$GET_SETTING and M2M$SET_SETTING. make_rom.sh passes OPTM_FLAGS and all constants OPTM_FLAG_* on to the firmware.
+-- Give each flag a constant, for example OPTM_FLAG_WARN_X, and number them from 0 on.
+--
+-- OPTM_SIZE + OPTM_FLAGS can be 512 at most. If the number changes, then make a new config file (M2M/tools/make_config.sh).
+--------------------------------------------------------------------------------------------------------------------
+
+constant OPTM_FLAGS        : natural := 0;   -- amount of flags; 0 if there are none, but do not delete the line
+
+--------------------------------------------------------------------------------------------------------------------
 -- !!! CAUTION: M2M FRAMEWORK CODE !!! DO NOT TOUCH ANYTHING BELOW THIS LINE !!!
 --------------------------------------------------------------------------------------------------------------------
 
@@ -626,7 +642,7 @@ begin
             when SEL_OPTM_HELP         => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(13));
             when SEL_OPTM_SINGLESEL    => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(15));
             when SEL_OPTM_CRTROM       => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(16));
-            when SEL_OPTM_ICOUNT       => data_o <= std_logic_vector(to_unsigned(OPTM_SIZE, 16));   -- Shell accepts 1..512 (osm_control is 512 bits)
+            when SEL_OPTM_ICOUNT       => data_o <= std_logic_vector(to_unsigned(OPTM_SIZE, 16));   -- Shell accepts 1 .. 512 - OPTM_FLAGS (osm_control is 512 bits)
             when SEL_OPTM_DIMENSIONS   => data_o <= getDXDY(OPTM_DX, OPTM_DY, index);
 
             -- Dependent lines: The firmware reads index 4095 to find out, if and in which format we support them: 2DEF means

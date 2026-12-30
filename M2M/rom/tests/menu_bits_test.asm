@@ -267,6 +267,7 @@ VD_DRV_READ     RET
 ; the routines under test need FATAL and their strings
 FATAL           MOVE    0xBADF, R0
                 RBRA    TB_END, 1
+OPTM_FLAGS      .EQU 0                          ; the menu has 512 lines
 ERR_FATAL_TG    .ASCII_W "M2M$GET_SETTING: Illegal index"
 ERR_FATAL_TS    .ASCII_W "M2M$SET_SETTING: Illegal index"
 ERR_FATAL_ROSMR .DW     0

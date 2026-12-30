@@ -230,6 +230,7 @@ class Core:
 
     menu        lines (text, meaning) or (text, meaning, name). The firmware
                 knows the number of the line as OSM_<name>
+    flags       names of the settings without a menu line, OPTM_FLAG_<name>
     drives      number of virtual drives. Their buffers are the devices 0x0110,
                 0x0111, ...
     roms        number of cartridges and ROMs that the user can load. They are
@@ -242,13 +243,14 @@ class Core:
     settings    constants of config.vhd, for example {"WELCOME_ACTIVE": "false"}
     """
 
-    def __init__(self, menu, drives=0, roms=0, callbacks={}, code="", variables="", pages=None, settings={}, width=30):
+    def __init__(self, menu, flags=(), drives=0, roms=0, callbacks={}, code="", variables="", pages=None, settings={}, width=30):
         self.menu = [line if len(line) == 3 else line + (None,) for line in menu]
-        self.drives, self.roms = drives, roms
+        self.flags, self.drives, self.roms = flags, drives, roms
         self.code, self.variables = code, variables
         self.callbacks = dict(CALLBACKS, **callbacks)
         self.names = {"OSM_" + name: i for i, (_, _, name) in enumerate(self.menu) if name}
-        self.settings = {"OPTM_SIZE": len(menu), "OPTM_DX": width, "OPTM_DY": min(30, len(menu)),
+        self.names.update({"OPTM_FLAG_" + name: i for i, name in enumerate(flags)})
+        self.settings = {"OPTM_SIZE": len(menu), "OPTM_DX": width, "OPTM_DY": min(30, len(menu)), "OPTM_FLAGS": len(flags),
                          "WELCOME_ACTIVE": "false", "DIR_START": '"/"', "CFG_FILE": '"/settings"',
                          "SAVE_SETTINGS": "true", "VD_ANTI_THRASHING_DELAY": 2000, "VD_ITERATION_SIZE": 100,
                          "OPTM_S_MOUNT": '"<Mount Drive>"', "OPTM_S_CRTROM": '"<Load>"', "OPTM_S_SAVING": '"<Saving>"',
@@ -344,8 +346,10 @@ class Shell:
         return int(found.group(1))
 
     def line(self, name):
-        """The bit of a menu line (its name in Core)."""
-        return self.labels["OSM_" + name]
+        """The bit of a menu line (its name in Core) or of a flag."""
+        if "OSM_" + name in self.labels:
+            return self.labels["OSM_" + name]
+        return self.number("OPTM_SIZE") + self.labels["OPTM_FLAG_" + name]
 
     def build_firmware(self):
         status, output = self.tree.build()

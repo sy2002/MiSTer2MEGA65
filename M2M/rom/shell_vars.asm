@@ -73,8 +73,8 @@ HANDLE_DEV      .BLOCK  FAT32$DEV_STRUCT_SIZE
 ; * File-handle for config file (saving/loading OSM settings) is valid (i.e.
 ;   not null) when SAVE_SETTINGS (config.vhd) is true and when the file
 ;   specified by CFG_FILE (config.vhd) exists and has exactly the size of
-;   OPTM_SIZE (config.vhd). The convention "checking CONFIG_FILE for not null"
-;   can be used as a trigger for various actions in the shell.
+;   OPTM_SIZE + OPTM_FLAGS (config.vhd). The convention "checking CONFIG_FILE
+;   for not null" can be used as a trigger for various actions in the shell.
 ; * OLD_SETTINGS is used to determine changes in the 512-bit (32-word)
 ;   M2M$CFM_DATA register so that we can implement a smart saving mechanism:
 ;   When pressing "Help" to close the on-screen-menu, we only save the

@@ -124,6 +124,7 @@ ERR_FATAL_ROSMW .DW 0
 ERR_FATAL_ROSMF .DW 0
 CONFIG_FILE     .DW 1                           ; the settings are remembered
 OPTM_ICOUNT     .DW 0
+OPTM_FLAGS      .EQU 0
 
 #include "rosm_save_code.asm"
 

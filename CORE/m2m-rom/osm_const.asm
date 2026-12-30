@@ -26,6 +26,10 @@ OPTM_G_CRT                      .EQU 6
 OPTM_G_Zoom                     .EQU 7
 OPTM_G_Audio                    .EQU 8
 
+; flags: OPTM_FLAG_... in ../vhdl/config.vhd
+
+
+
 ; devices: C_DEV_... in ../vhdl/globals.vhd
 
 DEV_DEMO_VD                     .EQU 0x0101

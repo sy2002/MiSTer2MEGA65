@@ -74,6 +74,7 @@ python3 run_tests.py --list           # what there is
 | `drive-block` | `drive_block_test.asm`, `drive_block_test.py` | `HANDLE_DRV_RD` and `HANDLE_DRV_WR` of `shell.asm` move a block to a virtual drive and back without damage |
 | `system-start` | `system_start_test.asm`, `system_start_test.py` | `START_SHELL` of `shell.asm` with `RP_SYSTEM_START` of `gencfg.asm`: when the core leaves the reset and when it sees keyboard and joysticks, as `config.vhd` says |
 | `fatal` | `fatal_test.asm`, `fatal_test.py` | `FATAL` and `FATAL_IDX` of `shell.asm` print a complete error message, and no message of the Shell or the core repeats a line that the Shell adds itself |
+| `settings-file` | `settings_file_test.py` | the complete firmware loads and saves its settings on an SD card, also the ones without a menu line (`OPTM_FLAGS`). Files with a wrong size stay as they are |
 | `rosm-save` | `rosm_save_test.asm`, `rosm_save_test.py` | `ROSM_SAVE` of `options.asm` does not save the settings while one of up to 15 virtual drives has unsaved data, and it always comes to an end. A keyboard shortcut can force it to save |
 
 `dirbrowse` and `next-disk` do not test every order. The browser compares two names that are

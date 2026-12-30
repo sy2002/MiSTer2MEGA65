@@ -46,6 +46,7 @@ fi;
 #
 #    C_MENU_<name> in mega65.vhd     line of the menu      OSM_<name>
 #    OPTM_G_<name> in config.vhd     menu group            OPTM_G_<name>
+#    OPTM_FLAG_<name> in config.vhd  flag                  OPTM_FLAG_<name>
 #    C_DEV_<name>  in globals.vhd    device id             DEV_<name>
 #
 # The flags of the menu, like OPTM_G_HELP, get no name: the firmware does not
@@ -133,7 +134,7 @@ export_names() {
         echo "       Write it on a line of its own and with a plain number: the firmware needs it, too."
         exit 1
     fi
-    if [ -z "$names" ] && [ "$2" != "C_DEV_" ]; then
+    if [ -z "$names" ] && [ "$2" != "C_DEV_" ] && [ "$2" != "OPTM_FLAG_" ]; then
         echo "ERROR: there is no constant $2... in $1,"
         echo "       so the firmware has no names for the ${4}s."
         echo "       Keep at least one, for example of your first menu item, or remove this check."
@@ -144,6 +145,7 @@ export_names() {
 
 export_names ../vhdl/mega65.vhd  C_MENU_ OSM_    "menu line"
 export_names ../vhdl/config.vhd  OPTM_G_ OPTM_G_ "menu group"
+export_names ../vhdl/config.vhd  OPTM_FLAG_ OPTM_FLAG_ "flag"
 export_names ../vhdl/globals.vhd C_DEV_  DEV_    "device"
 
 ##############################################################################
@@ -177,6 +179,23 @@ bash ../../M2M/tools/make_filter_rom.sh video_filters.rom "${CORE_FILTERS[@]}" |
 awk '/constant C_VDNUM/ {gsub(/.*:=|;.*/, "", $0); split($0, a, " "); val=a[1]; if (val+0 == 0) val=1; printf("VDRIVES_MAX                 .EQU %s\n", val)}' ../vhdl/globals.vhd >> globals.asm
 awk '/constant C_CRTROMS_MAN_NUM/ {gsub(/.*:=|;.*/, "", $0); split($0, a, " "); val=a[1]; if (val+0 == 0) val=1; printf("CRTROM_MAN_MAX              .EQU %s\n", val)}' ../vhdl/globals.vhd >> globals.asm
 awk '/constant C_CRTROMS_AUTO_NUM/ {gsub(/.*:=|;.*/, "", $0); split($0, a, " "); val=a[1]; if (val+0 == 0) val=1; printf("CRTROM_AUT_MAX              .EQU %s\n", val)}' ../vhdl/globals.vhd >> globals.asm
+
+# export_number <name> <what it is>: a constant of config.vhd that the Shell needs
+export_number() {
+    local value
+    value=$(awk -v name="$1" '
+        tolower($0) ~ "^[ \t]*constant[ \t]+" tolower(name) "[ \t]*:" {
+            sub(/\r$/, ""); sub(/^[^=]*:=[ \t]*/, ""); sub(/[ \t]*;.*$/, ""); print; exit }' ../vhdl/config.vhd)
+    case "$value" in
+        ''|*[!0-9]*)
+            echo "ERROR: cannot read the constant $1 from ../vhdl/config.vhd."
+            echo "       It is $2. Write it on one line and with a plain number."
+            exit 1 ;;
+    esac
+    printf '%-27s .EQU %s\n' "$1" "$value" >> globals.asm
+}
+
+export_number OPTM_FLAGS "the amount of settings that have no line in the menu (0 if there are none)"
 
 ##############################################################################
 # M2M framework: Generate shell_fhandles.asm

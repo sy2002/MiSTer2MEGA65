@@ -163,7 +163,9 @@ _M2M$RPL_S_S    .ASCII_W "%s"
 ; M2M$GET_SETTING
 ; 
 ; Returns the value of a setting. The setting index is the index into the
-; array "OPTM_GROUPS" in config.vhd counting from zero.
+; array "OPTM_GROUPS" in config.vhd counting from zero. The invisible settings
+; (OPTM_FLAG_* in config.vhd) follow the menu items: the index of flag number
+; n is the amount of menu items (@OPTM_ICOUNT) plus n.
 ;
 ; Input:  R8: OPTM_GROUPS index
 ; Output: R8: unchanged
@@ -184,8 +186,9 @@ M2M$GET_SETTING INCRB
 ; R10=0: Get, otherwise set
 _M2M$GOSSTTNG   INCRB
 
-                MOVE    OPTM_ICOUNT, R0         ; R0: size of menu structure
-                MOVE    @R0, R0
+                MOVE    OPTM_ICOUNT, R0         ; R0: size of menu structure..
+                MOVE    @R0, R0                 ; ..plus the invisible settings
+                ADD     OPTM_FLAGS, R0
                 CMP     R0, R8                  ; legal index?
                 RBRA    _M2M$GOSSTTNG_1, N      ; yes: proceed
                 MOVE    R8, R9                  ; no: fatal
@@ -235,8 +238,8 @@ _M2M$GOSSTTNG_R DECRB
 ; M2M$SET_SETTING
 ; 
 ; Sets the value of a setting. The setting index is the index into the
-; array "OPTM_GROUPS" in config.vhd counting from zero. The OPTM_GROUPS index
-; is the index into the; array "OPTM_GROUPS" in config.vhd counting from zero.
+; array "OPTM_GROUPS" in config.vhd counting from zero. The invisible settings
+; follow the menu items, see M2M$GET_SETTING.
 ;
 ; Input:  R8: OPTM_GROUPS index
 ;         R9: value

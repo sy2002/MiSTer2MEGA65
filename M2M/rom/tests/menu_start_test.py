@@ -24,7 +24,8 @@ ROOMY = 100
 FRAME = 2
 
 SUBMENUS = {0: "ERR_F_MENUSUB", 1: "ERR_F_MENUSUB", 2: "ERR_F_MENUSTRT2"}
-SIZES = [0, 1, 2, 254, 255, 256, 257, 511, 512, 513, 1000]
+FLAGS = 3               # settings that have no line share the 512 bits with the menu
+SIZES = [0, 1, 2, 254, 255, 256, 257, 508, 509, 510, 512, 513, 1000]
 DEPENDENCIES = ["ERR_F_DEPMOTHER", "ERR_F_DEPIDX", "ERR_F_DEPMIX", "ERR_F_DEPSELF", "ERR_F_DEPSPECIAL"]
 
 
@@ -66,7 +67,7 @@ def menus():
 
 
 def expected():
-    lines = ["OK %04X" % size if 1 <= size <= 512 else "ERR_F_MENUSIZE %04X" % size for size in SIZES]
+    lines = ["OK %04X" % size if 1 <= size <= 512 - FLAGS else "ERR_F_MENUSIZE %04X" % size for size in SIZES]
     for kind, window, start, groups, depends, special in menus():
         verdict, a, b = validate(groups, start)
         if verdict == "ERR":
@@ -96,7 +97,7 @@ def test():
     code = size_check() + re.sub(r"(MOVE\s+M2M\$CFG_\w+, @R0.*\n)", r"\1                RSUB    TB_WINDOW, 1\n",
                   routine("options.asm", "_HLP_S3") + routine("options.asm", "OPTM_DEPS_PROBE"))
     names = sorted(set(re.findall(r"ERR_F_\w+", code)))
-    generated = source(
+    generated = "OPTM_FLAGS .EQU %d\n" % FLAGS + source(
         words("SIZES", SIZES, [0xFFFF])
         + words("NAMES", *([name, "NAME_" + name] for name in names), [0])
         + ['NAME_%s .ASCII_W "%s"' % (name, name) for name in names]

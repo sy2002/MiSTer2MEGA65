@@ -99,7 +99,7 @@ def names_test(tree):
 
     expected = {}
     for file, old, new in (("mega65.vhd", "C_MENU_", "OSM_"), ("config.vhd", "OPTM_G_", "OPTM_G_"),
-                           ("globals.vhd", "C_DEV_", "DEV_")):
+                           ("config.vhd", "OPTM_FLAG_", "OPTM_FLAG_"), ("globals.vhd", "C_DEV_", "DEV_")):
         for name, value in re.findall(r"^constant %s(\w+)\s*:.*?:=\s*(.*?);" % old, texts[file], re.M):
             if not value.startswith("16#"):
                 expected[new + name] = int(value.strip('x"'), 16 if '"' in value else 10)
@@ -108,7 +108,7 @@ def names_test(tree):
         with open(tree.path("osm_const.asm")) as f:
             return {name: int(value, 0) for name, value in re.findall(r"^(\w+)\s+\.EQU\s+(\w+)$", f.read(), re.M)}
 
-    check("menu lines, menu groups and devices get names", len(expected) > 3 and names() == expected)
+    check("menu lines, menu groups, flags and devices get names", len(expected) > 3 and names() == expected)
 
     def change(name, file, add, error, remove=None, **more):
         """Add a line to a VHDL file or remove all lines that contain a text."""
@@ -128,6 +128,8 @@ def names_test(tree):
            "constant C_MENU_LONG in line %d" % (texts["mega65.vhd"].count("\n") + 1))
     change("a constant that has to be calculated is an error", "config.vhd",
            "constant OPTM_G_NEXT : integer := OPTM_G_OTHER + 1;\n", "constant OPTM_G_NEXT")
+    change("a core without the number of its flags is an error", "config.vhd", "", "cannot read the constant OPTM_FLAGS",
+           remove="constant OPTM_FLAGS ")
     change("constants in comments get no name", "mega65.vhd",
            "/* text\nconstant C_MENU_A : natural := 5;\n */ constant C_MENU_B : natural := 6; /* x */ -- /*\n"
            "constant C_MENU_C : natural := 7;\n", None, OSM_B=6, OSM_C=7)
