@@ -8,7 +8,7 @@
 
 The real firmware runs on the simulated QNICE system with the `config.vhd` of your core. A script presses keys and inserts an SD card, and a check looks at the screens, at the menu bits, at the virtual drives and at the blocks that arrive on the card. This finds mistakes in the menu and in the callbacks of the firmware before the first synthesis, and it finds out whether the stack and the register banks are large enough.
 
-The template brings scenarios for its demo core. They cover the start, the menu, the file browser, the virtual drives, the saved settings, the keyboard shortcuts and two error messages. They are the examples for the ones of your core.
+The template brings scenarios for its demo core. They cover the start, the menu, the file browser, the virtual drives, the loading of a ROM, the saved settings, the keyboard shortcuts and two error messages. They are the examples for the ones of your core.
 
 ## Who needs it
 
