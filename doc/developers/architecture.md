@@ -372,12 +372,12 @@ It takes a second and finds ports that an instance does not name, signals withou
 | MiSTer sources that Vivado does not accept | the MiSTer core | [From Quartus to Vivado](quartus-to-vivado.md) |
 | Clock of the machine, resets, crossings | `CORE/vhdl/clk.vhd`, `CORE/CORE.xdc`, `M2M/vhdl/clk_m2m.vhd`, `M2M/vhdl/reset_manager.vhd`, `M2M/vhdl/cdc_stable.vhd` | [Clocks and resets](clocks-and-resets.md) |
 | A RAM or ROM that the Shell fills | `CORE/vhdl/globals.vhd`, the process `core_specific_devices` in `mega65.vhd`, `M2M/vhdl/2port2clk_ram.vhd` | [Memory](memory.md) |
-| HyperRAM, SDRAM | the constants `C_HMAP_*` in `globals.vhd`, `M2M/vhdl/memory/`, `M2M/vhdl/framework.vhd` | [Memory](memory.md) |
+| HyperRAM, SDRAM | the constants `C_HMAP_*` in `globals.vhd`, `M2M/vhdl/memory/`, `M2M/vhdl/qnice2hyperram.vhd`, `M2M/vhdl/framework.vhd` | [Memory](memory.md) |
 | Menu lines, settings, help pages | `CORE/vhdl/config.vhd`, the constants `C_MENU_*` in `mega65.vhd` | [The on-screen menu](menu.md) |
 | Behavior of the Shell, callbacks | `CORE/m2m-rom/m2m-rom.asm`, `M2M/rom/shell.asm` | [The firmware](firmware.md) |
 | Keyboard shortcuts F9 to F14 | `CORE/m2m-rom/shortcut_keys.asm`, `M2M/rom/shortcuts.asm` | [The on-screen menu](menu.md#keyboard-shortcuts) |
 | Registers and devices of QNICE | `M2M/rom/sysdef.asm`, `M2M/vhdl/QNICE/qnice.vhd`, `M2M/vhdl/qnice_wrapper.vhd` | this chapter, [The firmware](firmware.md) |
-| Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
+| Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
 | Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |
 | HDMI modes, scaler, filters | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `M2M/video_filters/` | [Video](video.md) |
 | VGA | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` | [Video](video.md) |

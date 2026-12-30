@@ -99,9 +99,11 @@ constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_C64_MOUNT,
 
 ### The mount buffer
 
-The buffer is a QNICE device that holds the image, one byte per address, for reading and writing. Only the Shell uses it: the drive never sees it. The C64 core accepts D81 images, the disks of the 3.5 inch drive 1581, with 819,200 bytes. That would be 200 of the 365 block RAMs of the FPGA (RAMB36, 4 KB each) for a single drive, so the images are in the HyperRAM, 100 windows of 8 KB for each drive. The template has a ready device for this, `M2M/vhdl/hyperram_mount_buffer.vhd`: it turns each byte access of QNICE into an access to a 16-bit word of the HyperRAM and holds QNICE with the wait signal until the HyperRAM has answered. You need one instance per drive, each with its own start address. Small images fit into a dual-clock block RAM, which is simpler.
+The buffer is a QNICE device that holds the image, one byte per address, for reading and writing. Only the Shell uses it: the drive never sees it. The C64 core accepts D81 images, the disks of the 3.5 inch drive 1581, with 819,200 bytes. That would be 200 of the 365 block RAMs of the FPGA (RAMB36, 4 KB each) for a single drive, so the images are in the HyperRAM, 100 windows of 8 KB for each drive. The template has a ready device for this, `M2M/vhdl/hyperram_mount_buffer.vhd`: it turns each byte access of QNICE into an access to a 16-bit word of the HyperRAM. A write waits in a queue while QNICE goes on, and for a read it holds QNICE with the wait signal until the HyperRAM has answered. You need one instance per drive, each with its own device number and its own start address (the generic `G_BASE_ADDRESS`). The header of the file shows the lines for `globals.vhd` and `mega65.vhd`, and [Memory](memory.md#a-region-of-the-hyperram-as-a-target) explains them. Small images fit into a dual-clock block RAM, which is simpler.
 
 The Shell does not know how large your buffer is. It copies the file until the file ends. In the HyperRAM a file that is too large runs into the memory of its neighbor, for example the image of the next drive. Refusing such a file is the job of `PREP_LOAD_IMAGE`.
+
+A short press of the reset button also resets the HyperRAM. QNICE goes on, and the buffer repeats a read whose answer was lost. It cannot repeat a write. If the user presses the button while the Shell copies an image, one byte of the copy can be missing, and the next write-back takes the wrong byte to the card, because it writes the complete image. So mount an image again if there was a reset while it was loading. (This follows from the code. It was not tried on hardware.) [Clocks and resets](clocks-and-resets.md#qnice-asks-again-when-an-answer-is-lost) explains what happens in the buffer.
 
 ### `vdrives.vhd`: the side of the drive
 
@@ -635,6 +637,7 @@ How to write a suite of your own is in [Testing](testing.md).
 | File | What to look at |
 | --- | --- |
 | `M2M/vhdl/vdrives.vhd` | the comment at the top: register map and MiSTer protocol. Then the processes `handle_drive_mounted` and `write_qnice_registers` |
+| `M2M/vhdl/hyperram_mount_buffer.vhd` | the comment at the top: how a core connects a mount buffer in the HyperRAM |
 | `M2M/rom/shell.asm` | `HANDLE_MOUNTING`, `LOAD_IMAGE`, `HANDLE_IO`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE` |
 | `M2M/rom/vdrives.asm` | `VD_INIT`, `VD_STROBE_IM`, the routines that read and write the registers, and `VD_NEXT_DISK` |
 | `M2M/rom/crts-and-roms.asm` | `CRTROM_INIT`, `CRTROM_AUTOLOAD`, `HANDLE_CRTROM_M`, `CRTROM_M_UNLD` |

@@ -269,8 +269,8 @@ The port of the HyperRAM runs at 100 MHz, your machine runs at a clock of its ow
 
 The demo core uses none of them for itself. So when your core uses one, two lists need it:
 
-- `CORE/vhdl/tests/static/files.txt`, the list of the quick check (suite `core-vhdl`). It needs every file of `M2M/` that your core uses, also the ones that a block uses inside, in the order of their dependencies, under "What the core uses of M2M". For a chain these are `axi_fifo.vhd`, `avm_fifo.vhd`, `avm_cache.vhd`, `avm_arbit.vhd` and `avm_arbit_general.vhd` from `M2M/vhdl/memory/`, in this order. If one is missing, the suite fails with a message like `design unit AVM_FIFO not found in library WORK`.
-- The four Vivado projects `CORE/CORE-R3.xpr` to `CORE/CORE-R6.xpr`, with the file type VHDL 2008. Most of these files are there already, because `M2M/` uses them itself. Missing are `avm_cache.vhd` and `avm_increase.vhd`. `avm_increase` also needs `M2M/vhdl/axi_fifo_small.vhd`, which only the projects of R4 to R6 have: add it to R3 and delete its line in `CORE/tests/projects/boards.txt`, the list of files that belong to some boards only.
+- `CORE/vhdl/tests/static/files.txt`, the list of the quick check (suite `core-vhdl`). It needs every file of `M2M/` that your core uses, also the ones that a block uses inside, in the order of their dependencies, under "What the core uses of M2M". For a chain these are `axi_fifo.vhd`, `avm_fifo.vhd`, `avm_cache.vhd`, `avm_arbit.vhd` and `avm_arbit_general.vhd` from `M2M/vhdl/memory/`, in this order. For the mount buffer, the ready device for disk images ([below](#a-region-of-the-hyperram-as-a-target)), they are `axi_fifo.vhd` and `avm_fifo.vhd` from the same folder, then `M2M/vhdl/qnice2hyperram.vhd` and `M2M/vhdl/hyperram_mount_buffer.vhd`. If one is missing, the suite fails with a message like `design unit AVM_FIFO not found in library WORK`.
+- The four Vivado projects `CORE/CORE-R3.xpr` to `CORE/CORE-R6.xpr`, with the file type VHDL 2008. Most of these files are there already, because `M2M/` uses them itself. Missing are `avm_cache.vhd`, `avm_increase.vhd` and `hyperram_mount_buffer.vhd`. `avm_increase` also needs `M2M/vhdl/axi_fifo_small.vhd`, which only the projects of R4 to R6 have: add it to R3 and delete its line in `CORE/tests/projects/boards.txt`, the list of files that belong to some boards only.
 
 ### `avm_fifo`: crossing the clocks
 
@@ -409,7 +409,7 @@ A target in block RAM is the RAM with two ports from [above](#block-ram-that-the
 
 ### A region of the HyperRAM as a target
 
-A disk image is too large for block RAM: a D81 file, the image of a 3.5-inch disk of the C64, has 819,200 bytes, that is 200 blocks for each drive. For a region of the HyperRAM the template has a ready block, the *mount buffer* (the entity `hyperram_mount_buffer` in `M2M/vhdl/`). It shows QNICE one region of the HyperRAM as a device of its own. On one side it has the QNICE ports of a device, on the other side a master for your arbiter or for `hr_core_*`, and its generic `G_BASE_ADDRESS` is the word address of the region. Inside, it turns the bytes of the Shell into halves of HyperRAM words:
+A disk image is too large for block RAM: a D81 file, the image of a 3.5-inch disk of the C64, has 819,200 bytes, that is 200 blocks for each drive. For a region of the HyperRAM the template has a ready block, the *mount buffer* (`M2M/vhdl/hyperram_mount_buffer.vhd`). It shows QNICE one region of the HyperRAM as a device of its own. On one side it has the QNICE ports of a device, on the other side a master for your arbiter or for `hr_core_*`, and its generic `G_BASE_ADDRESS` is the word address of the region. Inside, it turns the bytes of the Shell into halves of HyperRAM words:
 
 ```vhdl
 -- Bit 0 of the byte address selects the half of the word, the rest is the word address
@@ -423,7 +423,7 @@ So the first byte of the file is in bits 7 to 0 of the first word, the second by
 
 1. a region in the map, large enough for the largest file, with its guard;
 2. a device number from `0x0100` up and a branch for it in `core_specific_devices`. The branch also has to pass on the wait signal of the block to `qnice_dev_wait_o`, because QNICE has to stand still until the HyperRAM answers;
-3. an instance of the mount buffer, connected to your arbiter;
+3. an instance of the mount buffer, connected to your arbiter, and its files in the [two lists of files](#from-the-clock-of-the-core-to-the-hyperram);
 4. a check of the size in `PREP_LOAD_IMAGE` in `CORE/m2m-rom/m2m-rom.asm`. This is a *callback*: a routine of your core that the Shell calls, here before it loads a disk image or a file from the menu. The block does not know where its region ends. A file that is too large runs through the guard into the next region. For a ROM that is loaded at the start the Shell does not call it: there the branch in `core_specific_devices` has to ignore the windows behind the end of the region;
 5. for a file from the menu, an answer in window `0xFFFF`. The mount buffer has none, see the next section. A disk image of a virtual drive does not need it.
 
@@ -522,5 +522,5 @@ What no simulation shows: whether Vivado builds block RAM or LUTs from your memo
 - [The firmware](firmware.md): QNICE, its devices and windows, the callbacks.
 - [Video](video.md): what the scaler does with its frame buffer.
 - [Recipes](recipes.md): features of the three cores that you can copy.
-- In the code: `CORE/vhdl/globals.vhd` (the map, the devices), `CORE/vhdl/mega65.vhd` (the ports `hr_core_*`, the process `core_specific_devices`), `M2M/vhdl/framework.vhd` (the arbiter at the top), the headers of `avm_cache.vhd`, `avm_decrease.vhd` and `avm_increase.vhd` in `M2M/vhdl/memory/`.
+- In the code: `CORE/vhdl/globals.vhd` (the map, the devices), `CORE/vhdl/mega65.vhd` (the ports `hr_core_*`, the process `core_specific_devices`), `M2M/vhdl/framework.vhd` (the arbiter at the top), the headers of `avm_cache.vhd`, `avm_decrease.vhd` and `avm_increase.vhd` in `M2M/vhdl/memory/`, and the headers of `qnice2hyperram.vhd` and `hyperram_mount_buffer.vhd` in `M2M/vhdl/`. The last one shows the lines that a core needs.
 - [MJoergen/HyperRAM](https://github.com/MJoergen/HyperRAM) and [MJoergen/SDRAM](https://github.com/MJoergen/SDRAM): the home of the two memory controllers, with their documentation.
