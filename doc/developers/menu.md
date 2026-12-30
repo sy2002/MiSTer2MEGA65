@@ -677,23 +677,24 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 
 ## How to test a change
 
-Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `make-rom`, `menu-start` and `optm-deps` about ten, and `menu-bits` half a minute.
+Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `make-rom` about ten, and `menu-bits` half a minute.
 
 | You changed | Run |
 | --- | --- |
 | the menu in `config.vhd` | `python3 run_tests.py core-vhdl config-menu make-rom` |
 | a `C_MENU_*` constant or a group number | `python3 run_tests.py make-rom core-vhdl` |
 | the lower part of `config.vhd` | `python3 run_tests.py config-menu` |
-| `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start optm-deps optm-live shortcuts` |
-| `M2M/rom/options.asm` | `python3 run_tests.py menu-start menu-keys menu-update menu-bits rosm-save shortcuts` |
+| `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start help-menu optm-deps optm-live shortcuts` |
+| `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits rosm-save shortcuts` |
 | the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys |
 | `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits` |
+| `M2M$FORCE_MENU` in `M2M/rom/tools.asm` | `python3 run_tests.py help-menu` |
 | a call that goes deeper than before | `python3 run_tests.py bank-depth` |
 | the vector of the menu bits in `M2M/vhdl/QNICE/qnice.vhd` | `python3 run_tests.py menu-bits` |
 
 `python3 run_tests.py gate` runs all of them together with the rest. [Testing](testing.md) explains the suites and how to write one.
 
-The suites test the menu engine with small menus of their own. They do not open the menu of your core, and they do not look at your decoders. What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
+The suites test the menu engine with small menus of their own. `help-menu` comes closest to what a user sees: it opens such a menu, presses keys, and compares the complete window with the expected one after each key. No suite opens the menu of your core, and none looks at your decoders. What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
 
 ## Where to read next
 
