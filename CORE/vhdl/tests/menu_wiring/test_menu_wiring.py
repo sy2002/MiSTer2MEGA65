@@ -52,6 +52,10 @@ MEANING = {
     " 576p 50 Hz 5:4": {"mode": "c_video_hdmi_5_4_50"},
     " 720x480 59.94 Hz": {"mode": "c_video_hdmi_720_5994"},
     " 800x600 60 Hz": {"mode": "c_video_svga_800_60"},
+    # overlay: clock cycles between two pulses of video_ce_ovl_o
+    " Standard": {"scandoubler": "1", "retro": "0", "csync": "0", "overlay": "2"},
+    " 15 kHz with HS/VS": {"scandoubler": "0", "retro": "1", "csync": "0", "overlay": "4"},
+    " 15 kHz with CSYNC": {"scandoubler": "0", "retro": "1", "csync": "1", "overlay": "4"},
 }
 # Single lines: (text, port, value while the line is off, while it is on)
 SWITCHES = [(" HDMI: CRT emulation", "polyphase", "0", "1"), (" HDMI: Zoom-in", "zoom", "0", "1"),

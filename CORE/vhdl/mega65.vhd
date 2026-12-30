@@ -313,8 +313,11 @@ constant C_MENU_HDMI_720_5994  : natural := 16;
 constant C_MENU_SVGA_800_60    : natural := 17;
 constant C_MENU_CRT_EMULATION  : natural := 29;
 constant C_MENU_HDMI_ZOOM      : natural := 30;
-constant C_MENU_IMPROVE_AUDIO  : natural := 31;
-constant C_MENU_REMEMBER_X     : natural := 32;    -- only the firmware uses this one (remembered_files.asm)
+constant C_MENU_VGA_STD        : natural := 34;
+constant C_MENU_VGA_15KHZHSVS  : natural := 38;
+constant C_MENU_VGA_15KHZCS    : natural := 39;
+constant C_MENU_IMPROVE_AUDIO  : natural := 42;
+constant C_MENU_REMEMBER_X     : natural := 43;    -- only the firmware uses this one (remembered_files.asm)
 
 -- Which line of a group is selected?
 --
@@ -357,16 +360,36 @@ constant C_HDMI_MODES : hdmi_modes_t(C_HDMI_LINES'range) := (
    C_VIDEO_HDMI_16_9_50, C_VIDEO_HDMI_16_9_60, C_VIDEO_HDMI_4_3_50, C_VIDEO_HDMI_5_4_50, C_VIDEO_HDMI_720_5994,
    C_VIDEO_SVGA_800_60);
 
+-- The lines of the menu that select the mode of the VGA output:
+--    "Standard"            31 kHz for a PC monitor: the scandoubler sends each line of the core twice in half of the time
+--    "15 kHz with HS/VS"   the lines as the core makes them, HSync on pin 13 and VSync on pin 14 of the VGA connector
+--    "15 kHz with CSYNC"   the same with a composite sync on pin 13 and a high level on pin 14, for a cable to SCART
+-- main.vhd needs to know about the 15 kHz as well: they change the distance between two pulses of video_ce_ovl_o.
+constant C_VGA_LINES : menu_lines_t := (C_MENU_VGA_STD, C_MENU_VGA_15KHZHSVS, C_MENU_VGA_15KHZCS);
+type vga_mode_t is record
+   SCANDOUBLER : std_logic;
+   RETRO15KHZ  : std_logic;
+   CSYNC       : std_logic;
+end record vga_mode_t;
+type vga_modes_t is array (natural range <>) of vga_mode_t;
+constant C_VGA_MODES : vga_modes_t(C_VGA_LINES'range) := (
+   (SCANDOUBLER => '1', RETRO15KHZ => '0', CSYNC => '0'),
+   (SCANDOUBLER => '0', RETRO15KHZ => '1', CSYNC => '0'),
+   (SCANDOUBLER => '0', RETRO15KHZ => '1', CSYNC => '1'));
+
 ---------------------------------------------------------------------------------------------
 -- qnice_clk
 ---------------------------------------------------------------------------------------------
 
--- The selected line, as a position in the list above
+-- The selected lines, as positions in the lists above
 signal qnice_hdmi_line        : natural range C_HDMI_LINES'range := 0;
+signal qnice_vga_line         : natural range C_VGA_LINES'range  := 0;
 
 ---------------------------------------------------------------------------------------------
 -- main_clk (MiSTer core's clock)
 ---------------------------------------------------------------------------------------------
+
+signal main_vga_line          : natural range C_VGA_LINES'range  := 0;
 
 ---------------------------------------------------------------------------------------------
 -- Democore & example stuff: Delete before starting to port your own core
@@ -504,6 +527,13 @@ begin
    osm_key_b_o          <= 67;
    osm_combo_o          <= '0';
 
+   p_menu_main : process (main_clk)
+   begin
+      if rising_edge(main_clk) then
+         main_vga_line <= selected_line(main_osm_control_i, C_VGA_LINES, main_vga_line);
+      end if;
+   end process p_menu_main;
+
    -- main.vhd contains the actual MiSTer core
    i_main : entity work.main
       generic map (
@@ -517,7 +547,7 @@ begin
 
          clk_main_speed_i     => CORE_CLK_SPEED,
 
-         video_retro15khz_i   => '0',
+         video_retro15khz_i   => C_VGA_MODES(main_vga_line).RETRO15KHZ,
 
          -- Video output: 720 x 288 pixels, 49.92 pictures per second. The pixel clock is 13.5 MHz, but everything
          -- is synchronous to main_clk (54 MHz), and video_ce_o marks the pixels.
@@ -575,35 +605,30 @@ begin
    -- Audio and video settings (QNICE clock domain)
    ---------------------------------------------------------------------------------------------
 
-   -- The HDMI mode. "4:3" and "5:4" in its name are the shape of the display that it is made for, see display_shape_t
-   -- in video_modes_pkg.vhd.
    p_menu_qnice : process (qnice_clk_i)
    begin
       if rising_edge(qnice_clk_i) then
          qnice_hdmi_line <= selected_line(qnice_osm_control_i, C_HDMI_LINES, qnice_hdmi_line);
+         qnice_vga_line  <= selected_line(qnice_osm_control_i, C_VGA_LINES,  qnice_vga_line);
       end if;
    end process p_menu_qnice;
 
-   qnice_video_mode_o <= C_HDMI_MODES(qnice_hdmi_line);
+   -- "4:3" and "5:4" in the name of an HDMI mode are the shape of the display that it is made for, see display_shape_t
+   -- in video_modes_pkg.vhd.
+   qnice_video_mode_o         <= C_HDMI_MODES(qnice_hdmi_line);
+
+   qnice_scandoubler_o        <= C_VGA_MODES(qnice_vga_line).SCANDOUBLER;
+   qnice_retro15kHz_o         <= C_VGA_MODES(qnice_vga_line).RETRO15KHZ;
+   qnice_csync_o              <= C_VGA_MODES(qnice_vga_line).CSYNC;
 
    -- Use On-Screen-Menu selections to configure several audio and video settings
    -- Video and audio mode control
    qnice_dvi_o                <= '0';                                         -- 0=HDMI (with sound), 1=DVI (no sound)
-   qnice_scandoubler_o        <= '1';                                         -- the core has 15 kHz, VGA monitors want 31 kHz
    qnice_audio_mute_o         <= '0';                                         -- audio is not muted
    qnice_audio_filter_o       <= qnice_osm_control_i(C_MENU_IMPROVE_AUDIO);   -- 0 = raw audio, 1 = use filters from globals.vhd
    qnice_zoom_crop_o          <= qnice_osm_control_i(C_MENU_HDMI_ZOOM);       -- 0 = no zoom/crop
    qnice_hdmi_view_size_o     <= (others => '0');                             -- use the first cropped-view size
    qnice_zoom_window_o        <= '0';                                         -- use the first window of HDMI_ZOOM_WINDOWS
-   
-   -- These two signals are often used as a pair (i.e. both '1'), particularly when
-   -- you want to run old analog cathode ray tube monitors or TVs (via SCART)
-   -- If you want to provide your users a choice, then a good choice is:
-   --    "Standard VGA":                     qnice_retro15kHz_o=0 and qnice_csync_o=0
-   --    "Retro 15 kHz with HSync and VSync" qnice_retro15kHz_o=1 and qnice_csync_o=0
-   --    "Retro 15 kHz with CSync"           qnice_retro15kHz_o=1 and qnice_csync_o=1
-   qnice_retro15kHz_o         <= '0';
-   qnice_csync_o              <= '0';
 
    -- Size of the On-Screen-Menu: the lowest bit that is '1' selects it, from bit 0 = 100%
    -- in steps of one pixel per character (94%, 88%, 81%, 75%, 69%, 63%, 56%) to bit 8 = 50%.

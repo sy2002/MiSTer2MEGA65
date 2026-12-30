@@ -137,21 +137,31 @@ constant HELP_2 : string :=
 
    "\n Demo Core for MEGA65 ============= 2 of 3\n\n" &
 
-   " XYZ ABCDEFGH:\n\n" &
+   " VGA: Which mode fits your display?\n\n" &
 
-   " 1. ABCD EFGH\n" &
-   " 2. IJK LM NOPQ RSTUVWXYZ\n" &
-   " 3. 10 20 30 40 50\n\n" &
+   " Standard\n" &
+   "    31 kHz, for a PC monitor.\n\n" &
 
-   " a) Dolores et ea rebum\n" &
-   " b) Takimata sanctus est\n" &
-   " c) Tempor Invidunt ut\n" &
-   " d) Sed Diam Nonumy eirmod te\n" &
-   " e) Awesome\n\n" &
+   " 15 kHz with HS/VS\n" &
+   "    The original picture with two sync\n" &
+   "    signals, for some old RGB monitors.\n\n" &
 
-   " Ut wisi enim ad minim veniam, quis nostru\n" &
-   " exerci tation ullamcorper suscipit lobor\n" &
-   " tis nisl ut aliquip ex ea commodo.\n\n" &
+   " 15 kHz with CSYNC\n" &
+   "    The same with one sync signal, for\n" &
+   "    RGB monitors and TV sets with SCART.\n\n" &
+
+   " WARNING: Never connect a tube display\n" &
+   " for 15 kHz while the mode is Standard.\n" &
+   " 31 kHz can damage it. First select the\n" &
+   " mode on HDMI, then plug in the cable.\n" &
+   " After each power-on VGA sends 31 kHz for\n" &
+   " at least 2 seconds, whatever you saved,\n" &
+   " until the settings are read from the SD\n" &
+   " card. So switch on the tube display last\n" &
+   " and never without the SD card.\n\n" &
+
+   " If the VGA picture flickers, switch off\n" &
+   " the line HDMI: Flicker-free.\n\n" &
 
    " Cursor left: Back   Cursor right: Next\n" &
    " Press Space to close the help screen.";
@@ -371,7 +381,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 35;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 47;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -386,7 +396,7 @@ constant OPTM_SIZE         : natural := 35;  -- amount of items including empty 
 -- level (main menu or submenu) contains more visible lines than OPTM_DY. The firmware checks both and shows a fatal
 -- error if the menu does not fit.
 constant OPTM_DX           : natural := 23;
-constant OPTM_DY           : natural := 25;
+constant OPTM_DY           : natural := 27;
 
 constant OPTM_ITEMS        : string :=
 
@@ -423,8 +433,22 @@ constant OPTM_ITEMS        : string :=
    "\n"                     &
    " HDMI: CRT emulation\n" &
    " HDMI: Zoom-in\n"       &
+
+   " VGA: %s\n"             &    -- VGA submenu
+   " VGA Display Mode\n"    &
+   "\n"                     &
+   " Standard\n"            &
+   "\n"                     &
+   " Retro 15 kHz mode\n"   &
+   "\n"                     &
+   " 15 kHz with HS/VS\n"   &
+   " 15 kHz with CSYNC\n"   &
+   "\n"                     &
+   " Back to main menu\n"   &
+
    " Audio improvements\n"  &
    " Remember Drive X\n"    &    -- mount the disk image of drive X again when the core starts, see RMB_FILES
+   " About & Help\n"        &
    "\n"                     &
    " Close Menu\n";
 
@@ -451,8 +475,10 @@ constant OPTM_G_Drive_Y    : integer := 4;
 constant OPTM_G_Drive_Z    : integer := 5;
 constant OPTM_G_CRT        : integer := 6;
 constant OPTM_G_Zoom       : integer := 7;
-constant OPTM_G_Audio      : integer := 8;
-constant OPTM_G_Remember_X : integer := 9;
+constant OPTM_G_VGA        : integer := 8;
+constant OPTM_G_Audio      : integer := 9;
+constant OPTM_G_Remember_X : integer := 10;
+constant OPTM_G_About      : integer := 11;
 
 -- Dependent lines: a line can be visible only while a certain item of another group is selected. This other group is the
 -- "mother" of the line. Example: the menu item that selects PAL or NTSC is the mother of two lists of HDMI modes, and the
@@ -549,8 +575,23 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
                                              OPTM_G_LINE,                              -- Line
                                              OPTM_G_CRT     + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
                                              OPTM_G_Zoom    + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
+
+                                             OPTM_G_SUBMENU,                           -- VGA submenu block: START: "VGA: %s"
+                                             OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "VGA Display Mode"
+                                             OPTM_G_LINE,                              -- Line
+                                             OPTM_G_VGA + OPTM_G_STDSEL,               -- Standard, selected by default
+                                             OPTM_G_LINE,                              -- Line
+                                             OPTM_G_TEXT,                              -- Text "Retro 15 kHz mode"
+                                             OPTM_G_LINE,                              -- Line
+                                             OPTM_G_VGA,                               -- 15 kHz with HS/VS
+                                             OPTM_G_VGA,                               -- 15 kHz with CSYNC
+                                             OPTM_G_LINE,                              -- Line
+                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,            -- Close submenu / back to main menu
+                                                                                       -- VGA submenu block: END
+
                                              OPTM_G_Audio   + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
                                              OPTM_G_Remember_X + OPTM_G_SINGLESEL,     -- On/Off toggle ("Single Select")
+                                             OPTM_G_About   + OPTM_G_HELP,             -- Help screen: WHS(1)
                                              OPTM_G_LINE,                              -- Line
                                              OPTM_G_CLOSE                              -- Close Menu
                                            );
