@@ -459,7 +459,7 @@ The machine runs, and something else is wrong. This table names the files to ope
 | Symptom | Look at | Chapter |
 | --- | --- | --- |
 | A menu line changes the wrong thing, or nothing | the constants `C_MENU_...` in `CORE/vhdl/mega65.vhd`. Each one is the number of a line in `OPTM_ITEMS` of `CORE/vhdl/config.vhd`, counted from 0, and moves when a line is inserted above it | [The on-screen menu](menu.md#one-line-one-index-one-bit-one-byte) |
-| Settings are forgotten | the line `Configuration:` in the serial log. The settings file has to exist on the SD card, with exactly the size that fits to the menu | [The on-screen menu](menu.md#the-settings-file) |
+| Settings are forgotten | the line `Configuration:` in the serial log. The settings file has to exist on the SD card, with exactly the size that follows from `config.vhd`. `M2M/tools/make_config.sh` calculates it | [The on-screen menu](menu.md#the-settings-file) |
 | Keys do not reach the machine, or one is pressed all the time | is the menu open? Then no key arrives, unless `KEYBOARD_AT_OSD` in `config.vhd` is `true`. Otherwise look at `CORE/vhdl/keyboard.vhd`: is a pressed key a 0 or a 1 for your machine? | [Inputs](inputs.md) |
 | The keyboard is dead after the menu was closed | read the word at `FFE0` in the Monitor, the control register `M2M$CSR`. Bit 3 connects the keyboard to the machine, bits 4 and 5 the joysticks. A routine of your own that writes the register with `MOVE` clears them | [The firmware](firmware.md) |
 | Joystick port 2 does nothing on R5 and R6 | `cart_en_o` in `mega65.vhd` has to be `'1'`, also in a core without a cartridge port | [Inputs](inputs.md) |

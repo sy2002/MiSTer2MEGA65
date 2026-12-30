@@ -420,7 +420,7 @@ The files that Quartus has generated, such as `rtl/pll.v`, carry the license of 
 - *Where:* `OPTM_ITEMS`, `OPTM_GROUPS` and `OPTM_SIZE` in `CORE/vhdl/config.vhd`. [The on-screen menu](developers/menu.md) explains the format and has the checker that finds a menu whose parts do not fit.
 - *The test:* a simulation of the whole Shell opens your menu, presses keys and compares the bits with the constants, without Vivado and without a MEGA65. [Testing](developers/testing.md#the-whole-shell-in-a-simulation) shows how to write the script for your lines.
 
-**31. The settings file.** The menu saves itself into a file on the SD card that has to exist with exactly the right length, one byte for each menu line. `M2M/tools/make_config.sh` makes it. A line that is added or removed changes the length, and a line that moves changes the meaning of a byte. So make the file again for every version that goes to testers.
+**31. The settings file.** The menu saves itself into a file on the SD card that has to exist with exactly the right length: one byte for each menu line, one for each setting without a line, and 256 for each file that the core remembers. `M2M/tools/make_config.sh` makes it. A line that is added or removed changes the length, and a line that moves changes the meaning of a byte. So make the file again for every version that goes to testers.
 
 - *Default:* one file with every version, and the version in its name (decision 8).
 

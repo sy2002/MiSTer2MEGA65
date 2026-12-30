@@ -54,10 +54,10 @@ So while "720p 60 Hz 16:9" is selected, `qnice_osm_control_i(C_MENU_HDMI_16_9_60
 Three things follow from this model, and most trouble with menus comes from forgetting one of them:
 
 - **A new line moves everything behind it.** Insert a line at index 5, and "720p 50 Hz 16:9" becomes line 13. Its bit is now bit 13, but `C_MENU_HDMI_16_9_50` still says 12. The core compiles, starts, and reads the bit of the neighbor.
-- **An old settings file does not fit the new menu.** Its bytes belong to the old lines. That is why the Shell compares the size of the file with the number of lines, and why the name of the file should contain the version of the core.
+- **An old settings file does not fit the new menu.** Its bytes belong to the old lines. That is why the Shell compares the size of the file with the size that fits the menu, and why the name of the file should contain the version of the core.
 - **A change of the menu needs a new bitstream.** `config.vhd` becomes a small ROM in the FPGA, and the Shell reads the menu from there.
 
-The two vectors `qnice_osm_control_i` and `main_osm_control_i` have the same content. The first one belongs to the clock of QNICE, the second one to the clock of your core. They have 512 bits, so a menu can have up to 512 lines. The firmware writes the bits through two registers of QNICE: `M2M$CFM_ADDR` selects one of 32 windows, and `M2M$CFM_DATA` holds the 16 bits of this window (`M2M/rom/sysdef.asm`). The menu of the C64 core has 339 lines, the one of the Amiga core 148, the one of the Game Boy core 116.
+The two vectors `qnice_osm_control_i` and `main_osm_control_i` have the same content. The first one belongs to the clock of QNICE, the second one to the clock of your core. They have 512 bits, enough for 512 menu lines and [settings without a line](#settings-without-a-menu-line) together. The firmware writes the bits through two registers of QNICE: `M2M$CFM_ADDR` selects one of 32 windows, and `M2M$CFM_DATA` holds the 16 bits of this window (`M2M/rom/sysdef.asm`). The menu of the C64 core has 339 lines, the one of the Amiga core 148, the one of the Game Boy core 116.
 
 ## A small menu, complete
 
@@ -341,14 +341,25 @@ The same callback can also change another group before the selection takes effec
 ### Settings without a menu line
 
 <!-- RECHECK C -->
-Some settings have to be saved but do not belong in the menu, for example "do not show this warning again". The sources call them flags, but they have nothing to do with the flags of a menu line. `config.vhd` lists them behind the menu:
+Some settings have to be saved but do not belong in the menu, for example "do not show this warning again". The sources call them flags, but they have nothing to do with the flags of a menu line. `config.vhd` lists them behind the menu. The demo core has one:
 
 ```vhdl
-constant OPTM_FLAGS              : natural := 7;
-constant OPTM_FLAG_WARN_REU      : natural := 0;
+constant OPTM_FLAGS        : natural := 1;   -- amount of flags; 0 if there are none, but do not delete the line
+constant OPTM_FLAG_WARN_A4 : natural := 0;   -- "do not show again" of the warning window of "Item A.4" (warning_windows.asm)
 ```
 
-This is from the C64 core, which has seven of them, one for each warning that the user can switch off. Flag n takes the place behind the last menu line: it is bit `OPTM_SIZE + n` of the menu state and byte `OPTM_SIZE + n` of the settings file. The firmware reads and writes it like a menu line. A flag is off until something sets it. `OPTM_SIZE + OPTM_FLAGS` must not be larger than 512.
+The flags follow the menu lines: flag n is bit `OPTM_SIZE + n` of the menu state and byte `OPTM_SIZE + n` of the settings file. So number them from 0 on. A flag is off until something sets it, and it takes no room in the memory of the menu. `OPTM_SIZE + OPTM_FLAGS` can be 512 at most.
+
+The firmware reads and writes a flag with the same routines as a menu line. They want its place in the menu state, so add the number of menu lines, which is in the variable `OPTM_ICOUNT`:
+
+```
+                MOVE    OPTM_ICOUNT, R8
+                MOVE    @R8, R8                 ; R8: number of menu lines
+                ADD     OPTM_FLAG_WARN_A4, R8   ; R8: place of the flag
+                RSUB    M2M$GET_SETTING, 1      ; R9: 1 = on, 0 = off
+```
+
+`M2M$SET_SETTING` writes a flag in the same way. For a flag this is right while the menu is open as well, because a selection writes only the bits of the menu lines. When the menu closes, the Shell saves a changed flag like any other setting. If your firmware changes a flag while the menu is closed, call `SC$SAVE_LATER` (see [Reading and changing a setting in the firmware](#reading-and-changing-a-setting-in-the-firmware)). The C64 core has seven flags, one for each warning that the user can switch off.
 
 ## From a menu bit to the hardware
 
@@ -408,8 +419,9 @@ The firmware should not contain a line number, because the next menu line would 
 | --- | --- |
 | `C_MENU_HDMI_ZOOM` in `mega65.vhd`: the index of a line | `OSM_HDMI_ZOOM` |
 | `OPTM_G_HDMI` in `config.vhd`: a group number | `OPTM_G_HDMI` |
+| `OPTM_FLAG_WARN_A4` in `config.vhd`: the number of a [setting without a line](#settings-without-a-menu-line) | `OPTM_FLAG_WARN_A4` |
 
-For this the constants have to stand on a line of their own with a plain number, `constant C_MENU_HDMI_ZOOM : natural := 31;`. The build stops with a message if it cannot read one, or if there is none of a kind. The flags, for example `OPTM_G_HELP`, get no name in the firmware. A line that only the firmware needs gets a `C_MENU_*` constant as well.
+For this the constants have to stand on a line of their own with a plain number, `constant C_MENU_HDMI_ZOOM : natural := 31;`. The build stops with a message if it cannot read one, or if there is no menu line or no group at all. The flags of a menu line, for example `OPTM_G_HELP`, get no name in the firmware. A line that only the firmware needs gets a `C_MENU_*` constant as well.
 
 Three routines in `M2M/rom/tools.asm` work with these names. All take the index of the line in `R8`:
 
@@ -466,7 +478,17 @@ The callbacks are not called when the user enters or leaves a submenu, and not w
 The menu saves itself into a file on the SD card, the settings file. The sources call it the config file. Its path is the constant `CFG_FILE` in `config.vhd`, in the demo core `/m2m/m2mcfg`, and saving is on while `SAVE_SETTINGS` is `true`.
 
 <!-- RECHECK C -->
-The file has one byte per menu line, 1 for a selected line and 0 for all others, and then one byte per flag of `OPTM_FLAGS`. That is all: no header, no names, no version. So the bytes of one menu mean nothing in another one, even if both have the same number of lines.
+The file has one byte per menu line, 1 for a selected line and 0 for all others, then one byte per flag of `OPTM_FLAGS`, and then 256 bytes for each [file that the core can remember](#files-that-the-core-remembers). For the demo core with its 36 lines, one flag and one file these are 293 bytes:
+
+```
+ byte 0                             36     37                            293
+      +-----------------------------+------+-----------------------------+
+      | menu lines, 0 or 1 each     | flag | path of the remembered file |
+      | OPTM_SIZE                   |      | RMB_FILES x RMB_PATH_SIZE   |
+      +-----------------------------+------+-----------------------------+
+```
+
+That is all: no header, no names, no version. So the bytes of one menu mean nothing in another one, even if both have the same number of lines.
 
 <!-- RECHECK D -->
 For this reason the version belongs in the name. Then a new version of the core never reads the file of the old one. The three cores have a constant `CORE_VERSION` in `config.vhd` and build the name with it. This is from the C64 core:
@@ -484,9 +506,9 @@ cd M2M/tools
 ./make_config.sh m2mcfg auto
 ```
 
-With `auto` the script reads the size from `config.vhd`. It fills the file with the value `0xFF`, which tells the Shell that the file is new. The file is then in `M2M/tools`, where git does not ignore it. Move it onto the SD card, into the folder that `CFG_FILE` names, `/m2m` for the demo core. `make_release.py` puts such a file into every release, see [Building](building.md).
+With `auto` the script calculates the size from the four constants `OPTM_SIZE`, `OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE` in `config.vhd`. It fills the file with the value `0xFF`, which tells the Shell that the file is new. The file is then in `M2M/tools`, where git does not ignore it. Move it onto the SD card, into the folder that `CFG_FILE` names, `/m2m` for the demo core. `make_release.py` puts such a file into every release, see [Building](building.md).
 
-Make a new file after each change of the number of lines. After a change that keeps the number, for example two lines that changed their places, the Shell cannot see that the old file is wrong. Then make a new one as well.
+Make a new file after each change of the number of lines, flags or remembered files. After a change that keeps the number, for example two lines that changed their places, the Shell cannot see that the old file is wrong. Then make a new one as well.
 
 ### When the Shell loads it
 
@@ -499,10 +521,10 @@ The Shell reads the file at its start, before the core leaves its reset. The las
 | no file with this name | default settings, never saves | `Config file not found:` |
 | a file with another size | default settings, never saves | `Corrupt config file:` |
 | a file whose first byte is `0xFF` | default settings, saves from now on | `New config file found:` |
-| any other first byte, and a value in the file that is not 0 or 1 | stops with a fatal error | `Corrupt: Illegal config value.` |
+| any other first byte, and a value among the lines and the flags that is not 0 or 1 | stops with a fatal error | `Corrupt: Illegal config value.` |
 | a good file | takes the settings from it | `Using config file:` |
 
-The default settings are the lines with `OPTM_G_STDSEL`. "Never saves" means until the next start of the core.
+The default settings are the lines with `OPTM_G_STDSEL`. All flags are off then. "Never saves" means until the next start of the core.
 
 ### When the Shell saves it
 
@@ -629,7 +651,7 @@ When the core starts, the Shell looks at the menu and stops with a message on th
 
 | Message | What is wrong |
 | --- | --- |
-| `Illegal menu size (OPTM_SIZE)` | `OPTM_SIZE` is 0 or larger than 512 |
+| `Illegal menu size (OPTM_SIZE)` | `OPTM_SIZE` is 0 or larger than 512 minus `OPTM_FLAGS` |
 | `No start menu item tag` | no line has `OPTM_G_START` |
 | `OPTM_G_START must be on a menu item that is visible in the main menu` | the start line is inside a submenu |
 | `The submenus in OPTM_GROUPS are not balanced` | a line that opens or closes a submenu is missing or too many |

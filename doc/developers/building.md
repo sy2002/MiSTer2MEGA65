@@ -407,9 +407,9 @@ coretool -B ~/Desktop/demo-r6.cor --bit CORE/CORE-R6.runs/impl_1/mega65_r6.bit -
 
 ## The settings file on the SD card
 
-The core remembers what the user has selected in the menu, in a file on the SD card. The constant `CFG_FILE` in `CORE/vhdl/config.vhd` has its name, `/m2m/m2mcfg` in the demo core, and `SAVE_SETTINGS` switches the feature on or off.
+The core remembers what the user has selected in the menu, and on his wish also the disk images and cartridges that he uses, in a file on the SD card. The constant `CFG_FILE` in `CORE/vhdl/config.vhd` has its name, `/m2m/m2mcfg` in the demo core, and `SAVE_SETTINGS` switches the feature on or off.
 
-The firmware can change the bytes of an existing file, but it cannot create a file or change its length. So the file has to be on the card before the core starts, and it needs the right size from the beginning: one byte per line of the menu, which is the constant `OPTM_SIZE` in `config.vhd`. `make_config.sh` makes it:
+The firmware can change the bytes of an existing file, but it cannot create a file or change its length. So the file has to be on the card before the core starts, and it needs the right size from the beginning. The size follows from constants in `config.vhd`: one byte per line of the menu (`OPTM_SIZE`), one byte per setting that has no line in the menu (`OPTM_FLAGS`), and 256 bytes for each file that the core can remember (`RMB_FILES`). For the demo core these are 36 + 1 + 256 = 293 bytes. `make_config.sh` makes the file:
 
 ```
 cd M2M/tools
@@ -418,9 +418,9 @@ cd M2M/tools
 
 Copy the file to the SD card, for the demo core into the folder `/m2m`: folder and name have to be the ones in `CFG_FILE`. Let the script write into a folder outside of the clone, as here, because git does not ignore the file, and `git status` would show it from then on. The same holds for a `.cor` file.
 
-`auto` reads `OPTM_SIZE` from `config.vhd`. The script finds `config.vhd` only if you start it in the folder `M2M/tools`. The new file has one byte per menu line, all with the value `0xFF`. The Shell takes a file that starts with `0xFF` as new: it uses the default settings of `config.vhd`, and writes the settings of the user into the file later. In a used file, each byte is 0 or 1, for a menu line that is not selected or selected.
+`auto` reads the constants from `config.vhd` and calculates the size. The script finds `config.vhd` only if you start it in the folder `M2M/tools`. All bytes of the new file have the value `0xFF`. The Shell takes a file that starts with `0xFF` as new: it uses the default settings of `config.vhd`, and writes the settings of the user into the file later. In a used file, each byte of a menu line is 0 or 1, for a line that is not selected or selected. [The on-screen menu](menu.md#the-settings-file) explains the rest of the file.
 
-A file with another size is ignored, and the core starts with its defaults and saves nothing. The log of the firmware, which you can read over the JTAG adapter, then says `Corrupt config file:` and the name. Nothing on the screen tells the user, so make a new file whenever the number of menu lines has changed.
+A file with another size is ignored, and the core starts with its defaults and saves nothing. The log of the firmware, which you can read over the JTAG adapter, then says `Corrupt config file:` and the name. Nothing on the screen tells the user, so make a new file whenever one of these constants has changed.
 
 A file with the right size can be wrong as well. If you replace a menu line with another one, the size stays the same, but a byte now means something else. This is why the C64, the Amiga and the Game Boy core have their version in the file name, for example `/amiga/aexp-V2.cfg`. Every version then starts with a file of its own, and two versions can live on one SD card.
 
@@ -508,7 +508,7 @@ If your core needs more than `release.toml` can say, write the file `CORE/releas
 - When you rename something that a timing constraint names, change the constraint and `CORE/signoff_gates.tcl` in the same commit. The constraint has no effect otherwise, and the gate stops the build. The suite `build-tcl` finds the forgotten place before the build.
 - When you change the clock in `clk.vhd`, change `CORE_CLK_SPEED` or `signoff_main_clk_period` with it, because a sign-off gate compares them at the end of the build.
 - Set the version in `config.vhd` before the build of a release, because `make_release.py` reads the source file and cannot look into the bitstream.
-- Make a new settings file when the number of menu lines changes, because the core ignores a file with another size and then saves nothing.
+- Make a new settings file when the number of menu lines, of settings without a line or of remembered files changes, because the core ignores a file with another size and then saves nothing.
 
 ## How to test a change
 
