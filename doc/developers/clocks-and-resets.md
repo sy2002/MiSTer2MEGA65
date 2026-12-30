@@ -389,7 +389,7 @@ A reset is dangerous where two parts talk to each other and only one of them is 
 
 ### The HyperRAM is reset with the core
 
-The parts of the design talk to the HyperRAM over a bus called *Avalon*. A part asks for a *burst*, a number of words in a row, and then both sides count the words. If one side is reset in the middle of a burst, it forgets the count. The other side goes on waiting for words that never come, and because all parts share the memory, everybody waits behind it.
+The parts of the design talk to the HyperRAM over a bus called *Avalon*. A part asks for a burst, and then both sides count the words. If one side is reset in the middle of a burst, it forgets the count. The other side goes on waiting for words that never come, and because all parts share the memory, everybody waits behind it.
 
 So the controller of the HyperRAM is reset by every press of the button, short or long. This is the line in `M2M/vhdl/clk_m2m.vhd`:
 
@@ -508,7 +508,7 @@ Give the same guarded reset to `reset_core_i` of `vdrives.vhd`, because this inp
 
 ### A reset that the core makes itself
 
-Some settings are read by the machine only when it starts. The C64 finds out once, in its start routine, whether it runs with PAL or NTSC. The Amiga counts its disk drives only at the start. When the user changes such a setting, the core has to restart the machine by itself, and this reset must not get lost while a drive is saving. The C64 core remembers the wish and waits (`C64MEGA65: CORE/vhdl/main.vhd`, process `mode_change_reset_proc`, shortened):
+Some settings are read by the machine only when it starts. The C64 finds out once, in its start routine, whether it runs with PAL or NTSC. The Amiga counts its disk drives only at the start. When the user changes such a setting, the machine has to restart. The firmware can do it with `M2M$RESET_CORE`, [see above](#how-long-a-reset-has-to-be). If the hardware does it, this reset must not get lost while a drive is saving. The C64 core remembers the wish and waits (`C64MEGA65: CORE/vhdl/main.vhd`, process `mode_change_reset_proc`, shortened):
 
 ```vhdl
       ntsc_d <= c64_ntsc_i;
@@ -581,7 +581,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | more than a minute, 25 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, and no write in the queue is lost |
 | `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables`, `pixel-clock-tables` | half a minute, 3 s, half a minute | the pixel clock never pauses; the numbers for each HDMI mode are right; each code of `sel` loads its own table, also when its bits arrive one after the other |
 | `vdrives.vhd` | `vdrives`, and `sim-unmount` from the group `long` | 6 s, 3 min | a reset unmounts the disks and tells the drives. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |
-| any VHDL file of the core | `core-vhdl` | 1 s | all files compile and fit together, and every *assertion* holds, a condition in the VHDL that stops the build in Vivado when it is false |
+| any VHDL file of the core | `core-vhdl` | 1 s | all files compile and fit together, and no *assertion* with `severity failure` is false. An assertion is a condition in the VHDL that has to be true |
 
 `python3 run_tests.py gate` runs all quick suites, and `python3 run_tests.py --list` shows what exists.
 
