@@ -24,7 +24,8 @@ name     letters, digits, "-", "_" and "."
 groups   "gate" for up to about a minute, "long" for the rest
 needs    tools: ghdl, nvc, iverilog, cc, tclsh, and qnice for the assembler and
          the emulator of QNICE, see M2M/rom/tests/README.md. A suite is skipped
-         if one of them is missing.
+         if one of them is missing. With --no-skip it fails: for a machine that
+         has to run everything, like the one of .github/workflows/gate.yml.
 run      a shell command, started in the folder of the file
 timeout  in seconds
 

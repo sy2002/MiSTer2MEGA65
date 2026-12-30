@@ -7,6 +7,7 @@ temporary folder, together with small suites that pass, fail or hang.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -191,12 +192,81 @@ def test_manifests(repo):
         check("a wrong suite.json stops the run: " + name, status == 2 and text in out, out)
 
 
+# What .github/workflows/gate.yml has to contain for each tool that a suite of the gate needs
+INSTALLED = {
+    "ghdl": (r"_URL: \S+/ghdl-\S+", r"ghdl/bin\S* >> \S*GITHUB_PATH"),
+    "nvc": (r"_URL: \S+/nvc_\S+", r"apt-get install [^\n]*\$file"),
+    "iverilog": (r"_URL: \S+/iverilog\b", r"make install"),
+    "cc": (r"apt-get install (?:[^\n]|\\\n)*\bgcc\b",),
+    "tclsh": (r"apt-get install (?:[^\n]|\\\n)*\btcl\b",),
+    "qnice": (r"^ +submodules: recursive$", r"CORE/make_qasm\.sh", r"emulator && bash make\.bash"),
+}
+
+
+def workflow_problems(text, needs):
+    """What is wrong with the workflow file, as a list of texts. needs: the tools of the suites"""
+    text = "".join(line + "\n" for line in text.splitlines() if not line.lstrip().startswith("#"))
+    problems = ["does not get " + tool for tool in sorted(needs) if tool not in INSTALLED
+                or not all(re.search(pattern, text, re.M) for pattern in INSTALLED[tool])]
+    files = re.findall(r"(\w+)_URL: \S+/releases/download/", text)
+    rules = {
+        "does not compare the checksum of each file": all(
+            re.search(r"\b%s_SHA256: [0-9a-f]{64}\n" % name, text)
+            and re.search(r'"\$%s_SHA256  \$file" \| sha256sum --check' % name, text) for name in files),
+        "does not run the gate, or skips something": "run_tests.py --no-skip gate" in text,
+        "can do more than read": re.search(r"^permissions:\n  contents: read\n\n", text, re.M)
+        and text.count("permissions:") == 1 and "secrets." not in text and "pull_request_target" not in text,
+        # A name like v7 can be moved to other code at any time
+        "uses an action without the 40 digits of its commit": all(
+            re.match(r"\S+@[0-9a-f]{40}(\s|$)", action) for action in re.findall(r"\buses:\s*(.*)", text)),
+        "has no fixed version of Ubuntu": re.findall(r"runs-on: (.*)", text)
+        and all(re.match(r"ubuntu-\d+\.\d+$", machine) for machine in re.findall(r"runs-on: (.*)", text)),
+        "has no time limit": "timeout-minutes:" in text,
+        "also runs for tags": not re.search(r"^  push:\n(?!    branches:)", text, re.M),
+    }
+    return problems + [problem for problem, good in rules.items() if not good]
+
+
+def test_workflow():
+    """The run on GitHub has every tool that a suite needs, and no access to anything."""
+    path = os.path.join(ROOT, ".github", "workflows", "gate.yml")
+    if not os.path.exists(path):
+        print("     no .github/workflows/gate.yml, so there is nothing to check")
+        return
+    with open(path) as f:
+        text = f.read()
+    sys.path.insert(0, ROOT)
+    import run_tests
+    needs = {tool for suite in run_tests.find_suites() if "gate" in suite["groups"] for tool in suite["needs"]}
+    problems = workflow_problems(text, needs)
+    check("gate.yml has every tool of the gate, fixed versions and no rights", not problems, "\n".join(problems))
+
+    # Each of these changes would be a mistake. A core may have deleted a line, then there is nothing to try.
+    for old, new, problem in (
+            (r"(uses: actions/checkout)@.*", r"\1@v7", "40 digits"),
+            (r"^( +)- name: Run the gate$", r"\1- uses: somebody/something@main\n\n\g<0>", "40 digits"),
+            (r"^( +)runs-on: .*", r"\1runs-on: ubuntu-latest", "version of Ubuntu"),
+            (r"^ +timeout-minutes: .*\n", "", "time limit"), (r"^ +submodules: recursive\n", "", "get qnice"),
+            (r"^ +branches: .*\n", "", "tags"), (r" --no-skip", "", "skips something"),
+            (r"^( +)timeout-minutes: .*", r"\g<0>\n\1permissions: write-all", "more than read"),
+            (r"_SHA256: [0-9a-f]{64}$", "_SHA256: none", "checksum")):
+        changed = re.sub(old, new, text, flags=re.M)
+        found = workflow_problems(changed, {"qnice"})
+        check("gate.yml with a mistake (%s)" % problem, changed == text or any(problem in f for f in found),
+              "\n".join(found))
+    without = re.sub(r"^      - name: Build Icarus Verilog\n(?:.*\n)*?\n", "", text, flags=re.M)
+    check("the step for a tool that no suite needs can go", not workflow_problems(without, needs - {"iverilog"}))
+    check("the step for a tool that a suite needs cannot go", without == text or
+          workflow_problems(without, needs | {"iverilog"}) == ["does not get iverilog"])
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder:
         repo = Repository(folder)
         test_results(repo)
         test_selection(repo)
         test_manifests(repo)
+    test_workflow()
     if failures:
         print("RESULT: FAIL " + ", ".join(failures))
         return 1

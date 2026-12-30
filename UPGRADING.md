@@ -326,9 +326,10 @@ A later version of the template describes its changes as cards of the same form.
 | [tool-timing-reroll](doc/upgrading/tool-timing-reroll.md) | build | M | V2.1.0 | Re-roll: another try for a board that just misses timing |
 | [tool-xpr-strategy](doc/upgrading/tool-xpr-strategy.md) | build | S | V2.1.0 | Implementation strategy with physical optimization after routing |
 | [tool-xpr-sync-check](doc/upgrading/tool-xpr-sync-check.md) | build | S | V2.1.0 | Check that the four Vivado projects list the same files |
+| [tool-ci-gate](doc/upgrading/tool-ci-gate.md) | tests | S | V2.1.0 | GitHub runs the quick tests for every push |
 | [tool-fullsystem-sim](doc/upgrading/tool-fullsystem-sim.md) | tests | L | V2.1.0 | Simulate the whole Shell with the menu of your core |
 | [tool-test-runner](doc/upgrading/tool-test-runner.md) | tests | M | V2.1.0 | One command runs all tests |
 
-138 cards
+139 cards
 
 <!-- index:end -->
