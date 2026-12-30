@@ -44,7 +44,7 @@ If it finds nothing, you do not have it. The C64, Amiga and Game Boy cores do no
 2. Change the type of the entries: `type OPTM_GTYPE is array (0 to OPTM_SIZE - 1) of natural;`. The old range `0 to 2**OPTM_GTC - 1` cannot be calculated with 31 bits, because it does not fit into an integer.
 3. In the answer for `SEL_OPTM_GROUPS`, put bit 30 of the entry into bit 11 of the word. The four zeros behind bit 12 become this bit and three zeros. The group number stays in the bits 7 to 0.
 4. Take `OPTM_ACTION` from `menu.asm`. If your `config.vhd` has another free bit in this word, both have to use the same one.
-5. In `options.asm`, take the routine `ROSM_NO_SETTING`. It says whether a line mounts a drive, loads a ROM or starts an action. Four places ask it: the loop that reads the settings file (`_HLP_CA_13`), the loop that reads the default settings (`_HLP_S1`), `ROSM_CHANGES` and `ROSM_SAVE`. In the last two it replaces the separate checks for `OPTM_G_MOUNT_DRV` and `OPTM_G_LOAD_ROM`.
+5. In `options.asm`, take the routine `ROSM_NO_SETTING`. It says whether a line mounts a drive, loads a ROM or starts an action. Four places ask it: the loop that reads the settings file (`_HLP_CA_13`), the loop that reads the default settings (`_HLP_S1`), `ROSM_CHANGES` and `ROSM_SAVE`. In the last two it replaces the separate checks for `OPTM_G_MOUNT_DRV` and `OPTM_G_LOAD_ROM`. The lines with `OPTM_FLAGS` in these places belong to `feature-settings-flags.md`, also the one behind `_HLP_CA_13`. Without that card leave them out, otherwise the firmware does not assemble.
 6. In `OPTM_CB_SEL`, take the lines in front of `_OPTMC_PRE` and the block `_OPTMC_ACTION`, and let the jump behind `OSM_SEL_POST` go to `_OPTMC_ACTION`. The block calls `WAIT_PULSE` of `tools.asm`, which waits until the bit has arrived in the core. It measures the time with the cycle counter of QNICE.
 7. Mark your lines: `OPTM_G_Format + OPTM_G_SINGLESEL + OPTM_G_ACTION`, each with a group of its own. Remove code that clears the bit by hand. Do not combine the flag with `OPTM_G_STDSEL`, and let no other line depend on it.
 8. In hardware, use the rising edge of the bit in the clock domain of your core, not its level. If your core has `OPTM_PAUSE` = `true`, the whole pulse comes while the core is paused, so the logic that sees the edge must not stop then.
@@ -55,6 +55,15 @@ The number of lines and the size of the settings file do not change.
 ## Test
 
 `python3 run_tests.py menu-action` runs the complete firmware with small menus and sends the shortest pulse through the clock domain crossings into a clock of 10 kHz. `python3 run_tests.py config-menu` checks the tables of your `config.vhd`, `menu-bits` and `rosm-save` the loops that load and save the settings.
+
+The four suites test more than this card. In a core without the other cards they stop, or they say FAIL although your change is right. So leave out a suite until your core has what it needs:
+
+- `menu-action`: `feature-string-rom.md`, `feature-settings-flags.md`, `feature-keyboard-shortcuts.md`, `feature-warning-windows.md`, `feature-osm-deps.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`.
+- `config-menu`: `feature-osm-deps.md`, `feature-menu-512-items.md`, and the switch `RESET_KEEP` of `fix-gencfg-r7.md`.
+- `menu-bits`: `feature-menu-512-items.md`.
+- `rosm-save`: `feature-keyboard-shortcuts.md` and `fix-menu-close-two-drives.md`.
+
+Without `menu-action` try it by hand: select the line two times. Each time the action has to start once, and the mark has to disappear.
 
 The type with `natural` was simulated with GHDL and nvc. It was not synthesized.
 
