@@ -38,6 +38,7 @@ No result means that you do not have it.
 2. Set `main_prevent_reset_o` in your `mega65.vhd` to `'1'` while any bit of `cache_dirty_o` is `'1'`. If your drives are in `main.vhd`, pass the signal out of there. A core without write access to disk images sets it to `'0'`, and then every press works as before, clock cycle by clock cycle.
 3. The reset by the firmware (`M2M$CSR_RESET`) does not go through the reset manager. If a menu item of your core resets the machine, your core has to ignore or delay this reset itself while a drive holds unsaved data. The C64 core does so in its `main.vhd` with the signal `prevent_reset`.
 4. Tell the user why the button does nothing, for example with another color of the drive LED while the data is unsaved.
+5. Tell the user about the long press, too. If the Shell stops with a fatal error while it saves, for example because the SD card does not take the data, the drive stays dirty. The short press does nothing from then on, and only a press of 1.5 seconds restarts the machine.
 
 ## Test
 
