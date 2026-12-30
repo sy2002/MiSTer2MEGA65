@@ -48,7 +48,7 @@ av_pipeline.vhd       generic                           G_VGA_STD_SYNC
 analog_pipeline.vhd   generic                           G_VGA_STD_SYNC
 ```
 
-4. In `analog_pipeline.vhd`, take the `use` line for `video_modes_pkg`, the signals `vga_hs_reshaped`, `vga_vs_reshaped` and `sync_reshape_en`, the instance `i_vga_sync_reshaper`, and the two lines that drive `vga_hs_o` and `vga_vs_o`. Also take the line that switches the reshaper on in the mode "Standard". Without it, the old pulses go through:
+4. In `analog_pipeline.vhd`, take the `use` line for `video_modes_pkg`, the signals `vga_hs_reshaped`, `vga_vs_reshaped` and `sync_reshape_en`, the instance `i_vga_sync_reshaper`, and the two lines that drive `vga_hs_o` and `vga_vs_o`. In the template the instance gets its pulses from the positioner of `feature-screen-center.md`, `vga_hs_pos` and `vga_vs_pos`. In a core without that card connect `hs_i` and `vs_i` to `vga_hs_ps` and `vga_vs_ps`, the outputs of the menu overlay. Also take the line that switches the reshaper on in the mode "Standard". Without it, the old pulses go through:
 
 ```vhdl
    sync_reshape_en <= video_scandoubler_i and not video_retro15kHz_i and not video_csync_i;
@@ -63,11 +63,13 @@ constant VGA_STD_SYNC : vga_sync_reshaper_cfg_t :=
 
 The second parameter is the frequency of your `video_clk_o` in Hz. This is not always `CORE_CLK_SPEED`: in the Game Boy core `VIDEO_CLK_SPEED` is twice as high. The function needs it to turn the length of the pulse into clock cycles. `C_VGA_SYNC_DMT_800X600_60` and `C_VGA_SYNC_DMT_1024X768_60` are two more presets.
 
-The reshaper has to be the last stage for the sync signals. It can invert them, and the stages before it need pulses that are high while they are active. One of them makes the composite sync, which is HS and VS in one signal. If your core has a stage of its own behind the menu overlay, connect the reshaper to the output of that stage. `analog_positioner` in AExp is such a stage.
+The reshaper has to be the last stage for the sync signals. It can invert them, and the stages before it need pulses that are high while they are active. One of them makes the composite sync, which is HS and VS in one signal. If your core has a stage of its own behind the menu overlay, connect the reshaper to the output of that stage. `analog_positioner.vhd` of `feature-screen-center.md` is such a stage.
 
 ## Test
 
-The template has no test for it. The Game Boy core with the monitor above is the test on real hardware: a pulse of 256 clocks for HS, two lines for VS, both low while active. The other two presets have not been tested on hardware. Many monitors show the detected mode in their own menu, so look there first.
+`python3 run_tests.py analog-adjust` (nvc, about a minute) checks at the VGA connector that the pulses have the length and the polarity that the reshaper is set to. It is the suite of `feature-screen-center.md`. It needs that card, `feature-line-doubler.md` and `feature-osm-scale.md`: without them it does not compile. A core that does not have them leaves it out.
+
+The Game Boy core with the monitor above is the test on real hardware: a pulse of 256 clocks for HS, two lines for VS, both low while active. The other two presets have not been tested on hardware. Many monitors show the detected mode in their own menu, so look there first.
 
 ## Origin
 
