@@ -5,25 +5,29 @@
 
 The list names the files in the order of their dependencies, one per line, with paths that
 start at the root of the repository. "#" starts a comment. A line "elaborate <unit>
-[<generic>=<value> ...]" elaborates a unit after the analysis. The list of the template is
-CORE/vhdl/tests/static/files.txt.
+[<generic>=<value> ...]" elaborates a unit after the analysis, and with nvc it also evaluates
+the assertions. The list of the template is CORE/vhdl/tests/static/files.txt.
 
 The check finds wrong names, types and widths, inputs that are not connected, and a table
-OPTM_GROUPS in config.vhd that does not have OPTM_SIZE entries. It does not count the lines of
-OPTM_ITEMS, because that is one long string. The check fails as well if a VHDL file below
-CORE/vhdl is missing in the list. The Xilinx libraries are the stubs in M2M/vhdl/tests/stubs.
+OPTM_GROUPS in config.vhd that does not have OPTM_SIZE entries. It also finds an assertion with
+"severity failure" that stops the build, for example because the frame buffer of the scaler is too
+big for the memory map: in the unit itself and in everything that it instantiates. It does not
+count the lines of OPTM_ITEMS, because that is one long string. The check fails as well if a VHDL
+file below CORE/vhdl is missing in the list. The Xilinx libraries are the stubs in
+M2M/vhdl/tests/stubs.
 
 Uses nvc ($NVC or nvc on the path), and GHDL ($GHDL or ghdl) if there is no nvc. With GHDL the
-check is weaker: it does not find a wrong width in an assignment. GHDL compares these widths only
-when the simulation starts, and the demo core stops there: democore_video.vhd calculates the
-position inside of the "lives" display for every pixel, and next to the display the value leaves
-its range. That is harmless in hardware. The last line is "RESULT: PASS" or "RESULT: FAIL ...".
+check is weaker: it finds neither a wrong width in an assignment nor an assertion. GHDL looks at
+both only when the simulation starts, and the demo core stops there: democore_video.vhd calculates
+the position inside of the "lives" display for every pixel, and next to the display the value
+leaves its range. That is harmless in hardware. The last line is "RESULT: PASS" or "RESULT: FAIL ...".
 
 MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 """
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -106,6 +110,17 @@ def main():
             first = next((line for line in lines if "error" in line.lower()), "no message")
             fail("{0}, {1}: {2}".format(tool, what, first.replace("** Error: ", "")))
 
+    def check_assertions(unit, *options):
+        """Only the start of the simulation evaluates the assertions. A value that is out of range before
+        the first clock is normal, so nothing else in the output counts."""
+        output = subprocess.run([program] + list(options), cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                universal_newlines=True, errors="replace").stdout.replace(ROOT + "/", "")
+        failed = re.findall(r"^\*\* Failure: \S+ (.*)\n(?:\s+Process \S+ at (\S+))?", output, re.M)
+        for text, place in failed:
+            print("   {0}: {1}".format(place, text))
+        if failed:
+            fail("{0}, assertion in {1}: {2}: {3}".format(tool, unit, failed[0][1], failed[0][0]))
+
     if tool == "nvc":
         standard, libraries, analyze = ["--std=2008"], ["-L", "."], ["-a"]
     else:
@@ -121,12 +136,14 @@ def main():
             options = ["-g" + generic for generic in generics]
             if tool == "nvc":
                 run(what, *(standard + libraries + ["-e", "--no-save"] + options + [unit]))
+                check_assertions(unit, *(standard + ["--ieee-warnings=off"] + libraries + ["-e", "--no-save"]
+                                         + options + [unit, "-r", "--stop-time=0ns"]))
             else:
                 run(what, "-e", "--std=08", "-frelaxed", "-P.", unit)
                 run(what, *(["-r", "--std=08", "-frelaxed", "-P.", unit, "--no-run"] + options))
             print("{0}: {1} elaborated".format(tool, unit))
         if tool == "ghdl":
-            print("ghdl: the widths of assignments are not checked, nvc does that")
+            print("ghdl: the widths of assignments and the assertions are not checked, nvc does that")
     finally:
         shutil.rmtree(work)
     print("RESULT: PASS")

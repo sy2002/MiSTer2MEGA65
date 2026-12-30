@@ -43,16 +43,18 @@ end entity;
 architecture synthesis of main is
    signal data : bit_vector(7 downto 0);
 begin
-   assert G_BOARD = "MEGA65_R6" severity failure;
-   i_part : entity work.part port map (clk_i => clk_i, data_o => data);
+   assert G_BOARD = "MEGA65_R6" report "this core is for R6" severity failure;
+   i_part : entity work.part generic map (G_SIZE => 16) port map (clk_i => clk_i, data_o => data);
    data_o <= data;
 end architecture;
 """,
     "M2M/vhdl/part.vhd": """entity part is
+   generic (G_SIZE : natural);
    port (clk_i : in bit; data_o : out bit_vector(7 downto 0));
 end entity;
 architecture synthesis of part is
 begin
+   assert G_SIZE mod 8 = 0 report "G_SIZE must be a multiple of 8" severity failure;
    data_o <= (others => clk_i);
 end architecture;
 """,
@@ -82,12 +84,19 @@ CASES = (
     ("a menu with too few groups", CONFIG, "(1, 2,", "(1,", "RESULT: FAIL"),
     ("a wrong width of a port", MAIN, "signal data : bit_vector(7", "signal data : bit_vector(6", "main.vhd"),
 )
+# The same for mistakes that GHDL does not find
+ASSERTIONS = (
+    ("an assertion of the core", LIST, "G_BOARD=MEGA65_R6", "G_BOARD=MEGA65_R3", "this core is for R6"),
+    ("an assertion in an instance", MAIN, "G_SIZE => 16", "G_SIZE => 12", "G_SIZE must be a multiple of 8"),
+)
 
 
 def main():
     tool = sys.argv[1]
     failed = []
-    for name, path, old, new, message in (("no mistake", LIST, "", "", None),) + CASES:
+    for name, path, old, new, message in (("no mistake", LIST, "", "", None),) + CASES + ASSERTIONS:
+        if tool == "ghdl" and (name, path, old, new, message) in ASSERTIONS:
+            continue
         root = tempfile.mkdtemp(prefix="m2m-test-vhdl.")
         try:
             # The script checks the repository in which it is
@@ -108,7 +117,7 @@ def main():
         last = output.splitlines()[-1] if output else ""
         if message is None:
             # GHDL finds less, and the check has to say so
-            notice = "the widths of assignments are not checked" in output
+            notice = "the widths of assignments and the assertions are not checked" in output
             good = result.returncode == 0 and last == "RESULT: PASS" and notice == (tool == "ghdl")
         else:
             good = result.returncode == 1 and last.startswith("RESULT: FAIL ") and message in output and \

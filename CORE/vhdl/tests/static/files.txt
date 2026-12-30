@@ -28,6 +28,8 @@ CORE/vhdl/clk.vhd
 CORE/vhdl/main.vhd
 CORE/vhdl/mega65.vhd
 
-# Units to elaborate. This checks widths, and that OPTM_GROUPS in config.vhd has OPTM_SIZE entries.
+# Units to elaborate. This checks widths, that OPTM_GROUPS in config.vhd has OPTM_SIZE entries, and the
+# assertions. R3 is here as well, because the frame buffer of the scaler is in the HyperRAM there.
 elaborate config
+elaborate MEGA65_Core G_BOARD=MEGA65_R3
 elaborate MEGA65_Core G_BOARD=MEGA65_R6

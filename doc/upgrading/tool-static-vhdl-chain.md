@@ -6,9 +6,9 @@
 
 ## What you get
 
-A script that analyzes every VHDL file of your core in the right order with nvc or GHDL and elaborates `config.vhd`. It takes less than a second with nvc and about 5 seconds with GHDL. It finds wrong names, types and widths, forgotten inputs, and a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries. It does not count the lines of `OPTM_ITEMS`. Vivado needs minutes for the same answer.
+A script that analyzes every VHDL file of your core in the right order with nvc or GHDL and elaborates `config.vhd` and `MEGA65_Core`. It takes seconds. It finds wrong names, types and widths, forgotten inputs, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, and an assertion that stops the build, for example because the frame buffer of the HDMI scaler is too big. It does not count the lines of `OPTM_ITEMS`. Vivado needs minutes for the same answer.
 
-Use nvc if you can. With GHDL the check does not find a wrong width in an assignment, and it says so.
+Use nvc if you can. With GHDL the check finds neither a wrong width in an assignment nor an assertion, and it says so.
 
 ## Who needs it
 
