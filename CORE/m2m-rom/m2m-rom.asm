@@ -187,11 +187,18 @@ PREP_START      INCRB
 ; "intelligent" semantics and behaviors.
 ;
 ; Input:
-;   R8: selected menu group (as defined in config.vhd)
-;   R9: selected item within menu group
-;       in case of single selected items: 0=not selected, 1=selected
-;   R10: OPTM_KEY_SELECT (by default means "Return") or
-;        OPTM_KEY_SELALT (by default means "Space")
+;   R8:  menu group (as defined in config.vhd), 0x00FF for "Close Menu"
+;   R9:  depends on the kind of the line:
+;        choice:   number of the item within its group, counted from 0
+;        switch:   1=it is on now, 0=it is off now
+;        drive or ROM (OPTM_G_MOUNT_DRV, OPTM_G_LOAD_ROM): 1=it was empty when
+;                  the user selected it, 0=it had a file. This does not say what
+;                  happened then: the user can leave the file browser, or the
+;                  file can be refused. The state behind it is the bit of the
+;                  line, which M2M$GET_SETTING returns
+;        help page or action (OPTM_G_HELP, OPTM_G_ACTION): always 1
+;   R10: OPTM_KEY_SELECT (Return) or OPTM_KEY_SELALT (Space). A keyboard
+;        shortcut that selects the line is always OPTM_KEY_SELECT
 ; Output:
 ;   R8: 0=OK, else pointer to string with error message
 ;   R9: 0=OK, else error code
@@ -206,7 +213,8 @@ OSM_SEL_POST    INCRB
 ;
 ; Identical to the OSM_SEL_POST callback function (see above) but it is being
 ; called before the functionality and semantics associated with a certain
-; menu item has been handled by the framework.
+; menu item has been handled by the framework. So R8, R9 and R10 say what the
+; user has selected, and M2M$GET_SETTING still returns the old state.
 ;
 ; This is the place to refuse a selection: return R8=OSM_SEL_CANCEL and R9=0.
 ; Then the Shell restores the state from before the selection, draws the menu

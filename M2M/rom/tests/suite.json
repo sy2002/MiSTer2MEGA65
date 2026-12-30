@@ -192,6 +192,14 @@
     "timeout": 60
   },
   {
+    "name": "select-post",
+    "about": "What the callbacks of a selection get, for each kind of menu line",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 select_post_test.py",
+    "timeout": 180
+  },
+  {
     "name": "menu-action",
     "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
     "groups": ["gate"],

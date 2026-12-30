@@ -1443,6 +1443,8 @@ OPTM_CB_SEL     SYSCALL(enter, 1)
                 MOVE    R8, @R1
                 AND     0x00FF, @R1             ; only the actual ID
 
+                MOVE    R10, R7                 ; R7: key
+
                 ; An action is always switched on. OPTM_RUN has just switched it
                 ; off if its bit was 1, because the core has set it.
                 MOVE    R8, R4                  ; R4: not 0 = this is an action
@@ -1466,6 +1468,7 @@ _OPTMC_PRE      MOVE    R8, R2
                 MOVE    R8, R0
                 AND     0x00FF, R8              ; remove flags
                 MOVE    R9, R1
+                MOVE    R10, R2
                 RSUB    OSM_SEL_PRE, 1
                 CMP     0, R8
                 RBRA    _OPTMC_START, Z
@@ -1505,6 +1508,7 @@ _OPTMC_CANCEL_2 DECRB
 
 _OPTMC_START    MOVE    R0, R8
                 MOVE    R1, R9
+                MOVE    R2, R10
 
                 ; Special treatment for help menu items
                 RSUB    HANDLE_HELP, 1
@@ -1597,6 +1601,7 @@ _OPTMCB_RET     DECRB
                 MOVE    R2, R8
                 AND     0x00FF, R8              ; remove flags            
                 MOVE    R3, R9
+                MOVE    R7, R10
                 RSUB    OSM_SEL_POST, 1
                 CMP     0, R8
                 RBRA    _OPTMC_ACTION, Z
