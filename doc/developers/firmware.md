@@ -610,7 +610,7 @@ Everything here runs without a MEGA65. The suites of the firmware take from less
 | the file browser | `python3 run_tests.py llist dirbrowse` | reading and sorting |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
 | the menu engine | see [the on-screen menu](menu.md) | |
-| anything, before a commit | `python3 run_tests.py gate` | all suites that every change should pass |
+| anything, before you hand work over | `python3 run_tests.py gate` | all suites that every change should pass |
 
 `python3 run_tests.py --list` shows every suite with its folder. If your callback does more than compare a few numbers, write a test for it: a small program that calls it with the values that the Shell would give, and a script that checks R8 and R9.
 

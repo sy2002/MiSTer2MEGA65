@@ -37,7 +37,7 @@ A bitstream of one board does not run on another one, because the boards differ 
 | | For everything except the bitstream | For the bitstream |
 | --- | --- | --- |
 | Computer | Linux, macOS, or Windows with WSL 2, the Linux inside Windows | Linux or Windows. There is no Vivado for the Mac, so a Mac needs a virtual machine with Linux |
-| Programs | `bash`, `git`, a C compiler (`cc` or `gcc`), Perl, Python 3.9 or newer. For all quick tests also the VHDL simulator GHDL and `tclsh` | the same without the programs for the tests, and Vivado 2022.2 or newer |
+| Programs | `bash`, `git`, a C compiler (`cc` or `gcc`), Perl, Python 3.9 or newer. For all quick tests also the VHDL simulators GHDL and nvc, and `tclsh` | the same without the programs for the tests, and Vivado 2022.2 or newer |
 | Time | seconds for the firmware, minutes for the tests | hours: four boards take a night |
 | What you get | the firmware, the settings file, the results of the tests | `mega65_r3.bit` to `mega65_r6.bit` |
 

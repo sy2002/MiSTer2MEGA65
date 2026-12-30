@@ -85,7 +85,7 @@ The last line says how full the ROM of the firmware is, for example `Shell ROM: 
 python3 run_tests.py gate
 ```
 
-This is the *gate*: every test that takes up to about a minute, a few minutes in all. It needs Python 3.9 or newer, and many of its tests need the VHDL simulators GHDL and nvc, the QNICE tools of point 2 or `tclsh`. The last line has to read like `23 passed, 0 failed, 0 skipped`, with whatever number of tests the template has. **Look at the last number.** A test whose tool is missing is skipped, and the status is still 0. `python3 run_tests.py --list` shows which tool is missing. [Testing](developers/testing.md) explains what each test proves.
+This is the *gate*: every test that takes up to about a minute. All of them together take several minutes, and on a slow or busy computer more than ten. If your tool stops a command after ten minutes, start the gate in the background, as [Testing](developers/testing.md#the-short-answer) shows. It needs Python 3.9 or newer, and many of its tests need the VHDL simulators GHDL and nvc, the QNICE tools of point 2 or `tclsh`. The last line has to read like `23 passed, 0 failed, 0 skipped`, with whatever number of tests the template has. **Look at the last number.** A test whose tool is missing is skipped, and the status is still 0. `python3 run_tests.py --list` shows which tool is missing. [Testing](developers/testing.md) explains what each test proves.
 
 **5. Have one board built.** Take the board that the porter owns: R3, R4, R5 or R6. An R3A uses the build for R3. In most cases Vivado is on another computer than you are, and the porter starts the build there. Send him the commands ready to copy, with the real names in them. He makes a clone with the three lines of point 1, and then he runs this:
 
@@ -464,7 +464,7 @@ What helps on the way:
 
 Rules that hold from the first commit to the last:
 
-1. **Run the gate before every commit that changes code.** Build the firmware after every change of an `.asm` file, and of a constant that it takes from the VHDL files: those of `CORE/vhdl/globals.vhd`, `C_MENU_*` in `CORE/vhdl/mega65.vhd`, `OPTM_G_*` in `CORE/vhdl/config.vhd`.
+1. **Test before every commit that changes code.** Run the suites that cover the change, and the whole gate before you hand work over: before a push, before a build with Vivado, and before you say that something is done. [Testing](developers/testing.md#you-changed-x-run-y) says which suites belong to which change. Build the firmware after every change of an `.asm` file, and of a constant that it takes from the VHDL files: those of `CORE/vhdl/globals.vhd`, `C_MENU_*` in `CORE/vhdl/mega65.vhd`, `OPTM_G_*` in `CORE/vhdl/config.vhd`.
 2. **A new source file goes into all four Vivado projects in the same commit,** written like its neighbors, and into `CORE/vhdl/tests/static/files.txt` if it is a VHDL file of the core. A project file with an unknown file type crashes Vivado when it opens the project.
 3. **A menu line is a bit.** Change `OPTM_ITEMS`, `OPTM_GROUPS`, `OPTM_SIZE` and the constants `C_MENU_*` together, and `CORE/m2m-rom/shortcut_keys.asm` with them if it names the line (decision 28).
 4. **QNICE works on the falling clock edge.** Every memory that QNICE shares with the core has its QNICE side on the falling edge.

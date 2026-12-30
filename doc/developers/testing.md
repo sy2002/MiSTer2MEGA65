@@ -10,7 +10,7 @@ Run this in the root of the repository:
 python3 run_tests.py gate
 ```
 
-A *suite* is a test program that ends with one result. The *gate* is the group of suites that every change should pass. The command runs them one after the other, which takes a few minutes in all, and prints one line for each:
+A *suite* is a test program that ends with one result. The *gate* is the group of suites that every change should pass. The command runs them one after the other and prints one line for each:
 
 ```
 make-rom        PASS   11.0 s
@@ -20,6 +20,12 @@ llist           PASS    1.7 s
 vivado-projects PASS    0.7 s
 core-vhdl       PASS    0.8 s
 21 passed, 0 failed, 0 skipped
+```
+
+This takes several minutes, and on a slow or busy computer more than ten. Many tools that run commands for an agent stop a command after ten minutes. With such a tool, start the gate in the background and look at the log later:
+
+```
+( nohup python3 run_tests.py gate > /tmp/gate.log 2>&1 & )
 ```
 
 You can also run less, or more:
@@ -70,7 +76,7 @@ A script or an agent reads the exit status of the command:
 
 In the last two rows not even a syntax error inside of a file is noticed. If you change such a file, the gate says nothing about your change, and only a build and a MEGA65 can judge it, or a test that you write.
 
-While you work, run the one suite that covers your change; the table "You changed X, run Y" below names it. Run the gate before every commit, because a change can break something that you did not think of. Run it again before somebody starts Vivado: a build takes much longer than the gate and finds the same mistake later. The Amiga core works the same way with a script of its own, `AExp: CORE/sim/run_all.sh`: it takes about 6 minutes and has to pass before every synthesis.
+Before every commit that changes code, run the suites that cover your change; the table "You changed X, run Y" below names them. Run the whole gate before you hand work over: before a push, before somebody starts Vivado, and before you say that something is done. A change can break something that you did not think of, and a build takes much longer than the gate and finds the same mistake later. The Amiga core works the same way with a script of its own, `AExp: CORE/sim/run_all.sh`: it takes about 6 minutes and has to pass before every synthesis.
 
 ## What each stage can tell you
 
@@ -530,7 +536,7 @@ This section is about the test tools themselves. For a change of anything else, 
 | `check_firmware.py`, `check_xpr.py` or `mmcm_tables.py` in `M2M/tools/` | `python3 run_tests.py check-firmware firmware-carry check-xpr-test vivado-projects mmcm-tables` | 10 s |
 | `M2M/vhdl/tests/board_tops/check.py` | `python3 run_tests.py board-tops board-tops-test` | 45 s |
 | `vhdl_reader.py` or `cut_entity.py` in `M2M/tools/` | the suites of both rows above, and `qnice-devices` | 1 min |
-| a stub in `M2M/vhdl/tests/stubs/` | the complete gate, because other suites compile the stubs as well | a few minutes |
+| a stub in `M2M/vhdl/tests/stubs/` | the complete gate, because other suites compile the stubs as well | several minutes |
 
 `M2M/tools/check_vhdl.py` has no test of its own. After a change, put a wrong width into a file of `CORE/vhdl` by hand, once with `--tool nvc` and once with `--tool ghdl`, and see what each of them says.
 

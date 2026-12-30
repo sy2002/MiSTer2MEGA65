@@ -505,7 +505,7 @@ All commands run in the root of the repository. Most of them need GHDL, a free V
 | `python3 run_tests.py ascal_reset sdram` | the scaler and its frame buffer, in the HyperRAM and in the SDRAM, survive a reset in the middle of a burst. Needs the simulator nvc | one to two minutes |
 | `python3 run_tests.py framebuffer_budget` | the build stops when the frame buffer reaches the memory of the core. Needs nvc | a few seconds |
 | `python3 run_tests.py core-vhdl board-tops vivado-projects` | your VHDL compiles, the memory ports are connected on all four boards, and the four Vivado projects list the same files | under a minute |
-| `python3 run_tests.py gate` | all quick suites together, before every commit | some minutes |
+| `python3 run_tests.py gate` | all quick suites together, before you hand work over | several minutes |
 
 What no simulation shows: whether Vivado builds block RAM or LUTs from your memory, whether the paths to a large block RAM meet their timing, and how the real chip behaves. Read the lines about `Block RAM Tile` and `Synth 8-5835` after a build. If the read path of the HyperRAM misses its timing by a few hundredths of a nanosecond, the reason is not your code: see [Timing closure](timing-closure.md). For a test on the machine, let the core work with the HyperRAM for a while on an R3, with HDMI switched on, and press the reset button many times while it does. Most faults in this area need a reset at the wrong moment to show themselves.
 
