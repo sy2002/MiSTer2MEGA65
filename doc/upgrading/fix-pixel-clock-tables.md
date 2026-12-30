@@ -9,11 +9,13 @@
 `M2M/vhdl/controllers/HDMI/video_out_clock.vhd` makes two clocks for HDMI: the pixel clock and the clock that sends the bits, which has to be exactly five times as fast. The input `sel` selects one of eight tables with register values. Three of them have wrong values:
 
 ```
-sel   pixel clock   example             the fast clock is
+sel   nominal clock example             the fast clock is
 100   25.175 MHz     640x480 59.94 Hz   35 times the pixel clock
 101   27.027 MHz     720x480 60 Hz      40 times the pixel clock
 110   74.176 MHz    1280x720 59.94 Hz   10 times the pixel clock
 ```
+
+The clocks in this list are the ones of the standard. The right tables come close to them: 25.179, 27.031 and 74.167 MHz.
 
 A mode that uses one of these tables shows no picture on any monitor.
 
