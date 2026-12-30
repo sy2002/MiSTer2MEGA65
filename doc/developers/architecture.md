@@ -29,7 +29,8 @@ M2M/vhdl/top_mega65-r3.vhd to -r6.vhd    the board top: the pins of one board
  |
  +-- MEGA65_Core                         CORE/vhdl/mega65.vhd: the core
       |
-      +-- clk                            the clock of the machine
+      +-- clk                            the clock of the machine, in two speeds
+      +-- demo_rom                       CORE/vhdl/demo_rom.vhd: a ROM from the SD card
       +-- vdrives                        M2M/vhdl/vdrives.vhd: virtual disk drives
       +-- audio_volume                   M2M/vhdl/audio_volume.vhd: volume, stereo mix
       +-- main                           CORE/vhdl/main.vhd: all that runs on this clock
@@ -69,7 +70,7 @@ The split is still worth keeping, for a practical reason. Later changes of the t
 
 ### The demo core
 
-The template is a complete core, although it contains no machine. In the place of the machine is a small game: a ball, a paddle and a few lives, with a picture of 720 x 576 pixels and a sound that follows the ball. Its files are in `M2M/vhdl/democore/`, and `CORE/vhdl/main.vhd` contains the instance. The demo has a welcome screen, a menu, and three virtual drives that are connected to nothing and only show the file browser.
+The template is a complete core, although it contains no machine. In the place of the machine is a small game: a ball, a paddle and a few lives, with a sound that follows the ball. Its picture is like the one of a home computer for PAL televisions: 720 x 288 pixels, 15,625 lines per second and 49.92 pictures per second. Its files are in `M2M/vhdl/democore/`, and `CORE/vhdl/main.vhd` contains the instance. The demo has a welcome screen, a menu, three virtual drives that are connected to nothing and only show the file browser, and a small ROM that the user can load from the SD card: another picture for the ball.
 
 It exists so that the template builds and runs on a MEGA65 before your machine is in it. When something does not work later, you can go back to a design that is known to work and see whether your change, your tools or your board is the reason. The examples of all chapters come from the demo first, because you can look at them in your own copy.
 
@@ -193,7 +194,7 @@ The design runs on several clocks, because no single frequency suits a home comp
 | Domain | Prefix | Frequency | Made in | What runs on it |
 | --- | --- | --- | --- | --- |
 | board | `sys_` | 100 MHz, from the oscillator of the board | no generator, it is the pin `clk_i` | the reset manager, the inputs of all clock generators |
-| machine | `main_` | 54 MHz in the demo core, your choice | `CORE/vhdl/clk.vhd` | your core, the keyboard scanner, the joystick inputs |
+| machine | `main_` | 54 MHz in the demo core (and 54.128 MHz for a part of the time, to keep step with HDMI), your choice | `CORE/vhdl/clk.vhd` | your core, the keyboard scanner, the joystick inputs |
 | picture of the machine | `video_` | the clock of the machine in most cores | the core | the analog picture for VGA, the input of the scaler |
 | QNICE | `qnice_` | 50 MHz | `M2M/vhdl/clk_m2m.vhd` | QNICE and all its devices |
 | HyperRAM | `hr_` | 100 MHz | `M2M/vhdl/clk_m2m.vhd` | the controllers of HyperRAM and SDRAM, the memory side of the scaler |
@@ -279,13 +280,19 @@ The numbers are divided between the two sides. **Numbers below `0x0100` belong t
 
 The names with `M2M$` are those of the firmware in `sysdef.asm`. The names with `C_DEV_` are constants in VHDL, and `make_rom.sh` gives those of the core to the firmware as `DEV_<name>`. The devices of `M2M/` have both: `M2M$I2C` is `C_DEV_I2C` in `qnice_wrapper.vhd`. Only the device `0x0002` has two different names, `M2M$CONFIG` and `C_DEV_OSM_CONFIG`. The *suite* `qnice-devices`, a small test program that needs no Vivado ([Testing](testing.md#what-a-suite-is)), compares the two lists.
 
-On the side of the core the process `core_specific_devices` in `mega65.vhd` does the same job. This is the only device of the demo core, the registers of its virtual drives with the number `0x0101`:
+On the side of the core the process `core_specific_devices` in `mega65.vhd` does the same job. The demo core has two devices, the registers of its virtual drives with the number `0x0101` and the ROM with the picture of the ball with the number `0x0102`:
 
 ```vhdl
          when C_DEV_DEMO_VD =>
             qnice_demo_vd_ce     <= qnice_dev_ce_i;
             qnice_demo_vd_we     <= qnice_dev_we_i;
             qnice_dev_data_o     <= qnice_demo_vd_data_o;
+
+         when C_DEV_DEMO_ROM =>
+            qnice_demo_rom_ce    <= qnice_dev_ce_i;
+            qnice_demo_rom_we    <= qnice_dev_we_i;
+            qnice_dev_data_o     <= qnice_demo_rom_data_o;
+            qnice_dev_wait_o     <= qnice_demo_rom_wait_o;
 ```
 
 A device that nobody has connected answers `0xEEEE`. So do the windows of the device `0x00FF` that have no content, and the device `0x0003`, which can only be written. If you see this number in the log of the firmware, the number of the device or of the window is wrong, or the device cannot be read. The C64 core has twelve devices of its own, the Amiga core five, the Game Boy core two: its cartridge and its boot ROM.
@@ -385,9 +392,9 @@ It takes a second and finds ports that an instance does not name, signals withou
 | Files that come back at the next start | `CORE/m2m-rom/remembered_files.asm`, `M2M/rom/remember.asm` | [The on-screen menu](menu.md#files-that-the-core-remembers) |
 | Registers and devices of QNICE | `M2M/rom/sysdef.asm`, `M2M/vhdl/QNICE/qnice.vhd`, `M2M/vhdl/qnice_wrapper.vhd` | this chapter, [The firmware](firmware.md) |
 | Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
-| Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |
+| Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `CORE/vhdl/demo_rom.vhd` as an example, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |
 | HDMI modes, scaler, filters | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `M2M/rom/filters.asm`, `M2M/video_filters/` | [Video](video.md) |
-| The frame rate of HDMI and of the machine | `M2M/vhdl/hdmi_flicker_free.vhd`, `M2M/vhdl/av_pipeline/hdmi_genlock.vhd` and `M2M/vhdl/av_pipeline/hdmi_genlock_ref.vhd` | [Video](video.md#a-frame-rate-that-does-not-fit) |
+| The frame rate of HDMI and of the machine | the process `p_core_speed` in `mega65.vhd`, `CORE/vhdl/clk.vhd`, `M2M/vhdl/hdmi_flicker_free.vhd`, `M2M/vhdl/av_pipeline/hdmi_genlock.vhd` and `M2M/vhdl/av_pipeline/hdmi_genlock_ref.vhd` | [Video](video.md#a-frame-rate-that-does-not-fit) |
 | VGA | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` with `analog_positioner.vhd` and `analog_overscan.vhd` next to it, `M2M/vhdl/controllers/MiSTer/scandoubler.v` | [Video](video.md) |
 | How the menu is drawn, its size and its font | `M2M/vhdl/av_pipeline/video_overlay.vhd`, `M2M/vhdl/av_pipeline/vga_osm.vhd`, `M2M/font/README.md` | [Video](video.md#the-size) |
 | Sound, volume, stereo mix | `M2M/vhdl/audio_volume.vhd`, `M2M/vhdl/av_pipeline/audio_out.v`, the constants `audio_*` in `globals.vhd` | [Audio](audio.md) |
@@ -423,10 +430,11 @@ These suites check the structure. They need no Vivado and no MEGA65:
 | `python3 run_tests.py build-tcl` | every instance, register and port that a constraint or a [sign-off gate](timing-closure.md#the-sign-off-gates) names is there | 10 seconds |
 | `python3 run_tests.py core-vhdl` | the VHDL of `CORE/` compiles, `OPTM_GROUPS` in `config.vhd` has as many entries as `OPTM_SIZE` says, and no assertion stops the build, for example because the picture is too large for its place in the HyperRAM. It does not count the lines of the menu text `OPTM_ITEMS` | 1 second |
 | `python3 run_tests.py menu-rules` | the parts of the menu fit together: texts, groups, the numbers of drives and ROMs, the size of the window. It checks a constant `C_MENU_*` only if the text of its menu line stands in a comment behind it ([the menu checker](menu.md#the-menu-checker)) | less than a second |
+| `python3 run_tests.py menu-wiring` | the HDMI modes, the VGA modes, the sizes of the menu and the switches do at the ports of `MEGA65_Core` what the text of their line says, and every constant `C_MENU_*` with a number is the number of a line that the test knows | 3 seconds |
 
-Five of them need a tool that your computer may not have: `board-tops` needs GHDL, `project-vhdl` and `core-vhdl` need nvc, `project-verilog` needs Icarus Verilog, and `build-tcl` needs `tclsh`. A suite whose tool is missing is skipped, and the run still ends with status 0 if the others pass. So read the last line of the output, which counts the skipped ones. [Testing](testing.md#the-tools) lists the tools.
+Six of them need a tool that your computer may not have: `board-tops` needs GHDL, `project-vhdl`, `core-vhdl` and `menu-wiring` need nvc, `project-verilog` needs Icarus Verilog, and `build-tcl` needs `tclsh`. A suite whose tool is missing is skipped, and the run still ends with status 0 if the others pass. So read the last line of the output, which counts the skipped ones. [Testing](testing.md#the-tools) lists the tools.
 
-None of them runs the design. A missing crossing block, a signal that is connected to the wrong partner of the same type (only the pins of the floppy drive are compared by name), or a path that is too slow passes all of them. The timing shows only in a build with Vivado, and the function shows in the suites of the single subjects or on the MEGA65. `python3 run_tests.py gate` runs every quick suite, and [Testing](testing.md) says which one belongs to which part.
+Only `menu-wiring` runs a part of the design, and it looks at nothing but the menu. A missing crossing block, a signal that is connected to the wrong partner of the same type (only the pins of the floppy drive are compared by name), or a path that is too slow passes all of them. The timing shows only in a build with Vivado, and the function shows in the suites of the single subjects or on the MEGA65. `python3 run_tests.py gate` runs every quick suite, and [Testing](testing.md) says which one belongs to which part.
 
 ## Where to read next
 
