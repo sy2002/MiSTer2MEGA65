@@ -45,7 +45,7 @@ No line: your core uses Hq2x.
 
 ## Test
 
-`M2M/vhdl/tests/scandoubler/run.py` (Icarus Verilog, one to two minutes). It runs the real files with rasters of 2, 3, 4 and 10 clocks per pixel, interlaced, with a switch of the resolution, and with blanking edges that move. It checks that each line appears complete on two output lines, and that both scandoublers give the same picture wherever Hq2x is fast enough. `run.py full` adds rasters with the full height of a PAL frame.
+`M2M/vhdl/tests/scandoubler/run.py` (Icarus Verilog, one to four minutes). It runs the real files with rasters of 2, 3, 4 and 10 clocks per pixel, interlaced, with a switch of the resolution, and with blanking edges that move. It checks that each line appears complete on two output lines, and that both scandoublers give the same picture wherever Hq2x is fast enough. `run.py full` adds rasters with the full height of a PAL frame.
 
 ## Origin
 
