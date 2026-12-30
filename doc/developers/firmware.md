@@ -658,7 +658,7 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 - R8 decides whether the machine lives. `PREP_START`, `OSM_SEL_PRE` and `OSM_SEL_POST` return 0 in R8 when all is well. `OSM_SEL_PRE` can also return `OSM_SEL_CANCEL`. Every other value is taken for a message.
 - Use `OR` and `AND` for `M2M$CSR`. The register holds the reset, the pause, the menu overlay, the connection of keyboard and joysticks, and the choice of the SD card. A `MOVE` into it changes all of them.
 - Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`, `shell_switches.asm`, `m2m-strings.rom` and `video_filters.rom` are overwritten by the next build.
-- `M2M/QNICE` is a submodule. A change in there is lost with the next clone unless you fork the repository. The template keeps its own versions of three files of the Monitor in `M2M/rom/monitor/` for this reason, and `M2M/vhdl/QNICE/` does the same for the VHDL.
+- `M2M/QNICE` is a submodule. A change in there is lost with the next clone unless its commit is pushed first: from the template to the branch `dev-V1.61` of QNICE-FPGA, from a core to a fork of its own, whose address then goes into `.gitmodules`. The template keeps its own versions of three files of the Monitor in `M2M/rom/monitor/` for this reason, and `M2M/vhdl/QNICE/` does the same for the VHDL.
 
 ## How to test a change
 
