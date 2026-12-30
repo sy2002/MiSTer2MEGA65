@@ -56,7 +56,7 @@ def check(run):
     run.expect(back.cursor.startswith("HDMI:"), "the cursor is back on the line of the submenu")
 
     run.expect("HDMI: Zoom-in" in run.screen("switch").selected(), "the switch shows its mark")
-    run.expect(run.menu_bits("switch") - run.menu_bits("back") == {menu_line("HDMI: Zoom-in")},
-               "the bit of the switch is on")
+    run.expect(run.menu_bits("switch") ^ run.menu_bits("back") == {menu_line("HDMI: Zoom-in")},
+               "the bit of the switch changes, and no other bit")
     run.expect(menu_bit("C_MENU_HDMI_ZOOM") in run.menu_bits("switch"), "it is the bit that mega65.vhd reads for it")
     run.expect(not run.screen("closed").shown and run.csr("closed")["keyboard"] == 1, "Help closes the menu")
