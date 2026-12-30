@@ -456,7 +456,7 @@ What else to know:
 - **A keyboard shortcut shows the window only if it selects the line** with `SC$PRESS`. A shortcut that writes the setting itself with `M2M$SET_SETTING` shows none.
 - **The drives keep working while a window is open,** because the window calls `HANDLE_IO`.
 - **There are no windows in a firmware that [runs in RAM](firmware.md#firmware-in-ram).** Each selection takes effect at once there.
-- **A core without warnings** leaves out the call of `WARN_PRE` and its `#include` in `m2m-rom.asm`, the file `warning_windows.asm`, and the flag: delete `OPTM_FLAG_WARN_A4` and set `OPTM_FLAGS` to 0. `warnings.asm` stays, because the Shell uses "Please wait" itself, [before it loads a cartridge or a ROM](drives.md#a-load-that-resets-the-machine).
+- **A core without warnings** leaves out the call of `WARN_PRE` in `OSM_SEL_PRE` together with the five lines behind it, which refuse the selection (up to the label `_OSM_PRE_GO`), its `#include` in `m2m-rom.asm`, the file `warning_windows.asm`, and the flag: delete `OPTM_FLAG_WARN_A4` and set `OPTM_FLAGS` to 0. `warnings.asm` stays, because the Shell uses "Please wait" itself, [before it loads a cartridge or a ROM](drives.md#a-load-that-resets-the-machine).
 
 ## From a menu bit to the hardware
 
@@ -657,7 +657,7 @@ Each file that can be remembered has a *slot*: a virtual drive, or a menu line t
 
 The machinery is in `M2M/rom/remember.asm`. Your core says what its slots are, in these places:
 
-1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256. A core that remembers nothing sets `RMB_FILES` to 0, and the firmware contains no code for remembered files. The example has to go as well, because it names a menu line: delete the file `CORE/m2m-rom/remembered_files.asm`, its `#include` and the call of `RMB_POST` in `m2m-rom.asm`, and the line "Remember Drive X" with `OPTM_G_Remember_X` and `C_MENU_REMEMBER_X`.
+1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256. A core that remembers nothing sets `RMB_FILES` to 0, and the firmware contains no code for remembered files. The example has to go as well, because it names a menu line: delete the file `CORE/m2m-rom/remembered_files.asm`, its `#include` and the call of `RMB_POST` in `m2m-rom.asm`, and the line "Remember Drive X" with `OPTM_G_Remember_X` and `C_MENU_REMEMBER_X`. `OPTM_SIZE` becomes smaller by one, and the [settings file](#making-the-file) has to be made again.
 2. **Each slot gets a switch,** a normal line with `OPTM_G_SINGLESEL` and a group number of its own, and a constant `C_MENU_*` in `mega65.vhd`. Only the firmware uses its number.
 3. **The callback `RMB_SLOT`** in `CORE/m2m-rom/remembered_files.asm` describes a slot. It gets the number of the slot in `R8`, counted from 0. The demo core has only one, so it does not look at the number. Here is its code, with the meaning of each register that it returns:
 
