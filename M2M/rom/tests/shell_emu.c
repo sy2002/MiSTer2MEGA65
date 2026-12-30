@@ -179,8 +179,8 @@ static void print_history(unsigned line) {
 
 static int in_reset(void) { return registers[CSR - 0xFFE0] & CSR_RESET; }
 
-/* vdrives.vhd forgets everything while the core is in reset, also a block that the
-   core has handed in and that the Shell has not taken yet */
+/* vdrives.vhd forgets everything but the delay while the core is in reset, also a
+   block that the core has handed in and that the Shell has not taken yet */
 static void reset_drives(void) {
   unsigned drive;
   unsigned short *all = find_window(drives_device, 0)->word;
@@ -188,7 +188,6 @@ static void reset_drives(void) {
     unsigned short *own = find_window(drives_device, drive + 1)->word;
     if (own[VD_DIRTY] || own[VD_WR]) say("@LOST DRIVE %d", drive);
     own[VD_RD] = own[VD_WR] = own[VD_ACK] = own[VD_DIRTY] = own[VD_FLUSHING] = own[VD_FLUSH] = 0;
-    own[VD_DELAY] = 2000;
     flush_at[drive] = 0;
   }
   memset(all, 0, 8 * sizeof(all[0]));
@@ -321,7 +320,7 @@ static int m2m_access(unsigned address, int write, unsigned value) {
       say("@WRITE INTO DEVICE %04X", selected->device);
       return value;
     }
-    if (selected->device == drives_device && in_reset()) return value;          /* no effect */
+    if (selected->device == drives_device && in_reset() && !(selected->number && offset == VD_DELAY)) return value;     /* no effect */
     selected->word[offset] = value;
     if (selected->device == drives_device) drive_written(selected->number, offset, value);
     if (selected->number == ROM_WINDOW && is_rom_device(selected->device))
@@ -539,6 +538,7 @@ int main(int argc, char **argv) {
   for (i = 0x8000; i < 0xFF00; i++) gbl$memory[i] = rand() & 0xFFFF;
   registers[0] = CSR_START;
   reset_drives();
+  for (i = 0; i < drives; i++) find_window(drives_device, i + 1)->word[VD_DELAY] = 2000;
   write_register(PC, 0);
   m2m_active = 1;
   if (begins_with_hold(script)) next_command(script);

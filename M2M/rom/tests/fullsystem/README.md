@@ -163,7 +163,7 @@ KNOWN_DEFECT = "What is wrong, and where"
 FAILS = {"the drive starts to save after the time in config.vhd": r"began after about 2[4-9]\d\d ms$"}
 ```
 
-The scenario passes as long as exactly these expectations fail in exactly this way. If one of them fails in another way, there is a second defect, and the scenario fails. It also fails when an expectation works again, so that nobody forgets to remove the mark. So make the pattern as narrow as you can: a number, a text of the serial line, not only "it failed". `save-delay` is an example.
+The scenario passes as long as exactly these expectations fail in exactly this way. If one of them fails in another way, there is a second defect, and the scenario fails. It also fails when an expectation works again, so that nobody forgets to remove the mark. So make the pattern as narrow as you can: a number, a text of the serial line, not only "it failed".
 
 ## Looking at a run
 

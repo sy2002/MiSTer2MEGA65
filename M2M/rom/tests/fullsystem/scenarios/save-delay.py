@@ -25,11 +25,6 @@ drive_write 0 0 1 1
 wait_saved 100
 """]
 
-KNOWN_DEFECT = """
-The Shell writes the delay into its register of vdrives.vhd at the start (VD_INIT in vdrives.asm), while the core is
-still in reset. This reset holds the register at 2000, so the setting of config.vhd has no effect."""
-FAILS = {"the drive starts to save after the time in config.vhd": r"began after about 2[4-9]\d\d ms$"}
-
 
 def card():
     sd = Card()

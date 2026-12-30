@@ -6,7 +6,8 @@
 -- Two drives ask for blocks and write blocks, as the drives of MiSTer do. The process "stimulus"
 -- plays the firmware: it uses the registers in the same order as HANDLE_DRV_RD and HANDLE_DRV_WR
 -- in M2M/rom/shell.asm. Each transfer is checked byte by byte, and so is the drive that did not
--- ask. The second part checks when the cache is dirty and when it is time to flush it.
+-- ask. The second part checks when the cache is dirty and when it is time to flush it. The delay
+-- until then is written before, during and after a reset, and each drive has another one.
 --
 -- This framework is based on the MiSTer project
 -- Powered by MiSTer2MEGA65
@@ -390,6 +391,16 @@ begin
       end loop;
       expected := disk;
       wait for 1 us;
+      wait_cycles(1);
+
+      -- Two seconds are the default. The firmware writes its own delay while the core is still in its
+      -- first reset. The test uses short times.
+      check_register(0, C_FL_DELAY, 2000, "default delay");
+      check_register(1, C_FL_DELAY, 2000, "default delay");
+      qnice_write(1, C_FL_DELAY, 2);
+      qnice_write(2, C_FL_DELAY, 1);
+      check_register(0, C_FL_DELAY, 2, "delay, written during the first reset");
+      check_register(1, C_FL_DELAY, 1, "delay, written during the first reset");
       reset_core <= '0';
       wait for 1 us;
       wait_cycles(1);
@@ -468,13 +479,8 @@ begin
       qnice_write(2, C_DIRTY, 0);
       check_cache("00", "00", "clean");
 
-      -- Two seconds are the default. The test uses shorter times.
-      check_register(0, C_FL_DELAY, 2000, "default delay");
-      check_register(1, C_FL_DELAY, 2000, "default delay");
-      qnice_write(1, C_FL_DELAY, 2);
-      qnice_write(2, C_FL_DELAY, 1);
-      check_register(0, C_FL_DELAY, 2, "delay");
-      check_register(1, C_FL_DELAY, 1, "delay");
+      check_register(0, C_FL_DELAY, 2, "delay from the first reset");
+      check_register(1, C_FL_DELAY, 1, "delay from the first reset");
 
       -- A clean cache never asks for a flush
       wait for 3 * C_MS;
@@ -563,17 +569,46 @@ begin
       end loop;
       write_blocks(1, 4, 1, 38);
 
-      -- A reset forgets everything
+      -- A reset forgets everything but the delay
       reset_core <= '1';
       wait for 1 us;
       reset_core <= '0';
       wait for 1 us;
       wait_cycles(1);
       check_cache("00", "00", "after a reset");
-      check_register(0, C_FL_DELAY, 2000, "delay after a reset");
-      check_register(1, C_FL_DELAY, 2000, "delay after a reset");
+      check_register(0, C_FL_DELAY, 2, "delay after a reset");
+      check_register(1, C_FL_DELAY, 1, "delay after a reset");
       read_blocks(0, 2, 2, 41);
       read_blocks(1, 2, 2, 42);
+      expected := disk;                         -- drive 0 has written a block on its own above
+      write_blocks(0, 3, 1, 43);
+      start := now;
+      wait_for_flush(0, start, 2 * C_MS, "drive 0 after a reset");
+      qnice_write(1, C_DIRTY, 0);
+      write_blocks(1, 3, 1, 44);
+      start := now;
+      wait_for_flush(1, start, C_MS, "drive 1 after a reset");
+      qnice_write(2, C_DIRTY, 0);
+
+      -- Another delay for one drive, written during a reset, and for the other one after it
+      reset_core <= '1';
+      wait for 1 us;
+      wait_cycles(1);
+      qnice_write(2, C_FL_DELAY, 3);
+      wait for 1 us;
+      reset_core <= '0';
+      wait for 1 us;
+      wait_cycles(1);
+      check_register(0, C_FL_DELAY, 2, "delay of the other drive");
+      check_register(1, C_FL_DELAY, 3, "delay, written during a reset");
+      qnice_write(1, C_FL_DELAY, 1);
+      write_blocks(1, 4, 1, 45);
+      start := now;
+      wait_for_flush(1, start, 3 * C_MS, "drive 1, delay written during a reset");
+      qnice_write(2, C_DIRTY, 0);
+      write_blocks(0, 4, 1, 46);
+      start := now;
+      wait_for_flush(0, start, C_MS, "drive 0, delay written after a reset");
 
       report "vdrives_transfer_test: PASS" severity note;
       finish;

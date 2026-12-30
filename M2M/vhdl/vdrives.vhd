@@ -42,7 +42,9 @@
 --    0x000C   cache_dirty_o
 --    0x000D   cache_flushing_o: Writing to this resets the cache flush start signal to 0
 --    0x000E   Cache flush start signal: 1=It is time to start flushing (read-only, to be checked by software)
---    0x000F   Delay in ms between last sd_wr_i and cache flush start signaling "start"
+--    0x000F   Delay in ms between last sd_wr_i and cache flush start signaling "start": 2000 at power-on.
+--             A reset does not change it, and it can be written during a reset, too: the firmware sets it
+--             once, before the core starts
 --
 -- MiSTer's "SD" interface protocol (reverse-engineered, so accuracy may be only 95%):
 --
@@ -254,9 +256,10 @@ signal latch_sd_wr               : vd_std_array(VDNUM - 1 downto 0);
 signal cache_flush_st_r_qnice    : std_logic_vector(VDNUM - 1 downto 0);
 
 -- cache_flush_de_r_qnice: Delay in ms between last sd_wr_i and cache flush start signaling "start"
--- cache_flush_de_counter: QNICE CPU cycles that represent the delay in ms
-signal cache_flush_de_r_qnice    : vd_unsigned_array(VDNUM - 1 downto 0)(15 downto 0);
-signal cache_flush_de_cnt_qnice  : vd_unsigned_array(VDNUM - 1 downto 0)(31 downto 0);
+--    2 seconds is the default. No reset changes this register: the firmware writes it only once.
+-- cache_flush_de_cnt_qnice: QNICE CPU cycles that represent the delay in ms
+signal cache_flush_de_r_qnice    : vd_unsigned_array(VDNUM - 1 downto 0)(15 downto 0) := (others => to_unsigned(2000, 16));
+signal cache_flush_de_cnt_qnice  : vd_unsigned_array(VDNUM - 1 downto 0)(31 downto 0) := (others => to_unsigned(2 * QNICE_CLK_SPEED, 32));
 
 begin
    -- Core clock domain: Output registers
@@ -417,6 +420,16 @@ begin
    write_qnice_registers : process(clk_qnice_i)
    begin
       if falling_edge(clk_qnice_i) then
+         -- Delay in ms between last sd_wr_i and cache flush start signaling "start": VD_INIT writes it while
+         -- the core is still in its first reset
+         if qnice_we_i = '1' and qnice_addr_i(11 downto 0) = x"00F" then
+            for i in 0 to VDNUM - 1 loop
+               if to_integer(unsigned(qnice_addr_i(27 downto 12))) = (i + 1) then
+                  cache_flush_de_r_qnice(i) <= unsigned(qnice_data_i);
+               end if;
+            end loop;
+         end if;
+
          if reset_qnice = '1' then
             img_mounted             <= (others => '0');
             img_readonly            <= '0';
@@ -433,11 +446,8 @@ begin
             latch_sd_wr             <= (others => '0');
             cache_flush_st_r_qnice  <= (others => '0');
 
-            -- 2 seconds is the default delay between the last sd_wr_i and the start of the cache flushing:
-            -- 2 seconds = 2000 milliseconds = 2 x QNICE_CLK_SPEED (constant from qnice_globals.vhd) = 100_000_000 clock cycles
             for i in 0 to VDNUM - 1 loop
-               cache_flush_de_r_qnice(i)     <= to_unsigned(2000, 16);
-               cache_flush_de_cnt_qnice(i)   <= to_unsigned(2 * QNICE_CLK_SPEED, 32);
+               cache_flush_de_cnt_qnice(i) <= cache_flush_de_r_qnice(i) * to_unsigned(QNICE_CLK_SPEED / 1000, 16);
             end loop;
          else
             -- we need to latch sd_wr_i so that in conjunction with sd_ack_o we can determine cache_dirty_r_qnice
@@ -568,14 +578,7 @@ begin
                         end loop;
 
                      -- x"E" = Cache flush start signal: read-only
-
-                     -- Delay in ms between last sd_wr_i and cache flush start signaling "start"
-                     when x"F" =>
-                        for i in 0 to VDNUM - 1 loop
-                           if to_integer(unsigned(qnice_addr_i(19 downto 12))) = (i + 1) then
-                              cache_flush_de_r_qnice(i) <= unsigned(qnice_data_i);
-                           end if;
-                        end loop;
+                     -- x"F" = Delay: see the beginning of this process
 
                      when others =>
                         null;
