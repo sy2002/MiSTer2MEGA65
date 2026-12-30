@@ -118,23 +118,25 @@ The place where the log ends tells where the firmware stands:
 
 ### The report about the picture
 
-About 2.5 seconds after the machine has started, the firmware writes what it has measured at the video outputs of your core. With an active welcome screen this is about 2.5 seconds after Space. If the core first mounts a [remembered file](menu.md#files-that-the-core-remembers), the report can come later. It comes once per start. For the demo core it looks like this:
+About 2.5 seconds after the machine has started, the firmware writes what it has measured at the video outputs of your core. With an active welcome screen this is about 2.5 seconds after Space. If the core first mounts a [remembered file](menu.md#files-that-the-core-remembers), the report can come later. It comes once per start. For the demo core with "HDMI: Flicker-free" switched off it looks like this:
 
 ```
 Core's visible area in pixels:
-  ASCAL: DX=720  DY=576
-  M2M:   DX=720  DY=576
+  ASCAL: DX=720  DY=288
+  M2M:   DX=720  DY=288
 Core's video timing parameters:
-  Horizontal pulse:       64
-  Horizontal front porch: 17
-  Horizontal back porch:  63
-  Vertical pulse:         5
-  Vertical front porch:   4
-  Vertical back porch:    40
-  Horizontal frequency:   31.250 kHz
-  Frame rate:             50.0 Hz
-  Pixel rate:             27.000 MHz
+  Horizontal pulse:       63
+  Horizontal front porch: 12
+  Horizontal back porch:  69
+  Vertical pulse:         3
+  Vertical front porch:   3
+  Vertical back porch:    19
+  Horizontal frequency:   15.625 kHz
+  Frame rate:             49.9 Hz
+  Pixel rate:             13.500 MHz
 ```
+
+With flicker-free, which is on by default, the machine runs a little faster for a part of the time. Then the last three numbers are up to 0.24 percent higher, at most 15.662 kHz, 50.0 Hz and 13.532 MHz.
 
 The size is measured twice: `ASCAL` is the scaler, and `M2M` is a counter of its own (`M2M/vhdl/av_pipeline/video_counters.vhd`). A *porch* is the dark pause before or after a sync pulse. The last two lines are calculated from the others. Write down what you expect for your machine before you ask for the report. For a PAL C64, for example, that is about 15.6 kHz and 50.1 Hz.
 
@@ -146,15 +148,15 @@ Each of the usual mistakes has its own pattern:
 | `M2M: DX=0  DY=0` as well, but `Horizontal pulse` and `Horizontal frequency` are good | the horizontal blanking never changes. With the scandoubler, VGA has no signal then, see [E](#e-hdmi-is-black-vga-shows-the-machine) |
 | a good `DX` and `DY=0` | the vertical blanking never changes |
 | a good `DX` and `DY` in the line `M2M`, but the horizontal pulse is 0 and the frequency is `0.  0 kHz`, or the vertical pulse is 0 and the vertical front porch is above 3000 | this sync signal never changes. HDMI does not need the horizontal sync, so it can show the picture while VGA has no signal, see [H](#h-hdmi-shows-the-machine-vga-does-not). Without the vertical sync, HDMI has no picture either |
-| a horizontal pulse a little below 4096, here 4032, and a pixel rate that is far too high or printed as `<n/a>` | the horizontal sync is inverted |
-| a vertical pulse a little below 4096, here 4091, and a frame rate that is far too low, here 6.6 Hz | the vertical sync is inverted |
-| `DX` and `DY` as small as the pauses, here 144 and 49, and front porches near 4096 | both blanking signals are inverted |
+| a horizontal pulse a little below 4096, here 4033, and a pixel rate that is far too high or printed as `<n/a>` | the horizontal sync is inverted |
+| a vertical pulse a little below 4096, here 4093, and a frame rate that is far too low, here 3.5 Hz | the vertical sync is inverted |
+| `DX` and `DY` as small as the pauses, here 144 and 25, and front porches near 4096 | both blanking signals are inverted |
 | `Pixel rate` is a multiple or a fraction of the right one, and `DX` with it | `video_ce_o` comes too often or too rarely |
 | good numbers, except that `DX` or `DY` is a little too large or too small | the blanking begins or ends at the wrong pixel |
 | `Warning: ASCAL and M2M measurements diverge.` | the two sizes differ. This is normal while a zoom option of the core cuts the picture for the scaler. It can also come when one of the sync or blanking signals is missing. The firmware prints no warning while the line `M2M` says `DX=0  DY=0`: the scaler says `DX=1  DY=1` then, and this is no size. If both sizes look right, the size changes from picture to picture |
 | good numbers everywhere | the timing is right. The colors are black, or the picture gets lost behind the core |
 
-The numbers near 4096 come from the counter. It has 12 bits and calculates the length of the pulse as its end minus its beginning. If the signal is upside down, the end comes first, the result is -64, and in 12 bits this is 4096 - 64 = 4032.
+The numbers near 4096 come from the counter. It has 12 bits and calculates the length of the pulse as its end minus its beginning. If the signal is upside down, the end comes first, the result is -63, and in 12 bits this is 4096 - 63 = 4033.
 
 ### The report about the memory
 
@@ -265,10 +267,10 @@ The power LED is blue while the *hard reset* is active, the reset of power-on an
 
 - Ask for the serial log. If it is empty, the reset button may be stuck: a button that is always pressed gives a blue LED as well, but it holds QNICE in reset, too.
 - Check the three numbers of the MMCM in `clk.vhd`. The frequency before the last division has to be between 600 and 1440 MHz. [Clocks and resets](clocks-and-resets.md#the-clock-of-your-core) has the formula and a script that finds good numbers. `CLKIN1_PERIOD` is `10.0` for the 100 MHz of the board. If one MMCM feeds another, the second one gets the period of its own input.
-- With more than one MMCM, look at the line that combines their `LOCKED` outputs. One that is not connected keeps the reset forever.
-- Compare the clock that the MMCM makes with `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. `python3 run_tests.py build-tcl` does this in seconds and without Vivado. The [sign-off gates](timing-closure.md#the-sign-off-gates), checks that `build_all.sh` makes in the finished design, compare the two as well, and the `RESULT` line is `SIGNOFF-FAILED` if they differ. But if the `RESULT` line says `TIMING-FAILED`, they have not run, and nothing was compared.
+- With more than one MMCM, look at the line that combines their `LOCKED` outputs. The template has two and waits for both. One that is not connected, or whose numbers are impossible, keeps the reset forever.
+- Compare the clocks that the MMCMs make with `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd` and with `signoff_main_clk_period` in `CORE/signoff_gates.tcl`. `python3 run_tests.py build-tcl` does this in seconds and without Vivado. The [sign-off gates](timing-closure.md#the-sign-off-gates), checks that `build_all.sh` makes in the finished design, compare the period as well, and the `RESULT` line is `SIGNOFF-FAILED` if it differs. But if the `RESULT` line says `TIMING-FAILED`, they have not run, and nothing was compared.
 
-A related case: the LED is green and the picture is there, but keys react wrongly or not at all. The keyboard calculates its own speed from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. Look whether the constant has the frequency that the MMCM really makes.
+A related case: the LED is green and the picture is there, but keys react wrongly or not at all. The keyboard calculates its own speed from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. Look whether the constant has the frequency that `i_clk_main` really makes.
 
 ### C. No signal, but the LED is green
 
@@ -320,7 +322,7 @@ HDMI works, so the clock of the core runs. The firmware does not come as far as 
 
 ### H. HDMI shows the machine, VGA does not
 
-- **The frequency.** Machines for a television send about 15,600 lines per second. Most VGA monitors want 31,000 and more. The scandoubler doubles the lines: `qnice_scandoubler_o` has to be `'1'`, and `qnice_retro15kHz_o` and `qnice_csync_o` `'0'`. The demo core has the scandoubler off, because its picture has 31 kHz already.
+- **The frequency.** Machines for a television send about 15,600 lines per second. Most VGA monitors want 31,000 and more. The scandoubler doubles the lines: `qnice_scandoubler_o` has to be `'1'`, and `qnice_retro15kHz_o` and `qnice_csync_o` `'0'`. In the template this is the VGA mode "Standard". If the user has chosen one of the two modes with 15 kHz before, the settings file brings it back at every start, and a PC monitor stays dark. Select "Standard" in the menu on HDMI.
 - **The horizontal sync.** HDMI does not use it. If the report shows a horizontal pulse of 0, `video_hs_o` never changes.
 - **The second clock enable.** The stage that draws the menu on VGA passes picture and sync on only when `video_ce_ovl_o` is 1. If it never is, VGA has no signal, while HDMI does not care.
 - **The first clock enable.** The plain line doubler of the template measures the length of a pixel with `video_ce_o`, also in the vertical blanking. If your core stops the enable there or sends it irregularly, this length can be wrong, and with it the picture on VGA. Set `VGA_LINEDOUBLER` in `CORE/vhdl/globals.vhd` to `false` for a test, see [The scandoubler](video.md#the-scandoubler).
@@ -338,7 +340,7 @@ A picture that is wrong on both outputs is wrong in the signals of the core. A p
 | the picture on HDMI is garbled, and the machine has more than 1,322 visible pixels per line | the scaler moves a line in at most 31 pieces of 128 bytes, with 3 bytes per pixel (`i_hburst` in `M2M/vhdl/av_pipeline/ascal.vhd`). Check first whether `video_ce_o` comes too often |
 | the menu is too wide, too narrow, too small or in the wrong place, on VGA only | `video_ce_ovl_o`, and `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` |
 | red and blue are exchanged, or everything is much too dark | the order of the colors, or a color with 4 bits that is connected to the lower half of the 8 bits. Repeat the 4 bits in both halves |
-| a tear line wanders slowly through the picture on HDMI | the machine and the monitor have different frame rates. This is no fault of your wiring, see [Video](video.md#a-frame-rate-that-does-not-fit) |
+| a tear line wanders slowly through the picture on HDMI | the machine and the monitor have different frame rates. "HDMI: Flicker-free" is off, or the second clock in `clk.vhd` does not fit your machine, see [Video](video.md#a-frame-rate-that-does-not-fit) |
 
 ### J. The machine starts and hangs
 
@@ -418,7 +420,7 @@ Sometimes the questions are not enough, and you have to look at a signal inside 
 The demo core makes a picture and a tone that are known to be right. Use it to cut your core into halves:
 
 - **The whole demo.** Build the template without a change, or keep its bitstream. It answers questions about the machine, the cable, the monitor and the SD card.
-- **Its picture in your core.** Keep your machine as it is, and add an instance of `democore` to `CORE/vhdl/main.vhd`. A port usually takes the demo core out of the four Vivado projects and out of `CORE/vhdl/tests/static/files.txt`, so first put the five VHDL files of `M2M/vhdl/democore/` back into both. [Porting](porting.md#phase-7-the-four-vivado-projects) has a script for the projects. Then copy the instance `i_democore` from the `main.vhd` of the template, which connects the `vga_...` outputs to the `video_...` outputs, and leave those of your machine `open` for the test. The inputs for the keys and the joystick are 0 while something is pressed, so an input that has no source in your core gets `'1'`. If the demo picture appears, the clock and the whole way behind `main.vhd` are right, and the fault is in the video chip of your machine or in its connection. The demo picture is made for a clock of 54 MHz. With another clock its frequencies are wrong, so look at HDMI, which accepts nearly every input, and not at VGA.
+- **Its picture in your core.** Keep your machine as it is, and add an instance of `democore` to `CORE/vhdl/main.vhd`. A port usually takes the demo core out of the four Vivado projects and out of `CORE/vhdl/tests/static/files.txt`, so first put the five VHDL files of `M2M/vhdl/democore/` back into both. [Porting](porting.md#phase-7-the-four-vivado-projects) has a script for the projects. Then copy the instance `i_democore` from the `main.vhd` of the template, which connects the `vga_...` outputs to the `video_...` outputs, together with the lines for the two clock enables below it, and leave the outputs of your machine `open` for the test. The inputs for the keys and the joystick are 0 while something is pressed, so an input that has no source in your core gets `'1'`. The ROM of the ball is not needed: `ball_rom_on_i` gets `'0'`, `ball_rom_data_i` gets zeros, and `ball_rom_addr_o` stays `open`. If the demo picture appears, the clock and the whole way behind `main.vhd` are right, and the fault is in the video chip of your machine or in its connection. The demo picture is made for a clock of 54 MHz. With another clock its frequencies are wrong, so look at HDMI, which accepts nearly every input, and not at VGA.
 - **Its tone in your core.** `audio_left_o` and `audio_right_o` of the same instance carry a quiet, steady tone, also before the game starts. If it is heard and your machine is silent, look at the connection of the sound chip. [Audio](audio.md#the-demo-core-as-a-known-good-source) says how the tone has to sound.
 - **A constant color in your core.** Connect the sync and the blanking of your machine as before, and a fixed color in the place of its colors. A screen in this color proves that the timing is right and that the colors are the problem.
 
@@ -467,7 +469,7 @@ The machine runs, and something else is wrong. This table names the files to ope
 | The file browser shows an error, or no files | the error code, see [Fatal errors](#fatal-errors). For missing files: `FILTER_FILES` in `CORE/m2m-rom/m2m-rom.asm` | [Drives and loading](drives.md) |
 | A disk image does not mount, or a save is lost | the lines after `Selected file:` in the serial log, `M2M/vhdl/vdrives.vhd` and its connection in your core | [Drives and loading](drives.md#when-a-mount-or-a-save-fails) |
 | No sound, a rough sound, one side only | the volume, if your core has it in the menu (`volume_menu_i` of `i_audio_volume` in `mega65.vhd`), the format of the samples (`audio_left_o` and `audio_right_o` are signed, 16 bits), `qnice_audio_mute_o`, `qnice_dvi_o` | [Audio](audio.md#when-something-sounds-wrong) |
-| A tear line on HDMI | flicker-free: `hr_high_i` and `hr_low_i` in `mega65.vhd` and the clock that follows them, `M2M/vhdl/hdmi_flicker_free.vhd`. In a raw mode: does the mode fit the frame rate of the machine? | [Video](video.md#a-frame-rate-that-does-not-fit) |
+| A tear line on HDMI | flicker-free: the process `p_core_speed` in `mega65.vhd`, which follows `hr_high_i` and `hr_low_i`, the two clocks in `clk.vhd`, `M2M/vhdl/hdmi_flicker_free.vhd`. In a raw mode: does the mode fit the frame rate of the machine? | [Video](video.md#a-frame-rate-that-does-not-fit) |
 | A zoom option cuts off the wrong part | `HDMI_ZOOM_WINDOWS` in `CORE/vhdl/globals.vhd`. The numbers of the template fit a C64 in PAL, so replace them by those of your machine | [Video](video.md#zoom-in-the-part-of-the-picture-that-is-shown) |
 | The machine runs too fast or too slow, or its clock drifts | the clock enables, and `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd` | [Clocks and resets](clocks-and-resets.md#the-same-number-in-globalsvhd) |
 | The core works on one board and not on another | the four files `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd` have to be changed together. On R3 the HDMI scaler shares the HyperRAM with your core | [Architecture](architecture.md), [Memory](memory.md) |
@@ -493,12 +495,14 @@ Many first-day problems can be found without a machine. These suites cover what 
 | --- | --- | --- |
 | `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, an assertion that stops the build | a second |
 | `menu-rules` | a menu whose parts do not fit together: a missing line, a constant `C_MENU_*` that points to the wrong line, if the text of its line stands in a comment behind it ([the menu checker](menu.md#the-menu-checker)), a window that is larger than the screen, or a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
+| `menu-wiring` | a line of the menu that does something else than its text says: a wrong `C_MENU_*` constant, a wrong HDMI or VGA mode. It knows the lines in its tables | 3 seconds |
 | `shell-session` | a Shell that stops at the start or when the menu is opened, for example because the menu has more lines than `OPTM_DY`. It starts the real firmware with your `config.vhd` in the emulator of QNICE, and the message of the Shell is in its output | 45 seconds |
 | `sim-boot` | the same for the start alone, with the VHDL of QNICE in a simulation. It also sees whether the machine leaves its reset at the right moment | a minute |
 | `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages, a Verilog signal that Vivado loses because it is [declared too late](quartus-to-vivado.md#a-name-used-in-an-instance-before-its-declaration) | seconds |
 | `vivado-projects` | a source file that is missing in the project of one board | a second |
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |
-| `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a constraint with a wrong name | seconds |
+| `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a wrong period for the sign-off gate, a constraint with a wrong name | seconds |
+| `core-flicker-free` | a reset that does not end because a clock generator does not start, numbers that the MMCM does not allow, and two clocks that do not fit to HDMI | 40 seconds |
 | `make-rom` | a firmware that does not assemble, or that does not fit into its ROM or its RAM | 20 to 40 seconds |
 
 None of them knows your machine. They do not see an inverted reset, a blanking that is a pixel too long, or a ROM with the wrong content. For the part that you have written yourself, a small simulation is quicker than a second build: [Testing](testing.md) shows how to write one.
