@@ -156,7 +156,7 @@ def shell_code():
         assert n == times, "%s: %d instead of %d times" % (old, n, times)
         return code
 
-    screen = replace(r"M2M\$RAMROM_DATA", "TB_CHARS", read("screen.asm"), 3)
+    screen = replace(r"M2M\$RAMROM_DATA", "TB_CHARS", read("screen.asm"), 4)
     screen = replace(r"^(\s+MOVE\s+)M2M\$SA_COL_STD, @R1\+\+.*\n",
                      r"\1R1, R7\n                ADD     TB_COLORS, R7\n                SUB     TB_CHARS, R7\n"
                      r"\1M2M$SA_COL_STD, @R7\n                ADD     1, R1\n", screen, 2)

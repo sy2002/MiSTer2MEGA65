@@ -354,12 +354,13 @@ _IL_GOTO_BTTM2  MOVE    R2, R8                  ; max rows on screen..
                 ; this code segment is used by all four scrolling modes:
                 ; up/down and page up/page down; it is meant to called via
                 ; RBRA and not via RSUB because it will return
-                ; to _S_DRAW_DIRLIST
+                ; to _S_DRAW_DIRLIST or, after a scroll by one line (see
+                ; _SCROLL_1LN), to _S_SELECT_LOOP
                 ;
                 ; iterates forward or backward depending on R9 being +1 or -1
                 ; the iteration amount if given in R10
                 ; if the element is not found, then a fatal error is raised
-                ; destroys the value of R10
+                ; destroys the values of R8 to R12
 _SCROLL         MOVE    R3, R8                  ; R8: currently visible head
                                                 ; R9: iteration direction
                                                 ; R10: iteration amount
@@ -377,7 +378,52 @@ _SCROLL_DO      ADD     R12, R6                 ; R6: abs. index; R12 signed
                 MOVE    R3, R10
 _SCROLL_DO2     MOVE    R11, R3                 ; new visible head
                 ADD     R10, R5                 ; R10 more/less visible files
+                CMP     1, R10                  ; scroll by one line?
+                RBRA    _SCROLL_1LN, Z          ; yes: no need to redraw all
+                CMP     -1, R10
+                RBRA    _SCROLL_1LN, Z
                 RBRA    _S_DRAW_DIRLIST, 1      ; redraw directory list
+
+                ; Scroll by one line: move the lines on the screen and print
+                ; only the entry that appears. This is fast and does not
+                ; flicker while cursor up/down repeat. The screen and the
+                ; internal cursor end up as after _S_DRAW_DIRLIST, because
+                ; we only scroll when all rows are in use, and the selected
+                ; line (R4) stays where it is.
+                ;
+                ; R9: +1: lines move up, the new entry is on the last row
+                ;     -1: lines move down, the new entry is on the first row
+_SCROLL_1LN     MOVE    R9, R8
+                RSUB    SCR$SCROLLINNER, 1      ; move lines, clear new row
+                MOVE    R3, R11                 ; R11: entry to be printed..
+                MOVE    1, R8                   ; ..at R8|R12: the head on..
+                MOVE    1, R12                  ; ..the first row
+                CMP     1, R9                   ; new entry on the last row?
+                RBRA    _SCROLL_1LN_2, !Z       ; no
+                CMP     1, R2                   ; yes; is it the first row?
+                RBRA    _SCROLL_1LN_2, Z        ; yes: screen has only one row
+                MOVE    R3, R8                  ; R8: currently visible head
+                                                ; R9: iterate forward
+                MOVE    R2, R10                 ; R10: iterate by R2 - 1 elms.
+                SUB     1, R10
+                RSUB    SLL$ITERATE, 1          ; find element
+                CMP     0, R11                  ; found element?
+                RBRA    _SCROLL_1LN_1, !Z       ; yes: continue
+                MOVE    ERR_FATAL_ITER, R8      ; no: fatal error and halt
+                XOR     R9, R9
+                RBRA    FATAL, 1
+_SCROLL_1LN_1   MOVE    SCR$ILX, R8             ; start column of all rows..
+                MOVE    @R8, R8                 ; ..but the first
+                MOVE    R2, R12                 ; last row
+_SCROLL_1LN_2   MOVE    R12, R9
+                RSUB    SCR$GOTOXY, 1           ; x|y = R8|R9
+                MOVE    R11, R8                 ; R8: pos in LL to show list
+                MOVE    1, R9                   ; R9: show one line
+                RSUB    SHOW_DIR, 1
+                MOVE    SCR$CUR_Y, R8           ; SHOW_DIR for R2 lines ends..
+                MOVE    R2, @R8                 ; ..on the row below the last
+                ADD     1, @R8
+                RBRA    _S_SELECT_LOOP, 1       ; reselect line and continue
 
                 ; this code segment is used by page up/page down in case
                 ; the selection cursor needs to be moved to the very top

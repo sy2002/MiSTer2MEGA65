@@ -47,6 +47,7 @@ python3 run_tests.py --list           # what there is
 | `menu-size` | `menu_test.asm`, `menu_test.exp` | `menu.asm` stops with an error when the menu is larger than its window or the window larger than the screen |
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
+| `browser-scroll` | `browser_scroll_test.asm`, `browser_scroll_test.py` | `SELECT_FILE` of `selectfile.asm` with `screen.asm`: the screen after every key, and that a scroll by one line does not clear the window |
 | `polyphase` | `polyphase_test.asm`, `polyphase_test.exp` | `M2M$LOAD_POLYPHASE` of `tools.asm` copies a pair of filter tables from the memory of QNICE into the scaler |
 | `hdmi-filters` | `hdmi_filters_test.asm`, `hdmi_filters_test.py`, `hdmi_filters_tb.vhd` | `M2M$SET_FILTER` and `M2M$SET_FLT_MENU` of `filters.asm`: each filter brings the right mode and the right tables to the scaler. The tables come from the block RAM in `qnice_wrapper.vhd`, whose file `M2M/tools/make_filter_rom.sh` makes. The emulator does not have it, so the program runs on the real CPU in a simulation with GHDL |
 | `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
@@ -161,6 +162,10 @@ Some rules that save time:
 - The emulator has no menu, no keyboard and no screen of the MEGA65. Give the
   code under test stand-ins for the functions that use them, as `menu_test.asm`
   does.
+- `sysdef()` and `screen()` of `testbed.py` turn the registers and the video RAM
+  into plain RAM, and `variables()` returns the variables of the Shell. So a
+  test program can run larger pieces of the Shell and print the screen as text.
+  `browser_scroll_test.asm` shows how.
 - `INCRB` and `SYSCALL(enter, 1)` switch to other registers `R0` to `R7`. So a
   routine of your test program gets its arguments in `R8` to `R12`.
 - The emulator has 256 register banks, the hardware 64. So a test program cannot

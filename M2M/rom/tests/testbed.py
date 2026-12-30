@@ -109,6 +109,19 @@ def variables():
     return "".join("%s .EQU 1\n" % name for name in ("VDRIVES_MAX", "CRTROM_MAN_MAX", "CRTROM_AUT_MAX")) + source
 
 
+def screen():
+    """screen.asm with the video RAM of the menu in plain RAM: the characters
+    at TB_CHARS and the colors at TB_COLORS. Use it together with sysdef()."""
+    with open(os.path.join(HERE, "..", "screen.asm")) as f:
+        code = f.read().replace("M2M$RAMROM_DATA", "TB_CHARS")
+    store = r"^(\s+MOVE\s+)M2M\$SA_COL_STD, @R1\+\+.*\n"
+    found = len(re.findall(store, code, re.M))
+    if found != 2 or code.count("M2M$VRAM_ATTR") != 2:
+        raise TestbedError("screen.asm writes colors at new places: adapt screen() in testbed.py")
+    return re.sub(store, r"\1R1, R7\n                ADD     TB_COLORS, R7\n                SUB     TB_CHARS, R7\n"
+                         r"\1M2M$SA_COL_STD, @R7\n                ADD     1, R1\n", code, flags=re.M)
+
+
 def compare(what, expected, got):
     """Print one line, and the differences if there are any. Return True if equal."""
     same = expected == got

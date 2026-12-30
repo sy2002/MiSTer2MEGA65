@@ -64,6 +64,14 @@
     "timeout": 60
   },
   {
+    "name": "browser-scroll",
+    "about": "The list of the file browser always looks as if it was drawn completely",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 browser_scroll_test.py",
+    "timeout": 60
+  },
+  {
     "name": "polyphase",
     "about": "The Shell copies a pair of filters into the scaler",
     "groups": ["gate"],
