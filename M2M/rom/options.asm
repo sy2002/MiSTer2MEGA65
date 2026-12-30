@@ -275,6 +275,12 @@ _HLP_DIRECT     RSUB    SC$IN_SESSION, 1
                 ; meanwhile.
 _HLP_RET        RSUB    WAIT333MS_IO, 1
 
+                ; The key that closes the menu can be F9, F11 or F13 at the
+                ; same time (osm_key_a_o in mega65.vhd). It is still marked as
+                ; new, and the main loop would run its shortcut.
+                MOVE    KEYB_NEWKEYS, R0
+                MOVE    0, @R0
+
                 ; Unpause (in case the core was at pause state due to
                 ; OPTM_PAUSE in config.vhd) and reactivate keyboard and
                 ; joysticks in case they were inactive

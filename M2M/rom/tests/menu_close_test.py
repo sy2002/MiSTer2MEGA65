@@ -8,6 +8,9 @@ image. The core asks for a block at the moment of the key, and for a second one
 when the Shell is already waiting. It has to get each block at once and not
 after the waiting time, and the waiting time has to stay.
 
+The menu key of this machine is F9 at the same time (osm_key_a_o in mega65.vhd).
+Its shortcut must not run when the menu closes. The suite menu-key has all cases.
+
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
@@ -21,6 +24,16 @@ MENU = [
     (" Switch", SINGLE | 3),
     (" Close Menu", CLOSE),
 ]
+# Print "ACTION" for a keyboard shortcut
+SHORTCUT = """ MOVE    R8, @--SP
+                MOVE    TB_ACTION, R8
+                SYSCALL(puts, 1)
+                MOVE    @SP++, R8
+                AND     0xFFFB, SR
+                RET"""
+CODE = """
+TB_ACTION       .ASCII_W "ACTION\\n"
+"""
 EVENTS = ["KEY", "READ", "SERVED", "READ", "SERVED", "CONNECTED"]
 WAIT = 335                                              # 1000 / 3 and a little more: what the Shell has always waited
 
@@ -34,9 +47,9 @@ def times(trace):
 def test():
     fat = Fat32()
     fat.add_file("/one.d64", b"1" * 1024)
-    ways = [("Help", ["HELP"], ["HELP"]), ("Run/Stop", ["HELP"], ["RUNSTOP"]), ("Close Menu", ["HELP", "UP"], ["RETURN"])]
+    ways = [("Help", ["HELP"], ["HELP+F9"]), ("Run/Stop", ["HELP"], ["RUNSTOP"]), ("Close Menu", ["HELP", "UP"], ["RETURN"])]
     results = []
-    with Shell(Core(MENU, drives=1)) as shell:
+    with Shell(Core(MENU, drives=1, callbacks={"SC_KEY": SHORTCUT}, code=CODE)) as shell:
         waiting = shell.labels["_W333IO_L"] + 2         # behind the first HANDLE_IO of WAIT333MS_IO
         for name, before, key in ways:
             user = User().press("HELP", "RETURN", "RETURN", "HELP").press(*before).do("stamp")
@@ -44,6 +57,7 @@ def test():
             events = times(trace)
             names = [event.split()[0] for event, _ in events]
             results.append(compare("%s: the core gets two blocks, and then the keyboard" % name, EVENTS, names))
+            results.append(compare("%s: no keyboard shortcut runs" % name, 0, trace.console.count("ACTION")))
             if names != EVENTS:
                 continue
             _, read, served, read_2, served_2, connected = [time for _, time in events]

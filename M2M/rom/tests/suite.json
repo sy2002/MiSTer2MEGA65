@@ -224,6 +224,14 @@
     "timeout": 180
   },
   {
+    "name": "menu-key",
+    "about": "A function key that opens and closes the menu does not run its shortcut",
+    "groups": ["long"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 menu_key_test.py",
+    "timeout": 180
+  },
+  {
     "name": "menu-action",
     "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
     "groups": ["gate"],

@@ -454,6 +454,7 @@ STR_BLANK       .ASCII_W " "
 #include "../menu_vars.asm"
 #include "../shortcuts_vars.asm"
 
+KEYB_NEWKEYS    .BLOCK 1
 OPTM_ICOUNT     .BLOCK 1
 OPTM_START      .BLOCK 1
 OPTM_SELECTED   .BLOCK 1

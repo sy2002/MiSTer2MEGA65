@@ -8,7 +8,7 @@
 ; @PORT-TODO: write the keys of your core here, and change
 ; M2M/rom/tests/shortcut_keys_test.py together with them. If your core opens the
 ; menu with F9, F11 or F13 (osm_key_a_o in mega65.vhd), give this key no action,
-; neither alone nor with Shift: one press would do both.
+; neither alone nor with Shift: it opens the menu, so the action never runs.
 ;
 ; This is the example of the demo core:
 ;    F9    select "Drive X" in the menu, so the file browser opens
