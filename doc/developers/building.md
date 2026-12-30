@@ -89,17 +89,20 @@ cd CORE/m2m-rom
 ./make_rom.sh
 ```
 
-This takes a few seconds. The last line of the output is the one that counts:
+This takes a few seconds. The last lines of the output are the ones that count:
 
 ```
-qasm2rom: 18626 ROM lines written.
-String ROM: 8775/16384 characters in 182 strings.
-Shell ROM: 17999/28672 words.
+qasm2rom: 21772 ROM lines written.
+String ROM: 10858/16384 characters in 202 strings.
+Shell ROM: 20624/28672 words.
+Shell RAM: 122 words are free.
 ```
 
-In this output the firmware of the demo core has 17,999 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
+In this output the firmware of the demo core has 20,624 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above it counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
 
-The script ends with status 0 if `m2m-rom.rom` is complete, and with status 1 after any problem: no assembler, a mistake in the assembler source, a missing table of an HDMI filter, a text that the string ROM cannot hold, too many words, code or text behind the label `END_OF_ROM`, which has to be the last thing in the ROM. After a problem there is neither `m2m-rom.rom` nor `m2m-strings.rom`, so nobody can build a bitstream with the firmware of yesterday by accident. If the assembler is missing, the message says what to do:
+The last line is about the RAM of QNICE, which the variables share with the memory of the menu, the list of the file browser and two stacks. A new variable, one more virtual drive or one more [remembered file](menu.md#files-that-the-core-remembers) takes some of the free words. If they do not suffice, the script stops with `the RAM is too small`, says how many words are missing, and names the constant that you lower by this number, `HEAP_SIZE` in `m2m-rom.asm`. [The firmware](firmware.md#the-layout-of-the-ram) explains what this costs.
+
+The script ends with status 0 if `m2m-rom.rom` is complete, and with status 1 after any problem: no assembler, a mistake in the assembler source, a missing table of an HDMI filter, a text that the string ROM cannot hold, too many words for the ROM or for the RAM, code or text behind the label `END_OF_ROM`, which has to be the last thing in the ROM. After a problem there is neither `m2m-rom.rom` nor `m2m-strings.rom`, so nobody can build a bitstream with the firmware of yesterday by accident. If the assembler is missing, the message says what to do:
 
 ```
 ERROR: QNICE assembler not found: ../../M2M/QNICE/assembler/qasm and qasm2rom.
@@ -109,30 +112,36 @@ Look for the line `Shell ROM`, and not only at the status, because there is a se
 
 ### Files that the script writes
 
-Hardware and firmware have to agree on some numbers, for example on the number of virtual drives, whose disks are image files on the SD card. These numbers stand in one place, the VHDL files in `CORE/vhdl`, and `make_rom.sh` carries them over into four assembler files in `CORE/m2m-rom`:
+Hardware and firmware have to agree on some numbers, for example on the number of virtual drives, whose disks are image files on the SD card. These numbers stand in one place, the VHDL files in `CORE/vhdl`, and `make_rom.sh` carries them over into five assembler files in `CORE/m2m-rom`:
 
 | File | Content |
 | --- | --- |
-| `osm_const.asm` | names for the lines of the menu (`C_MENU_*` in `mega65.vhd`), for the menu groups (`OPTM_G_*` in `config.vhd`) and for the devices of the core (`C_DEV_*` in `globals.vhd`) |
-| `globals.asm` | from `globals.vhd`: `C_VDNUM` (virtual drives), `C_CRTROMS_MAN_NUM` (files that the user loads from the menu) and `C_CRTROMS_AUTO_NUM` (files that are loaded at the start), under the names that the firmware uses |
+| `osm_const.asm` | names for the lines of the menu (`C_MENU_*` in `mega65.vhd`), for the menu groups (`OPTM_G_*` in `config.vhd`), for the settings without a menu line (`OPTM_FLAG_*` in `config.vhd`) and for the devices of the core (`C_DEV_*` in `globals.vhd`) |
+| `globals.asm` | from `globals.vhd`: `C_VDNUM` (virtual drives), `C_CRTROMS_MAN_NUM` (files that the user loads from the menu) and `C_CRTROMS_AUTO_NUM` (files that are loaded at the start), under the names that the firmware uses; from `config.vhd`: `OPTM_FLAGS` (settings without a menu line), `RMB_FILES` and `RMB_PATH_SIZE` (files that the core remembers) |
 | `shell_fhandles.asm` | the memory for one open file per drive and per loadable file |
 | `shell_fh_ptrs.asm` | a table with the addresses of these blocks |
+| `shell_switches.asm` | the switch `REMEMBER_FILES` for the preprocessor, if `RMB_FILES` is not 0. Without it the firmware contains no code for remembered files |
 
-For the demo core, which has three drives and no loadable files, `globals.asm` contains:
+For the demo core, which has three drives, no loadable files, one setting without a menu line and one remembered file, `globals.asm` contains:
 
 ```
 VDRIVES_MAX                 .EQU 3
 CRTROM_MAN_MAX              .EQU 1
 CRTROM_AUT_MAX              .EQU 1
+OPTM_FLAGS                  .EQU 1
+RMB_FILES                   .EQU 1
+RMB_PATH_SIZE               .EQU 256
+RMB_CFG_BYTES               .EQU 256
 ```
 
-A 0 becomes a 1 here, because the firmware reserves memory for at least one of each kind.
+In the first three lines a 0 becomes a 1, because the firmware reserves memory for at least one of each kind.
 
-These are three lines of its `osm_const.asm`, one of each kind. The constants in the VHDL are `C_MENU_HDMI_ZOOM`, `OPTM_G_Drive_X` and `C_DEV_DEMO_VD`:
+These are four lines of its `osm_const.asm`, one of each kind. The constants in the VHDL are `C_MENU_HDMI_ZOOM`, `OPTM_G_Drive_X`, `OPTM_FLAG_WARN_A4` and `C_DEV_DEMO_VD`:
 
 ```
 OSM_HDMI_ZOOM                   .EQU 31
 OPTM_G_Drive_X                  .EQU 3
+OPTM_FLAG_WARN_A4               .EQU 0
 DEV_DEMO_VD                     .EQU 0x0101
 ```
 
@@ -143,13 +152,14 @@ Never edit these files, because the next run overwrites them. Change the constan
 The script reads the VHDL files line by line and does not understand VHDL. So write each of these constants on a line of its own, with a plain number: `constant C_VDNUM : natural := 3;`. What happens otherwise depends on the constant:
 
 - **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 312 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
-- **The three constants in `globals.asm`:** the script takes the first word behind `:=` without a check. It reads `2 + 1` as 2, and the firmware has room for two drives while the hardware has three. With the name of another constant as the value of `C_VDNUM`, the build ends with a list of errors about `HNDL_VD_FILES`, which do not name the reason.
+- **`OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE`:** the build stops as well, also if one of them is missing. A core without such settings or files keeps the first two lines and writes 0.
+- **The three constants from `globals.vhd` in `globals.asm`:** the script takes the first word behind `:=` without a check. It reads `2 + 1` as 2, and the firmware has room for two drives while the hardware has three. With the name of another constant as the value of `C_VDNUM`, the build ends with a list of errors about `HNDL_VD_FILES`, which do not name the reason.
 
 The assembler leaves three more files, which help when you look for a mistake: `m2m-rom.lis` is the listing with the address of every line and a list of all labels at the end, `m2m-rom.def` has only the labels with their addresses, and `m2m-rom.out` is the program with its addresses, in the format of the emulator and of the Monitor. `m2m-rom.rom` is a text file as well, with one word of 16 binary digits per line.
 
 Two more files go into the bitstream, because the firmware keeps a part of its data in block RAMs of their own.
 
-`m2m-strings.rom` holds the messages of the firmware, one character per line, written as two hexadecimal digits. `make_rom.sh` calls `M2M/tools/asm_strrom.sh`, which takes the messages out of the sources and prints `String ROM: 8775/16384 characters in 182 strings.` The build stops if they are too many, or if one of them breaks the rules for such texts. `m2m-strings.lis` is the listing of these messages as they stand in the sources. [The firmware](firmware.md#the-string-rom) explains the string ROM.
+`m2m-strings.rom` holds the messages of the firmware, one character per line, written as two hexadecimal digits. `make_rom.sh` calls `M2M/tools/asm_strrom.sh`, which takes the messages out of the sources and prints `String ROM: 10858/16384 characters in 202 strings.` The build stops if they are too many, or if one of them breaks the rules for such texts. `m2m-strings.lis` is the listing of these messages as they stand in the sources. [The firmware](firmware.md#the-string-rom) explains the string ROM.
 
 `video_filters.rom`, in the format of `m2m-rom.rom`, holds the tables of the HDMI filters. `make_rom.sh` calls `M2M/tools/make_filter_rom.sh`, which collects the tables from `M2M/video_filters` and prints `HDMI filter tables: 5/8 slots.` The other three slots are for tables of your core: write their files into the list `CORE_FILTERS` in `make_rom.sh`, see [Video](video.md#the-filters). The build stops if a table is missing, if it does not have exactly 256 numbers, or if there are more than eight.
 
@@ -521,13 +531,14 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |
 | a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board |
 | a Verilog file, or a file list | `project-verilog` | less than a second, needs `iverilog` | reads every Verilog file of the projects |
-| `CORE/m2m-rom/make_rom.sh` | `make-rom` | 10 to 20 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse |
+| `CORE/m2m-rom/make_rom.sh` | `make-rom` | 20 to 40 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse, among them one that is too large for the ROM and one that is too large for the RAM |
+| `M2M/tools/make_config.sh` | `settings-file` | 40 seconds, needs GHDL and the QNICE tools | makes a settings file and looks at its size, and then the complete firmware loads and saves its settings with this file |
 | `M2M/tools/asm_strrom.sh` | `strrom-tool` | 15 seconds, needs the QNICE tools | gives the script many small programs, good ones and broken ones, and looks at the ROM files and the messages |
 | `M2M/tools/make_filter_rom.sh`, `M2M/video_filters/convert.py`, a filter table | `video-filters` | 2 seconds | makes the tables of the folder again and compares them, collects them for the block RAM, and tries wrong tables that both tools have to refuse |
 
 None of them starts Vivado. An option or a command that Vivado does not know, and a name in the gates that is different in the finished design, show only in a real build. So after a change of one of the Tcl scripts, ask for a build of one board before you rely on it.
 
-`make_qasm.sh`, `make_config.sh` and `make_release.py` have no tests. After a change of the first one, rename `M2M/QNICE/assembler/qasm`, run the script and build the firmware. For the second one, `wc -c` shows the size of the file that it has made. For the third one, `python3 make_release.py --help` already reads `CORE/release.toml` and finds many mistakes in it.
+`make_qasm.sh` and `make_release.py` have no tests. After a change of the first one, rename `M2M/QNICE/assembler/qasm`, run the script and build the firmware. For the second one, `python3 make_release.py --help` already reads `CORE/release.toml` and finds many mistakes in it.
 
 ## Where to read next
 

@@ -9,7 +9,7 @@ The agent sees neither the screen nor the window of Vivado. Its user sees both, 
 A *bitstream* is the file that configures the FPGA, the chip in the MEGA65 in which the core lives. Building one often takes an hour, and a bad one can cost an evening in front of the machine. Check these five points first. None of them needs a MEGA65.
 
 1. **The tests pass.** `python3 run_tests.py gate` runs all quick tests. This takes a quarter of an hour or more, so start it in the background as [Testing](testing.md#the-short-answer) shows. It has to end with `0 failed`, and the number in front of `skipped` tells you what was not looked at.
-2. **The firmware was built and fits.** The template contains a second small computer, QNICE, which runs the menu. Its program, the *firmware*, is a part of the bitstream. `grep "Shell ROM" CORE/build_all.out` prints a line like `Shell ROM: 17999/28672 words.` In a build with `build_all.sh`, no line means that no firmware was built.
+2. **The firmware was built and fits.** The template contains a second small computer, QNICE, which runs the menu. Its program, the *firmware*, is a part of the bitstream. `grep "Shell ROM" CORE/build_all.out` prints a line like `Shell ROM: 20624/28672 words.` In a build with `build_all.sh`, no line means that no firmware was built.
 3. **The `RESULT` line of the board says `OK`.** The build script ends with one such line per board. Vivado also leaves a bitstream behind after `TIMING-FAILED` and `SIGNOFF-FAILED`. Such a file can show a first picture, and it is worth a look on the first day. But every fault that you see with it may come from the timing: it works on one day and not on the next. Do not search for the reason of a fault with such a build. [Building](building.md) explains every form of the line.
 4. **The log of Vivado has no surprise.** Vivado only warns when a Verilog source names a ROM file that is not there, or when a signal has no source. Both give a perfect bitstream with a dead machine in it. The section [What Vivado has written](#what-vivado-has-written) has the search commands.
 5. **The bitstream belongs to the board.** The MEGA65 exists in the revisions R3, R3A, R4, R5 and R6, and their pins differ. `mega65_r3.bit` is for R3 and R3A, `mega65_r6.bit` is for R6 only.
@@ -158,7 +158,7 @@ The numbers near 4096 come from the counter. It has 12 bits and calculates the l
 
 ### The report about the memory
 
-When the menu opens for the first time after a start, the firmware writes how much memory it has left, in words of 16 bits. The lines `Free menu heap space:` and `Free OPTM heap space:` shrink when the menu grows. If one of them is close to zero, enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` before you add more lines. The heap of the file browser, `HEAP_SIZE`, lies in the same RAM. So lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments. Otherwise the stack loses these words, and only the suite `menu-heap` notices it. [The firmware](firmware.md#the-menu-heap) explains these memories.
+When the menu opens for the first time after a start, the firmware writes how much memory it has left, in words of 16 bits. The lines `Free menu heap space:` and `Free OPTM heap space:` shrink when the menu grows. If one of them is close to zero, enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` before you add more lines. The heap of the file browser, `HEAP_SIZE`, lies in the same RAM. So lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments. Otherwise the suite `menu-heap` fails, and if everything together is larger than the RAM, `make_rom.sh` stops and says how many words are missing. [The firmware](firmware.md#the-menu-heap) explains these memories.
 
 ### Fatal errors
 
@@ -497,7 +497,7 @@ Many first-day problems can be found without a machine. These suites cover what 
 | `vivado-projects` | a source file that is missing in the project of one board | a second |
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |
 | `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a constraint with a wrong name | seconds |
-| `make-rom` | a firmware that does not fit or does not assemble | 10 to 20 seconds |
+| `make-rom` | a firmware that does not assemble, or that does not fit into its ROM or its RAM | 20 to 40 seconds |
 
 None of them knows your machine. They do not see an inverted reset, a blanking that is a pixel too long, or a ROM with the wrong content. For the part that you have written yourself, a small simulation is quicker than a second build: [Testing](testing.md) shows how to write one.
 

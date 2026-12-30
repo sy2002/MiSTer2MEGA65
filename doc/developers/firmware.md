@@ -401,9 +401,11 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `C_MENU_<name>` in `mega65.vhd`: the number of a menu line | `OSM_<name>` | `OSM_HDMI_ZOOM` |
 | `OPTM_G_<name>` in `config.vhd`: a menu group | `OPTM_G_<name>` | `OPTM_G_Drive_X` |
 | `C_DEV_<name>` in `globals.vhd`: a device | `DEV_<name>` | `DEV_DEMO_VD` |
+| `OPTM_FLAG_<name>` in `config.vhd`: a [setting without a menu line](menu.md#settings-without-a-menu-line) | `OPTM_FLAG_<name>` | `OPTM_FLAG_WARN_A4` |
+| `OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE` in `config.vhd`: how many such settings and [remembered files](menu.md#files-that-the-core-remembers) there are | the same names, and `RMB_CFG_BYTES` for the size of all remembered paths | |
 | `C_VDNUM` and the numbers of ROMs in `globals.vhd` | `VDRIVES_MAX`, `CRTROM_MAN_MAX`, `CRTROM_AUT_MAX`, and one file handle for each | |
 
-Write each of these constants on a line of its own with a plain number. For the menu lines, the groups and the devices the script stops if it cannot read one. For the numbers in the last row it takes the first word behind `:=` without a check, so `2 + 1` becomes 2.
+Write each of these constants on a line of its own with a plain number. For all rows but the last one the script stops if it cannot read one. For the numbers in the last row it takes the first word behind `:=` without a check, so `2 + 1` becomes 2.
 
 ### Traps of the assembler
 
@@ -433,11 +435,11 @@ During the build, `make_rom.sh` calls `M2M/tools/asm_strrom.sh`. This script tak
 ```
  firmware ROM, the table                 string ROM, device 0x0007
  address  content                        position  characters
- 0x15BE   0x1926   ERR_MOUNT      ---->  0x1926    Error: Cannot mount SD card!...
- 0x15BF   0x1951   ERR_MOUNT_RET  ---->  0x1951    ...Press Return to retry
+ 0x15BE   0x1933   ERR_MOUNT      ---->  0x1933    Error: Cannot mount SD card!...
+ 0x15BF   0x195E   ERR_MOUNT_RET  ---->  0x195E    ...Press Return to retry
 ```
 
-So `MOVE ERR_MOUNT, R8` loads `0x15BE`. This is the address of a word that holds a number, and not the address of the text. Such a label is called a *handle*. `STRROM$OPEN` turns a handle into a pointer: it reads the position `0x1926`, selects the string ROM with window 1, and returns `0x7926`. `STRROM$CLOSE` selects again what was selected before. The two belong together, because the old selection waits on the stack.
+So `MOVE ERR_MOUNT, R8` loads `0x15BE`. This is the address of a word that holds a number, and not the address of the text. Such a label is called a *handle*. `STRROM$OPEN` turns a handle into a pointer: it reads the position `0x1933`, selects the string ROM with window 1, and returns `0x7933`. `STRROM$CLOSE` selects again what was selected before. The two belong together, because the old selection waits on the stack.
 
 These routines do this by themselves and take handles as well as ordinary addresses: `SYSCALL(puts, 1)`, `LOG_STR`, `SCR$PRINTSTR`, `SCR$PRINTSTRXY`, `FATAL` and `FATAL_IDX`. A callback may return a handle as its message.
 
@@ -471,28 +473,31 @@ A core grows: more menu lines, more texts, a callback that does more. The firmwa
 | Menu heap | `MENU_HEAP_SIZE` | **a test**: `menu-heap`. If nobody runs it, **the Shell**, when the menu opens for the first time: a fatal error |
 | Heap of the file browser | `HEAP_SIZE` | **the Shell**: a warning, and the user sees only a part of the folder |
 | Register banks | 64 | **a test**: `bank-depth`. The hardware says nothing |
-| General stack | `STACK_SIZE - B_STACK_SIZE` | **a test**: `stack_room_test.py`. The hardware says nothing |
+| General stack | `STACK_SIZE - B_STACK_SIZE` | **a test**: `stack-room`. The hardware says nothing |
 | Stack of the file browser | `B_STACK_SIZE` | **a test**, the same one. The Shell notices only one special case |
-| The RAM as a whole | `0x8000` to `0xFEDF` | **a test**, the same one. The assembler does not check it, the log of the Shell shows the free words |
+| The RAM as a whole | `0x8000` to `0xFEDF` | **the build**: `make_rom.sh` stops. For a firmware that [runs in RAM](#firmware-in-ram), **a test**, the same one |
 
 The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. They are yours to change.
 
-**Why the emulator does not show the silent ones.** The QNICE emulator has 256 register banks where the FPGA has 64. And a firmware test runs one part of the Shell alone, with a stack that is nearly empty. So a firmware can pass every test in the emulator and still overflow on the MEGA65. The tests in the table work in another way: they read the sources or the listing, and calculate. The [full-system simulation](#tests-without-a-mega65) measures instead. It runs the complete firmware and compares the banks and both stacks with their limits, but only on the paths that a scenario takes.
+**Why the emulator does not show the silent ones.** The QNICE emulator has 256 register banks where the FPGA has 64. And most firmware tests run one part of the Shell alone, with a stack that is nearly empty. So a firmware can pass them all and still overflow on the MEGA65. The tests in the table work in another way: they read the sources or the listing, and calculate. `stack-room` also runs the deepest chains of calls and measures them. Tests that run the [complete firmware](#tests-without-a-mega65) measure as well: in the emulator they watch the banks and the general stack, in the full-system simulation the banks and both stacks. But they see only the paths that a test takes.
 
 ### The ROMs
 
-The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints at its end how full both ROMs are. For the demo core `( cd CORE/m2m-rom && ./make_rom.sh )` ends with these lines:
+The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints at its end how full both ROMs and the RAM are. For the demo core `( cd CORE/m2m-rom && ./make_rom.sh )` ends with these lines:
 
 ```
-String ROM: 8775/16384 characters in 182 strings.
-Shell ROM: 17999/28672 words.
+String ROM: 10858/16384 characters in 202 strings.
+Shell ROM: 20624/28672 words.
+Shell RAM: 122 words are free.
 ```
+
+The last line is about the RAM, see [The layout of the RAM](#the-layout-of-the-ram).
 
 When it gets tight, look for texts first. Move them between the markers of the string ROM: `strrom_test.py --report` names the ones that can go there. Large tables that the firmware only copies are the next candidates, because they can be in a block RAM that the firmware reads as a device. The tables of the HDMI filters, 256 words each, are in such a block RAM, the device `M2M$VFILTERS`. It has room for three tables of your core, so do not include them in the firmware ([Video](video.md#the-filters) shows how to add one).
 
 ### The menu heap
 
-When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: one buffer for each submenu, each virtual drive and each line that loads a file, and a second one for each drive, which keeps the name of the image while the line shows `<Saving>`. A buffer has `OPTM_DX + 2` words. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take 744 of 1,024 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
+When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: one buffer for each submenu, each virtual drive and each line that loads a file, and a second one for each drive, which keeps the name of the image while the line shows `<Saving>`. A buffer has `OPTM_DX + 2` words. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take 767 of 1,024 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
 
 If the heap is too small, the Shell stops with `Heap corruption: Hint: MENU_HEAP_SIZE` or `Heap corruption: Hint: OPTM_HEAP_SIZE`. In both cases `MENU_HEAP_SIZE` is the constant to raise, because the second heap is what is left of the first. The error code is the number of missing words. Take the same number of words away from `HEAP_SIZE`, since both share the same RAM.
 
@@ -500,11 +505,11 @@ You do not have to wait for this error. The suite `menu-heap` calculates the nee
 
 ```
 $ python3 M2M/rom/tests/menu_heap_test.py
-  569 words: the menu with 35 lines and 407 characters
+  592 words: the menu with 36 lines and 426 characters
   175 words: 7 texts for the lines with %s
- 1024 words: MENU_HEAP_SIZE, 280 are free
+ 1024 words: MENU_HEAP_SIZE, 257 are free
  6144 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
-28672 words: HEAP_SIZE, 29696 together with MENU_HEAP_SIZE
+28160 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
 RESULT: PASS
 ```
 
@@ -514,16 +519,17 @@ The seven texts are two for each of the three drives and one for the submenu. `H
 
 Each `INCRB` on a chain of calls takes one bank, each `SYSCALL(enter, 1)` two. Bank 63 is the last one. A chain that goes deeper starts again at bank 0, and there are the registers of the main loop and of the routines that it called first. They come back with wrong numbers in their registers, long after the call that did the damage. If a firmware behaves strangely on the MEGA65 and correctly in the emulator, look here first.
 
-The chains are longer than one expects. This is the deepest one that the test finds in the demo core: a shortcut key that is held down opens the file browser through an invisible menu, and the file browser goes deep into the FAT32 library.
+The chains are longer than one expects. This is the deepest one that the test finds in the demo core: a remembered file is mounted through an invisible menu, a warning window opens, and while it waits for a key, a drive writes its data to the SD card.
 
 ```
  main loop > SC$MAIN > _SC_REP_TICK > SC_KEY > SC$PRESS > SC$SESSION
-   > HELP_MENU > SC$IN_SESSION > SC_NEXT_IN > SC$PRESS_IN > OPTM_RUN
-   > OPTM_CB_SEL > HANDLE_MOUNTING > SELECT_FILE > DIRBROWSE_READ
-   > FAT32$CD > ... > MTH$MULU                           bank 41 of 63
+   > HELP_MENU > SC$IN_SESSION > _RMB_SESSION > _RMB_TRY > _RMB_AUTO
+   > SC$PRESS_IN > OPTM_RUN > OPTM_CB_SEL > OSM_SEL_PRE > WARN_PRE
+   > WARN$CONFIRM > WARN$ASK > HANDLE_IO > FLUSH_CACHE
+   > FAT32$FILE_WB > ... > MTH$MULU                      bank 47 of 63
 ```
 
-The suite `bank-depth` calculates this from the sources in a few seconds:
+The suite `bank-depth` calculates this from the sources, without running anything:
 
 ```
 python3 run_tests.py bank-depth
@@ -533,7 +539,7 @@ python3 M2M/rom/tests/bankdepth_test.py --report
 It fails when fewer than 8 banks are left. The second command shows the deepest chains call by call. Your callbacks are part of the calculation: a deep `HANDLE_CORE_IO` counts at every place where the Shell waits. Two things to know when you extend the firmware:
 
 - A routine that does not have to save R8 to R12 needs `INCRB` and `DECRB` only. This is one bank instead of two.
-- A call through a register, for example with a table of routines, is invisible in the source. The test fails at such a call and asks you to add its targets to the table `INDIRECT` in `bankdepth_test.py`. It then counts every target at every place. So it can name a chain that never happens, like the one above, in which `SC$PRESS` never runs `SC_NEXT_IN`. That is the safe side.
+- A call through a register, for example with a table of routines, is invisible in the source. The test fails at such a call and asks you to add its targets to the table `INDIRECT` in `bankdepth_test.py`. It then counts every target at every place. So it can name a chain that never happens, like the one above: `SC$PRESS` never runs `_RMB_SESSION`, and there is no warning window while a remembered file is mounted. That is the safe side.
 
 ### The general stack
 
@@ -542,34 +548,36 @@ Most of the firmware uses one stack for return addresses and for data that does 
 Two things need a lot of room. The menu takes one word per line, for as long as it is open. And the FAT32 library takes much more than one would think: when it opens a file, it puts a copy of the name, a directory entry and the parts of the long file name on the stack. For a name of 255 characters, the longest that FAT32 allows, two chains of calls matter:
 
 - A file that is loaded from the menu takes 823 words, plus one word per menu line. In the C64 core with its 339 lines this is the deepest chain, with 1,162 words.
-- At the start, the Shell goes back to the folder of a remembered file. This takes 927 words, whatever the size of the menu. So for a menu of up to about 100 lines, as in the demo core, this is the number that counts.
+- At the start, the Shell goes to the folder of a [remembered file](menu.md#files-that-the-core-remembers). If this folder is as deep as a path of 255 characters allows, 126 levels, it takes 933 words, whatever the size of the menu. So for a menu of up to 110 lines, as in the demo core, this is the number that counts.
 
-`stack_room_test.py` in `M2M/rom/tests/` calculates both from the number of menu lines and the sizes in `m2m-rom.asm`, and it fails when fewer than 64 words are left. It knows only the chains that exist in the Shell. If a callback of your own opens a file or puts a buffer on the stack, add its words to the calculation, or use a variable instead of the stack.
+The general stack has `STACK_SIZE - B_STACK_SIZE` words, 1,024 in the template. The suite `stack-room` calculates both chains from the number of menu lines and the sizes in `m2m-rom.asm`, and it fails when fewer than 64 words are left. So a menu with more than 137 lines needs a larger `STACK_SIZE`. Take the same number of words off `HEAP_SIZE`, because `STACK_SIZE` reserves nothing by itself. The suite knows only the chains that exist in the Shell. If a callback of your own opens a file or puts a buffer on the stack, add its words to the function `chains` in `M2M/rom/tests/stack_room_test.py`, or use a variable instead of the stack.
 
 ### The stack of the file browser
 
 The file browser has a stack of its own, because it has to remember something between two visits: the position of the cursor in every folder on the way down. When the user opens the browser again, he is where he was. At the end of each visit the Shell checks how many words these positions take and stops with `Stack overflow: Hint: B_STACK_SIZE` if there are too many. This is the special case of the table. How deep the stack was in between, the Shell does not know. The [full-system simulation](#tests-without-a-mega65) measures it, for the folders that a scenario opens.
 
-The deepest moment is a folder whose name has 255 characters: 807 words. The same test wants 64 words more than that. Below this stack lies the beginning of the general stack with the return addresses of the main loop. If they are overwritten, the Shell starts again from the beginning when the menu closes.
+The deepest moment is a folder whose name has 255 characters: 807 words. `B_STACK_SIZE` is 1,024, and `stack-room` wants at least 64 words to be left. Below this stack lies the beginning of the general stack with the return addresses of the main loop. If they are overwritten, the Shell starts again from the beginning when the menu closes.
 
 ### The layout of the RAM
 
-The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. A new variable moves both heaps up. The stacks stay where they are, because they begin at the fixed address `0xFEE0`. The words come out of the free part first, and when that is used up, the heap of the file browser reaches into the general stack. So if you add a buffer of 200 words, take 200 words off `HEAP_SIZE`. The file browser loses a few entries of a very large folder: an entry takes the length of its name and a few words more, so 28,000 words are enough for about a thousand files.
+The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. `make_rom.sh` does it after the build. It prints how many words are free, 122 for the demo core, and if the sum is too large it stops, leaves no ROM behind and says how many words are missing. The space is this tight because the heap of the file browser takes everything that nobody else needs.
 
-On the MEGA65 the Shell writes the numbers into the log when the menu opens for the first time. Behind each of these texts stands a number of words:
+A new variable moves both heaps up. The stacks stay where they are, because they begin at the fixed address `0xFEE0`. The words come out of the free part first, and when that is used up, the heap of the file browser would reach into the general stack. So if you add a buffer of 200 words, take 200 words off the second `HEAP_SIZE`, the one of the normal build. One more virtual drive needs a file handle and a few words more, and each further remembered file needs 257. The file browser loses a few entries of a very large folder: an entry takes the length of its name and a few words more, so 28,000 words are enough for about a thousand files.
+
+On the MEGA65 the Shell writes the numbers into the log when the menu opens for the first time. These are the ones of the demo core, in words, with their meaning behind them:
 
 ```
-Maximum available QNICE memory:       from HEAP to 0xFEDF
-  Used as general heap:               HEAP_SIZE
-  Used as menu heap:                  MENU_HEAP_SIZE
-  Used as stack:                      STACK_SIZE
-    Used as general stack:            STACK_SIZE - B_STACK_SIZE
-    Used as browser stack:            B_STACK_SIZE
-  Free QNICE memory:                  what is left
-Free space in QNICE ROM:              28,672 minus the size of the firmware
+Maximum available QNICE memory: 31356       from HEAP to 0xFEDF
+  Used as general heap:         28160       HEAP_SIZE
+  Used as menu heap:            1024        MENU_HEAP_SIZE
+  Used as stack:                2048        STACK_SIZE
+    Used as general stack:      1024        STACK_SIZE - B_STACK_SIZE
+    Used as browser stack:      1024        B_STACK_SIZE
+  Free QNICE memory:            124         what is left
+Free space in QNICE ROM:        8049        up to the window at 0x7000
 ```
 
-If "Free QNICE memory" is a number above 60,000, it is negative: the layout is too large by the rest to 65,536. Ask your user for these lines after every larger change of the firmware.
+`make_rom.sh` counts two words less as free, because `START_SHELL` puts two words on the stack before the general stack begins. In a firmware that runs in RAM, "Free QNICE memory" can be a number above 60,000. Then it is negative: the layout is too large by the rest to 65,536.
 
 ## The file browser
 
@@ -617,7 +625,7 @@ A new firmware normally needs a new bitstream, and that takes a long time. While
 2. In `CORE/m2m-rom/m2m-rom.asm`, comment out the line `#define RELEASE` and run `make_rom.sh`. The firmware is now made for the address `0x8000`, and the last line of the script begins with `Firmware for RAM:`.
 3. In the Monitor, type `M` `L`, paste the content of `m2m-rom.out` into the terminal, press CTRL-E, and start it with `C` `R` and the address `8000`. Or copy the file to the SD card and use `F` `R`.
 
-This firmware is not quite the real one. All strings are inside of it, the heap of the file browser is small, and it runs without the features that need much memory, such as the remembered files. Put both lines back when you are done.
+This firmware is not quite the real one. All strings are inside of it, the heap of the file browser is small, and it has neither [warning windows](menu.md#warning-windows) nor [remembered files](menu.md#files-that-the-core-remembers): every selection takes effect at once, and the paths in the settings file stay as they are. Put both lines back when you are done.
 
 ### Tests without a MEGA65
 
@@ -632,7 +640,7 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 - After a call of `HANDLE_IO`, or of anything that prints, select your device again. The window shows what was selected last, and the read from the wrong device gives a value without any error.
 - R8 decides whether the machine lives. `PREP_START`, `OSM_SEL_PRE` and `OSM_SEL_POST` return 0 in R8 when all is well. `OSM_SEL_PRE` can also return `OSM_SEL_CANCEL`. Every other value is taken for a message.
 - Use `OR` and `AND` for `M2M$CSR`. The register holds the reset, the pause, the menu overlay, the connection of keyboard and joysticks, and the choice of the SD card. A `MOVE` into it changes all of them.
-- Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`, `m2m-strings.rom` and `video_filters.rom` are overwritten by the next build.
+- Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`, `shell_switches.asm`, `m2m-strings.rom` and `video_filters.rom` are overwritten by the next build.
 - `M2M/QNICE` is a submodule. A change in there is lost with the next clone unless you fork the repository. The template keeps its own versions of three files of the Monitor in `M2M/rom/monitor/` for this reason, and `M2M/vhdl/QNICE/` does the same for the VHDL.
 
 ## How to test a change
@@ -644,7 +652,7 @@ Everything here runs without a MEGA65. The suites of the firmware take from less
 | any `.asm` file | `( cd CORE/m2m-rom && ./make_rom.sh )`, then `python3 run_tests.py make-rom bank-depth firmware-carry` | it assembles and fits, the calls do not nest too deep, no carry is lost |
 | a text, or where it is used | `python3 run_tests.py strrom` | every text has arrived in the string ROM, and every handle reaches a routine that understands it |
 | `strrom.asm`, `M2M/tools/asm_strrom.sh` | `python3 run_tests.py strrom strrom-tool strrom-sim` | also what the script makes of good and of broken texts, and whether the real CPU prints texts from every window of the string ROM (`strrom-sim`, needs GHDL) |
-| a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 M2M/rom/tests/stack_room_test.py`, which reads the listing | the layout of the RAM, both stacks |
+| a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 run_tests.py stack-room` | the layout of the RAM, also for a firmware that runs in RAM, and the room in both stacks for names of 255 characters |
 | the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-heap` | the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
 | `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop sim-boot` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop. `sim-boot` starts the complete Shell with the `config.vhd` of your core |
 | `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io` | the SD card, the call of the core, the requests of several drives |
