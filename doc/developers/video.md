@@ -570,7 +570,7 @@ This is automatic, and it has one consequence for a new core. If the menu is sma
 
 ## Resets and the picture
 
-The scaler is always reset together with the memory that holds its frame buffer. Its write request must not survive the reset, because the memory would wait for the rest of a block that never comes, and then the menu hangs or the HDMI picture stays black. The template takes care of this, as long as `video_rst_o` of your core does nothing on its own: the scaler takes it as a reset too, and the memory does not. In the demo core it follows only the lock of the clock generator, and yours should do the same. [The scaler forgets its write burst](clocks-and-resets.md#the-scaler-forgets-its-write-burst) has the details.
+The scaler is always reset together with the memory that holds its frame buffer. Its write request must not survive the reset, because the memory would then get only the beginning of a block. The HDMI picture stays black, and on R3, where the HyperRAM waits for the rest, the menu can hang as well. The template takes care of this, as long as `video_rst_o` of your core does nothing on its own: the scaler takes it as a reset too, and the memory does not. In the demo core it follows only the lock of the clock generator, and yours should do the same. [The scaler forgets its write burst](clocks-and-resets.md#the-scaler-forgets-its-write-burst) has the details.
 
 A long press of the reset button also resets the clock generator of HDMI. `video_out_clock.vhd` first switches to a spare clock of 50 MHz, then programs the generator again, and switches back when the clock is stable. So the pixel clock never stops. The scaler could not recover from a stopped clock, and HDMI would stay black while VGA is fine. See [The HDMI clock never stops](clocks-and-resets.md#the-hdmi-clock-never-stops).
 
@@ -629,9 +629,9 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `analog-adjust` | position and edges of the VGA picture, alone and together with the sync reshaper | under a minute |
 | `osm` | the menu in all nine sizes, pixel by pixel, and on pictures that are smaller than the canvas | under a minute |
 | `menu-size` | the firmware stops if a menu window is larger than the screen or a menu is longer than its window. It uses menus of its own and does not look at yours | seconds |
-| `ascal_reset` | a reset in the middle of a write request of the scaler | under a minute |
+| `ascal_reset` | a reset in the middle of a write or read request of the scaler, with the HyperRAM | under a minute |
 | `video_out_clock` | the HDMI pixel clock during a long press of the button | about 35 seconds |
-| `sdram` | the scaler with its frame buffer in the SDRAM, and the wiring of all four boards | about a minute |
+| `sdram` | the scaler with its frame buffer in the SDRAM and a small picture, also after resets, and who gets which memory on all four boards | about a minute |
 | `framebuffer_budget` | the frame buffer of your picture fits in front of the memory of the core, and the assertions stop pictures that are too large | seconds |
 
 Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `polyphase`, a change of `video_fl_o` needs `interlace`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust` and `osm`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer.

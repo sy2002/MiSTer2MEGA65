@@ -381,7 +381,7 @@ A reset is dangerous where two parts talk to each other and only one of them is 
 | What belongs together | What happens without it | Where | Suite |
 | --- | --- | --- | --- |
 | HyperRAM and core | the HyperRAM waits for a burst that nobody finishes: dead menu, on R3 also no HDMI picture | `hr_rst` in `M2M/vhdl/clk_m2m.vhd` | none, check the line by reading |
-| scaler and its write burst | now and then after a short press the HDMI picture stays black or shows stripes, on R3 also a dead menu | `avl_write_i` and `i_wr` in `M2M/vhdl/av_pipeline/ascal.vhd` | `ascal_reset` |
+| scaler and its write burst | now and then after a short press the HDMI picture stays black or shows stripes, on R3 also a dead menu | `avl_write_i` and `i_wr` in `M2M/vhdl/av_pipeline/ascal.vhd` | `ascal_reset`, `sdram` |
 | a read of QNICE and its answer | the menu is dead after a press while the machine loads from a disk, or the machine gets a wrong word | the watchdog in `M2M/vhdl/qnice2hyperram.vhd` and its input `m_avm_rst_i` | `qnice2hyperram` |
 | the button and unsaved data | a saved game or a document is lost | `main_prevent_reset_o` of the core, `M2M/vhdl/reset_manager.vhd` | `reset-manager` |
 | HDMI clock and scaler | black or frozen HDMI picture after a long press, while VGA is fine | `mmcm_rst` in `M2M/vhdl/controllers/HDMI/video_out_clock.vhd` | `video_out_clock` |
@@ -404,7 +404,7 @@ A core with its own connection to the HyperRAM has an `avm_fifo` between its clo
 
 ### The scaler forgets its write burst
 
-The scaler (`M2M/vhdl/av_pipeline/ascal.vhd`) writes the picture of the core into the memory in bursts of 64 words, all the time. So a press of the button often comes in the middle of a burst. The scaler and the memory are reset together, but they do not leave the reset in the same clock: the memory is one clock earlier. If the scaler still showed its old write request in this one clock, the memory would take it for a new burst, get 8 words of it, and wait for the other 56 forever. So the reset of `ascal.vhd` clears the request (`avl_write_i<='0';`) and the write enable of the line buffer (`i_wr<='0';`).
+The scaler (`M2M/vhdl/av_pipeline/ascal.vhd`) writes the picture of the core into the memory in bursts of 64 words, all the time. So a press of the button often comes in the middle of a burst. The scaler and the memory are reset together, but they do not leave the reset in the same clock: the memory is one clock earlier. If the scaler still showed its old write request in this one clock, the memory would take it for a new burst and get only 8 words of it. The HyperRAM of R3 waits for the other 56 forever. The SDRAM of the other boards does not wait, but there the picture does not come back either. So the reset of `ascal.vhd` clears the request (`avl_write_i<='0';`) and the write enable of the line buffer (`i_wr<='0';`).
 
 Without these two lines the HDMI picture can stay black or show stripes after a short press. On R3 the scaler shares the HyperRAM with the core and QNICE, so there the menu can hang as well. It depends on the moment of the press: one core had it at every tenth press, another one at every second. Keep both lines when you replace `ascal.vhd` with a newer version from MiSTer.
 
@@ -557,7 +557,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `reset_manager.vhd` and its wires in `framework.vhd` | `reset-manager`, `input-path` | 10 s, 35 s | short and long presses, unsaved data, power-on; a press in front of the real `framework.vhd` |
 | `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu` | 1 s, 3 s | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches |
 | the reset lines in the board tops | `reset-tops`, `board-tops` | 1 s, 15 s | the firmware reaches only the soft reset on all four boards; all ports are connected |
-| `ascal.vhd`, the arbiter, the HyperRAM controller | `ascal_reset` | half a minute | 128 resets, one at each clock from the start of a write request on: memory, QNICE and picture survive |
+| `ascal.vhd`, the arbiter, the controllers of HyperRAM and SDRAM | `ascal_reset`, `sdram` | a minute each | the scaler with the HyperRAM: 128 resets, one at each clock from the start of a write request on, and 32 in read requests: memory, QNICE and picture survive. The scaler with the SDRAM: the picture comes back after each of 16 resets |
 | the reset lines in `clk_m2m.vhd` | none | | check by reading: `hr_rst` has to contain `core_rstn_i` |
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | a minute, 15 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, and no write in the queue is lost |
 | `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables` | half a minute, 3 s | the pixel clock never pauses; the numbers for each HDMI mode are right |

@@ -385,7 +385,7 @@ A read is a conversation with two halves. If one side is reset between them, it 
 
 ## The SDRAM
 
-The boards R4, R5 and R6 have an SDRAM chip of 64 MB. The HDMI scaler uses it alone, for its frame buffer: the first 2 MB in the demo core. The controller is `M2M/vhdl/controllers/SDRAM/sdram.vhd`, it runs on `hr_clk` like the HyperRAM, and `sdram_gen` in `M2M/vhdl/framework.vhd` decides from the name of the board which memory the scaler gets.
+The boards R4, R5 and R6 have an SDRAM chip of 64 MB. The HDMI scaler uses it alone, for its frame buffer: the first 2 MB in the demo core. The controller is `M2M/vhdl/controllers/SDRAM/sdram.vhd`, it runs on `hr_clk` like the HyperRAM, and `sdram_gen` in `M2M/vhdl/framework.vhd` decides from the name of the board which memory the scaler gets. A rule in `M2M/MEGA65-R4.xdc` to `M2M/MEGA65-R6.xdc` places the controller next to the pins of the chip, and it finds the controller by its name `i_framework/sdram_gen.sdram_inst`. Keep the two names, because no timing constraint watches these pins. A [sign-off gate](timing-closure.md#the-sign-off-gates) reports a design in which this name does not exist.
 
 What your core gains is time. On these boards it shares the HyperRAM only with QNICE, and nothing that it does with the HyperRAM can disturb the HDMI picture. The port `hr_core_*` and the map are the same on all boards, so there is nothing to change in the core. It gains space only if you give up R3: then the first 4 MB of the HyperRAM are free as well.
 
@@ -396,6 +396,9 @@ R3 and R3A have no SDRAM. A core that needs the shorter waiting times of the new
 - The words of a write burst have to come without a gap.
 - A burst must stay inside a page of 1,024 words. At the end of the page the chip starts again at the beginning of the same page.
 - A read has at most 252 words, a longer one gets no data. A write has at most 255 words.
+- A reset lasts at least 256 clocks. The reset button gives 50 ms.
+
+The controller does not check these rules. [The README of its benches](../../M2M/vhdl/tests/sdram/README.md) explains them and says what is known about the times at the pins.
 
 ## How the firmware loads a file into memory
 
