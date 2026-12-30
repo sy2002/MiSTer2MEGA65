@@ -1,6 +1,6 @@
 # Porting a MiSTer core: the walkthrough
 
-This chapter is for you if the decisions of [Starting a new core](../starting-a-core.md) are taken and the work on the files begins. That guide says what to decide, in which order to reach the milestones, and what proves each one. This chapter explains how each piece of the work is done: what a MiSTer core consists of, what takes the place of each part of it on the MEGA65, and then the phases of a port one after the other, each with its files, its order, the check that ends it, and the mistakes that real ports made there.
+This chapter is for you if the decisions of [Starting a new core](../starting-a-core.md) are taken and the work on the files begins. That guide says what to decide, in which order to reach the milestones, and what proves each one. This chapter explains how each piece of the work is done: what a MiSTer core consists of, what takes the place of each part of it on the MEGA65, and then the phases of a port one after the other, each with its files, its order, the check that ends it, and, where a real port made one, the mistakes.
 
 The examples come from three finished ports: the C64 core, the Amiga core (an Amiga 500) and the Game Boy core. Paths that begin with `C64MEGA65:`, `AExp:` or `gbc4mega65:` are in the repositories of these cores ([C64MEGA65](https://github.com/MJoergen/C64MEGA65), [AExp](https://github.com/sy2002/AExp), [gbc4mega65](https://github.com/sy2002/gbc4mega65)). Read them at the commits that [Recipes](recipes.md#how-to-use-a-recipe) names, because the default branch of the C64 core is older and does not have all of the examples. All other paths are in your copy of the template.
 
@@ -177,7 +177,7 @@ This table has one row for each service of the MiSTer. Go through the instance o
 | `pll`, `pll_cfg` | the clock generator of Xilinx, called MMCM | `CORE/vhdl/clk.vhd` |
 | `sys_top.sdc`, `<core>.sdc` | `M2M/common.xdc` and `M2M/MEGA65-R3.xdc` to `MEGA65-R6.xdc` | `CORE/CORE.xdc` |
 | `SDRAM_*`, `DDRAM_*` | block RAM, which is inside the FPGA, and HyperRAM, a chip of 8 MB next to it | instances in `mega65.vhd`, a map in `globals.vhd` |
-| `RTC` | `main_rtc_i` in the same format | one wire |
+| `RTC` | `main_rtc_i` in the same format | one wire, and for some machines a routine in the firmware, see [Date and time](#date-and-time) |
 | `RESET`, the command `R0` | the reset button, and a bit of the firmware | the reset logic in `main.vhd` |
 | `OSD_STATUS` (the menu is open) | `main_pause_core_i`, if `OPTM_PAUSE` in `config.vhd` is true | the input `pause_i` of `main.vhd` |
 | `LED_USER` | the drive LED, with a color | `main_drive_led_o`, `main_drive_led_col_o` in `mega65.vhd` |
@@ -194,7 +194,7 @@ A setting of MiSTer is a field of bits. `P2OEF,System ROM,Loadable C64,Standard 
               "01";   -- Use standard ROM as default
 ```
 
-The constants `C_MENU_*` are the numbers of the lines, counted from 0 and with all headlines and empty lines. The last branch is not only the default. When the user moves from one line of a group to another, there is a moment in which no bit of the group is set, and the machine has to get a sensible value then as well.
+The constants `C_MENU_*` are the numbers of the lines, counted from 0 and with all headlines and empty lines. The last branch is not only the default. When the user moves from one line of a group to another, there is [a moment](menu.md#the-moment-without-a-bit) in which no bit or two bits of the group are set, and the machine has to get a sensible value then as well.
 
 The bits exist twice. Use `main_osm_control_i` for everything that goes into the machine, and `qnice_osm_control_i` for the outputs of `mega65.vhd` whose names begin with `qnice_`. Each belongs to the clock that its name says.
 
@@ -241,7 +241,7 @@ On MiSTer, `emu` hands its picture to `video_mixer`, which doubles the lines, an
 | `CROP_SIZE` of `video_freak` | `HDMI_ZOOM_WINDOWS` in `globals.vhd` |
 | the resolution in `MiSTer.ini` | `qnice_video_mode_o`, chosen in the menu. The table `C_VIDEO_MODES` in `M2M/vhdl/av_pipeline/video_modes_pkg.vhd` has all modes |
 | the filters of the scaler | eight HDMI filters, chosen in the menu, see [The filters](video.md#the-filters) |
-| Scandoubler Fx, `VGA_SL` (scanlines) | a filter for HDMI. On VGA a plain line doubler shows each line twice without an effect. Hq2x is an option of the core, see [The scandoubler](video.md#the-scandoubler) |
+| Scandoubler Fx, `VGA_SL` (scanlines) | a filter for HDMI. On VGA a plain line doubler shows each line twice without an effect. `VGA_LINEDOUBLER` in `globals.vhd` at `false` selects MiSTer's Hq2x, whose smoothing filter is switched off until the core changes one more line, see [The scandoubler](video.md#the-scandoubler) |
 
 Three differences touch your code. The template wants the two blanking signals separately and not `VGA_DE`. It wants the pixel rate as a clock enable, and a second enable for the menu on VGA; [Phase 4](#phase-4-wire-mainvhd) explains both. And it expects that the picture and the machine use the same clock, or that you bring the picture onto its own clock yourself, as the Game Boy core does. [Video](video.md) explains what happens to the picture afterwards.
 
@@ -259,7 +259,7 @@ The PLL is a part of Intel's FPGA and cannot be taken over. Its counterpart in t
 
 ### Date and time
 
-`main_rtc_i` has the 65 bits of MiSTer's `RTC` in the same format, already on the clock of the machine. One wire is enough. The number of seconds since 1970, MiSTer's `TIMESTAMP`, does not exist. [Recipes](recipes.md) has the traps of the clock chip.
+`main_rtc_i` has the 65 bits of MiSTer's `RTC` in the same format, already on the clock of the machine. One wire is enough for a machine whose clock runs on by itself after it was set, like the clock chip PCF8583 that the C64 core simulates. The clock of the Amiga core counts only the seconds and waits for the signal that a new time has come. The template gives this signal once, at the start, so this core also needs a routine in its firmware. [Recipes](recipes.md#the-real-time-clock) shows how to find out which kind yours is, and has the routine and the traps of the clock chip. The number of seconds since 1970, MiSTer's `TIMESTAMP`, does not exist.
 
 ### What has no replacement
 
@@ -277,9 +277,9 @@ Look for these before you promise a feature to anybody:
 | Phase | Main files | The check that ends it | Milestone of the guide |
 | --- | --- | --- | --- |
 | [1. Bring in the MiSTer core](#phase-1-bring-in-the-mister-core-and-choose-its-files) | the folder of the core below `CORE/` | the list of files is written down, with a reason for each part that is left out | 2, files and projects |
-| [2. Make the sources clean](#phase-2-make-the-sources-clean-for-vivado) | the files of the machine | Icarus Verilog and GHDL or nvc find nothing in your files that they do not find in the original ones | 3, the machine is connected |
+| [2. Make the sources clean](#phase-2-make-the-sources-clean-for-vivado) | the files of the machine | three free simulators, Icarus Verilog for Verilog and GHDL or nvc for VHDL, find nothing in your files that they do not find in the original ones | 3, the machine is connected |
 | [3. The clock](#phase-3-the-clock) | `clk.vhd`, `globals.vhd`, `CORE.xdc` | the suites `core-vhdl` and `build-tcl` | 3, the machine is connected |
-| [4. Wire `main.vhd`](#phase-4-wire-mainvhd) | `main.vhd`, `keyboard.vhd` | `core-vhdl`, and a review against your table of the ports | 3, the machine is connected |
+| [4. Wire `main.vhd`](#phase-4-wire-mainvhd) | `main.vhd`, `keyboard.vhd`, for the picture also `globals.vhd` and `mega65.vhd` | `core-vhdl`, and a review against your table of the ports | 3, the machine is connected |
 | [5. The memories](#phase-5-the-memories) | `mega65.vhd`, `globals.vhd` | `core-vhdl`, and the sum of the block RAM | 3, the machine is connected |
 | [6. Replace the services](#phase-6-replace-the-services-one-by-one) | `mega65.vhd`, `globals.vhd`, `config.vhd`, `m2m-rom.asm` | the gate after each service | 3, later 7 to 11, from the keyboard to saving |
 | [7. The four Vivado projects](#phase-7-the-four-vivado-projects) | `CORE-R3.xpr` to `CORE-R6.xpr` | the suites `vivado-projects`, `project-vhdl` and `project-verilog` | 2, files and projects |
@@ -383,7 +383,7 @@ python3 run_tests.py core-vhdl build-tcl
 
 `build-tcl` calculates the frequency from `clk.vhd` and compares it with `CORE_CLK_SPEED`. If they do not fit, look for the line `GATE R3: main_clk has a period of ...` in its output, because the first line of the failure does not name the reason. The suite finds only a difference of more than 0.1 percent, and a clock that is 0.09 percent wrong already loses more than a minute per day. So calculate the number yourself, down to the Hertz: 100 MHz times the multiplier, divided by both dividers. Whether the generator can make this frequency is for Vivado to say.
 
-If your MiSTer core counts time somewhere, for example in a real-time clock or a serial port, search its files for the frequency of MiSTer as a number. The machine of the C64 core had `31527954` in the lines that make the time of day for its two CIAs, the chips of the C64 with the timers and a clock. Replace such a number by an input that gets `clk_main_speed_i`.
+If your MiSTer core counts time somewhere, for example in a real-time clock or a serial port, search its files for the frequency of MiSTer as a number. The machine of the C64 core had `31527954` in the lines that make the time of day for its two CIAs, the chips of the C64 with the timers and a clock. Replace such a number with an input that gets `clk_main_speed_i`.
 
 ## Phase 4: wire `main.vhd`
 
@@ -444,11 +444,11 @@ Everything that you leave out has inputs that somebody has to drive. This is how
          serial_data_out         => open,                   -- output
 ```
 
-The right constant is not always 0. It is the level that the signal has when nothing happens. A low active input at 0 is not switched off, it is pressed forever: the unused joystick ports of the Amiga get `x"FFFF"`, and the lines of its serial port are 1. If you leave out a whole part of the machine, look also at its outputs. In a machine whose parts share a data bus through an OR, the missing part has to deliver 0.
+The right constant is not always 0. It is the level that the signal has when nothing happens. A low active input at 0 is not switched off, it is pressed forever: the unused joystick ports of the Amiga get `16'hFFFF` in its wrapper `minimig_m65.v`, and the inputs of its serial port are 1. If you leave out a whole part of the machine, look also at its outputs. In a machine whose parts share a data bus through an OR, the missing part has to deliver 0.
 
 ### The reset
 
-`main.vhd` gets two resets. `reset_soft_i` is 1 after the start until the Shell is ready, and while the reset button is pressed. Ready means: the settings and the ROMs are loaded, the user has left the welcome screen, and the function `PREP_START` of the core has run. (With `RESET_KEEP` in `config.vhd` at `false` the machine starts earlier, as soon as the settings and the ROMs are loaded, and runs behind the welcome screen.) `reset_hard_i` is 1 after the start until the clocks are stable, and when the button is held for 1.5 seconds. Make one reset for the machine out of them, in one place, and use only this one everywhere else. For a first version it is `reset_soft_i or reset_hard_i`, as in the demo core.
+`main.vhd` gets two resets. `reset_soft_i` is 1 after the start until the Shell is ready, and while the reset button is pressed. Ready means: the settings and the ROMs are loaded, the user has left the welcome screen, a page of text that waits for Space, and the function `PREP_START` of the core has run. (With `RESET_KEEP` in `config.vhd` at `false` the machine starts earlier, as soon as the settings and the ROMs are loaded, and runs behind the welcome screen.) `reset_hard_i` is 1 after the start until the clocks are stable, and when the button is held for 1.5 seconds. Make one reset for the machine out of them, in one place, and use only this one everywhere else. For a first version it is `reset_soft_i or reset_hard_i`, as in the demo core.
 
 Compare the length with `emu`. The C64 of MiSTer holds its reset for 100,000 clocks, 3 milliseconds. A press of the button is 50 milliseconds or longer here, so this is no problem, but a reset that your own logic makes can be too short. As soon as the machine writes to disks, a reset must also wait for unsaved data. [Clocks and resets](clocks-and-resets.md) has both subjects, and in "From power-on to the first picture" every step of the start.
 
@@ -461,6 +461,11 @@ The template takes eight signals from `main.vhd`: three colors of 8 bits, two sy
 - All four timing signals are high active. `video_hs_o` is 1 during the sync pulse, `video_hblank_o` is 1 outside the visible part of a line. Many old machines make low active syncs, and MiSTer turns them around somewhere on the way. The Amiga core does it in `main.vhd`: `video_hs_o <= not vid_hsync_n;`. With the wrong polarity of a sync signal the picture on VGA is shifted or rolls, while HDMI looks right, because the scaler finds the picture by the blanking. The report on the serial console shows the mistake: it measures an inverted pulse as one of nearly 4,096 ([Debugging](debugging.md#the-report-about-the-picture)).
 - A blank covers its sync. It begins before the sync pulse or together with it and does not end before it. The scaler takes the area between the blanks as the picture, so a blank that is too short shows garbage at the edge, and one that is too long cuts the picture off.
 - There are blanks at all. A machine that only makes syncs needs a small generator that counts pixels and lines. The C64 core uses the one of its MiSTer core, and [Recipes](recipes.md) explains how to write your own.
+
+Two settings of the picture are outside of `main.vhd`, and the template has the values of its demo core there:
+
+- `VGA_DX` and `VGA_DY` in `globals.vhd` are the size of the visible picture as a VGA monitor gets it, so after the doubling of the lines. The template has 720 x 576. The C64 shows 270 lines, so its core has 720 x 540. Decision 7 of the guided start ([Round 1](../starting-a-core.md#round-1-before-the-first-line-of-code)) says how to find both numbers for your machine.
+- `qnice_scandoubler_o` in `mega65.vhd` switches the doubling of the lines on. A machine that sends about 15,000 lines per second, as a television wants them, needs the constant `'1'` there. The demo core sends 31,000 by itself, so the template has `'0'`. If you leave it, most VGA monitors show nothing from a 15 kHz machine, while HDMI is right.
 
 ### The two clock enables
 
@@ -502,7 +507,7 @@ These three can wait until the first picture is there, but their ports need a dr
 
 ## Phase 5: the memories
 
-The decision where each memory lives is taken in the guided start, and [Memory](memory.md) explains block RAM, the HyperRAM and what they cost. For a rough check: a core has about 300 blocks of 4 KB. This phase puts the memories into the design.
+The decision where each memory lives is taken in the guided start, and [Memory](memory.md) explains block RAM, the HyperRAM and what they cost. For a rough check: a core has about 300 blocks of 4 KB. Add up the blocks of all your memories, one for each 4 KB and at least one for each memory, and write the sum below the table "Memories" of the port record. You need it after the first build. This phase puts the memories into the design.
 
 **Where the instance goes.** A memory that only the machine uses stays inside the machine, or in `main.vhd`. A memory that the Shell fills, for example a ROM from the SD card, and everything in the HyperRAM goes into `mega65.vhd`, because two clocks meet there. The machine reaches it through ports that you add to `main.vhd`: address, data in both directions, and the write enable.
 
@@ -524,7 +529,7 @@ When your core gets its first RAM, `files.txt` needs two more lines, `M2M/vhdl/t
 
 - The Amiga core gave QNICE a port to all memories of the machine, because it seemed useful for debugging. The address had to reach 256 blocks all over the FPGA in 10 ns, and missed by 0.76 ns. Only the memory that the Shell fills has the port.
 - The Game Boy core let QNICE read back its cartridge of 1 MB. Nobody needs that, and the way back missed its time by 2.6 ns. Reading returns a constant.
-- Vivado built the boot ROM of the Game Boy, 4 KB, from logic instead of a block RAM. Such a memory reads without a clock, and a path led from the clock of QNICE straight into the processor. It missed its time by 9.7 ns. One line in `gbc4mega65: CORE/CORE.xdc` with `RAM_STYLE BLOCK` cured it.
+- Vivado built the boot ROM of the Game Boy, 4 KB, from logic instead of a block RAM. Such a memory reads without a clock, and a path led from the clock of QNICE straight into the processor. It missed its time by 9.7 ns. One line in `gbc4mega65: CORE/CORE.xdc` with `RAM_STYLE BLOCK` cured it. In your core, give such a RAM the generic `RAM_STYLE_SELECT => "block"` of `dualport_2clk_ram`. It does the same, and it still works when somebody renames the instance.
 
 ## Phase 6: replace the services one by one
 
@@ -534,7 +539,7 @@ Then take the services in this order. Each one is small, and each has a first pr
 
 | | Service | What you do | The first proof |
 | --- | --- | --- | --- |
-| 1 | The ROM that the machine needs | an entry in `C_CRTROMS_AUTO`, a device number, the RAM, three lines in `core_specific_devices` | with the file, the machine starts. Without it, the Shell shows the name of the missing file |
+| 1 | The ROM that the machine needs | an entry in `C_CRTROMS_AUTO`, a device number, the RAM, and a few lines in `core_specific_devices`, the process in `mega65.vhd` that connects your memories with QNICE | with the file, the machine starts. Without it, the Shell shows the name of the missing file |
 | 2 | Settings | each bit of `status` gets a constant: the value that you wrote down in the walk | the machine starts |
 | 3 | Keyboard and joystick | `keyboard.vhd` | a diagnostic program of the machine, or its first screen, reacts |
 | 4 | The menu | one constant after the other becomes a group of lines. The settings of the picture and of the sound belong here, too: HDMI modes and filters, the VGA modes, flicker-free, the volume and the stereo mix | each setting has the effect that it has on MiSTer |
@@ -556,7 +561,7 @@ Some machines do not take their settings from `status`. The Amiga of MiSTer expe
 It is tempting to remove the receiver and to set its registers to constants. Do not do it. You would change a file of the MiSTer core in many places, and do it again with each new version. **Leave the receiver as it is, and write a small state machine that sends the same commands.** In the Amiga core this is `AExp: CORE/vhdl/amiga_config.vhd`, 370 lines, most of them comments:
 
 1. Learn the protocol from the receiver (`rtl/userio.v`), because it decides what is needed. The program on the Linux side shows the order of the commands and the values: `minimig_config.cpp` in the repository `Main_MiSTer`.
-2. Find out when the receiver takes over the values. The Amiga copies its configuration only while the processor is stopped. So the commands have to be sent after each reset, and the start of the processor is the last one.
+2. Find out when the receiver takes over the values. The Amiga copies its configuration only while its chipset is in reset, and stopping the processor is not enough for that. So the first command holds this reset, the settings follow, and the last command releases the reset and starts the processor. The whole sequence runs again after each reset of the core.
 3. Send constants first, and replace some of them with menu bits when the machine runs.
 4. Respect the handshake of the receiver, also if it never makes you wait today.
 
@@ -635,7 +640,7 @@ python3 run_tests.py project-vhdl project-verilog
 
 `project-vhdl` puts the complete design of each board together with nvc, and `project-verilog` reads the Verilog files with Icarus Verilog. Both take a few seconds. A MiSTer core often has files that Vivado accepts and a simulator does not, for example SystemVerilog that Icarus does not know, or VHDL-93. Write each of them into `CORE/tests/projects/unchecked.txt`, with the tool and the reason. The suites are part of the gate, so the gate fails until the list is complete.
 
-A few files belong to some of the boards only: the board top `M2M/vhdl/top_mega65-r3.vhd` and its sisters, the pin constraints, and the files for sound. They are listed in `CORE/tests/projects/boards.txt`. Everything else is the same in all four.
+A few files belong to some of the boards only: the board top `M2M/vhdl/top_mega65-r3.vhd` and its sisters, the pin constraints, the files for sound, the one for the MAX10, a helper chip on R3, and the controller of the SDRAM on R4 to R6 with its FIFO. They are listed in `CORE/tests/projects/boards.txt`. Everything else is the same in all four.
 
 When you open a project in Vivado, it writes into the file, also when you change nothing. Look at `git diff` before you commit a project, and take over only what you wanted.
 
@@ -651,7 +656,7 @@ python3 run_tests.py gate
 cd CORE && ./build_all.sh --no-reroll R3
 ```
 
-Without `--no-reroll` the script tries up to 15 other arrangements of a design that misses its timing by a little. This *re-roll* is for a design that is right and only unlucky, and the first build of a port is not there yet.
+Without `--no-reroll` the script tries up to 16 other arrangements of a design that misses its timing by a little. This *re-roll* is for a design that is right and only unlucky, and the first build of a port is not there yet.
 
 [Building](building.md) explains the script, the `RESULT` line, and how to do this when Vivado runs on another machine. In the first build of a port something else is new: errors that only Vivado finds. If the build ends with `FAILED`, look at the first error in `build_R3.log`, repair it, and start again. The errors after the first one are often only its consequences. The Vivado IDE has a quicker round for this: "Open Elaborated Design" reads all sources and connects the design in minutes, without building it.
 
@@ -674,13 +679,13 @@ How full the FPGA is stands in the report of the run:
 grep -E "Slice LUTs|Block RAM Tile" CORE-R3.runs/impl_1/mega65_r3_utilization_placed.rpt
 ```
 
-Compare the number of blocks with the sum that you calculated in Phase 5. The memory of the Amiga is 320 blocks, and the report showed exactly 320 for it. A larger number means that Vivado has built a memory in another way than you thought.
+Compare the number of blocks with the sum that you calculated in Phase 5. The report counts the whole design, so its number also contains the blocks of the template, at most about 60. The memory of the Amiga is 320 blocks, and the report showed exactly 320 for it. A larger number means that Vivado has built a memory in another way than you thought.
 
 There are hundreds of other warnings, most of them about the style of old Verilog files and about the parts that you left out. Look at each kind once, write into the port record (`PORT.md`) why it is harmless, and look again when their number changes.
 
 A memory can also disappear without a message that contains the word RAM. The Amiga core has a buffer of 512 bytes, which was read at an address that a function calculated. Vivado did not recognize a memory in it (`Synth 8-7186`) and used 4,096 flip-flops, the single-bit memories of the FPGA. It worked, and filled the FPGA for nothing.
 
-**Do not wait for the timing.** If the result is `TIMING-FAILED` and the log is clean, load the bitstream. The first picture of the Amiga core came from a build that was 6.7 ns too slow, and it proved the processor, the ROM, the memory and the whole way of the picture on the first day.
+**Do not wait for the timing.** If the result is `TIMING-FAILED` and the log is clean, load the bitstream. In this case the script has not looked for the faults that end in `SIGNOFF-FAILED`, because it stops before that. So let `build-tcl` pass first: without Vivado it looks for the same names and compares the clock. The first picture of the Amiga core came from a build that was 6.7 ns too slow, and it proved the processor, the ROM, the memory and the whole way of the picture on the first day.
 
 ## Phase 9: timing
 
@@ -723,14 +728,14 @@ From here on every service of Phase 6 and every part of the machine that you lef
 
 Step 6 of [Starting a new core](../starting-a-core.md), "make the repository your own", lists what a core replaces before it goes to other people, and [Building](building.md) shows how `make_release.py` packs it. Four things belong to the port itself:
 
-- All four boards. The projects have listed the same files since Phase 7, so this is a build of the other three, and a person with a machine for each. R3 differs most from the others: its HDMI scaler shares the HyperRAM with your core, it has another sound chip, and the core cannot drive the joystick lines.
+- All four boards. The projects have listed the same files since Phase 7, so this is a build of the other three, and a person with a machine for each. R3 differs most from the others: its HDMI scaler shares the HyperRAM with your core, the FPGA makes the analog sound itself where the other boards have a chip for it, and the core cannot drive the joystick lines.
 - The settings file. Its length has to fit the menu exactly. A file of another length is ignored: the settings of the user are not saved, and only the serial log says so (`Corrupt config file`). Make it with `M2M/tools/make_config.sh` for each version that has another menu, and put the version into its name (`CFG_FILE` in `config.vhd`). The core does not create the file. So tell your users where to put it.
 - One test as a user. Load the `.cor` file from the menu of the MEGA65 at least once, with an SD card that you have filled from the release and not from your own folder.
 - The way back to MiSTer. Its core will get repairs after your fork. Write down on which version your port is based. To take over a later one, bring it into the untouched branch of the fork, merge it into `develop`, and use your comments at the changed lines to solve the conflicts. If you want only one repair, take that commit alone. The Amiga core did this with four repairs of the chipset. Afterwards the port goes through the phases 2 and 8 to 10 again: the free tools, a build, the log, the timing, a test on the machine.
 
 ## Things that break easily
 
-The mistakes of a single phase are in that phase, under "What went wrong here". Three come back in every phase:
+The mistakes of a single phase are in that phase, where a real port made one. Three come back in every phase:
 
 - Never guess the level of an unused input. Look it up in `emu`, because a low active input at 0 is pressed forever.
 - Move a menu line and its constants `C_MENU_*` in one commit. A line is a bit, and the machine obeys the bit.
@@ -744,12 +749,12 @@ Nothing here needs Vivado. `python3 run_tests.py <name>` runs one suite in the r
 | --- | --- | --- | --- |
 | 2 | none before the files are in the projects: Icarus Verilog for the Verilog files of the machine, GHDL or nvc for the VHDL files | syntax, missing modules, names that are used before they are declared | what only Vivado rejects or builds in another way |
 | 3 | `core-vhdl`, `build-tcl` | a clock that differs from `CORE_CLK_SPEED` by more than 0.1 percent, a constraint with a wrong name | whether the MMCM can make the frequency |
-| 4, 5 | `core-vhdl` | wrong names, types and widths, a VHDL file that is not in the list | wrong levels, and everything inside Verilog modules |
-| 6 | `core-vhdl`, `make-rom`, `qnice-devices` | a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, a firmware that does not fit | whether a menu line does the right thing |
+| 4, 5 | `core-vhdl`, `framebuffer_budget` | wrong names, types and widths, a VHDL file that is not in the list, a frame buffer of the HDMI scaler that reaches into the memory of the core on R3 | wrong levels, and everything inside Verilog modules |
+| 6 | `core-vhdl`, `config-menu`, `menu-heap`, `make-rom`, `bank-depth`, `shortcut-actions`, `qnice-devices` | a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, a menu that is too large for its memory, a firmware that does not fit, a key that does something else than the list `KEYS` says, drives and ROMs that the firmware does not see as `globals.vhd` has them | whether a menu line does the right thing |
 | 6, new ports of `mega65.vhd` | `board-tops` | a port that one of the four boards does not connect | two ports that are exchanged |
 | 7 | `vivado-projects`, `project-vhdl`, `project-verilog` | a file that is missing on one board or everywhere, an unknown file type, wrong names, types and widths in all files, ports that do not fit between VHDL and Verilog | what the design does, and the files in `unchecked.txt` |
 
-For a part of the machine that you wrote yourself, a keyboard translation or a small state machine, a simulation of an hour saves several builds. [Testing](testing.md) shows how to write one.
+For every other change, "You changed X, run Y" in [Testing](testing.md#you-changed-x-run-y) names the suites. For a part of the machine that you wrote yourself, a keyboard translation or a small state machine, a simulation of an hour saves several builds. [Testing](testing.md) shows how to write one.
 
 ## Where to read next
 
