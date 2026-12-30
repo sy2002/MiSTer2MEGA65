@@ -5,14 +5,14 @@ On the boards R4, R5 and R6 the HDMI scaler keeps its frame buffer in the SDRAM:
 ```
 ./run.py quick        a minute, part of the gate
 ./run.py wiring       seconds: only the board tops and framework.vhd
-./run.py full         twenty minutes: the picture of the demo core in five HDMI modes
+./run.py full         25 minutes: the picture of the demo core in seven HDMI modes, and one that is too fast
 ./run.py mutants      two minutes: broken versions of the sources, each of them has to fail
 ```
 
 ## What runs
 
 - **`tb_sdram.vhd`: the controller.** One master writes and reads random bursts in all banks and compares every word with a memory of its own. Then it presses reset, each time one clock later in a burst.
-- **`tb_sdram_scaler.vhd`: the scaler.** A picture goes through the real `ascal.vhd`, `avm_decrease.vhd` and `sdram.vhd` into the memory and back, and the bench checks each pixel at the HDMI side. The small picture also has to come back after a reset in the middle of a write. The big one has the size and the load of the demo core: a line that comes too late from the memory shows wrong pixels.
+- **`tb_sdram_scaler.vhd`: the scaler.** A picture goes through the real `ascal.vhd`, `avm_decrease.vhd` and `sdram.vhd` into the memory and back, and the bench checks each pixel at the HDMI side. The small picture also has to come back after a reset in the middle of a write. The big one has the size and the load of a real core: a line that comes too late from the memory shows wrong pixels.
 - **`wiring.vhd`: the boards.** The four real board tops and the real `framework.vhd`, with a bench in the place of the scaler, the core and QNICE. On R3 all three have to arrive in the HyperRAM. On the other boards the scaler has to arrive at the pins of the SDRAM, and the core and QNICE in the HyperRAM.
 
 `sdram_model.vhd` is the chip. It decodes the pins and checks the commands, their order and their times. Between two words its data lines are unknown, so a controller that samples at the wrong moment reads garbage. The model holds a few rows only, and a cell that nobody wrote returns a pattern made of its address.
@@ -27,27 +27,31 @@ On the boards R4, R5 and R6 the HDMI scaler keeps its frame buffer in the SDRAM:
 - **A reset lasts longer than a burst**, 256 clocks are enough. The reset button gives 50 ms.
 - **The way to the chip and back takes 2.5 to 9.6 ns:** output register, pin, board, chip, pin, and the setup time of the input register. The controller samples the data at a fixed clock and has no training. This only works while the registers are in the I/O cells (`IOB` in `sdram.vhd`) and the controller is close to its pins (`pblock_sdram`). Nobody has measured the way on a board.
 
-One time of the data sheet is missed by a little, the **refresh**: a running burst delays it. With the picture of the demo core it comes every 799 to 804 clocks and in a memory without any pause about every 820 clocks, instead of 781. A frame buffer does not notice: each row that holds a part of the picture is written and read again with every picture, and that refreshes it as well.
+One time of the data sheet is missed by a little, the **refresh**: a running burst delays it. With the pictures below it comes every 780 to 802 clocks and in a memory without any pause about every 820 clocks, instead of 781. A frame buffer does not notice: each row that holds a part of the picture is written and read again with every picture, and that refreshes it as well.
 
 The C64 core runs this controller on hardware, with one difference. There PRECHARGE closes the row one clock (10 ns) after the last word of a write. The data sheet wants 12 ns and 2 clocks (t_DPL, Rev. B1, pages 17 and 18), because the chip needs this time to store the word. So the controller here waits one clock longer: a write burst of the scaler takes 73 clocks instead of 72. The C64 core has no report of wrong pixels, but the chip does not promise to get along with less.
 
-## The picture of the demo core
+## The picture of the demo core, and the limit
 
-`run.py full` sends 720 x 576 pixels with 50 pictures per second through the scaler and counts the wrong pixels of a picture:
+`run.py full` sends pictures through the scaler and counts the wrong pixels of a picture. It has two sources:
 
-| HDMI mode | wrong pixels | load of the SDRAM |
-| --- | --- | --- |
-| 720p, 50 Hz | 0 | 73 percent |
-| 576p, 50 Hz | 0 | 73 percent |
-| 800 x 600, 60 Hz | 0 | 80 percent |
-| 720p, 60 Hz | about 7,900 of 691,200 | 80 percent |
-| 720p, 59.94 Hz | about 8,100 of 691,200 | 80 percent |
+- **The demo core:** 720 x 288 pixels, 15,625 lines per second. Most old machines are like this.
+- **A source with 31 kHz:** 720 x 576 pixels, 31,250 lines per second. It has twice as much to write.
 
-In 720p with 60 Hz the end of about every fifth line comes too late: up to 110 pixels at the right edge show what belongs four lines higher. An HDMI line lasts 2,222 clocks of the memory there. In this time the scaler has to read a line of the core, which is 17 bursts of 64 words with 76 clocks each, and up to 15 write bursts of 73 clocks fall into the same time. So a line takes up to 2,389 clocks, and the memory has no pause in them. In 720p with 59.94 Hz it is the same.
+| Source | HDMI mode | wrong pixels | load of the SDRAM |
+| --- | --- | --- | --- |
+| demo core | 720p, 50 Hz | 0 | 37 percent |
+| demo core | 720p, 59.94 and 60 Hz | 0 | 40 percent |
+| demo core | 576p, 50 Hz, for displays with 4:3 and with 5:4 | 0 | 37 percent |
+| demo core | 480p, 59.94 Hz | 0 | 40 percent |
+| demo core | 800 x 600, 60 Hz | 0 | 41 percent |
+| 31 kHz | 720p, 60 Hz | 7,875 of 691,200 | 80 percent |
 
-This is a limit of a memory with 100 MHz and not one of the SDRAM: with the frame buffer in the HyperRAM, and nobody else using it, there are about 10,000 wrong pixels. Opening and closing the row costs 12 clocks for each read and 9 for each write, and longer bursts would not help: a line is 9 bursts of 128 words, and the sum stays the same. The bench allows 10,000 wrong pixels, so that it notices when it gets worse.
+The demo core needs less than half of what the memory can do, in every mode of its menu.
 
-The demo core meets the limit because it sends 720 pixels per line and 31,250 lines per second. A core with 15,625 lines per second has half of the write bursts. By the same calculation it stays below the limit, also with 720 pixels per line.
+The source with 31 kHz shows the limit. In 720p with 60 Hz the end of about every fifth line comes too late: up to 110 pixels at the right edge show what belongs four lines higher. An HDMI line lasts 2,222 clocks of the memory there. In this time the scaler has to read a line of the core, which is 17 bursts of 64 words with 76 clocks each, and up to 15 write bursts of 73 clocks fall into the same time. So a line takes up to 2,389 clocks, and the memory has no pause in them. In 720p with 59.94 Hz it is the same. With 15 kHz there are half as many write bursts, and a line takes up to 1,900 clocks.
+
+This is a limit of a memory with 100 MHz and not one of the SDRAM: with the frame buffer in the HyperRAM, and nobody else using it, there are about 10,000 wrong pixels. Opening and closing the row costs 12 clocks for each read and 9 for each write, and longer bursts would not help: a line is 9 bursts of 128 words, and the sum stays the same. The bench allows 10,000 wrong pixels for this source, so that it notices when it gets worse. The demo core may not have a single one.
 
 ## What the benches cannot show
 

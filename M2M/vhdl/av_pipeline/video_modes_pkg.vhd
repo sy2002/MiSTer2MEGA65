@@ -39,34 +39,50 @@ package video_modes_pkg is
       V_POL       : std_logic;                     -- vertical sync pulse polarity (1 = positive, 0 = negative)
    end record video_modes_t;
 
+   --------------------------------------------------------
+   -- The raster of a machine
+   --------------------------------------------------------
+
+   -- The numbers of the picture that a core sends, in pixels and lines. Most cores do not need this,
+   -- because the video chip of their machine makes the raster. The demo core feeds them into a
+   -- generic video controller, and so can a core whose machine has no fixed raster.
+   type raster_t is record
+      H_PIXELS    : positive;                      -- visible pixels of a line
+      H_FP        : natural;                       -- front porch: pixels before the horizontal sync pulse
+      H_PULSE     : positive;                      -- width of the horizontal sync pulse
+      H_BP        : natural;                       -- back porch: pixels behind the horizontal sync pulse
+      V_PIXELS    : positive;                      -- visible lines
+      V_FP        : natural;                       -- front porch: lines before the vertical sync pulse
+      V_PULSE     : positive;                      -- width of the vertical sync pulse
+      V_BP        : natural;                       -- back porch: lines behind the vertical sync pulse
+   end record raster_t;
+
+   -- 720x288 in 864 x 313, progressive: the picture of a home computer or a console for PAL televisions.
+   -- With 13.5 MHz per pixel this makes 15,625 lines and 49.920 pictures per second. Half a frame of PAL
+   -- has 312.5 lines. A machine without interlace has to take 312 (50.080 Hz) or 313, so nearly every
+   -- one is a little off the 50.000 Hz of HDMI.
+   -- The numbers are those of CEA-861-D for 720(1440)x288p at 50 Hz (VIC 23), with 313 lines.
+   constant C_RASTER_PAL_288P : raster_t := (
+      H_PIXELS    => 720,
+      H_FP        => 12,
+      H_PULSE     => 63,
+      H_BP        => 69,
+      V_PIXELS    => 288,
+      V_FP        => 3,
+      V_PULSE     => 3,
+      V_BP        => 19
+   );
+
+   --------------------------------------------------------
+   -- The HDMI modes
+   --------------------------------------------------------
+
    -- In the following, the supported video modes
    -- are sorted according to the CEA-861-D document
 
    --------------------------------------------------------
    -- 50 Hz modes
    --------------------------------------------------------
-
-   -- PAL 720x576 @ 50 Hz
-   -- Taken from section 4.9 in the document CEA-861-D
-   constant C_PAL_720_576_50 : video_modes_t := (
-      CLK_KHZ     => 27000,      -- 27.000 MHz
-      CLK_SEL     => "0001",
-      CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
-      CTS_FRAC_D  => 1,
-      CEA_CTA_VIC => 17,         -- CEA/CTA VIC 17=PAL 720x576 @ 50 Hz
-      ASPECT      => "01",       -- aspect ratio: 01=4:3, 10=16:9: "01" for PAL
-      PIXEL_REP   => '0',        -- no pixel repetition
-      H_PIXELS    => 720,        -- horizontal display width in pixels
-      V_PIXELS    => 576,        -- vertical display width in rows
-      H_PULSE     => 64,         -- horizontal sync pulse width in pixels
-      H_BP        => 63,         -- horizontal back porch width in pixels
-      H_FP        => 17,         -- horizontal front porch width in pixels
-      V_PULSE     => 5,          -- vertical sync pulse width in rows
-      V_BP        => 39,         -- vertical back porch width in rows
-      V_FP        => 5,          -- vertical front porch width in rows
-      H_POL       => '0',        -- horizontal sync pulse polarity (1 = positive, 0 = negative)
-      V_POL       => '0'         -- vertical sync pulse polarity (1 = positive, 0 = negative)
-   );
 
    -- HDMI 576p @ 50 Hz (720x576)
    -- Taken from section 4.9 in the document CEA-861-D

@@ -13,9 +13,6 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 entity democore_audio is
-   generic (
-      G_CLOCK_FREQ_HZ : natural
-   );
    port (
       clk_i         : in  std_logic;
 

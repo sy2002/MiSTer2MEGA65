@@ -9,7 +9,7 @@
   },
   {
     "name": "sdram_full",
-    "about": "The scaler with the picture of the demo core in five HDMI modes, from and to the SDRAM",
+    "about": "The scaler with the picture of the demo core in seven HDMI modes, from and to the SDRAM",
     "groups": ["long"],
     "needs": ["nvc"],
     "run": "./run.py full",

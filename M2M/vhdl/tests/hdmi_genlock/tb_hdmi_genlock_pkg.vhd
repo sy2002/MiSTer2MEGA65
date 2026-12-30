@@ -5,9 +5,9 @@
 --
 -- Every entry is the timing record of a raw mode together with a core: core_n / core_d is the exact
 -- length of a frame of the core in pixel clocks. The first four are the raw modes of C_VIDEO_MODES with
--- the picture of the demo core (27 MHz, 864 x 625 or 858 x 525). The other two show what a core with
--- another frame rate meets: a PAL C64 with a timing record of its own, whose surplus is not a whole
--- number, and an Amiga with 313 lines of 64 us, whose surplus is large.
+-- a core that sends 576 or 480 lines in each picture (27 MHz, 864 x 625 or 858 x 525). The other two show
+-- what a core with another frame rate meets: a PAL C64 with a timing record of its own, whose surplus is
+-- not a whole number, and an Amiga with 313 lines of 64 us, whose surplus is large.
 --
 -- The simulated pixel clock period is a multiple of core_d femtoseconds, so a frame of the core is a
 -- whole number of femtoseconds and the ratio of the two clocks does not drift. The period is at most

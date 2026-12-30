@@ -18,9 +18,9 @@ M2M/vhdl/tests/stubs.
 
 Uses nvc ($NVC or nvc on the path), and GHDL ($GHDL or ghdl) if there is no nvc. With GHDL the
 check is weaker: it finds neither a wrong width in an assignment nor an assertion. GHDL looks at
-both only when the simulation starts, and the demo core stops there: democore_video.vhd calculates
-the position inside of the "lives" display for every pixel, and next to the display the value
-leaves its range. That is harmless in hardware. The last line is "RESULT: PASS" or "RESULT: FAIL ...".
+both only when the simulation starts, and the check does not start it: the code of a core may leave
+a range there, which is harmless in hardware but stops a simulator. The last line is "RESULT: PASS"
+or "RESULT: FAIL ...".
 
 MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 """

@@ -11,9 +11,10 @@
 --    G_MODE = 0       128 x 24 pixels, shown as they are. The bench presses reset G_RESETS times,
 --                     each time at another moment of a write request of the scaler, and the picture
 --                     has to come back.
---    G_MODE = 1 to 5  720 x 576 pixels with 50 pictures per second in one of the HDMI modes. This is
---                     the load of the demo core. A line that comes too late from the memory shows
---                     wrong pixels, and the bench counts them in G_PICTURES pictures.
+--    G_MODE = 1 to 7  a picture of 720 pixels per line in one of the HDMI modes. A line that comes too
+--                     late from the memory shows wrong pixels, and the bench counts them in G_PICTURES
+--                     pictures. G_31KHZ = false is the picture of the demo core: 288 lines with 15 kHz.
+--                     G_31KHZ = true is one of 576 lines, all of them 50 times per second.
 --
 -- It also checks that the scaler stays within the limits of sdram.vhd: a write burst has no gaps, no
 -- burst leaves its page of 1024 words, and no burst has more than 252 words.
@@ -29,7 +30,9 @@ use ieee.numeric_std.all;
 
 entity tb_sdram_scaler is
    generic (
-      G_MODE       : natural range 0 to 5 := 0;       -- 1 = 720p50, 2 = 720p60, 3 = 576p50, 4 = 800x600p60, 5 = 720p59.94
+      G_MODE       : natural range 0 to 7 := 0;       -- 1 = 720p50, 2 = 720p60, 3 = 576p50, 4 = 800x600p60, 5 = 720p59.94,
+                                                      -- 6 = 480p59.94, 7 = 576p50 for displays with 5:4
+      G_31KHZ      : boolean  := false;
       G_PICTURES   : positive := 3;
       G_RESETS     : natural  := 32;
       G_STEP       : positive := 5;                   -- clocks between the moments of the resets
@@ -46,14 +49,16 @@ architecture simulation of tb_sdram_scaler is
       v_pixels, v_fp, v_pulse, v_bp : natural;
       dx, dy                     : natural;
    end record mode_t;
-   type modes_t is array (0 to 5) of mode_t;
+   type modes_t is array (0 to 7) of mode_t;
    constant C_MODES : modes_t := (
       0 => (37000 ps,  160,   8,  16,  16,   30, 2, 3,  5,  128,  24),
       1 => (13468 ps, 1280, 440,  40, 220,  720, 5, 5, 20,  960, 720),
       2 => (13468 ps, 1280, 110,  40, 220,  720, 5, 5, 20,  960, 720),
       3 => (37037 ps,  720,  12,  64,  68,  576, 5, 5, 39,  720, 576),
       4 => (25000 ps,  800,  40, 128,  88,  600, 1, 4, 23,  800, 600),
-      5 => (13483 ps, 1280, 110,  40, 220,  720, 5, 5, 20,  960, 720));
+      5 => (13483 ps, 1280, 110,  40, 220,  720, 5, 5, 20,  960, 720),
+      6 => (37037 ps,  720,  16,  62,  60,  480, 9, 6, 30,  720, 480),
+      7 => (37037 ps,  720,  12,  64,  68,  576, 5, 5, 39,  720, 540));
    constant C_MODE         : mode_t := C_MODES(G_MODE);
 
    function pick(full, small : natural) return natural is
@@ -64,16 +69,25 @@ architecture simulation of tb_sdram_scaler is
       return full;
    end function pick;
 
+   function pick_source(fast, demo : natural) return natural is
+   begin
+      if G_31KHZ then
+         return fast;
+      end if;
+      return demo;
+   end function pick_source;
+
    constant C_HR_PERIOD    : time := 10 ns;           -- clock of the scaler's memory side and the SDRAM
-   constant C_VIDEO_PERIOD : time := 37037 ps;
+   constant C_VIDEO_PERIOD : time := 37037 ps;       -- two of them are a pixel of the demo core
    constant C_OUT_DELAY    : time := 4 ns;            -- the way to the chip and back, as in tb_sdram.vhd
    constant C_IN_DELAY     : time := 2 ns;
 
    -- The picture of the core
    constant C_DX           : natural := pick(720, 128);
-   constant C_DY           : natural := pick(576, 24);
+   constant C_DY           : natural := pick(pick_source(576, 288), 24);
    constant C_HTOTAL       : natural := pick(864, 160);
-   constant C_VTOTAL       : natural := pick(625, 32);
+   constant C_VTOTAL       : natural := pick(pick_source(625, 313), 32);
+   constant C_CE           : natural := pick(pick_source(1, 2), 1);       -- clocks per pixel
 
    -- The place of the window at the HDMI side
    constant C_OUT_HMIN     : natural := (C_MODE.h_pixels - C_MODE.dx) / 2;
@@ -88,6 +102,7 @@ architecture simulation of tb_sdram_scaler is
 
    signal video_r, video_g, video_b    : unsigned(7 downto 0) := (others => '0');
    signal video_hs, video_vs, video_de : std_logic := '0';
+   signal video_ce      : std_logic := '1';
    signal hdmi_r, hdmi_g, hdmi_b       : unsigned(7 downto 0);
    signal hdmi_vs, hdmi_de             : std_logic;
 
@@ -151,8 +166,13 @@ begin
    video_proc : process (video_clk)
       variable x : natural range 0 to C_HTOTAL-1 := 0;
       variable y : natural range 0 to C_VTOTAL-1 := C_DY;
+      variable c : natural range 0 to C_CE-1 := 0;
    begin
       if rising_edge(video_clk) then
+         c        := (c + 1) mod C_CE;
+         video_ce <= to_sl(c = 0);
+      end if;
+      if rising_edge(video_clk) and video_ce = '1' then
          if x < C_HTOTAL-1 then
             x := x + 1;
          else
@@ -200,7 +220,7 @@ begin
          i_vs              => video_vs,
          i_fl              => '0',                    -- a progressive picture
          i_de              => video_de,
-         i_ce              => '1',
+         i_ce              => video_ce,
          i_clk             => video_clk,
          o_r               => hdmi_r,
          o_g               => hdmi_g,

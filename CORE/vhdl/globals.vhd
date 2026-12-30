@@ -111,14 +111,17 @@ constant HDMI_VIEW            : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY;
 --            than the horizontal blanking of the first visible line.
 --    WIDTH   pixels that are left
 --    HEIGHT  lines that are left
--- @PORT-TODO: the numbers fit a C64 in PAL (320 x 200 pixels with 14 pixels of border at the sides and
--- 4 lines at the top and at the bottom). Replace them by the ones of your core.
+-- @PORT-TODO: Replace the numbers by the ones of your core.
+--
+-- The demo core has a picture of 720 x 288 pixels for a display of 4:3. A window of 720 x 216 fills a display
+-- of 16:9 without changing the shape of anything, because 288 * (4/3) / (16/9) = 216. The 72 lines that are
+-- cut off are all at the top, because the paddle is at the bottom.
 --
 -- qnice_zoom_window_o selects one of the two windows, for example for a machine that has one position of
 -- the picture in PAL and another one in NTSC. A core with one window writes the same numbers twice.
 constant HDMI_ZOOM_WINDOWS    : zoom_windows_t := (
-   0 => (LEFT => 19, TOP => 31, WIDTH => 348, HEIGHT => 208),
-   1 => (LEFT => 19, TOP => 31, WIDTH => 348, HEIGHT => 208));
+   0 => (LEFT => 0, TOP => 72, WIDTH => 720, HEIGHT => 216),
+   1 => (LEFT => 0, TOP => 72, WIDTH => 720, HEIGHT => 216));
 
 --    FONT_*  size of one OSM character on the canvas of VGA_DX x VGA_DY pixels.
 --    The font file holds letters of 8x8 pixels, the menu renderer draws them in

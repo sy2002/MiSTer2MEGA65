@@ -17,9 +17,9 @@ What you must not assume:
 - **There is no SDRAM for the core.** Neither the core nor QNICE has a path to it. `hr_core_*` is still the only memory port of `MEGA65_Core`, and it leads to the HyperRAM on every board.
 - **The region of the framework in the HyperRAM is only free on R4 to R6.** A core that also runs on R3 keeps its data above it there (`C_HMAP_M2M` in `CORE/vhdl/globals.vhd`). The simple way is the same memory map on all boards.
 - **The HyperRAM is not faster than before.** The core waits less, that is all. If your core only just works on R6, try it on R3 as well.
-- **The scaler is not faster either.** The SDRAM runs with the same 100 MHz. A core with 720 pixels per line and 31,000 lines per second, such as the demo core, asks for too much in 720p with 60 or 59.94 Hz, see below.
+- **The scaler is not faster either.** The SDRAM runs with the same 100 MHz. A core with 720 pixels per line and 31,000 lines per second asks for too much in 720p with 60 or 59.94 Hz, see below. With 15,625 lines per second, like the demo core, every HDMI mode is fine.
 
-The limit in numbers: in 720p with 60 Hz an HDMI line lasts 2,222 clocks of the memory. In this time the scaler reads a line of the core (17 bursts for 720 pixels, 76 clocks each) and writes the new picture (up to 15 bursts, 73 clocks each). Together that can be more than there is. In the simulation about every fifth line comes too late, and up to 110 pixels at its right edge show what belongs four lines higher: 7,875 of the 691,200 pixels of a picture. With the frame buffer in the HyperRAM there are 10,047, so this is nothing new, and R3 keeps it. In 720p with 50 Hz, 576p and 800 x 600 no pixel is wrong. A core with 15,625 lines per second, such as the C64 and the Amiga, writes half as much, and by the same calculation it stays below the limit. If your core sends 720 pixels per line at 31 kHz, do not offer 720p with 60 or 59.94 Hz, or accept the wrong pixels.
+The limit in numbers: in 720p with 60 Hz an HDMI line lasts 2,222 clocks of the memory. In this time the scaler reads a line of the core (17 bursts for 720 pixels, 76 clocks each) and writes the new picture (up to 15 bursts, 73 clocks each). Together that can be more than there is. In the simulation about every fifth line comes too late, and up to 110 pixels at its right edge show what belongs four lines higher: 7,875 of the 691,200 pixels of a picture. With the frame buffer in the HyperRAM there are 10,047, so this is nothing new, and R3 keeps it. In 720p with 50 Hz, 576p and 800 x 600 no pixel is wrong. A core with 15,625 lines per second, such as the C64, the Amiga and the demo core, writes half as much, and no pixel is wrong in any mode. If your core sends 720 pixels per line at 31 kHz, do not offer 720p with 60 or 59.94 Hz, or accept the wrong pixels.
 
 ## Who needs it
 
@@ -68,7 +68,7 @@ If you want to give the SDRAM to your core instead, read the rules in the header
 
 ## Test
 
-`M2M/vhdl/tests/sdram/run.py quick` (nvc, about a minute) runs the controller, the real scaler with a picture, and the real board tops against a model of the chip. `README.md` in this folder says what the model checks and what it cannot know. `run.py full` sends the picture of the demo core through the scaler in five HDMI modes.
+`M2M/vhdl/tests/sdram/run.py quick` (nvc, about a minute) runs the controller, the real scaler with a picture, and the real board tops against a model of the chip. `README.md` in this folder says what the model checks and what it cannot know. `run.py full` sends the picture of the demo core through the scaler in seven HDMI modes, and a picture with 31 kHz in 720p with 60 Hz.
 
 In the first build look for the SDRAM in the log: all its registers have to be in the I/O cells, because no timing constraint watches these pins.
 

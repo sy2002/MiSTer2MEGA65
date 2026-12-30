@@ -66,9 +66,10 @@ Examples:
 
 | Core | `LEFT` | `TOP` | `WIDTH` | `HEIGHT` |
 | --- | --- | --- | --- | --- |
-| C64, PAL (the default) | 19 | 31 | 348 | 208 |
+| C64, PAL | 19 | 31 | 348 | 208 |
 | C64, NTSC | 30 | 22 | 348 | 208 |
 | Game Boy Color, 160 x 144 in the middle of 256 x 224 | 48 | 41 | 160 | 144 |
+| Demo core of the template, the lower part of 720 x 288 in the shape of 16:9 | 0 | 72 | 720 | 216 |
 
 What HDMI makes of the window, the whole frame or a real picture shape, is the second value of `HDMI_VIEW`.
 

@@ -473,8 +473,10 @@ begin
 
          clk_main_speed_i     => CORE_CLK_SPEED,
 
-         -- Video output
-         -- This is PAL 720x576 @ 50 Hz (pixel clock 27 MHz), but synchronized to main_clk (54 MHz).
+         video_retro15khz_i   => '0',
+
+         -- Video output: 720 x 288 pixels, 49.92 pictures per second. The pixel clock is 13.5 MHz, but everything
+         -- is synchronous to main_clk (54 MHz), and video_ce_o marks the pixels.
          video_ce_o           => video_ce_o,
          video_ce_ovl_o       => video_ce_ovl_o,
          video_red_o          => video_red_o,
@@ -547,7 +549,7 @@ begin
    -- Use On-Screen-Menu selections to configure several audio and video settings
    -- Video and audio mode control
    qnice_dvi_o                <= '0';                                         -- 0=HDMI (with sound), 1=DVI (no sound)
-   qnice_scandoubler_o        <= '0';                                         -- no scandoubler
+   qnice_scandoubler_o        <= '1';                                         -- the core has 15 kHz, VGA monitors want 31 kHz
    qnice_audio_mute_o         <= '0';                                         -- audio is not muted
    qnice_audio_filter_o       <= qnice_osm_control_i(C_MENU_IMPROVE_AUDIO);   -- 0 = raw audio, 1 = use filters from globals.vhd
    qnice_zoom_crop_o          <= qnice_osm_control_i(C_MENU_HDMI_ZOOM);       -- 0 = no zoom/crop

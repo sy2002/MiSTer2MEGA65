@@ -3,7 +3,8 @@
 
     run.py quick             the controller, the scaler with a small picture, the wiring of all boards
     run.py wiring            only the wiring
-    run.py full              the scaler with the picture of the demo core in five HDMI modes
+    run.py full              the scaler with the picture of the demo core in seven HDMI modes, and
+                             with one that has twice as many lines per second
     run.py mutants           broken versions of the sources, and the benches have to find each of them
     run.py [...] --keep      keep the build folder
 
@@ -50,10 +51,14 @@ ASCAL_WRAP = [
      "            o_ihsizem<=(o_ihsize + o_off(0) + 4094) MOD 4096;")]
 
 
-# The HDMI modes of the run "full": number in tb_sdram_scaler.vhd, name, and how many wrong pixels a
-# picture may have. In 720p with 60 and 59.94 Hz the end of some lines comes too late, see README.md.
-FULL_MODES = [(1, "720p with 50 Hz", 0), (3, "576p with 50 Hz", 0), (4, "800 x 600 with 60 Hz", 0),
-              (2, "720p with 60 Hz", 10000), (5, "720p with 59.94 Hz", 10000)]
+# The run "full": the number of the HDMI mode in tb_sdram_scaler.vhd, its name, the source, and how many
+# wrong pixels a picture may have. The demo core has to get along without any. A source with 31 kHz is
+# too fast for 720p with 60 Hz, see README.md: there the end of some lines comes too late.
+DEMO, FAST = "720 x 288 pixels with 15 kHz", "720 x 576 pixels with 31 kHz"
+FULL_MODES = [(2, "720p with 60 Hz", DEMO, 0), (5, "720p with 59.94 Hz", DEMO, 0), (1, "720p with 50 Hz", DEMO, 0),
+              (3, "576p with 50 Hz", DEMO, 0), (7, "576p with 50 Hz for 5:4", DEMO, 0),
+              (6, "480p with 59.94 Hz", DEMO, 0), (4, "800 x 600 with 60 Hz", DEMO, 0),
+              (2, "720p with 60 Hz", FAST, 10000)]
 
 
 class Failed(Exception):
@@ -316,8 +321,9 @@ def full(folder):
     bench = Bench(os.path.join(folder, "scaler"))
     bench.add_controller()
     bench.add_scaler()
-    for mode, name, may_be_wrong in FULL_MODES:
-        problems += scaler(bench, "720 x 576 pixels in " + name, may_be_wrong, mode=mode, pictures=1, resets=0)
+    for mode, name, source, may_be_wrong in FULL_MODES:
+        problems += scaler(bench, source + " in " + name, may_be_wrong, mode=mode, pictures=1, resets=0,
+                           **{"31khz": source == FAST})
         sys.stdout.flush()
     return problems
 
