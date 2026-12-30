@@ -44,6 +44,10 @@ CORE = HERE.parent.parent
 ROOT = CORE.parent
 BOARDS = ["R3", "R4", "R5", "R6"]
 
+# A core with two clocks has the second one for flicker-free, so they are close together. Write
+# a larger number here if yours has two that are far apart, for example for PAL and NTSC.
+CLOCK_DISTANCE = 1                      # percent
+
 failures = []
 
 
@@ -215,6 +219,12 @@ def clock_problems(xdc, vhdl, top, speed):
     if abs(1e9 / periods[original] - speed) > 1:
         result.append("the original clock %s has %.0f Hz, but CORE_CLK_SPEED in globals.vhd says %d" % (
             "/".join(original), 1e9 / periods[original], speed))
+    if len(periods) == 2 and max(periods.values()) / min(periods.values()) > 1 + CLOCK_DISTANCE / 100:
+        result.append("CORE/vhdl/clk.vhd makes two clocks that do not belong together: %s. The second one is for"
+                      " flicker-free and may be at most %g percent away from the first one. Change both generators, or see"
+                      " CLOCK_DISTANCE in test_build_tcl.py" % (" and ".join(
+                          "%s with %s Hz" % ("/".join(clock), format(1e9 / period, ",.0f"))
+                          for clock, period in periods.items()), CLOCK_DISTANCE))
     return result
 
 
@@ -629,9 +639,18 @@ def core_clock_problem(box, made=None):
     made = made or main_clk_period()
     box.run("build_bitstream.tcl", "R6", scenario=f"set clocks(main_clk) {made:.3f}")
     gates = [gate for gate in box.gates if gate.startswith("main_clk")]
-    if not gates:
-        return None
     clock = f"CORE/vhdl/clk.vhd makes a main_clk of {1e9 / made:,.0f} Hz ({made:.3f} ns)"
+    if not gates:
+        # The gate accepts 0.1 percent, because Vivado rounds the period to picoseconds. But the
+        # core counts milliseconds and the time of day with CORE_CLK_SPEED, so it has to be exact.
+        # A core with several clocks is timed at the fastest one, which can be another one.
+        several = re.search(r'^set signoff_main_clk_period (?!"")', (box.core / "signoff_gates.tcl").read_text(), re.M)
+        speed = re.search(r"^ *constant +CORE_CLK_SPEED *: *natural *:= *([0-9_]+) *;",
+                          (box.core / "vhdl" / "globals.vhd").read_text(), re.M | re.I)
+        if several or not speed or abs(1e9 / made - int(speed.group(1).replace("_", ""))) < 1:
+            return None
+        return (f"{clock}, but CORE_CLK_SPEED in CORE/vhdl/globals.vhd says {speed.group(1)} Hz."
+                " It has to be the exact number")
     fastest = re.search(r"but signoff_main_clk_period says ([0-9.]+) ns", gates[0])
     if fastest:
         return (f"{clock}, but signoff_main_clk_period in CORE/signoff_gates.tcl says"
@@ -649,8 +668,13 @@ def case_core_clock_problem(name, box):
     period = r"^set signoff_main_clk_period .*"
     box.change("signoff_gates.tcl", period, 'set signoff_main_clk_period ""')
     box.change("vhdl/globals.vhd", speed, r"\g<1>32_000_000;")
+    off = ("CORE/vhdl/clk.vhd makes a main_clk of %s Hz (%.3f ns), but CORE_CLK_SPEED in CORE/vhdl/globals.vhd says"
+           " 32_000_000 Hz. It has to be the exact number")
     for what, made, text in (
             ("they agree", 1000 / 32, None),
+            ("they agree, and the clock has a fraction of a Hertz", 1e9 / 32000000.9, None),
+            ("0.09 percent too fast", 1e9 / 32028800, off % ("32,028,800", 1e9 / 32028800)),
+            ("two Hertz too slow", 1e9 / 31999998, off % ("31,999,998", 31.25)),
             ("they differ", 1000 / 54, "CORE/vhdl/clk.vhd makes a main_clk of 54,000,000 Hz (18.519 ns),"
              " but CORE_CLK_SPEED in CORE/vhdl/globals.vhd says 32_000_000 Hz")):
         found = core_clock_problem(box, made)
@@ -696,6 +720,16 @@ def case_several_clocks(name, box):
              ["the original clock i_original/CLKOUT0 has 27000000 Hz, but CORE_CLK_SPEED in globals.vhd says 27000100"])):
         result = clock_problems(constraints, vhdl, top, hertz)
         check(name, f"{what}: {found or 'fine'}", result == found, str(result))
+
+    # Somebody has changed the first clock and has forgotten the second one, which is 54.128 MHz now
+    timed = xdc % (1, "i_fast")
+    result = clock_problems(timed, vhdl.replace("27.250", "13.625"), top, 27000000)
+    check(name, "two clocks that do not belong together: both frequencies, and what to change", len(result) == 1
+          and all(text in result[0] for text in ("i_original/CLKOUT0", "27,000,000 Hz", "i_fast/CLKOUT0", "54,128,440 Hz",
+                                                 "CORE/vhdl/clk.vhd")), str(result))
+    for divider, percent, good in (("27.500", -0.67, True), ("27.000", 1.17, False), ("27.625", -1.12, False)):
+        result = clock_problems(timed if percent > 0 else xdc % (0, "i_original"), vhdl.replace("27.250", divider), top, 27000000)
+        check(name, f"the second clock {percent} percent away: {'fine' if good else 'too far'}", (result == []) == good, str(result))
 
 
 def case_gate_bus_skew(name, box):
