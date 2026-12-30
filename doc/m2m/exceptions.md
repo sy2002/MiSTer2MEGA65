@@ -10,11 +10,11 @@ Make sure you edit it properly so that it fits your project.
 
 Also make sure that you write this a bit like a "how-to" document.
 
-MiSTer core THE-CORE-YOU-ARE PORTING
+MiSTer core THE-CORE-YOU-ARE-PORTING
 ------------------------------------
 
-Here is an example of how typical changes, that you would document here,
-are looking like. Don't forget to remove this filler-text
+Here is an example of what typical changes that you would document here look
+like. Don't forget to remove this filler text.
 
 ### Replaced MiSTer specific RAMs
 
@@ -36,14 +36,11 @@ the template that this core started from.
 QNICE
 -----
 
-This is just another example to show you how `exceptions.md` is meant to work.
-Change everything to the actual reality of your project.
+QNICE is the git submodule `M2M/QNICE`, a repository of its own. If your core
+uses a fork of it, describe here what you changed in the fork and why.
 
-### Duplicated `qmon.asm` and modified it
-
-Currently, QNICE's project structure is not allowing an easy change of where
-the machine should jump to on power-on. This is why `qmon.asm` has been
-duplicated and modified:
-
-Modified `reset!` so that it jumps to the label `INIT_FIRMWARE` instead
-of `QMON$COLDSTART`.
+The template has its own versions of some QNICE files: three files of the
+Monitor in `M2M/rom/monitor/` and two VHDL files in `M2M/vhdl/QNICE/`. They
+belong to the template, so they are not described here. If your core changes one
+of them, the change gets a row in `M2M/TEMPLATE.md`, like every other change of
+a file in `M2M`.
