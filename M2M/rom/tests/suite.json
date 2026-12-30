@@ -104,6 +104,14 @@
     "timeout": 60
   },
   {
+    "name": "key-repeat",
+    "about": "A held cursor key repeats at the right speed, whatever the Shell is doing",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 keyrepeat_test.py",
+    "timeout": 180
+  },
+  {
     "name": "menu-bits",
     "about": "The register with one bit per menu line, on the simulated QNICE",
     "groups": ["gate"],

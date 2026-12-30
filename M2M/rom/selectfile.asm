@@ -226,8 +226,10 @@ _S_SELECT_LOOP  MOVE    R4, R8                  ; invert currently sel. line
                 RSUB    SELECT_LINE, 1
 
                 ; non-blocking mechanism to read keys from the MEGA65 keyboard
+                ; (a held cursor up/down key repeats with the profile for
+                ; long lists: the longer it is held the faster)
 _S_INPUT_LOOP   RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
-                RSUB    KEYB$SCAN, 1
+                RSUB    KEYB$SCAN_ACC, 1
                 RSUB    KEYB$GETKEY, 1
                 CMP     0, R8                   ; has a key been pressed?
                 RBRA    _IL_KEYPRESSED, !Z      ; yes: handle key press
