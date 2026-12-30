@@ -474,7 +474,7 @@ A core grows: more menu lines, more texts, a callback that does more. The firmwa
 
 The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. They are yours to change.
 
-**Why the emulator does not show the silent ones.** The QNICE emulator has 256 register banks where the FPGA has 64. And a firmware test runs one part of the Shell alone, with a stack that is nearly empty. So a firmware can pass every test that runs it and still overflow on the MEGA65. The tests in the table work in another way: they read the sources or the listing, and calculate.
+**Why the emulator does not show the silent ones.** The QNICE emulator has 256 register banks where the FPGA has 64. And a firmware test runs one part of the Shell alone, with a stack that is nearly empty. So a firmware can pass every test in the emulator and still overflow on the MEGA65. The tests in the table work in another way: they read the sources or the listing, and calculate. The [full-system simulation](#tests-without-a-mega65) measures instead. It runs the complete firmware and compares the banks and both stacks with their limits, but only on the paths that a scenario takes.
 
 ### The ROMs
 
@@ -545,7 +545,7 @@ Two things need a lot of room. The menu takes one word per line, for as long as 
 
 ### The stack of the file browser
 
-The file browser has a stack of its own, because it has to remember something between two visits: the position of the cursor in every folder on the way down. When the user opens the browser again, he is where he was. At the end of each visit the Shell checks how many words these positions take and stops with `Stack overflow: Hint: B_STACK_SIZE` if there are too many. This is the special case of the table. How deep the stack was in between, nobody checks.
+The file browser has a stack of its own, because it has to remember something between two visits: the position of the cursor in every folder on the way down. When the user opens the browser again, he is where he was. At the end of each visit the Shell checks how many words these positions take and stops with `Stack overflow: Hint: B_STACK_SIZE` if there are too many. This is the special case of the table. How deep the stack was in between, the Shell does not know. The [full-system simulation](#tests-without-a-mega65) measures it, for the folders that a scenario opens.
 
 The deepest moment is a folder whose name has 255 characters: 807 words. The same test wants 64 words more than that. Below this stack lies the beginning of the general stack with the return addresses of the main loop. If they are overwritten, the Shell starts again from the beginning when the menu closes.
 
@@ -620,7 +620,7 @@ This firmware is not quite the real one. All strings are inside of it, the heap 
 
 The QNICE emulator runs one part of the Shell on your computer, and a script checks what it prints. The tests are in `M2M/rom/tests/`, and [the README there](../../M2M/rom/tests/README.md) shows how to write one for your own routine. The emulator does not know the devices of the template, so whatever goes wrong between the firmware and the hardware stays invisible there. [Testing](testing.md#a-firmware-test-in-the-emulator) explains such a test with an example.
 
-The full-system simulation closes this gap. It runs the complete firmware on the simulated VHDL of QNICE, with a script that presses keys and a file that plays the SD card. The real CPU executes the real ROM, so a register bank that overflows or a stack that is too small shows up as it would on the MEGA65. It is slow: a second of the MEGA65 takes several minutes. Use it for a change of a long call chain, of the start-up or of the mount code, and the emulator for everything else.
+The *full-system simulation* closes a large part of this gap. It runs the complete firmware with the menu of your core on the simulated VHDL of QNICE, together with the real `vdrives.vhd`. A script presses the keys, and a model takes the place of the SD card. A script with its check is a *scenario*. The scenarios are in `M2M/rom/tests/fullsystem/`, and [the README there](../../M2M/rom/tests/fullsystem/README.md) shows how to write one. Each run compares the register banks and both stacks with their limits, so an overflow that the emulator cannot show makes the test fail, if the scenario takes the path to it. The simulation is slow: `python3 run_tests.py sim-boot`, which only starts the Shell, takes a minute, and the longest scenario takes six. Use it for your own callbacks together with the menu, and after a change of a long call chain, of the start or of the mount code. For everything else use the emulator. [Testing](testing.md#the-whole-shell-in-a-simulation) lists the scenarios of the template and says what each of them leaves out.
 
 ## Things that break easily
 
@@ -634,7 +634,7 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 
 ## How to test a change
 
-Everything here runs without a MEGA65. The suites of the firmware take from less than a second to about ten seconds each, `make-rom` and `strrom-tool` a little more, and `strrom`, `strrom-sim` and `hdmi-filters` about half a minute.
+Everything here runs without a MEGA65. The suites of the firmware take from less than a second to about ten seconds each, `make-rom` and `strrom-tool` a little more, `strrom`, `strrom-sim` and `hdmi-filters` about half a minute, and `sim-boot` a minute.
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
@@ -643,16 +643,17 @@ Everything here runs without a MEGA65. The suites of the firmware take from less
 | `strrom.asm`, `M2M/tools/asm_strrom.sh` | `python3 run_tests.py strrom strrom-tool strrom-sim` | also what the script makes of good and of broken texts, and whether the real CPU prints texts from every window of the string ROM (`strrom-sim`, needs GHDL) |
 | a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 M2M/rom/tests/stack_room_test.py`, which reads the listing | the layout of the RAM, both stacks |
 | the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-heap` | the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
-| `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop |
+| `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop sim-boot` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop. `sim-boot` starts the complete Shell with the `config.vhd` of your core |
 | `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io` | the SD card, the call of the core, the requests of several drives |
 | `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting next-disk crt-unload` | the file, the image type, all errors on the way, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own |
 | `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
-| `HANDLE_HELP` in `whs.asm` | `python3 run_tests.py shortcuts` | a help line of the menu shows its page, and the line is off again behind it. The text of the pages and the welcome screen have no test |
+| `HANDLE_HELP` in `whs.asm` | `python3 run_tests.py shortcuts` | a help line of the menu shows its page, and the line is off again behind it. The text of the pages has no test, and `sim-boot` looks at the welcome screen |
 | the file browser | `python3 run_tests.py llist dirbrowse next-disk` | reading and sorting, and where the cursor is after a mount |
 | `filters.asm`, `M2M$LOAD_POLYPHASE`, a filter table | `python3 run_tests.py hdmi-filters video-filters polyphase` | the mode and the tables that arrive at the scaler. `hdmi-filters` needs GHDL, because the emulator does not have the block RAM with the tables |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
 | the menu engine | see [the on-screen menu](menu.md) | |
+| a callback in `m2m-rom.asm`, or something that touches several parts of the Shell | `python3 run_tests.py sim-boot`, then [the scenarios](testing.md#the-whole-shell-in-a-simulation) of these parts, for example `sim-menu` or `sim-drive` | how the parts work together, and the real depth of banks and stacks. A callback of your own needs a scenario of your own |
 | anything, before you hand work over | `python3 run_tests.py gate` | all suites that every change should pass |
 
 `python3 run_tests.py --list` shows every suite with its folder. If your callback does more than compare a few numbers, write a test for it: a small program that calls it with the values that the Shell would give, and a script that checks R8 and R9.
