@@ -27,20 +27,24 @@ If the file is missing, you do not have it.
 ## Files
 
 - `M2M/rom/menu_struct.asm`, new
+- `M2M/rom/optm_deps.asm`, new: it belongs to `feature-osm-deps.md`, and `menu.asm` includes it
 - `M2M/rom/menu.asm`, `M2M/rom/menu_vars.asm`, `M2M/rom/options.asm`, `M2M/rom/strings.asm`
 - `M2M/rom/tests/`: `menu_struct_test`, `menu_nav_test` and `menu_model.py`
 
 ## How to take it over
 
-1. If your core has not changed the menu files, copy them. `options.asm` and `strings.asm` also contain other changes of V2.1.0, so look at the difference first.
-2. If your core has changed them, take these pieces: in `menu.asm` the routine `_OPTM_STRUCT`, the parts behind `_OPTM_RUN_SM` and `OPTM_SELECT`, and the include at the end; in `options.asm` the parts behind `_HLP_S3`, the search for the summary in `OPTM_CB_SHOW` and the search for the submenu behind `_OPTM_CBS_I2`; in `strings.asm` the messages `ERR_F_MENUSUB` and `ERR_F_MENUSTRT2`.
-3. A submenu in `config.vhd` starts with a line `OPTM_G_SUBMENU` and ends with a line `OPTM_G_SUBMENU + OPTM_G_CLOSE`. To nest it, put the complete block into another one. A menu with one level needs no change.
+1. Take this card together with `feature-osm-deps.md`, in one commit. `menu.asm` and `menu_struct.asm` of the template call routines of that card, so the firmware does not assemble with only one of the two. A menu without dependent lines works as before. Take `fix-rom-string-sharing.md` before both: it brings the routine `FATAL_IDX`, which reports a wrong menu.
+2. Copy the new files `menu_struct.asm` and `optm_deps.asm`. If your core has not changed `menu.asm` and `menu_vars.asm`, copy them as well. Do not copy `options.asm` and `strings.asm`: they contain changes of many other cards. Take only the pieces from them.
+3. The pieces of this card are: in `menu.asm`, if you do not copy it, the routine `_OPTM_STRUCT`, the parts behind `_OPTM_RUN_SM` and `OPTM_SELECT`, and the include at the end; in `options.asm` the parts behind `_HLP_S3`, the search for the summary in `OPTM_CB_SHOW` and the search for the submenu behind `_OPTM_CBS_I2`; in `strings.asm` the messages `ERR_F_MENUSUB` and `ERR_F_MENUSTRT2`.
+4. A submenu in `config.vhd` starts with a line `OPTM_G_SUBMENU` and ends with a line `OPTM_G_SUBMENU + OPTM_G_CLOSE`. To nest it, put the complete block into another one. A menu with one level needs no change.
 
 The variable `OPTM_MAINSEL` is gone. Every new line moves the bits of all lines behind it, so adjust the constants `C_MENU_*` in `mega65.vhd` and make a new config file.
 
 ## Test
 
 `python3 run_tests.py menu-struct menu-nav menu-size`
+
+`menu-nav` and `menu-size` test the whole `menu.asm`. If you have copied the file, nothing is missing. If you have taken only the pieces, `menu-nav` also needs `feature-menu-first-last.md`, `fix-menu-set-idempotent.md` and `fix-osm-percent-fix.md`, and `menu-size` needs `fix-osm-size-checks.md`.
 
 ## Origin
 
