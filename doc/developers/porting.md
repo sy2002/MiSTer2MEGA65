@@ -227,7 +227,7 @@ The C64 core removed MiSTer's `fpga64_keyboard.vhd` and leads the two ports of t
 
 A joystick is five wires that are low while a direction or the button is pressed. MiSTer's `joystick_0` is a vector in which 1 means pressed. So look at the instance of the machine and not at `hps_io`: `Minimig.sv` connects `._joy1(~JOY0)`, which means that the Amiga wants the lines low active, and the port needs no inversion.
 
-There is no `ps2_mouse`. A mouse in a joystick port of the MEGA65 arrives on the joystick lines or on the paddle values, depending on its kind, and `JOY_FILTER` in `globals.vhd` has to be `false` for one that uses the joystick lines. Additional buttons, as in `J,Fire 1,Fire 2,Fire 3`, need a joystick that has them, or keys. [Inputs](inputs.md) explains the mice, and [Recipes](recipes.md) a second and a third button.
+There is no `ps2_mouse`. A mouse in a joystick port of the MEGA65 arrives on the joystick lines (Amiga) or on the paddle values (Commodore 1351). If your machine counts the changes of the joystick lines itself, as the Amiga does, `JOY_FILTER` in `globals.vhd` has to be `false`. If it knows only the 1351, let the template count: with `main_mouse_amiga_o` in `mega65.vhd` an Amiga mouse arrives on the paddle values as well, whatever `JOY_FILTER` says. Additional buttons, as in `J,Fire 1,Fire 2,Fire 3`, need a joystick that has them, or keys. [Inputs](inputs.md) explains the mice, and [Recipes](recipes.md) a second and a third button.
 
 ### The picture
 

@@ -511,6 +511,8 @@ With `main_mouse_amiga_o(0)` at `'1'` for socket 1, or bit 1 for socket 2, `debo
 
 `amiga_mouse.vhd` reads the raw pins, so it works with either value of `JOY_FILTER`. It ignores pulses shorter than 2 microseconds and counts every change. One detail explains most of its code: the driver of a 1351 takes a difference of 64 or more between two readings as a movement in the other direction. A fast mouse would go beyond that and the pointer would run backwards. So the module hands on at most one count every 400 microseconds and keeps the rest, up to 127 counts, for the following steps.
 
+`mouse_input.vhdl`, which measures the paddles, also contains code for an Amiga mouse (`ma_amiga_mode` and similar names). It guesses from the lines what is plugged in. `qnice_wrapper.vhd` switches it off and does not connect the joystick lines to it, so do not look there for the counting.
+
 The demo core drives `"00"`: no Amiga mouse in either socket. The C64 core lets the user choose between "Port 1: C64" and "Port 1: Amiga", where "Port 1" is socket 1 again. Connect only the bit of the line "Amiga" and ignore its neighbor. The Shell writes the two bits of such a choice one after the other, so for a moment none is set. Read like this, the moment counts as the default.
 
 This helps a core whose machine has inputs for Commodore paddles. A machine with a mouse input of its own can take the counts out of `amiga_mouse.vhd` directly: the function `quad_count` delivers +1 or -1 for each change, before the code that exists only for the 1351.
