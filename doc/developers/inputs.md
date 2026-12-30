@@ -6,7 +6,7 @@ Read this chapter when you connect the keyboard, the joystick ports or the inter
 
 | Word | Meaning |
 | --- | --- |
-| core side, `M2M/` | Your machine lives in `CORE/`. The code around it, which knows the board, lives in `M2M/`. The two meet in the entity `MEGA65_Core` in `CORE/vhdl/mega65.vhd`, and every signal of this chapter is in its port list |
+| core side, `M2M/` | Your machine lives in `CORE/`. The code around it, which knows the board, lives in `M2M/`. The two meet in the entity `MEGA65_Core` in `CORE/vhdl/mega65.vhd`, and every signal that travels between the two is in its port list |
 | board top | the outermost file of the FPGA, `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd`. There is one for each board revision of the MEGA65 (R3A uses the one of R3), and it connects the pins with `M2M/` and with your core |
 | QNICE, Shell | QNICE is a small 16-bit processor in the FPGA, next to your machine. Its program, the Shell, draws the on-screen menu and loads files |
 | clock domain | all registers that run on the same clock. A signal that goes from one domain to another needs a special circuit in between, see [Clocks and resets](clocks-and-resets.md). This chapter has two: the clock of the core (`main_clk`, 54 MHz in the demo core) and the clock of QNICE (`qnice_clk`, 50 MHz). Signals of `MEGA65_Core` that belong to them begin with `main_` or `qnice_`. The three `osm_*` outputs are the exception, they belong to the clock of the core |
@@ -208,14 +208,14 @@ The Shell must work in every core, also in one whose `keyboard.vhd` is still emp
 | Bit | Name | Key | What the Shell does with it |
 | --- | --- | --- | --- |
 | 0 to 3 | `M2M$KEY_UP`, `_DOWN`, `_LEFT`, `_RIGHT` | cursor keys | move in the menu, in the file browser and in help pages |
-| 4, 5 | `M2M$KEY_RETURN`, `M2M$KEY_SPACE` | Return, Space | select; on the line of a mounted drive Return replaces the disk and Space removes it, and a core can do the same with a loaded cartridge |
+| 4, 5 | `M2M$KEY_RETURN`, `M2M$KEY_SPACE` | Return, Space | select; on the line of a mounted drive Return replaces the disk and Space removes it, and a core can do the same with a loaded cartridge. Space also closes the welcome screen and the help pages |
 | 6 | `M2M$KEY_RUNSTOP` | Run/Stop | one level back, close |
 | 7 | `M2M$KEY_HELP` | the menu key, Help unless the core chooses another one | open and close the menu |
 | 8, 9 | `M2M$KEY_F1`, `M2M$KEY_F3` | F1, F3 | in the file browser: take the SD card in the bottom tray (F1) or the one at the back (F3) |
 | 10 to 12 | `M2M$KEY_F9`, `M2M$KEY_F11`, `M2M$KEY_F13` | F9, F11, F13 | keyboard shortcuts while the menu is closed |
 | 13 | `M2M$KEY_SHIFT` | left or right Shift | turns F9, F11 and F13 into F10, F12 and F14 |
 
-The keyboard shortcuts let the user reach a menu line without opening the menu. What each of the six keys does is the decision of your core. The Shell calls a routine for it that belongs to your core (a callback): `SC_KEY` in `CORE/m2m-rom/shortcut_keys.asm`, see [The on-screen menu](menu.md#keyboard-shortcuts). The example in this file gives F9, F10 and F11 a function: F9 opens the file browser, F10 mounts the next disk image of the same folder, and F11 switches the zoom of the HDMI picture. If your machine needs these keys itself, take all three out of the table `SC_KEY_ACTIONS`. The entry `_SCK_NONE` does nothing.
+The keyboard shortcuts let the user reach a menu line without opening the menu. What each of the six keys does is the decision of your core. The Shell calls a routine for it that belongs to your core (a callback): `SC_KEY` in `CORE/m2m-rom/shortcut_keys.asm`, see [The on-screen menu](menu.md#keyboard-shortcuts). The example in this file gives F9, F10 and F11 a function: F9 opens the file browser, F10 mounts the next disk image of the same folder, and F11 switches the zoom of the HDMI picture. If your machine needs these keys itself, write `_SCK_NONE`, which does nothing, into all six rows of the table `SC_KEY_ACTIONS`. Do not delete a row: `SC_KEY` finds the action by counting the rows, so with a row less the keys behind it run the wrong code. Change the list `KEYS` in `M2M/rom/tests/shortcut_keys_test.py` in the same step. The suite `shortcut-actions` compares the keys with this list and fails otherwise.
 
 **Your core sees the same keys.** The register for the Shell is a copy. While the menu is closed, every key goes to both. For the cursor keys and Return this is what you want: they work in the machine while the menu is closed and in the menu while it is open. For the menu key and for the shortcut keys it is not. When the user presses Help, your core sees Help go down before the Shell has reacted. So leave these keys out of your mapping, as the C64 core does, or choose keys that do no harm.
 
@@ -228,7 +228,7 @@ right_shift_n <= key_pressed_n(m65_right_shift) or sc_held;
 
 ## While the menu is open, and after the start
 
-When the user moves through the menu with the cursor keys, the figure in the game should not walk around behind it. So the Shell cuts the connection between the inputs and the core while the menu is open. It does this with three bits of its control register `M2M$CSR`: `M2M$CSR_KBD` for the keyboard, `M2M$CSR_JOY1` and `M2M$CSR_JOY2` for the two ports of the core.
+When the user moves through the menu with the cursor keys, the figure in the game should not walk around behind it. So the Shell cuts the connection between the inputs and the core while the menu is open. It does this with three bits of its control register `M2M$CSR`: `M2M$CSR_KBD` for the keyboard, `M2M$CSR_JOY1` and `M2M$CSR_JOY2` for the two ports of the core. A keyboard shortcut that uses the menu without showing it (the routines `SC$PRESS` and `SC$SESSION`) does the same for as long as it works, so a joystick direction that the user holds is released for this time.
 
 What a cut connection means for the core:
 
@@ -284,11 +284,11 @@ How to choose:
 
 - Take a key that your machine can do without, because the machine sees it as well.
 - Do not take the cursor keys, Return, Space, Run/Stop, F1 or F3 as key A. They have a meaning in the Shell already, and one press would count twice. As key B of a pair they are fine.
-- If your core uses the keyboard shortcuts, do not offer F9, F11 or F13 as the menu key, or give the chosen key no action in `SC_KEY_ACTIONS`. Otherwise one press can do both.
+- If your core uses the keyboard shortcuts, do not offer F9, F11 or F13 as the menu key, or give the chosen key no action in `SC_KEY_ACTIONS`, neither in its own row nor in the row with Shift (F9 and F10, for example), because the menu key works with Shift as well. Otherwise one press can do both.
 
 ### The key combination for debugging
 
-Hold Run/Stop and Cursor Up, then press the menu key: the Shell leaves its main loop and starts the Monitor of QNICE. This is a small command line on the serial port, with which you look into the memory of the firmware while it is stopped, see [The firmware](firmware.md). Your machine goes on running, but its virtual drives and its menu do not answer until you return from the Monitor. The combination cannot be reached while a pair with Run/Stop is the menu key, because the bit of Run/Stop is then hidden.
+While no menu, file browser, help page or welcome screen is open, hold Run/Stop and Cursor Up, then press the menu key: the Shell leaves its main loop and starts the Monitor of QNICE. This is a small command line on the serial port, with which you look into the memory of the firmware while it is stopped, see [The firmware](firmware.md). Your machine goes on running, but its virtual drives and its menu do not answer until you return from the Monitor. The combination cannot be reached while a pair with Run/Stop is the menu key, because the bit of Run/Stop is then hidden.
 
 ## Caps Lock for the core
 
@@ -347,12 +347,11 @@ The constant `JOY_FILTER` in `CORE/vhdl/globals.vhd` selects what your core sees
 
 | Your core | Value | Reason |
 | --- | --- | --- |
-| a console or an arcade machine that only reads joysticks | `true` | nothing is faster than a hand, and a bouncing fire button could count twice |
+| a machine that only reads joysticks, whether it is a console, an arcade machine or a home computer | `true` | nothing is faster than a hand, and a bouncing fire button could count twice |
 | a machine whose mouse sits on the direction lines, such as the Amiga | `false` | a mouse with 200 counts per inch that moves at 1 m/s changes a line every 0.25 ms. The filter swallows all of these changes, and the pointer freezes and jumps |
 | a machine that talks to a device in the port by pulling lines low | `false` | the answer of the device comes back within microseconds and would arrive 1 ms late |
-| a home computer that should behave like the original | `false` | the software of its time was written for the raw lines |
 
-The C64 core and the Amiga core read raw lines, the Game Boy core filtered ones.
+The C64 core reads raw lines because it pulls lines low, and the Amiga core because of its mouse. The Game Boy core reads filtered lines.
 
 ### Flip joystick ports
 
@@ -394,7 +393,7 @@ R3 has no drivers. Its board top leaves the outputs of the core open, and the li
 
 ### Three rules for a core that uses the outputs
 
-**Drive all ten outputs, always.** An output without a driver can become `'0'` in synthesis, and then the board holds that line to ground for as long as the core runs. The demo core sets all ten to `'1'`. Keep this block until your machine drives them. Never connect the inputs to the outputs to say that they are not used. The board would then pull a line as soon as the user presses it, and while the board pulls, the core sees the value from before the pull (see [the next section](#the-echo-and-the-guard-time)). That value is "pressed", so the core never lets go of the line again.
+**Drive all ten outputs, always.** An output without a driver can become `'0'` in synthesis, and then the board holds that line to ground for as long as the core runs. The demo core sets all ten to `'1'`. Keep this block until your machine drives them. Never connect the inputs to the outputs to say that they are not used. The board would then pull a line as soon as the user presses it, and while the board pulls, the core sees the value from before the pull (see [the next section](#the-echo-and-the-guard-time)). That value is "pressed", so the core holds the line until the Shell cuts the connection to the port, which happens when the user opens the menu.
 
 **Do not pull while the machine wakes up.** The registers of your machine may be 0 for a moment after the FPGA is configured, and a device that drives its line high works against the driver in this moment. The C64 core waits until its CIA has shown all ten bits at `'1'` once (`joy_out_guard_proc` in its `keyboard.vhd`), and only then lets the bits through:
 
@@ -463,13 +462,15 @@ The measurement runs on the clock of QNICE, the core on its own clock. When a va
 
 `cdc_stable` (instance `i_qnice2main_paddles` in `framework.vhd`) takes over all 32 bits of the four values together, and only when two samples in a row are equal. So the core never sees a mix.
 
-This works only if the 32 bits arrive within one clock cycle of each other. `M2M/common.xdc` limits their delay for this reason. A `set_false_path` or `set_clock_groups` in your `CORE/CORE.xdc` between the clock of QNICE and the clock of the core switches this limit off without a warning. If your core needs such a line, add a bus skew constraint for the instance, as the C64 core does in its `CORE/CORE.xdc`:
+This works only if the 32 bits arrive within one clock cycle of each other. `M2M/common.xdc` limits their delay for this reason. A `set_false_path` or `set_clock_groups` in your `CORE/CORE.xdc` between the clock of QNICE and the clock of the core switches this limit off without a warning. If your core needs such a line, add a bus skew constraint for the instance. It limits how far apart the bits of one word may arrive. The C64 core has this one in its `CORE/CORE.xdc`:
 
 ```
 set_bus_skew -from [get_cells {i_framework/i_qnice2main_paddles/input_reg_gen.src_data_reg[*]}] -to [get_cells {i_framework/i_qnice2main_paddles/cdc_stable_gen.dst_data_d_reg[*]}] 10.000
 ```
 
-The number at the end is in nanoseconds and has to be smaller than one period of the clock of your core, so 10 is right for clocks below 100 MHz. Vivado shows a violation only in its bus skew report and not in the timing summary (WNS and WHS). The sign-off gates read this report, but a constraint whose names find nothing does not appear in it. So add a gate to `CORE/signoff_gates.tcl` that expects 32 cells for each of the two `get_cells`, as the C64 core has it. [Timing closure](timing-closure.md#the-sign-off-gates) explains the gates.
+The number at the end is in nanoseconds and has to be smaller than one period of the clock of your core, so 10 is right for clocks below 100 MHz. Vivado shows a violation only in its bus skew report and not in the timing summary. The sign-off gates read this report, but a constraint whose names find nothing does not appear in it. So add a gate to `CORE/signoff_gates.tcl` that expects 32 cells for each of the two `get_cells`, as the C64 core has it. [Timing closure](timing-closure.md#the-sign-off-gates) explains the gates.
+
+The suite `build-tcl` runs the gates without Vivado, on a small model of the finished design. This model has 8 cells for every name with `[*]` in a constraint, and so the suite fails although the gate is right ("resolve to 8 cells instead of 32"). Give the two names 32 cells there, in the function `design` of `CORE/tests/build_scripts/test_build_tcl.py`.
 
 ### Atari paddles
 
@@ -485,7 +486,7 @@ Everything that is not an Atari paddle needs `'0'`, above all a 1351 mouse, whos
 
 The 1351 pretends to be a pair of paddles. It watches the board emptying the capacitor and then pulls each paddle pin high at a moment that depends on its position. The count is about 64 plus a value from 0 to 127 that grows with the movement and starts again at 0 after 127. The driver in the software of the C64 reads both values once per picture and takes the difference to the last reading as the movement. The left button is the fire line, the right one the up line.
 
-It needs nothing from your core except the paddle values, unchanged and with the setting for Commodore paddles.
+Your core has to do two things for it: select the setting for Commodore paddles, and hand on the paddle values in the form that the machine expects. The template delivers them inverted, see [Paddles](#paddles). A machine that wants the count itself and gets the inverted values sees a mouse that runs backwards.
 
 ### What an Amiga mouse does to a core that is not made for it
 
@@ -539,7 +540,7 @@ The 3.5" drive inside of the MEGA65 is connected to 13 pins of the FPGA that con
 | `f_motora_o` | out | the motor runs |
 | `f_step_o` | out | a pulse moves the head by one track |
 | `f_stepdir_o` | out | the head moves towards the middle of the disk |
-| `f_side1_o` | out | the upper head is active. Its surface is side 1 for a PC and side 0 for a 1581 |
+| `f_side1_o` | out | the upper head is active. Its surface is side 1 for a PC and side 0 for a 1581, the 3.5" drive of the C64 |
 | `f_density_o` | out | leave it at `'1'` for double density disks (720 KB and similar) |
 | `f_wgate_o` | out | write gate: the drive writes for as long as this is low |
 | `f_wdata_o` | out | write data, a pulse for every change of the magnetic field |
@@ -591,7 +592,7 @@ key_left_n <= key_pressed_n(m65_left_crsr) or not kb_capslock_n_i;
 
 ## How to test a change
 
-All suites here run without hardware and need only GHDL. `python3 run_tests.py <name>` in the root of the repository runs one of them, and [Testing](testing.md) explains the runner. Those in the group `gate` take less than about a minute each.
+The suites in the table run without hardware and need only GHDL, a free simulator for VHDL. `python3 run_tests.py <name>` in the root of the repository runs one of them, and [Testing](testing.md) explains the runner. Those in the group `gate` take less than about a minute each.
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
@@ -599,16 +600,16 @@ All suites here run without hardware and need only GHDL. `python3 run_tests.py <
 | `debouncer.vhd`, `JOY_FILTER`, the guard time | `python3 run_tests.py joyports input-path` | both sockets in both directions, compared with a model in every clock cycle |
 | `mouse_input.vhdl` | `python3 run_tests.py paddles` | paddles and a 1351 on a model of the circuit of the board |
 | `amiga_mouse.vhd` | `python3 run_tests.py amiga-mouse joyports` | the counting, the limit of the speed, the buttons |
-| the wiring in `framework.vhd` or `qnice_wrapper.vhd` | `python3 run_tests.py input-path` | the paddle values, the joystick lines in both directions and an Amiga mouse on their way through the real `framework.vhd` with two unrelated clocks: nothing exchanged, nothing torn. The keyboard is a stand-in there: that its wires are connected is all that `board-tops` checks |
+| the wiring in `framework.vhd` or `qnice_wrapper.vhd` | `python3 run_tests.py input-path board-tops` | the paddle values, the joystick lines in both directions and an Amiga mouse on their way through the real `framework.vhd` with two unrelated clocks: nothing exchanged, nothing torn. The keyboard is a stand-in there: that its wires are connected is all that `board-tops` checks |
 | the port list of `MEGA65_Core`, or a board top | `python3 run_tests.py board-tops` | all four boards connect every port, every output has a driver, and each signal of the floppy drive goes to the pin of the same name. Two joystick lines that are swapped in a board top pass |
 
-`joyports-long`, `paddles-long` and `amiga-mouse-long` are the same benches with many more cases. Run them once at the end of a change in the file that they test. `joyports-long` takes about 5 minutes, `amiga-mouse-long` 6 to 7 and `paddles-long` 7 to 8, and all three take longer on a busy computer. A tool that stops its commands after 10 minutes can stop such a run in the middle, so start it detached and look at the log later:
+`joyports-long`, `paddles-long` and `amiga-mouse-long` are the same benches with many more cases. Run them once at the end of a change in the file that they test. `joyports-long` takes about 5 minutes, `amiga-mouse-long` about 6 to 7 and `paddles-long` 7 to 8, and all three take longer on a busy computer. A tool that stops its commands after 10 minutes can stop such a run in the middle, so start it detached and look at the log later:
 
 ```
 ( nohup python3 run_tests.py paddles-long > /tmp/paddles-long.log 2>&1 & )
 ```
 
-Your own `keyboard.vhd` has no suite, because it is different in every core. The suite `core-vhdl` compiles all VHDL files of the core, and so it finds errors in types and in the connections between the files. For its behavior, copy the idea of `M2M/vhdl/tests/keyboard/`: its `keyboard_model.vhd` plays the MEGA65 keyboard, so a bench can press keys and look at what your machine would read.
+Your own `keyboard.vhd` has no suite, because it is different in every core. The suite `core-vhdl` compiles all VHDL files of the core, and so it finds errors in types and in the connections between the files. It needs nvc, another free simulator. Without nvc the runner prints `SKIP` and does not count it as a failure. Then run `core-vhdl-ghdl`, which does the same with GHDL but does not notice a wrong width in an assignment. For the behavior of your keyboard, copy the idea of `M2M/vhdl/tests/keyboard/`: its `keyboard_model.vhd` plays the MEGA65 keyboard, so a bench can press keys and look at what your machine would read.
 
 What no suite can tell: how fast a released line really rises, whether a certain mouse or adapter keeps to the rules, and whether a layout feels right. The C64 core has three small BASIC programs for this part, in `C64MEGA65: tests/input-devices/`. One shows paddle values and joystick lines of both ports on the screen, one pulls lines low and counts echoes, and one holds a line low for a multimeter.
 
