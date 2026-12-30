@@ -378,7 +378,7 @@ The files that Quartus has generated, such as `rtl/pll.v`, carry the license of 
 
 ### Round 4: when the machine runs
 
-**21. The list of HDMI modes** for the menu: the 50 Hz modes for a 50 Hz machine, the 59.94 and 60 Hz modes for a 60 Hz machine, both for a machine that can do both, as the C64 core does with PAL and NTSC.
+**21. The list of HDMI modes** for the menu: the 50 Hz modes for a 50 Hz machine, the 59.94 and 60 Hz modes for a 60 Hz machine, both for a machine that can do both, as the C64 core does with PAL and NTSC. A machine that sends 720 pixels per line at 31 kHz gets wrong pixels in 720p with 59.94 and 60 Hz, so leave these two out for it. [Video](developers/video.md#the-hdmi-modes) has the reason.
 
 **22. The shape of the HDMI picture.** The whole picture of the machine with its border, a window that cuts the border off ("Zoom-in" of the C64 core), or sizes with another aspect ratio (the Game Boy core has three sizes in 10:9 and one in 4:3).
 
