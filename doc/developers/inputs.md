@@ -99,7 +99,7 @@ One step lasts 751 cycles of the clock of the demo core, which is 13.9 microseco
 keyscan_delay      <= clock_frequency / (72 * scan_frequency);
 ```
 
-That is why the times are the same in every core, and why `CORE_CLK_SPEED` has to be the real frequency of your clock. (The comments in the source speak of 1 kHz. The formula divides by 72 keys and the walk visits 80, which gives the 900.)
+That is why the times are the same in every core, and why `CORE_CLK_SPEED` has to be the real frequency of your clock. (`SCAN_FREQUENCY` in `m2m_keyb.vhd` is 1000, and its comment speaks of 1 kHz. The formula divides by 72 keys and the walk visits 80, which gives the 900.)
 
 The state on `main_kb_key_pressed_n_i` belongs to the number next to it and to no other key. So the first thing that a core does is to give each key a register, and to store the state whenever the walk comes by. This is the whole logic of the demo core's `CORE/vhdl/keyboard.vhd`:
 
@@ -284,7 +284,7 @@ How to choose:
 
 - Take a key that your machine can do without, because the machine sees it as well.
 - Do not take the cursor keys, Return, Space, Run/Stop, F1 or F3 as key A. They have a meaning in the Shell already, and one press would count twice. As key B of a pair they are fine.
-- If your core uses the keyboard shortcuts, do not offer F9, F11 or F13 as the menu key, or give the chosen key no action in `SC_KEY_ACTIONS`, neither in its own row nor in the row with Shift (F9 and F10, for example), because the menu key works with Shift as well. Otherwise one press can do both.
+- If your core uses the keyboard shortcuts, do not offer F9, F11 or F13 as the menu key, or give the chosen key no action in `SC_KEY_ACTIONS`, neither in its own row nor in the row with Shift (F9 and F10, for example), because the menu key works with Shift as well. While the menu is closed this key opens the menu, so the user could never reach the action.
 
 ### The key combination for debugging
 
@@ -596,7 +596,7 @@ The suites in the table run without hardware and need only GHDL, a free simulato
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
-| `m2m_keyb.vhd`, the menu key, Caps Lock, the MEGA key | `python3 run_tests.py keyboard shortcut-keys` | the real chain behind the keyboard with a model of the keyboard and of the Shell, and the bits of F9, F11, F13 and Shift |
+| `m2m_keyb.vhd`, the menu key, Caps Lock, the MEGA key | `python3 run_tests.py keyboard shortcut-keys` | the real chain behind the keyboard with a model of the keyboard and of the Shell, and the bits of F9, F11, F13 and Shift. `menu-key` in the group `long` shows that a function key as the menu key does not run its shortcut |
 | `debouncer.vhd`, `JOY_FILTER`, the guard time | `python3 run_tests.py joyports input-path` | both sockets in both directions, compared with a model in every clock cycle |
 | `mouse_input.vhdl` | `python3 run_tests.py paddles` | paddles and a 1351 on a model of the circuit of the board |
 | `amiga_mouse.vhd` | `python3 run_tests.py amiga-mouse joyports` | the counting, the limit of the speed, the buttons |
