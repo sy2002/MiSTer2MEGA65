@@ -29,7 +29,7 @@ A 0 means that you do not have it.
 - `M2M/rom/options.asm`: the check of the memory in `HELP_MENU` (behind `_HLP_HEAP1_OK`), and the cases 2a and 2b in `OPTM_CB_SHOW`
 - `M2M/rom/shell_vars.asm`: the comment at `OPTM_HEAP`
 - `CORE/m2m-rom/m2m-rom.asm`: the comment at `MENU_HEAP_SIZE`
-- `M2M/rom/tests/drive_lines_test.asm`, `drive_lines_test.py`, `suite.json`
+- `M2M/rom/tests/drive_lines_test.asm`, `drive_lines_test.py`, and the entry in `suite.json`
 - `M2M/tools/check_menu.py`, see `tool-menu-checker.md`
 
 ## How to take it over

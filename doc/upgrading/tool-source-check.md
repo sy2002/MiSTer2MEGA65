@@ -32,7 +32,7 @@ Your core has the check if both files are there.
 
 - `M2M/tools/check_sources.py`, `M2M/tools/check_xpr.py`, `M2M/tools/cut_entity.py` and `M2M/tools/vhdl_reader.py`
 - `M2M/vhdl/tests/stubs/` (stubs of the Xilinx libraries)
-- `CORE/tests/projects/unchecked.txt` (the list of exceptions) and `suite.json`
+- `CORE/tests/projects/unchecked.txt` (the list of exceptions), and the entries `project-vhdl`, `project-vhdl-ghdl` and `project-verilog` in `suite.json`
 - `M2M/tools/tests/check_sources/` (the test of the script)
 
 ## How to take it over

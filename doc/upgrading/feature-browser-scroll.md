@@ -28,7 +28,7 @@ If it finds nothing, you do not have it.
 
 - `M2M/rom/screen.asm`: the new routine `SCR$SCROLLINNER`
 - `M2M/rom/selectfile.asm`: `_SCROLL_1LN` and the two branches to it at the end of `_SCROLL`
-- `M2M/rom/tests/browser_scroll_test.asm`, `browser_scroll_test.py`, `testbed.py`, `suite.json`
+- `M2M/rom/tests/browser_scroll_test.asm`, `browser_scroll_test.py`, the function `screen` of `testbed.py`, and the entry in `suite.json`
 
 ## How to take it over
 

@@ -49,7 +49,7 @@ Changed:
 - `M2M/rom/shell.asm`: `HANDLE_MOUNTING` compares the address of a message with `M2M$RAMROM_DATA`
 - `CORE/m2m-rom/make_rom.sh`: calls `asm_strrom.sh`
 - `CORE/m2m-rom/m2m-rom.asm`: a comment that shows how a core stores its own messages. `shortcut_keys.asm`: a comment that says why its texts stay outside
-- `M2M/rom/tests/make_rom_test.py`, `polyphase_test.asm`, `help_menu_test.asm`, `suite.json`
+- `M2M/rom/tests/make_rom_test.py`, `polyphase_test.asm`, `help_menu_test.asm`, and the entries of the three tests in `suite.json`
 
 ## How to take it over
 

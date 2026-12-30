@@ -36,7 +36,7 @@ No output means that you do not have it. The Amiga core and the Game Boy core ca
 2. Add your filters. `M2M/video_filters/convert.py` makes a table for the firmware from a filter of MiSTer. A table of your core can be in the block RAM or in the firmware ROM, where it takes 256 words.
 3. Call the routine from `PREP_START` for the saved selection and from `OSM_SEL_POST` when the user selects another filter: `R8` is the horizontal table and `R9` the vertical one. Each is the number of a slot of the block RAM or a pointer.
 
-The scaler uses the tables only in its polyphase mode. With `ASCAL_USAGE` at 2 in `config.vhd`, the mode is what `mega65.vhd` puts on `qnice_ascal_mode_o`. If your menu mixes these filters with the built-in modes of the scaler, it is easier to set `ASCAL_USAGE` to 1 and to let the firmware write the mode to `M2M$ASCAL_MODE` before it loads a pair.
+The scaler uses the tables only in its polyphase mode. With `ASCAL_USAGE` at 2 in `config.vhd`, the mode is what `mega65.vhd` puts on `qnice_ascal_mode_o`. If your menu mixes these filters with the built-in modes of the scaler, it is easier to set `ASCAL_USAGE` to 1 and to let the firmware write the mode to `M2M$ASCAL_MODE`. Load the pair first and write the mode afterwards, as `M2M$SET_FILTER` in `filters.asm` does. The other way round, the scaler shows the old tables for a moment when it comes from a built-in mode.
 
 ## Test
 

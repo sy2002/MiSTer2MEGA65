@@ -31,7 +31,7 @@ ls M2M/tools/check_xpr.py CORE/tests/projects/boards.txt
 
 - `M2M/tools/check_xpr.py`, `M2M/tools/cut_entity.py` and `M2M/tools/vhdl_reader.py`
 - `M2M/vhdl/tests/stubs/` (the names of the Xilinx components)
-- `CORE/tests/projects/boards.txt` (the files that only some boards have) and `suite.json`
+- `CORE/tests/projects/boards.txt` (the files that only some boards have), and the entry `vivado-projects` in `suite.json`
 
 ## How to take it over
 
