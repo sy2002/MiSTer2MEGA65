@@ -541,15 +541,24 @@ The type `C_CRTROMTYPE_HYPERRAM` has no such device in front of it, and nobody w
 
 Many machines have to start again when a cartridge or a program is loaded. Such a reset is a reset like any other: **it must not start while a drive holds unsaved data** (`cache_dirty_o`). There are two ways to get it wrong. The reset of `prg_loader.vhd` is a hard reset, so it passes the gate of the section "While a drive holds unsaved data", and what the drives have not saved is lost. A soft reset is stopped by the gate, and then the machine runs on without the new cartridge.
 
-Only the firmware can wait for the drives. A device that stops QNICE with the wait signal until all drives are clean waits forever, because QNICE does the write-back as well. So check the flags before the load begins. The C64 core has a wait in its Shell for this, right after the user has picked the file (`_HM_SDMOUNTED3` in `C64MEGA65: M2M/rom/shell.asm`, with the routine `VD_ANY_DIRTY` in its `vdrives.asm`). A core without this wait can refuse the file in `PREP_LOAD_IMAGE` with a message such as "A drive is still saving", as long as the register `VD_CACHE_DIRTY` of any drive is 1 (read it with `VD_DRV_READ`). None of the three cores does it this second way.
+**The Shell waits for the drives before it loads.** When the user has picked a file for a line with `OPTM_G_LOAD_ROM`, `HANDLE_MOUNTING` calls `HANDLE_IO` once, because a drive may have handed in a block that the Shell has not seen yet. Then the routine `VD_ANY_DIRTY` in `M2M/rom/vdrives.asm` looks at the dirty flags of all drives. If one is set, a window "Please wait" says that a drive is still saving. It closes by itself when everything is on the SD card, and the load begins. Space, Run/Stop and Return leave the window without loading. A device of your core cannot do this work: if it stops QNICE with the wait signal until all drives are clean, it waits forever, because QNICE does the write-back as well.
 
-Between this check and the reset no drive can become dirty: a drive gets unsaved data only while `HANDLE_IO` serves it, and the Shell does not call `HANDLE_IO` during a load. So never call it in `PREP_LOAD_IMAGE` either.
+From the end of this wait until the file is loaded, the Shell does not call `HANDLE_IO`, and a drive gets unsaved data only while `HANDLE_IO` serves it. So no drive can become dirty in this time, and **this is the time in which your core has to reset the machine:**
+
+- in the device, when it sees state 1 or when it has parsed the file, as the two devices of the C64 core do,
+- or in the callback `PREP_LOAD_IMAGE`, if `R9` is `CTX_LOAD_ROM`. Never call `HANDLE_IO` there. For a [remembered file](#a-disk-that-comes-back-at-the-next-start) the callback runs twice at the start, and the first time comes before the wait. The machine is reset twice then. It does no harm if the cartridges and ROMs come before the disks.
+
+`OSM_SEL_POST` is the wrong place. The Shell calls it also when the user has left the file browser or the window without loading, and then a drive may still hold unsaved data.
+
+One gap remains, and the firmware cannot close it. The machine runs while the file is copied. If it hands a block to a drive in this time, nobody takes the block, and the reset takes it away.
+
+If a load does not reset your machine, nobody has to wait. Then take the block out of `HANDLE_MOUNTING`, from the comment that begins with "A cartridge or ROM resets the machine" to the label `_HM_SDMOUNTED3L`.
 
 ### Unloading with Space
 
 Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`: the first line with `OPTM_G_LOAD_ROM` is 0. `CRTROM_G_ID` in `M2M/rom/crts-and-roms.asm` finds this number for a menu group. While nothing is loaded, Space opens the file browser like Return, and the callback is not asked. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), as in the demo core, Space opens the file browser as well. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again.
 
-Your device has to understand state 0 as "no cartridge" and give the answer 0. `CRTROM_M_UNLD` waits for this answer and gives up after 65,536 reads. The C64 core holds the C64 in reset while the cartridge disappears and starts it again without it. This is again a reset that must not start while a drive holds unsaved data: the callback of the C64 core unloads only if no dirty flag is set, and ignores Space otherwise.
+Your device has to understand state 0 as "no cartridge" and give the answer 0. `CRTROM_M_UNLD` waits for this answer and gives up after 65,536 reads. The C64 core holds the C64 in reset while the cartridge disappears and starts it again without it. This is again a reset that must not start while a drive holds unsaved data: the Shell does not wait here, so the callback of the C64 core unloads only if no dirty flag is set, and ignores Space otherwise. In your callback, call `HANDLE_IO` and then `VD_ANY_DIRTY`: the Carry flag is 1 as long as a drive holds unsaved data.
 
 ## Recipes
 
@@ -595,7 +604,7 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 - **But no `HANDLE_IO` between the copy of an image and its mount strobe.** During this time the buffer holds the new image, and the drive still believes that it has the old one. A request that is served now reads or writes the wrong disk.
 - **`vdrives.vhd` and `sysdef.asm` describe the same registers.** No tool compares them. A register that moved on one side only makes the Shell read something else, without any message.
 - **A reset with a dirty drive destroys data.** Gate the reset of your machine with `cache_dirty_o`, and give `vdrives.vhd` the reset behind the gate. If it gets the reset in front of the gate, it forgets the unsaved data while the machine keeps running.
-- **A load or an unload that resets the machine is a reset like any other.** It must not start while a drive holds unsaved data. Check the dirty flags in the firmware, before the load begins.
+- **A load or an unload that resets the machine is a reset like any other.** It must not start while a drive holds unsaved data. Before a load the Shell waits for the drives, and your reset has to come before the load ends. For an unload, ask `VD_ANY_DIRTY` in your callback.
 - **Unpacked SystemVerilog arrays arrive in the opposite order** at a VHDL array that is declared with `downto`. Connect them to signals with the range `0 to N-1` and copy element by element. A test with one drive cannot find this mistake, so test with two.
 - **A refused file must not touch the mounted drive.** The write-back trusts the file handle of the drive. Whatever changes this handle while the old image is still in the buffer sends the next save into the wrong file.
 - **A disk image starts at the first byte of its file.** If `PREP_LOAD_IMAGE` leaves the read pointer somewhere else, reading works and the first save shifts the file.
@@ -619,6 +628,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | `VD_NEXT_DISK`, the file browser | `python3 run_tests.py next-disk` | a user mounts images from an SD card and asks for the next one, with the real file browser, loader and FAT32 library |
 | `remember.asm`, or a place that calls it | `python3 run_tests.py remember remember-full` | two disks and a ROM come back in the right order, and a new disk is remembered although another drive is saving. `remember-full`, in the group `long`, starts a core several times, with files that are gone, refused or unreadable, with paths of 255 and 256 characters, and with another SD card |
 | `CRTROM_M_UNLD`, `CRTROM_G_ID` | `python3 run_tests.py crt-unload` | the unload, also with a device that never answers |
+| the wait before a cartridge or ROM is loaded | `python3 run_tests.py load-wait mounting` | the data of the drives is on the card before the reset, also if a drive writes or the SD card changes in the last moment; the user can leave the window |
 | `LOAD_IMAGE` | `python3 run_tests.py load-image` | an image arrives completely in the buffer, and its type at the drive; a file that the core refuses touches neither the file handle of the drive nor the ROM that is loaded |
 | `HANDLE_IO`, the order of the write-back | `python3 run_tests.py handle-io` | requests of several drives, one write-back at a time, the call of `HANDLE_CORE_IO` |
 | `HANDLE_DRV_RD`, `HANDLE_DRV_WR` | `python3 run_tests.py drive-block` | a block on its way between image and drive, in both directions |
@@ -658,6 +668,7 @@ How to write a suite of your own is in [Testing](testing.md).
 | `M2M/rom/sysdef.asm` | the registers `VD_*` and `CRTROM_*` |
 | `M2M/vhdl/qnice_csr.vhd` | the handshake of a loaded ROM |
 | `CORE/vhdl/globals.vhd` | the lists of drives, buffers and ROMs |
+| `M2M/rom/remember.asm`, `CORE/m2m-rom/remembered_files.asm` | the files that come back at the start |
 | `CORE/vhdl/mega65.vhd` | `core_specific_devices` and `i_vdrives`: how the devices of a core hang on the bus of QNICE |
 | `CORE/m2m-rom/m2m-rom.asm` | the callbacks with their contracts |
 | `C64MEGA65: CORE/vhdl/main.vhd` | a complete example: `vdrives_inst`, `iec_drive_inst`, `iec_drv_reset_gen`, `iec_sd_order_gen`, `prevent_reset` |
