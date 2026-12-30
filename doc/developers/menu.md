@@ -133,9 +133,9 @@ The comment behind a constant has the text of the line that is meant. With it, a
 The demo core has other parts that belong to its own menu. If you replace that menu, change them in the same step:
 
 - the `C_MENU_*` constants in `mega65.vhd` and the lines that use them,
-- the virtual drives, because each drive needs a menu line. For a menu without drives, like this one, set the three constants that the comment above `C_VDNUM` in `CORE/vhdl/globals.vhd` names, and delete the example `i_vdrives` in `mega65.vhd`,
-- the firmware in `CORE/m2m-rom/` where it names menu lines or groups. In the demo core these are the keyboard shortcuts in `shortcut_keys.asm`, the [warning window](#warning-windows) of "Item A.4" in `warning_windows.asm`, and the switch "Remember Drive X" in [`remembered_files.asm`](#files-that-the-core-remembers). The test `M2M/rom/tests/shortcut_keys_test.py` names the lines of the shortcuts, too,
-- the constants `OPTM_FLAGS` and `RMB_FILES` below `OPTM_GROUPS`. Set them to 0 if your menu has no warning and no remembered file, and do not delete them.
+- the virtual drives, which show a disk image on the SD card to the machine as a disk drive, because each of them needs a menu line. For a menu without drives, like this one, set the three constants that the comment above `C_VDNUM` in `CORE/vhdl/globals.vhd` names, and delete the example `i_vdrives` in `mega65.vhd`,
+- the firmware in `CORE/m2m-rom/` where it names menu lines or groups. In the demo core these are the keyboard shortcuts in `shortcut_keys.asm`, the [warning window](#warning-windows) of "Item A.4" in `warning_windows.asm`, and the switch "Remember Drive X" in [`remembered_files.asm`](#files-that-the-core-remembers). The test `M2M/rom/tests/shortcut_keys_test.py` names the lines of the shortcuts, too. If your menu has no warning and no remembered file, take the examples for them out: the last point of [Warning windows](#warning-windows) and the first point of [Giving the user such a switch](#giving-the-user-such-a-switch) say how,
+- the constants `OPTM_FLAGS` and `RMB_FILES` below `OPTM_GROUPS`. Set them to 0 if your menu has no warning and no remembered file, and do not delete them. Only `OPTM_FLAG_WARN_A4`, the flag of the example, has to go: with `OPTM_FLAGS` at 0 the menu checker reports every flag that is left.
 
 ## Writing the lines
 
@@ -145,7 +145,7 @@ The demo core has other parts that belong to its own menu. If you replace that m
 
 - **Every line ends with `\n`, also the last one.** VHDL strings have no escape sequences, so `\n` is two characters, a backslash and a small `n`, which the Shell interprets. A capital `\N` is not a line end: the Shell counts one line less, and everything behind it is wrong.
 - **A separator is only `"\n"`.** The Shell draws the horizontal line itself.
-- **A line that can be selected starts with a space.** The mark of the selection is printed there and covers the first character. Texts and headlines start with a space too, so that they line up.
+- **A line that can be selected starts with a space.** The mark of the selection is printed there and covers the first character. Texts and headlines start with a space too, so that they line up. The checker looks only at the lines that can be selected.
 - **A line has at most `OPTM_DX` characters.** The Shell does not wrap or cut a fixed text. A longer one runs over the frame.
 - **The whole string stays below 4,096 characters.** QNICE reads `config.vhd` through a window of 4,096 words, one word per character. `\n` counts as two characters. The string of the C64 core has 3,556.
 
@@ -204,7 +204,7 @@ The list in `config.vhd` is flat, and the indices run through all submenus. In t
 
 ### The text behind `%s`
 
-A line can contain one `%s`. The Shell replaces it each time it draws the menu. What appears there depends on the line:
+A line can contain one `%s`. A second one would stay in the line as it is, and the menu checker does not notice it. The Shell replaces the `%s` each time it draws the menu. What appears there depends on the line:
 
 | Line | Text for `%s` |
 | --- | --- |
@@ -263,12 +263,14 @@ OPTM_G_HDMI_MODES_NTSC + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_MACHINE_MODE, 1), -- 16
 
 The rules, which the Shell checks when it starts:
 
-- Only the items 0 to 3 of a mother can be named, because the entry has four bits for them. A mother can have more items. While one of those is selected, all its dependent lines are hidden.
 - All lines of one group have the same mother, or none of them has one. They may name different items of it.
 - A mother can have a mother itself. Only the selected item of the mother counts, not whether the user can see the mother at this moment. A line cannot depend on its own group.
 - The lines that open or close a submenu, "Close Menu" and help lines cannot depend on anything. Everything else can: texts, headlines, separators, lines that mount or load, and the start line. If the start line is hidden, the cursor starts on the next visible line.
 
-One rule the Shell does not check: two mothers must not depend on each other, also not through a third one. The user might never see any of them. The [menu checker](#the-menu-checker) finds such a circle.
+Two rules the Shell does not check, so run the [menu checker](#the-menu-checker), which finds both mistakes:
+
+- Only the items 0 to 3 of a mother can be named, because the entry has four bits for them. With item 4 the entry gets another meaning: for the Shell, `OPTM_DEP(mother, 4)` is a line that is always visible and has the flag of a [line that starts an action](#lines-that-start-an-action). A mother can have more than four items. While one of the others is selected, all its dependent lines are hidden.
+- Two mothers must not depend on each other, also not through a third one. The user might never see any of them.
 
 The mother can also change without a key of the user, because your firmware selects another item with `M2M$FORCE_MENU` or because a reset takes out the disk of a mount line. The menu then draws its lines again before it takes the next key.
 
@@ -351,7 +353,7 @@ Switches may share a group number. Each keeps its own mark, bit and byte, becaus
 
 ### Refusing a selection
 
-Sometimes a selection is wrong at this moment. The C64 core does not let the user change the mode of a drive while that drive is writing. The place to say no is the callback `OSM_SEL_PRE`, which the Shell calls before the core sees the new selection. There are two ways:
+Sometimes a selection is wrong at this moment. The C64 core does not let the user change the mode of a drive while that drive is busy, for example while it reads or writes. The place to say no is the callback `OSM_SEL_PRE`, which the Shell calls before the core sees the new selection. There are two ways:
 
 - **Cancel it.** Return `OSM_SEL_CANCEL` in `R8` and 0 in `R9`. The Shell takes the selection back, draws the menu again and does nothing else: no file browser opens, the hardware does not see the new setting, and `OSM_SEL_POST` is not called. The demo core does this when the user leaves a [warning window](#warning-windows).
 - **Put the old item back.** Select it with `M2M$FORCE_MENU` and return 0. The C64 core does this while the drive is busy. For the Shell this is a normal selection: it goes on and calls `OSM_SEL_POST`, and `R9` still names the item that the user has pressed, not the one that is selected now. An `OSM_SEL_POST` that resets the machine for "item 2 selected" would do so although the selection was refused. Let it read the bits with `M2M$GET_SETTING` instead.
@@ -450,11 +452,11 @@ A warning of your own takes four steps:
 
 What else to know:
 
-- **The window needs a screen of 45 by 33 characters,** and these are `VGA_DX / 16` and `VGA_DY / 16`. The demo core has 45 by 36. The picture of the Game Boy core, 32 by 28, is too small. On such a screen the Shell stops with `Warning window: The screen is too small.` when a window opens. Then change the positions at the beginning of `warnings.asm` and the texts at its end. The suite `warnings` compares the size with your `globals.vhd` and measures your texts.
+- **The window needs a screen of 45 by 33 characters,** and these are `VGA_DX / 16` and `VGA_DY / 16`. The demo core has 45 by 36. The picture of the Game Boy core, 32 by 28, is too small. On such a screen the Shell stops with `Warning window: The screen is too small.` when a window opens. Then change the positions at the beginning of `warnings.asm` and the texts at its end. The suite `warnings`, one of the tests that `run_tests.py` in the root of the repository runs ([Testing](testing.md)), compares the size with your `globals.vhd` and measures your texts.
 - **A keyboard shortcut shows the window only if it selects the line** with `SC$PRESS`. A shortcut that writes the setting itself with `M2M$SET_SETTING` shows none.
 - **The drives keep working while a window is open,** because the window calls `HANDLE_IO`.
 - **There are no windows in a firmware that [runs in RAM](firmware.md#firmware-in-ram).** Each selection takes effect at once there.
-- **A core without warnings** leaves out the call of `WARN_PRE` and its `#include` in `m2m-rom.asm`, the file `warning_windows.asm`, and the flag: `OPTM_FLAGS` becomes 0. `warnings.asm` stays, because the Shell uses "Please wait" itself, [before it loads a cartridge or a ROM](drives.md#a-load-that-resets-the-machine).
+- **A core without warnings** leaves out the call of `WARN_PRE` and its `#include` in `m2m-rom.asm`, the file `warning_windows.asm`, and the flag: delete `OPTM_FLAG_WARN_A4` and set `OPTM_FLAGS` to 0. `warnings.asm` stays, because the Shell uses "Please wait" itself, [before it loads a cartridge or a ROM](drives.md#a-load-that-resets-the-machine).
 
 ## From a menu bit to the hardware
 
@@ -504,7 +506,7 @@ end if;
 
 `volume_menu_i` has the bits of the 21 lines, and bit 0 is the line of 100%. So `volume` is a number from 20 (100%) to 0. While no bit is set, it keeps its value. While two bits are set, one is the old and one the new value, and both are harmless. [Audio](audio.md#the-menu-lines) shows how a core connects its menu lines and what becomes of the number.
 
-So ask for every choice: what does my logic do for a short time without any bit, and with two? A default is fine where a wrong value for a moment does not matter, as with the HDMI mode, where the display has to find the new picture anyway. Where it matters, use a register like the one above. Never build logic that needs exactly one bit, for example a `case` over the bits whose `others` branch resets something.
+So ask for every choice: what does my logic do for a short time without any bit, and with two? A default is fine where a third value does no harm for some microseconds, for example a wrong color. The HDMI mode is no such case. When the user goes from "576p 50 Hz 4:3" to the line below it, "576p 50 Hz 5:4", the decoder of the demo core answers "720p 50 Hz" in between. The generator of the pixel clock follows at once: it is programmed for 720p and then again for 576p, although both 576p modes have the same clock. Where a third value does harm, use a register like the one above. Never build logic that needs exactly one bit, for example a `case` over the bits whose `others` branch resets something.
 
 ### Reading and changing a setting in the firmware
 
@@ -530,7 +532,7 @@ While the menu is open, use `M2M$FORCE_MENU`. The menu has its own copy of the s
 
 While the menu is closed, for example in the action of a keyboard shortcut, use `M2M$SET_SETTING`. In a choice, set the new item first and clear the old one afterwards, so that the hardware never sees the moment without a bit. `M2M$FORCE_MENU` is the wrong routine here. It looks for the old item in the menu's own copy, and this copy is as old as the last opening of the menu. If your firmware has changed the choice since then, two items stay selected. Before the menu was opened for the first time, there is no copy at all. The Shell saves settings when the menu closes and compares with the state at its opening, so it does not notice this change. Call `SC$SAVE_LATER`: it saves the settings about three seconds after the last change.
 
-**In the background, look at `OPTM_FOREGROUND` first.** The callback `HANDLE_CORE_IO` runs all the time, whatever is on the screen. The variable `OPTM_FOREGROUND` is 1 only while the menu is open and waits for a key, and only then this callback may call `M2M$FORCE_MENU`. Otherwise remember the change and do it in a later call: while the file browser is open, the Shell would stop, and while a help page is open, the mark of the line would be painted into the page. While the menu is closed (the variable `OPTM_STRUCT` is 0), you do not have to wait: use `M2M$SET_SETTING` as above.
+**In the background, look at `OPTM_FOREGROUND` first.** The callback `HANDLE_CORE_IO` runs all the time, whatever is on the screen. The variable `OPTM_FOREGROUND` is 1 only while the menu is open and waits for a key, and only then this callback may call `M2M$FORCE_MENU`. Otherwise remember the change and do it in a later call: while the file browser is open, the Shell would stop, and while a help page is open, the mark of the line would be painted into the page. While the menu is closed (the variables `OPTM_STRUCT` and `OPTM_DIRECT` are both 0), you do not have to wait: use `M2M$SET_SETTING` as above. `OPTM_DIRECT` is 1 while the Shell works with the invisible menu, for example when a keyboard shortcut selects a line or a remembered file comes back. The menu has its own copy of the selection then, too, so a change can get lost.
 
 Call `M2M$FORCE_MENU` there only when the state has really changed. If other lines [depend on the item](#lines-that-depend-on-another-item), the menu draws its lines again before it takes the next key. An item of this kind that changes in every call of `HANDLE_CORE_IO` locks the menu: it never reads a key again.
 
@@ -655,7 +657,7 @@ Each file that can be remembered has a *slot*: a virtual drive, or a menu line t
 
 The machinery is in `M2M/rom/remember.asm`. Your core says what its slots are, in these places:
 
-1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. With 0 the firmware contains nothing of all this. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256.
+1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256. A core that remembers nothing sets `RMB_FILES` to 0, and the firmware contains no code for remembered files. The example has to go as well, because it names a menu line: delete the file `CORE/m2m-rom/remembered_files.asm`, its `#include` and the call of `RMB_POST` in `m2m-rom.asm`, and the line "Remember Drive X" with `OPTM_G_Remember_X` and `C_MENU_REMEMBER_X`.
 2. **Each slot gets a switch,** a normal line with `OPTM_G_SINGLESEL` and a group number of its own, and a constant `C_MENU_*` in `mega65.vhd`. Only the firmware uses its number.
 3. **The callback `RMB_SLOT`** in `CORE/m2m-rom/remembered_files.asm` describes a slot. It gets the number of the slot in `R8`, counted from 0. The demo core has only one, so it does not look at the number. Here is its code, with the meaning of each register that it returns:
 
@@ -670,7 +672,7 @@ RMB_SLOT        XOR     R8, R8                  ; R8:  0 = virtual drive, 1 = ca
 
 4. **The callback `RMB_SLOT_TEXT`** in the same file prints the words that name the file in the window for a file that does not come back.
 5. **`OSM_SEL_POST` tells the Shell** when the user has used a switch: it calls `RMB$SWITCH` with the slot in `R8`, and 1 for "on" or 0 for "off" in `R9`. In the demo core the routine `RMB_POST` in `remembered_files.asm` does this.
-6. **Each further slot costs 257 words of RAM.** Lower the second `HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` by this number. `make_rom.sh` stops if you forget it and says how many words are missing.
+6. **Each further slot costs 257 words of RAM.** Lower the second `HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` by this number, and correct the calculation in the comment behind it. With two files it is 27903, and the comment is `; 28927 - 1024 = 27903`. `make_rom.sh` stops if you forget the number and says how many words are missing. The menu checker finds a comment that does not match.
 7. **The settings file grows by 256 bytes for each slot,** so make a new one.
 
 Two rules for the line that mounts the drive or loads the file: it has to be in the main menu and not in a submenu, and it must not be hidden while `R11` is 1. The Shell selects this line at the start without showing the menu, as a [keyboard shortcut](#keyboard-shortcuts) does. If it cannot find the line, a window says at every start that the file could not be used. So a core whose user can switch a drive off returns 0 in `R11` while the drive is off. The slot is then skipped without a message, and its path stays.
@@ -816,20 +818,23 @@ It reads `config.vhd`, `globals.vhd` and `mega65.vhd` in `CORE/vhdl/`, `CORE/m2m
   158 words: the menu with 12 lines and 88 characters
    25 words: 1 texts for the lines with %s
  1024 words: MENU_HEAP_SIZE, 841 are free
+ 6144 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
+28160 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
 ```
 
 Then come lines with `note:`, which are worth a look, and lines with `error:`, which are mistakes. The last line is `RESULT: PASS` or `RESULT: FAIL` with the number of mistakes. With the option `--list` the script also prints every line of the menu with its index, its kind and its group. It finds:
 
 - a different number of lines in `OPTM_ITEMS`, `OPTM_GROUPS` and `OPTM_SIZE`,
-- a line without its leading space, a line that is wider than `OPTM_DX`, and a `%s` that nothing replaces,
+- a line that can be selected and has no leading space, a line that is wider than `OPTM_DX`, and a `%s` in a kind of line where nothing replaces it,
 - submenus that are not balanced, a menu without exactly one `OPTM_G_START`, and flags that do not fit together,
 - a choice without exactly one default, and a default that is hidden when the core starts while other items of the same choice are visible,
-- two groups that have the same number by accident, and a line that mounts, loads, opens a help page or starts an action and shares its number,
+- a group number outside of 1 to 254, two groups that have the same number by accident, and a line that mounts, loads, opens a help page or starts an action and shares its number,
 - wrong dependencies, also two mothers that depend on each other,
 - an `OPTM_DY` that is smaller than the largest view, in every combination of the mothers, and a window that is larger than the screen,
 - more or fewer lines for drives and files than `C_VDNUM` and `C_CRTROMS_MAN_NUM` in `globals.vhd` say, a help line without a page, and a page that does not fit onto the screen,
 - a `C_MENU_*` constant that points to the wrong line,
-- too little memory for the menu (`MENU_HEAP_SIZE`).
+- a [setting without a menu line](#settings-without-a-menu-line) (`OPTM_FLAG_*`) whose number is there twice or is not below `OPTM_FLAGS`,
+- too little memory for the menu (`MENU_HEAP_SIZE`), and a `HEAP_SIZE` that does not match it or the calculation in its comment.
 
 The constants are the reason why the checker exists. A wrong constant is the most frequent mistake with menus, and neither the compiler nor the Shell can see it. The script can only see it if it knows which line you mean. So write the text of the line behind each constant, without its leading space. There are three forms:
 
@@ -847,7 +852,7 @@ error: C_MENU_FLIP_JOYS: 8 is "Back", but the comment says "Flip joysticks". Thi
 
 What the script cannot check it says in a note: a constant without such a comment, and a comment that fits to several lines. The note then shows the comment that is clear. Only two lines with the same text below the same headline cannot be told apart, so compare the number of such a constant yourself.
 
-The suite `menu-rules` runs the script for your menu, so the gate stops at a mistake as well.
+The suite `menu-rules` runs the script for your menu, so the gate, the run of all quick suites (`python3 run_tests.py gate`), stops at a mistake as well.
 
 ### The checks of the Shell
 
@@ -897,7 +902,7 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 - **Do not use `M2M$SET_SETTING` while the menu is open.** The next selection writes the menu's own copy over it. Use `M2M$FORCE_MENU`.
 - **Do not use `M2M$FORCE_MENU` while the file browser is open or the menu is closed.** With the file browser open, the Shell stops with a fatal error. With the menu closed, a choice can end up with two selected items. A job in `HANDLE_CORE_IO` calls it only while `OPTM_FOREGROUND` is 1, and only when something has changed.
 - **Hiding a line never changes a selection.** If a choice loses its selected item, select another one in `OSM_SEL_POST`.
-- **The memory of the menu grows with the menu.** Each line needs 4 words and its text. Each submenu and each load line needs a buffer that is as wide as the window with its frame, and each mount line needs two. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. The menu checker does this calculation for your menu ([The firmware](firmware.md#the-menu-heap)). If you make `MENU_HEAP_SIZE` larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. The second constant, in the `#else` branch, is the one of the normal build. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
+- **The memory of the menu grows with the menu.** Each line needs 4 words and its text. Each submenu and each load line needs a buffer that is as wide as the window with its frame, and each mount line needs two. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. The menu checker does this calculation for your menu ([The firmware](firmware.md#the-menu-heap)). If you make `MENU_HEAP_SIZE` larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. Correct the calculation in the comment behind each of the two as well, because the menu checker compares it with both sizes. The second constant, in the `#else` branch, is the one of the normal build: with 1,100 words for the menu it is 28084, and its comment is `; 29184 - 1100 = 28084`. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
 - **The open menu keeps one word per line on the stack, and a second one while it is drawn.** With some hundred lines this is a large part of the stack. The suite `stack-room` calculates whether there is room: with the sizes of the template, a menu can have up to 137 lines. [The firmware](firmware.md#the-general-stack) says what to change for more.
 - **A mount line that moves into a submenu is out of reach for the remembered files.** The restore at the start finds only visible lines of the main menu, and the user gets a window at every start.
 - **A changed menu needs a new settings file.** With the old one the core starts with the default settings and saves nothing, and only the serial console says why.
@@ -905,7 +910,7 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 
 ## How to test a change
 
-Run the menu checker first, `python3 M2M/tools/check_menu.py`. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `menu-start` and `optm-deps` about ten. The suites that build the complete firmware take 15 to 50 seconds each: `make-rom`, `stack-room`, `shell-session`, `select-cancel`, `select-post`, `menu-action`, `menu-shared`, `menu-close`, `warnings`, `remember`, `load-wait`, `help-titles` and `settings-file`. `menu-bits` and `sim-boot` take up to a minute, because they run on a simulated QNICE. In the group `long`, `remember-full` takes two minutes and `menu-key` less than one. The other suites with `sim-` in front of their names belong to the group `long` and take two to four minutes each.
+Run the menu checker first, `python3 M2M/tools/check_menu.py`. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `menu-start` and `optm-deps` about ten. The suites that build the complete firmware take 15 to 50 seconds each: `make-rom`, `stack-room`, `shell-session`, `select-cancel`, `select-post`, `menu-action`, `menu-shared`, `menu-close`, `warnings`, `remember`, `load-wait`, `help-titles`, `settings-file` and `strrom`. `menu-bits` and `sim-boot` take about a minute each, because they run on a simulated QNICE. In the group `long`, `remember-full` takes two minutes and `menu-key` less than one. The other suites with `sim-` in front of their names belong to the group `long` and take between half a minute and seven minutes each. The four that this table names take two to five.
 
 | You changed | Run |
 | --- | --- |
@@ -918,14 +923,14 @@ Run the menu checker first, `python3 M2M/tools/check_menu.py`. Then run the suit
 | `WHS_SHOW_PAGES` or `_WHS_TITLE` in `M2M/rom/whs.asm`, which show a page and color its title | `python3 run_tests.py help-titles` |
 | the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys. The same holds for `sim-shortcuts` |
 | `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits settings-file` |
-| the flags (`OPTM_FLAGS`) | `python3 run_tests.py make-rom settings-file` |
+| the flags (`OPTM_FLAGS`) | `python3 run_tests.py menu-rules make-rom settings-file` |
 | `M2M/tools/make_config.sh` | `python3 run_tests.py make-config settings-file` |
 | `M2M/tools/check_menu.py` | `python3 run_tests.py check-menu menu-rules` |
 | `M2M$FORCE_MENU` in `M2M/rom/tools.asm` | `python3 run_tests.py help-menu` |
 | a call that goes deeper than before | `python3 run_tests.py bank-depth` |
 | the vector of the menu bits in `M2M/vhdl/QNICE/qnice.vhd` | `python3 run_tests.py menu-bits` |
 | `M2M/rom/remember.asm`, a call of one of its routines, or `CORE/m2m-rom/remembered_files.asm` | `python3 run_tests.py remember remember-full shell-session settings-file next-disk mounting make-rom bank-depth strrom`, then `sim-remembered` |
-| `M2M/rom/warnings.asm`, or `CORE/m2m-rom/warning_windows.asm` | `python3 run_tests.py warnings load-wait strrom bank-depth` |
+| `M2M/rom/warnings.asm`, or `CORE/m2m-rom/warning_windows.asm` | `python3 run_tests.py warnings load-wait strrom bank-depth`, then `sim-settings`, which opens the window of the demo core |
 
 `python3 run_tests.py gate` runs all of them except the ones of the group `long`, together with the rest. [Testing](testing.md) explains the suites and how to write one.
 
