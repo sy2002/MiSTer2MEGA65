@@ -219,7 +219,7 @@ QNICE starts at address 0, where the jump table of the Monitor begins. Its first
 
 Because of this, a drive works while the user moves through the menu. It also means that **a routine that takes long stops every drive.** While the Shell copies a file into memory or reads a folder with a thousand entries, no drive gets an answer, and a machine that was loading from disk waits. If you write a loop that waits for something, call `HANDLE_IO` in it.
 
-Two kinds of waiting in the Shell are exceptions. When the SD card cannot be read, the message "Press Return to retry" waits without calling `HANDLE_IO`. And some fixed pauses only count (`WAIT333MS`, `WAIT1SEC` and `WAIT_FOR_SD` in `tools.asm`): a third of a second when the user closes the menu, one second when the file browser sees another card, and up to two seconds before the first access to the card after power-on. A machine that gives up on its drive after a shorter time notices them.
+Two kinds of waiting in the Shell are exceptions. When the SD card cannot be read, the message "Press Return to retry" waits without calling `HANDLE_IO`. And some fixed pauses only count (`WAIT1SEC` and `WAIT_FOR_SD` in `tools.asm`): one second when the file browser sees another card, and up to two seconds before the first access to the card after power-on. A machine that gives up on its drive after a shorter time notices them. For a pause of your own there is `WAIT333MS_IO`, which serves the drives for a third of a second. The Shell uses it when the user closes the menu, so that the machine does not see the last key.
 
 **Measure time with the clock and not with a loop.** How long a round of the main loop takes depends on what the drives are doing. The registers `IO$CYC_LO`, `IO$CYC_MID` and `IO$CYC_HI` are a counter of the 50 MHz clock. The middle one counts 763 times per second, which fits most purposes:
 
@@ -265,7 +265,7 @@ The Shell does not know which machine it serves. Everything that is special abou
 | `START_FIRMWARE` | once, right after the start of QNICE | | jumps to `START_SHELL` |
 | `PREP_START` | once, after the welcome screen: right before the machine starts, or while it runs already (`RESET_KEEP`) | | `R8` 0, or a message; `R9` an error code |
 | `HANDLE_CORE_IO` | in every call of `HANDLE_IO`, all the time | | |
-| `OSM_SEL_PRE` | when the user selects a menu line, before the Shell acts | `R8` menu group, `R9` item, `R10` key | `R8` 0, `OSM_SEL_CANCEL`, or a message; `R9` an error code |
+| `OSM_SEL_PRE` | when the user selects a menu line, before the Shell acts | `R8` menu group, `R9` item, or 1 for on and 0 for off, `R10` key | `R8` 0, `OSM_SEL_CANCEL`, or a message; `R9` an error code |
 | `OSM_SEL_POST` | the same, after the Shell has acted | the same | `R8` 0, or a message; `R9` an error code |
 | `SUBMENU_SUMMARY` | when the menu draws the line of a submenu that contains `%s` | `R8` the line, `R9` and `R10` its place in the list of groups | `R8` 0, or a new line |
 | `FILTER_FILES` | for every entry of a folder | `R8` name in capital letters, `R9` 1 for a folder, `R10` context, `R11` menu group | `R8` 0 to show it |
@@ -474,7 +474,7 @@ A core grows: more menu lines, more texts, a callback that does more. The firmwa
 | --- | --- | --- |
 | Firmware ROM | 28,672 words | **the build**: `make_rom.sh` stops |
 | String ROM | 16,384 characters | **the build**: `make_rom.sh` stops |
-| Menu heap | `MENU_HEAP_SIZE` | **a test**: `menu-heap`. If nobody runs it, **the Shell**, when the menu opens for the first time: a fatal error |
+| Menu heap | `MENU_HEAP_SIZE` | **a test**: `menu-rules`. If nobody runs it, **the Shell**, when the menu opens for the first time: a fatal error |
 | Heap of the file browser | `HEAP_SIZE` | **the Shell**: a warning, and the user sees only a part of the folder |
 | Register banks | 64 | **a test**: `bank-depth`. The hardware says nothing |
 | General stack | `STACK_SIZE - B_STACK_SIZE` | **a test**: `stack-room`. The hardware says nothing |
@@ -505,15 +505,17 @@ When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: t
 
 If the heap is too small, the Shell stops with `Heap corruption: Hint: MENU_HEAP_SIZE` or `Heap corruption: Hint: OPTM_HEAP_SIZE`. In both cases `MENU_HEAP_SIZE` is the constant to raise, because the second heap is what is left of the first. The error code is the number of missing words. Take the same number of words away from `HEAP_SIZE`, since both share the same RAM.
 
-You do not have to wait for this error. The suite `menu-heap` calculates the need from `config.vhd` and `globals.vhd` in less than a second, and it fails when the menu does not fit, or when `HEAP_SIZE` was not made smaller. For the second check it compares `HEAP_SIZE` with the calculation in the comment behind it, so change that comment, too. Started directly, it prints the numbers, here for the demo core:
+You do not have to wait for this error. [The menu checker](menu.md#the-menu-checker) calculates the need from `config.vhd` and `globals.vhd` in less than a second, and it reports a mistake when the menu does not fit, or when `HEAP_SIZE` was not made smaller. For the second check it compares `HEAP_SIZE` with the calculation in the comment behind it, so change that comment, too. These are the lines about the memory in its output for the demo core:
 
 ```
-$ python3 M2M/rom/tests/menu_heap_test.py
+$ python3 M2M/tools/check_menu.py
+...
   592 words: the menu with 36 lines and 426 characters
   175 words: 7 texts for the lines with %s
  1024 words: MENU_HEAP_SIZE, 257 are free
  6144 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
 28160 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
+...
 RESULT: PASS
 ```
 
@@ -661,16 +663,18 @@ Everything here runs without a MEGA65. Most suites of the firmware take from les
 | a text, or where it is used | `python3 run_tests.py strrom` | every text has arrived in the string ROM, and every handle reaches a routine that understands it |
 | `strrom.asm`, `M2M/tools/asm_strrom.sh` | `python3 run_tests.py strrom strrom-tool strrom-sim` | also what the script makes of good and of broken texts, and whether the real CPU prints texts from every window of the string ROM (`strrom-sim`, needs GHDL) |
 | a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 run_tests.py stack-room` | the layout of the RAM, also for a firmware that runs in RAM, and the room in both stacks for names of 255 characters |
-| the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-heap` | the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
+| the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-rules` | the parts of the menu fit together, the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
 | `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop sim-boot` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop. `sim-boot` starts the complete Shell with the `config.vhd` of your core |
-| `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io` | the SD card, the call of the core, the requests of several drives |
+| `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io menu-close` | the SD card, the call of the core, the requests of several drives, also while the menu closes |
+| `tools.asm`: `M2M$RESET_CORE`, `WAIT_PULSE`, `M2M$CHK_EXT` | `python3 run_tests.py reset-core menu-action chk-ext` | the length of the reset and of the pulse of an action, unsaved data, and the end of a file name |
+| `coreinfo.asm` | `python3 run_tests.py core-info`, from the group `long` | the report about the picture warns only when two measurements differ |
 | `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting load-wait next-disk crt-unload` | the file, the image type, all errors on the way, the wait for the drives before a load, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own |
 | `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
 | `whs.asm` | `python3 run_tests.py shortcuts help-titles` | a help line of the menu shows its page, and the line is off again behind it; the pages of a topic, and the color of their titles. The text of your own pages has no test |
 | the file browser | `python3 run_tests.py llist dirbrowse browser-scroll next-disk` | reading and sorting, the screen after every key, and where the cursor is after a mount |
 | `keyboard.asm` | `python3 run_tests.py key-repeat` | when a held cursor key repeats, measured with the clock |
-| `OSM_SEL_PRE`, `warnings.asm`, `warning_windows.asm` | `python3 run_tests.py select-cancel warnings` | refused selections, the warning windows, and whether your texts and your screen fit |
+| `OSM_SEL_PRE`, `OSM_SEL_POST`, `warnings.asm`, `warning_windows.asm` | `python3 run_tests.py select-cancel select-post warnings` | refused selections, what the two callbacks get in R8 to R10, the warning windows, and whether your texts and your screen fit |
 | `remember.asm`, `remembered_files.asm` | `python3 run_tests.py remember remember-full settings-file`, then `sim-remembered` | the files that the core brings back at its next start |
 | `filters.asm`, `M2M$LOAD_POLYPHASE`, a filter table | `python3 run_tests.py hdmi-filters video-filters polyphase` | the mode and the tables that arrive at the scaler. `hdmi-filters` needs GHDL, because the emulator does not have the block RAM with the tables |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |

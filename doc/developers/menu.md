@@ -892,7 +892,7 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 ## Things that break easily
 
 - **A new line moves the bits of all lines behind it.** Change `OPTM_ITEMS`, `OPTM_GROUPS`, `OPTM_SIZE` and the constants `C_MENU_*` in the same step, because a constant that was forgotten reads the bit of a neighbor. Only [the menu checker](#the-menu-checker) can see this, and only if the constant has the text of its line in a comment.
-- **`OPTM_SIZE` is the number of lines and the number of groups.** With too few lines the Shell stops when the menu opens. With too many, there is no message: from the extra line on, each text gets the meaning that belongs to the next text, and the last one is missing in the menu.
+- **`OPTM_SIZE` is the number of lines and the number of groups.** With too few lines the Shell stops when the menu opens. With too many, there is no message: from the extra line on, each text gets the meaning that belongs to the next text, and the last one is missing in the menu. The menu checker compares the three numbers.
 - **A decoder must survive a moment without a bit and with two bits.** The Shell writes the bits one after the other. A default like "full volume" is heard.
 - **Do not use `M2M$SET_SETTING` while the menu is open.** The next selection writes the menu's own copy over it. Use `M2M$FORCE_MENU`.
 - **Do not use `M2M$FORCE_MENU` while the file browser is open or the menu is closed.** With the file browser open, the Shell stops with a fatal error. With the menu closed, a choice can end up with two selected items. A job in `HANDLE_CORE_IO` calls it only while `OPTM_FOREGROUND` is 1, and only when something has changed.
