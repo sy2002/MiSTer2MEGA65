@@ -216,6 +216,14 @@
     "timeout": 180
   },
   {
+    "name": "reset-core",
+    "about": "M2M$RESET_CORE resets the machine for long enough and changes nothing else",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 reset_core_test.py",
+    "timeout": 180
+  },
+  {
     "name": "menu-action",
     "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
     "groups": ["gate"],

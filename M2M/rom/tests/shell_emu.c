@@ -35,7 +35,7 @@
 **    read <drive>          the core reads a block: "@READ DRIVE" now, and
 **                          "@SERVED DRIVE" when it has the data
 **    stamp                 from now on, a line "@AT <microseconds>" follows the
-**                          events KEY, READ, SERVED and CONNECTED
+**                          events KEY, READ, SERVED, CONNECTED, RESET and RUN
 **    late <command> ...    execute this command at the moment when the Shell
 **                          sees the next key, too late for its last HANDLE_IO
 **    at <address> <command> ...  execute this command when the CPU comes to this
@@ -285,6 +285,7 @@ static int m2m_access(unsigned address, int write, unsigned value) {
       *reg = value;
       if ((old ^ value) & CSR_RESET) {
         say(value & CSR_RESET ? "@RESET" : "@RUN");
+        stamp();
         if (value & CSR_RESET) reset_drives();
       }
       if ((old ^ value) & CSR_CONNECT)

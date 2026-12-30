@@ -312,6 +312,44 @@ _M2M$FRCMN_RET  SYSCALL(leave, 1)
                 RET   
 
 ; ----------------------------------------------------------------------------
+; M2M$RESET_CORE
+;
+; Resets the machine, like a short press of the reset button (soft reset):
+; main_reset_core_i of the core is 1 for 1.3 to 2.6 ms. The Shell keeps running,
+; and the settings stay as they are. But all virtual drives are empty afterwards,
+; as after a short press of the reset button: vdrives.vhd unmounts them.
+;
+; A virtual drive loses the data that is not yet on the SD card. So:
+;
+; 1. Serve the drives first, then ask them, and reset only if nothing is unsaved.
+;    A drive can hand in a block at any time, so do nothing that takes time
+;    between the question and the reset (see VD_ANY_DIRTY in vdrives.asm):
+;
+;                 RSUB    HANDLE_IO, 1            ; a block that a drive has..
+;                 RSUB    VD_ANY_DIRTY, 1         ; ..handed in counts, too
+;                 RBRA    <not now>, C
+;                 RSUB    M2M$RESET_CORE, 1
+;
+;    WARN$CONFIRM and WARN$WAIT (warnings.asm) let the user wait until the data
+;    is saved.
+; 2. Do not call it in OSM_SEL_POST after a line that loads a cartridge or ROM:
+;    this callback also runs when the user has left the file browser without
+;    loading anything, and then a drive can have unsaved data. Reset the machine
+;    in PREP_LOAD_IMAGE or in the device that gets the file.
+;
+; Input/Output: None, all registers stay unchanged
+; ----------------------------------------------------------------------------
+
+M2M$RESET_CORE  INCRB
+                MOVE    M2M$CSR, R0             ; do not touch the other bits
+                OR      M2M$CSR_RESET, @R0
+                RSUB    WAIT_PULSE, 1           ; a few cycles of QNICE could
+                                                ; get lost in a slow core clock
+                AND     M2M$CSR_UN_RESET, @R0
+                DECRB
+                RET
+
+; ----------------------------------------------------------------------------
 ; WAIT1SEC
 ;   Waits about 1 second
 ; WAIT333MS
