@@ -10,11 +10,15 @@
 ;
 ; @PORT-TODO: Describe the slots of your core. RMB_FILES in config.vhd is their
 ; number, and each one needs a single-select line in the menu as its switch.
-; If your core remembers nothing: RMB_FILES = 0, and delete this file, its
-; #include and the call of RMB_POST in m2m-rom.asm.
+; If your core remembers nothing: RMB_FILES = 0. Then nothing of this file gets
+; into the firmware, and you can delete the menu line of the switch. For good
+; you delete this file, its #include and the call of RMB_POST in m2m-rom.asm.
 ;
 ; done by YOURNAME in YEAR and licensed under GPL v3
 ; ****************************************************************************
+
+; make_rom.sh defines REMEMBER_FILES if RMB_FILES is not 0
+#ifdef REMEMBER_FILES
 
 ; ----------------------------------------------------------------------------
 ; RMB_SLOT callback: What is in a slot?
@@ -101,3 +105,9 @@ RMB_T_TITLE_X   .ASCII_W "\n Cannot mount the disk image of drive X"
 RMB_T_WORDS_X   .ASCII_W "disk image and\n mounts"
 RMB_T_REJECT_X  .ASCII_W " The file is not a valid disk image."
 ;STRROM_END
+
+#else
+
+RMB_POST        RET                             ; there is no switch
+
+#endif

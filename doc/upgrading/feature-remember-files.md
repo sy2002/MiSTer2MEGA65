@@ -37,7 +37,7 @@ If the file is not there, you do not have it.
 - `M2M/rom/selectfile.asm`, `M2M/rom/vdrives.asm`: they tell `remember.asm` in which folder they are
 - `M2M/rom/warnings.asm`: no warning during the restore
 - `M2M/rom/shell_vars.asm`: includes `remember_vars.asm`
-- `CORE/m2m-rom/remembered_files.asm`: the callbacks `RMB_SLOT` and `RMB_SLOT_TEXT`, and `RMB_POST` for `OSM_SEL_POST`
+- `CORE/m2m-rom/remembered_files.asm`: the callbacks `RMB_SLOT` and `RMB_SLOT_TEXT`, and `RMB_POST` for `OSM_SEL_POST`. With `RMB_FILES` at 0 only an empty `RMB_POST` is left of it (`#ifdef REMEMBER_FILES`)
 - `CORE/m2m-rom/make_rom.sh`, `M2M/tools/make_config.sh`, `.gitignore` (`shell_switches.asm`)
 - `CORE/vhdl/config.vhd`: `RMB_FILES`, `RMB_PATH_SIZE` and the menu line of the switch, `CORE/vhdl/mega65.vhd`: its number
 - `M2M/rom/tests/remember_test.py`, the entry `_RMB_SESSION` in `bankdepth_test.py`, the scenario `remembered` of the full-system simulation (`tool-fullsystem-sim.md`)
@@ -58,7 +58,7 @@ If the file is not there, you do not have it.
 5. Write `RMB_SLOT` and `RMB_SLOT_TEXT` in `remembered_files.asm`, and call `RMB$SWITCH` in `OSM_SEL_POST` when the user uses a switch. The menu line that mounts the drive or loads the cartridge or ROM has to be in the main menu: the restore does not open a submenu. If the line is in one, the path is saved, but at every start a window says that the file could not be used.
 6. **The order at the start** is `R12` of `RMB_SLOT`. If loading a cartridge or ROM resets the machine, the reset unmounts the drives. So give the cartridge a smaller number than the drives.
 7. The settings file grows by `RMB_FILES` x 256 bytes. Make a new one with `M2M/tools/make_config.sh`, and give it a new name with each version of your core.
-8. The feature needs about 1,650 words of ROM, and 264 words of RAM plus 257 for each file. Take them from `HEAP_SIZE` in `m2m-rom.asm` (the second one, behind `#else`), and correct the calculation in the comment behind it: its first number and its result get smaller by the same amount. The suite `menu-rules` of `tool-menu-checker.md` fails if the comment is old. The file browser then shows a few files less of a very large folder. The hardware does not say when the RAM is too small. The stack then runs into the list of the files, and the Shell stops or crashes in a large folder. So take the check at the end of `make_rom.sh`, too: it stops with the number of words that are missing.
+8. The feature needs about 1,650 words of ROM, and 264 words of RAM plus 257 for each file. Take them from `HEAP_SIZE` in `m2m-rom.asm` (the second one, behind `#else`), and correct the calculation in the comment behind it: its first number and its result get smaller by the same amount. The suite `menu-rules` of `tool-menu-checker.md` fails if the comment is old. The file browser then shows a few files less of a very large folder. The hardware does not say when the RAM is too small. The stack then runs into the list of the files, and the Shell stops or crashes in a large folder. So take the check at the end of `make_rom.sh`, too: it stops with the number of words that are missing and prints the new line for `HEAP_SIZE`.
 9. Opening a file at the start needs up to 933 words of the general stack. See `fix-shell-stack-sizes.md`.
 
 ## Test

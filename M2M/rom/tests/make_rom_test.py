@@ -215,6 +215,33 @@ def ram_test(tree, out):
     tree.expect_error("one word of RAM more is an error", "need 1 words more", code=sizes % 0x60DF)
 
 
+def remembered_files_test(tree):
+    """A core that remembers nothing can delete the menu lines of the example."""
+    vhdl = os.path.join(tree.rom_dir, "..", "vhdl")
+    if not os.path.exists(tree.path("remembered_files.asm")):
+        return
+    sources = {}
+    for name in os.listdir(tree.rom_dir):
+        if name.endswith(".asm") and name != "osm_const.asm":
+            with open(tree.path(name)) as f:
+                sources[name] = set(re.findall(r"\b(?:OSM|OPTM_G)_\w+", re.sub(r";.*", "", f.read())))
+    names = sources.pop("remembered_files.asm") - set().union(*sources.values())
+    texts = {}
+    for name in ("config.vhd", "mega65.vhd"):
+        with open(os.path.join(vhdl, name), encoding="latin-1") as f:
+            texts[name] = text = f.read()
+        for constant in names:
+            text = re.sub(r"^constant %s\s*:.*\n" % constant.replace("OSM_", "C_MENU_", 1), "", text, flags=re.M | re.I)
+        text = re.sub(r"^(constant RMB_FILES\s*:\s*natural\s*:=\s*)\d+", r"\g<1>0", text, flags=re.M)
+        with open(os.path.join(vhdl, name), "w", encoding="latin-1") as f:
+            f.write(text)
+    status, out = tree.build()
+    check("RMB_FILES = 0 without the menu lines of the remembered files: %s" % ", ".join(sorted(names)), status == 0, out)
+    for name, text in texts.items():
+        with open(os.path.join(vhdl, name), "w", encoding="latin-1") as f:
+            f.write(text)
+
+
 def run(folder):
     tree = Tree(folder)
 
@@ -241,6 +268,7 @@ def run(folder):
           used and 0 < int(used.group(1)) <= int(used.group(2)) == len(strings) == characters
           and b"FATAL ERROR" in bytes(int(word[0], 16) for word in strings), out)
 
+    remembered_files_test(tree)
     ram_test(tree, out)
     names_test(tree)
     filters_test(tree)
