@@ -282,7 +282,7 @@ Look for these before you promise a feature to anybody:
 | [4. Wire `main.vhd`](#phase-4-wire-mainvhd) | `main.vhd`, `keyboard.vhd` | `core-vhdl`, and a review against your table of the ports | 3, the machine is connected |
 | [5. The memories](#phase-5-the-memories) | `mega65.vhd`, `globals.vhd` | `core-vhdl`, and the sum of the block RAM | 3, the machine is connected |
 | [6. Replace the services](#phase-6-replace-the-services-one-by-one) | `mega65.vhd`, `globals.vhd`, `config.vhd`, `m2m-rom.asm` | the gate after each service | 3, later 7 to 11, from the keyboard to saving |
-| [7. The four Vivado projects](#phase-7-the-four-vivado-projects) | `CORE-R3.xpr` to `CORE-R6.xpr` | the suite `vivado-projects` | 2, files and projects |
+| [7. The four Vivado projects](#phase-7-the-four-vivado-projects) | `CORE-R3.xpr` to `CORE-R6.xpr` | the suites `vivado-projects`, `project-vhdl` and `project-verilog` | 2, files and projects |
 | [8. The first build](#phase-8-the-first-build-and-what-its-log-tells) | | a `RESULT` line, and a log that you have read | 4, first build |
 | [9. Timing](#phase-9-timing) | `CORE.xdc`, `signoff_gates.tcl` | `RESULT ... OK` | 6, timing |
 | [10. The first run](#phase-10-the-first-run-on-the-machine) | | the agreed picture, seen by the porter | 5, first picture, then 7 to 11 |
@@ -425,7 +425,7 @@ A module in VHDL is instantiated with `entity work.<name>`. For a module in Veri
    end component amiga_clk;
 ```
 
-Vivado also takes `entity work.amiga_clk` for a Verilog module. But the suite `core-vhdl`, which reads all VHDL files of your core in seconds, knows only VHDL and stops with `design unit AMIGA_CLK not found in library WORK`.
+Vivado also takes `entity work.amiga_clk` for a Verilog module. But the suite `core-vhdl`, which reads all VHDL files of your core in seconds, knows only VHDL and stops with `design unit AMIGA_CLK not found in library WORK`. The suite `project-vhdl` of [Phase 7](#phase-7-the-four-vivado-projects) reads the Verilog files as well and compares your component with the module.
 
 Some port names of Verilog are not allowed in VHDL: names that begin with an underscore (`_hsync` in `minimig.v`) and reserved words (`on` in the `lcd.v` of the Game Boy). Do not rename the ports in the file of the MiSTer core. Write a thin module in Verilog around it that only renames. The Amiga core has `minimig_m65.v` for this, the Game Boy core `gbc4mega65: CORE/vhdl/lcd_wrapper.v`. Such a wrapper is also a good place for the constants of the next section, because they are then out of your way in `main.vhd`.
 
@@ -627,7 +627,13 @@ CORE/GameBoy/timer.v has not the same type and use in all projects
 
 The first line shows that `*.vhd` was one file too many: `spram.vhd` is a memory of Intel, and the machine does not use it. If your machine uses such a file, the suite fails until Phase 2 has replaced the memory. The second line means that `main.vhd` still contains the demo core.
 
-It does not find a file that only Verilog files use and that is missing in all four projects. The method of Phase 1 finds it.
+It does not find a file that only Verilog files use and that is missing in all four projects. For this, and for mistakes inside of the files, let the simulators read all of them:
+
+```
+python3 run_tests.py project-vhdl project-verilog
+```
+
+`project-vhdl` puts the complete design of each board together with nvc, and `project-verilog` reads the Verilog files with Icarus Verilog. Both take a few seconds. A MiSTer core often has files that Vivado accepts and a simulator does not, for example SystemVerilog that Icarus does not know, or VHDL-93. Write each of them into `CORE/tests/projects/unchecked.txt`, with the tool and the reason. The suites are part of the gate, so the gate fails until the list is complete.
 
 A few files belong to some of the boards only: the board top `M2M/vhdl/top_mega65-r3.vhd` and its sisters, the pin constraints, and the files for sound. They are listed in `CORE/tests/projects/boards.txt`. Everything else is the same in all four.
 
@@ -736,12 +742,12 @@ Nothing here needs Vivado. `python3 run_tests.py <name>` runs one suite in the r
 
 | Phase | Suite | What it finds | What it does not see |
 | --- | --- | --- | --- |
-| 2 | none: Icarus Verilog for the Verilog files of the machine, GHDL or nvc for the VHDL files | syntax, missing modules, names that are used before they are declared | what only Vivado rejects or builds in another way |
+| 2 | none before the files are in the projects: Icarus Verilog for the Verilog files of the machine, GHDL or nvc for the VHDL files | syntax, missing modules, names that are used before they are declared | what only Vivado rejects or builds in another way |
 | 3 | `core-vhdl`, `build-tcl` | a clock that differs from `CORE_CLK_SPEED` by more than 0.1 percent, a constraint with a wrong name | whether the MMCM can make the frequency |
 | 4, 5 | `core-vhdl` | wrong names, types and widths, a VHDL file that is not in the list | wrong levels, and everything inside Verilog modules |
 | 6 | `core-vhdl`, `make-rom`, `qnice-devices` | a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, a firmware that does not fit | whether a menu line does the right thing |
 | 6, new ports of `mega65.vhd` | `board-tops` | a port that one of the four boards does not connect | two ports that are exchanged |
-| 7 | `vivado-projects` | a file that is missing on one board, an unknown file type | a file that only Verilog files use and that is missing everywhere |
+| 7 | `vivado-projects`, `project-vhdl`, `project-verilog` | a file that is missing on one board or everywhere, an unknown file type, wrong names, types and widths in all files, ports that do not fit between VHDL and Verilog | what the design does, and the files in `unchecked.txt` |
 
 For a part of the machine that you wrote yourself, a keyboard translation or a small state machine, a simulation of an hour saves several builds. [Testing](testing.md) shows how to write one.
 

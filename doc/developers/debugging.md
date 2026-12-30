@@ -486,7 +486,8 @@ Many first-day problems can be found without a machine. These suites cover what 
 
 | Suite | Which first-day problem it finds | Time |
 | --- | --- | --- |
-| `core-vhdl` | a VHDL file of the core that does not compile, a wrong width (only if the simulator nvc is installed), a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries | a second |
+| `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries | a second |
+| `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages | seconds |
 | `vivado-projects` | a source file that is missing in the project of one board | a second |
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |
 | `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a constraint with a wrong name | seconds |

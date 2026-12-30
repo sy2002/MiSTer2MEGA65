@@ -410,7 +410,7 @@ In the C64 core this happened twice. The simulated 1581, a disk drive, did not s
 
 **Replacement.** Move the declarations in front of the `generate` block. Do this for every signal that goes into an instance inside of a `generate`. Names that are used too early in other places, in an `always` block or on the right side of an `assign`, are connected correctly. Leave them: every moved line makes the next merge with MiSTer harder.
 
-Icarus Verilog finds these places in a second with the option `-Wimplicit` ([Checks without Vivado](#checks-without-vivado)). For the old file of the C64 core it names all five lost signals: `warning: implicit definition of wire 'fd_any'.` Only a warning for a line inside of a `generate` block is a lost signal. Outside of it, the wire and the later declaration belong to the same module and become one signal: the Amiga core has six such warnings, for example for `hpos` in `agnus.v`, and works.
+Icarus Verilog finds these places in a second with the option `-Wimplicit` ([Checks without Vivado](#checks-without-vivado)). The suite `project-verilog` does not use this option, so it does not show them. For the old file of the C64 core it names all five lost signals: `warning: implicit definition of wire 'fd_any'.` Only a warning for a line inside of a `generate` block is a lost signal. Outside of it, the wire and the later declaration belong to the same module and become one signal: the Amiga core has six such warnings, for example for `hpos` in `agnus.v`, and works.
 
 **Example.** Commits [`cd2368b`](https://github.com/MJoergen/C64_MiSTerMEGA65/commit/cd2368bbf623a436a9a069625669d800a0e3cdb0) (`fdc1772.v`) and [`1377b8d`](https://github.com/MJoergen/C64_MiSTerMEGA65/commit/1377b8d5160de6ceeb50ede482ebb7cfeae6d5b1) (`c1581_multi.sv`) of `C64_MiSTerMEGA65`.
 
@@ -677,15 +677,25 @@ These messages are harmless too. Look at each of them once, then hide them as sh
 
 A look into Vivado takes minutes, and an error in the last file shows up after all the others. Most errors of this catalog can be found in seconds before that.
 
-**VHDL.** Three suites of the template check your VHDL and the way it is connected:
+**VHDL.** Four suites of the template check your VHDL and the way it is connected:
 
 ```
-python3 run_tests.py core-vhdl vivado-projects board-tops
+python3 run_tests.py core-vhdl project-vhdl vivado-projects board-tops
 ```
 
-`core-vhdl` analyzes all VHDL files in `CORE/vhdl` and elaborates `MEGA65_Core`, so it finds wrong names, widths and types. Add your files to `CORE/vhdl/tests/static/files.txt`. If your MiSTer core has VHDL files, add those that `main.vhd` uses as well, and declare Verilog modules as components. [Testing](testing.md) explains the suites.
+`core-vhdl` analyzes all VHDL files in `CORE/vhdl` and elaborates `MEGA65_Core`, so it finds wrong names, widths and types. Add your files to `CORE/vhdl/tests/static/files.txt`. If your MiSTer core has VHDL files, add those that `main.vhd` uses as well, and declare Verilog modules as components.
 
-**Verilog.** The template has no suite for Verilog, because it cannot know your files. Icarus Verilog reads them without Vivado. Once for all files together, and once more with `-g2005` for each `.v` file that has no type in the project:
+`project-vhdl` reads all VHDL files of the four Vivado projects, those of the MiSTer core included, and elaborates the complete design of each board. Where VHDL uses a Verilog module, it compares the names of the ports. Some files of MiSTer cores are right for Vivado and not for a simulator, for example old ones that are read as VHDL-93. Write such a file into `CORE/tests/projects/unchecked.txt`, with the tool and the reason, and the suite goes on without its content. [Testing](testing.md#every-file-of-the-vivado-projects) explains the suites.
+
+**Verilog.** The suite `project-verilog` lets Icarus Verilog read all Verilog files of the four projects:
+
+```
+python3 run_tests.py project-verilog
+```
+
+It finds wrong syntax, a name that does not exist, and a module that is missing in the projects. A file that Icarus cannot read although Vivado can goes into `unchecked.txt` as well.
+
+The suite does not see everything in this catalog. It reads each file as SystemVerilog, so it accepts what is only wrong in a `.v` file. And it does not show [a name used in an instance before its declaration](#a-name-used-in-an-instance-before-its-declaration), because that is a warning of the option `-Wimplicit`. For both, and for the original files of the MiSTer core, call Icarus yourself. Once for all files together, and once more with `-g2005` for each `.v` file that has no type in the project:
 
 ```
 iverilog -g2012 -i -Wimplicit -t null <all .v and .sv files of your core>
@@ -706,7 +716,7 @@ iverilog -g2005 -i -t null <one .v file>
 
 Icarus also complains about things that Vivado accepts: a name that is used in an expression before its declaration (`Check for declaration after use`), and some structures of SystemVerilog, for example in the CPU `fx68k` of the Amiga core. Run it on the original MiSTer file first. What it says there is not your mistake. And one error can cause ten more behind it, so read only the first one of each file.
 
-**What only Vivado knows:** whether an array becomes a RAM, whether a constraint finds its object, whether `$readmemh` finds its file, whether the names at the border of the two languages fit, how much space the design needs, and whether it is fast enough.
+**What only Vivado knows:** whether an array becomes a RAM, whether it keeps the register that a constraint names, whether `$readmemh` finds its file, in which order the elements of an array cross the border of the two languages, how much space the design needs, and whether it is fast enough.
 
 ## Things that break easily
 
@@ -721,9 +731,10 @@ Icarus also complains about things that Vivado accepts: a name that is used in a
 
 | You changed | Do this | What it does not tell |
 | --- | --- | --- |
-| a VHDL file in `CORE/vhdl` | `python3 run_tests.py core-vhdl`, a few seconds | anything about Verilog modules |
-| the list of files | `python3 run_tests.py vivado-projects`, less than a second | a file that only Verilog files use and that is missing in all four projects |
-| a Verilog file | `iverilog` as shown above | whether the names at the border to VHDL fit |
+| a VHDL file in `CORE/vhdl` | `python3 run_tests.py core-vhdl`, a second | whether a component declaration fits its Verilog module: `project-vhdl` tells that |
+| a VHDL file of the MiSTer core | `python3 run_tests.py project-vhdl`, a few seconds | how Vivado builds it |
+| the list of files | `python3 run_tests.py vivado-projects project-vhdl project-verilog`, a few seconds | a constraint file that is missing in all four projects |
+| a Verilog file | `python3 run_tests.py project-verilog project-vhdl`, and the two `iverilog` commands above | how Vivado builds it |
 | a memory | a small bench that writes and reads the same address in the same clock, compared with the original's parameters ([Testing](testing.md) shows how to write one) | whether Vivado finds a RAM in it: look at the table of block RAMs in the synthesis log |
 | a constraint | the sign-off gates after a build, or the Tcl console | |
 | anything in the MiSTer sources | "Open Elaborated Design" in Vivado, then a synthesis, then the warnings of the table at the beginning | how it behaves on the machine |
