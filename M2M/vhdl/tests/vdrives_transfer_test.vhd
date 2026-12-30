@@ -7,7 +7,8 @@
 -- plays the firmware: it uses the registers in the same order as HANDLE_DRV_RD and HANDLE_DRV_WR
 -- in M2M/rom/shell.asm. Each transfer is checked byte by byte, and so is the drive that did not
 -- ask. The second part checks when the cache is dirty and when it is time to flush it. The delay
--- until then is written before, during and after a reset, and each drive has another one.
+-- until then is written before, during and after a reset, and each drive has another one. At the end
+-- come blocks that belong to a disk image that is not there any more.
 --
 -- This framework is based on the MiSTer project
 -- Powered by MiSTer2MEGA65
@@ -609,6 +610,33 @@ begin
       write_blocks(0, 4, 1, 46);
       start := now;
       wait_for_flush(0, start, C_MS, "drive 0, delay written after a reset");
+      qnice_write(1, C_DIRTY, 0);
+
+      -- Blocks of an old disk image (SAVE_OLD_DISK in shell.asm): the firmware puts them somewhere else, acknowledges
+      -- them and says that the cache is clean. It stays clean, although the next block follows at once, and the next
+      -- normal write makes it dirty as always.
+      expected := disk;
+      for block_no in 5 to 7 loop
+         request(0, block_no, 1, true);
+         check_register(0, C_WR, 1, "a block of the old disk");
+         qnice_write(1, C_ACK, 3);
+         wait_cycles(40);
+         qnice_write(1, C_ACK, 0);
+         wait_cycles(40);
+         qnice_write(1, C_DIRTY, 0);
+         check_register(0, C_WR, 0, "a block of the old disk, acknowledged");
+      end loop;
+      check_cache("00", "00", "after the blocks of the old disk");
+      check(disk = expected, "a block of the old disk is in the new image");
+      wait for 2 * C_MS;
+      wait_cycles(1);
+      check_cache("00", "00", "some time after the blocks of the old disk");
+      read_blocks(0, 1, 1, 51);
+      check_cache("00", "00", "the drive reads the new disk");
+      write_blocks(0, 8, 1, 52);
+      start := now;
+      check_cache("01", "00", "the drive writes to the new disk");
+      wait_for_flush(0, start, C_MS, "drive 0, new disk");
 
       report "vdrives_transfer_test: PASS" severity note;
       finish;

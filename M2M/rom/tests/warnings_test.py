@@ -147,7 +147,7 @@ def this_core():
     number = lambda name: int(re.search(r"^constant\s+%s\s*:\s*natural\s*:=\s*(\d+)" % name, core, re.M | re.I).group(1))
     screen = [number("VGA_DX") // number("FONT_DX"), number("VGA_DY") // number("FONT_DY")]
     source = "".join(read(name) for name in sorted(glob.glob(os.path.join(ROOT, "CORE", "m2m-rom", "*.asm"))))
-    shows = number("C_VDNUM") and number("C_CRTROMS_MAN_NUM") or re.search(r"^[^;\n]*WARN\$", source, re.M)
+    shows = number("C_VDNUM") or re.search(r"^[^;\n]*WARN\$", source, re.M)
     what = "the screen of this core has %d x %d characters, a window needs %d x %d" % tuple(screen + need)
     if not shows:
         what += ", but this core never shows one"

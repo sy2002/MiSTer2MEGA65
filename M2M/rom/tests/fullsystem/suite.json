@@ -40,6 +40,14 @@
     "timeout": 1800
   },
   {
+    "name": "sim-new-disk",
+    "about": "Simulated Shell: the core writes while another image is copied, and the block goes into the old file",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run new-disk",
+    "timeout": 1800
+  },
+  {
     "name": "sim-save-delay",
     "about": "Simulated Shell: a virtual drive saves its data after the time in config.vhd",
     "groups": ["long"],

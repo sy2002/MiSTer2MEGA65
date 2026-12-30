@@ -22,7 +22,8 @@
 ;
 ; WARN$WAIT is a window of its own: a virtual drive loses its unsaved data when
 ; the machine is reset, so it waits until everything is on the SD card.
-; HANDLE_MOUNTING (shell.asm) uses it, too, before it loads a cartridge or ROM.
+; HANDLE_MOUNTING (shell.asm) uses it, too, before it loads a cartridge or ROM
+; or another disk image.
 ; All windows call HANDLE_IO while they wait, so the drives keep working.
 ;
 ; done by sy2002 in 2026 and licensed under GPL v3
@@ -329,23 +330,35 @@ _WARNA_LEAVE    RSUB    _WARN_KEYS_DONE, 1
 ; Call it if something is going to reset the machine and VD_ANY_DIRTY
 ; (vdrives.asm) reports unsaved data.
 ;
-; Input:  R8: text of the window: WRN_WAIT (a setting resets the machine) or
-;             WRN_WAIT_LOAD (loading a file resets the machine)
+; WARN$WAIT_FOR waits for one drive only: another disk image can be mounted as
+; soon as the drive has saved the old one.
+;
+; Input:  R8: text of the window: WRN_WAIT (a setting resets the machine),
+;             WRN_WAIT_LOAD (loading a file resets the machine) or
+;             WRN_WAIT_MOUNT (another disk image)
+;         R9: only for WARN$WAIT_FOR: number of the virtual drive, or VD_ALL
 ; Output: Carry=1: Everything was saved when the window closed. Closing it has
-;                  taken time, so ask VD_ANY_DIRTY again before the reset
+;                  taken time, so ask VD_ANY_DIRTY again before the reset, or
+;                  VD_DIRTY before the mount
 ;         Carry=0: The user left the window
 ;         R8..R12: unchanged
 ;         In both cases the OSM is off
 ; ----------------------------------------------------------------------------
 
 WARN$WAIT       SYSCALL(enter, 1)
+                MOVE    VD_ALL, R9
+                RBRA    _WARNW_START, 1
+
+WARN$WAIT_FOR   SYSCALL(enter, 1)
+_WARNW_START    MOVE    R9, R0                  ; R0: drive or VD_ALL
                 RSUB    _WARN_KEYS_INIT, 1
                 RSUB    WARN$OPEN, 1
                 RSUB    SCR$PRINTSTR, 1         ; R8: text of the window
                 RSUB    SCR$OSM_M_ON, 1
 
 _WARNW_LOOP     RSUB    HANDLE_IO, 1            ; saves the data
-                RSUB    VD_ANY_DIRTY, 1
+                MOVE    R0, R9
+                RSUB    VD_DIRTY, 1
                 RBRA    _WARNW_DONE, !C
                 RSUB    KEYB$SCAN, 1
                 RSUB    KEYB$GETKEY, 1
@@ -511,6 +524,14 @@ WRN_WAIT_LOAD   .ASCII_P "\n Please wait\n\n"
                 .ASCII_P " loaded as soon as it is done.\n\n"
                 .ASCII_P " Space, Run/Stop or Enter: Go back without\n"
                 .ASCII_W " loading the file."
+WRN_WAIT_MOUNT  .ASCII_P "\n Please wait\n\n"
+                .ASCII_P " This drive is still saving its old disk\n"
+                .ASCII_P " image to the SD card. The new one can\n"
+                .ASCII_P " only be mounted when everything is saved.\n\n"
+                .ASCII_P " This takes a few seconds. The new disk\n"
+                .ASCII_P " image is mounted as soon as it is done.\n\n"
+                .ASCII_P " Space, Run/Stop or Enter: Go back and\n"
+                .ASCII_W " keep the old disk image."
 ERR_WARN_SCREEN .ASCII_P "Warning window: The screen is too small.\n"
                 .ASCII_W "See WARN_DX in warnings.asm.\n"
 ;STRROM_END

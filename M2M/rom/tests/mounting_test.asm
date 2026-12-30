@@ -276,7 +276,9 @@ VD_STROBE_IM    SYSCALL(enter, 1)
                 SYSCALL(leave, 1)
                 RET
 
-                ; unsaved data of the drive that is mounted already
+                ; unsaved data of the drive that is mounted already;
+                ; mount_wait_test.py waits for it
+VD_ALL          .EQU    0xFFFF
 VD_DIRTY        INCRB
                 MOVE    TB_UNSAVED, R0
                 CMP     1, @R0
@@ -345,9 +347,8 @@ KEYB$SCAN       RET
 SAVE_DEVSEL     RET
 RESTORE_DEVSEL  RET
 
-                ; no unsaved data before a load: load_wait_test.py has some
-VD_ANY_DIRTY    AND     0xFFFB, SR
-                RET
+                ; mount_wait_test.py looks at the blocks of the old disk
+SAVE_OLD_DISK   RET
 
                 ; remembered files: remember_test.py looks at them
 RMB$ROOT

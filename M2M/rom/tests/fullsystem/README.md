@@ -38,6 +38,7 @@ These scenarios come with the template. They use the menu of the demo core, so t
 | `browser` | folders, long names, pages and the way back in the file browser |
 | `drive` | an image is mounted, the core reads and writes blocks, and they arrive on the SD card |
 | `rom` | a ROM is loaded into its device, and Space unloads it |
+| `new-disk` | the core writes while the Shell copies another image: the block arrives in the old file |
 | `save-delay` | a virtual drive waits as long as `config.vhd` says before it saves |
 | `unmount` | Space unmounts one drive, a reset of the core all of them, and the open menu follows |
 | `settings` | closing the menu saves the settings, and the next start finds them. One of them has a warning window |

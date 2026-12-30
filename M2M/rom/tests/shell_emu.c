@@ -31,7 +31,15 @@
 **    history <bit>         print when this bit of the menu has changed since
 **                          the power-on: "@BIT <bit> <value> <microseconds>"
 **    wait <ms>             let time go by
-**    write <drive> <byte>  the core writes a block full of this byte
+**    write <drive> <byte> <block>
+**                          the core writes a block full of this byte. Without
+**                          <block> it is the first one of the image
+**    next <drive> <byte> <block>
+**                          the same, but the drive waits until the Shell has
+**                          taken the block before
+**    fill <drive> <byte> <blocks>
+**                          the core has written the first <blocks> blocks of the
+**                          image, and the Shell has them in the buffer
 **    read <drive>          the core reads a block: "@READ DRIVE" now, and
 **                          "@SERVED DRIVE" when it has the data
 **    stamp                 from now on, a line "@AT <microseconds>" follows the
@@ -39,7 +47,8 @@
 **    late <command> ...    execute this command at the moment when the Shell
 **                          sees the next key, too late for its last HANDLE_IO
 **    at <address> <command> ...  execute this command when the CPU comes to this
-**                          address of the firmware the next time
+**                          address of the firmware the next time. "; " separates
+**                          two commands
 **    restart               a long press of the reset button: QNICE starts
 **                          again, the RAM keeps its content
 **    reset <ms>            the core resets itself for this time, and nobody has
@@ -60,10 +69,11 @@
 ** Lines that begin with "@" come from this file, all others are the serial
 ** console of the Shell.
 **
-** What the core does here is less than on the hardware: it always reads and
-** writes the first block of the image. The suite drive-block tests the two
-** routines that copy a block. And there is no short press of the reset button,
-** which unmounts the drives while the Shell runs on.
+** What the core does here is less than on the hardware: it always reads the first
+** block of the image, and all bytes of a block that it writes are the same. The
+** suite drive-block tests the two routines that copy a block. And there is no
+** short press of the reset button, which unmounts the drives while the Shell runs
+** on.
 **
 ** done by sy2002 in 2026 and licensed under GPL v3
 */
@@ -80,8 +90,8 @@ enum { CSR_RESET = 0x0001, CSR_OSM = 0x0004, CSR_CONNECT = 0x0038, CSR_SD_MODE =
        CSR_SD_ACTIVE = 0x0100, CSR_START = 0x0839 };
 /* window 0 of vdrives.vhd, and the windows of the drives */
 enum { VD_MOUNT = 0, VD_SIZE_L = 2, VD_SIZE_H = 3, VD_TYPE = 4, VD_MOUNTED = 0xA };
-enum { VD_BLOCKS = 2, VD_BYTES = 5, VD_RD = 8, VD_WR = 9, VD_ACK = 0xA, VD_DIN = 0xB, VD_DIRTY = 0xC, VD_FLUSHING = 0xD,
-       VD_FLUSH = 0xE, VD_DELAY = 0xF };
+enum { VD_LBA = 0, VD_BLOCKS = 2, VD_PLACE_L = 3, VD_PLACE_H = 4, VD_BYTES = 5, VD_WINDOW = 6, VD_OFFSET = 7, VD_RD = 8,
+       VD_WR = 9, VD_ACK = 0xA, VD_DIN = 0xB, VD_DIRTY = 0xC, VD_FLUSHING = 0xD, VD_FLUSH = 0xE, VD_DELAY = 0xF };
 enum { ROM_WINDOW = 0xFFFF, ROM_STATUS = 0, ROM_PARSER = 0x10, ROM_ERROR = 0x11, ROM_TEXT = 0x100 };
 
 typedef struct window { unsigned device, number; unsigned short word[4096]; struct window *next; } window;
@@ -92,6 +102,7 @@ static struct { unsigned count; unsigned long long at[64]; } changes[512];      
 static unsigned drives, drives_device = 0x10000;        /* from the system info */
 static unsigned long long flush_at[16];                 /* 0: the drive has no unsaved data */
 static unsigned kept_drives;                            /* unmount_on_reset_i = '0' */
+static unsigned next_block[16][8][2], next_blocks[16];  /* byte and number: the drive hands them in later */
 static unsigned long long reset_until;                  /* of the core itself */
 static int rom_devices[16], rom_device_count, rom_refuses;
 static char *card[2];
@@ -193,14 +204,29 @@ static void reset_drives(unsigned kept) {
   unsigned short *all = find_window(drives_device, 0)->word;
   for (drive = 0; drive < drives; drive++) {
     unsigned short *own = find_window(drives_device, drive + 1)->word;
+    next_blocks[drive] = 0;
     if (own[VD_WR] || (own[VD_DIRTY] && !(kept >> drive & 1))) say("@LOST DRIVE %d", drive);
     own[VD_RD] = own[VD_WR] = own[VD_ACK] = 0;
+    own[VD_LBA] = own[VD_PLACE_L] = own[VD_PLACE_H] = own[VD_WINDOW] = own[VD_OFFSET] = 0;
     if (kept >> drive & 1) continue;
     own[VD_DIRTY] = own[VD_FLUSHING] = own[VD_FLUSH] = 0;
     flush_at[drive] = 0;
   }
   if (!kept) memset(all, 0, 8 * sizeof(all[0]));
   all[VD_MOUNTED] &= kept;
+}
+
+static void hand_in(unsigned drive, unsigned byte, unsigned block) {
+  unsigned short *own = find_window(drives_device, drive + 1)->word;
+  own[VD_LBA] = block;
+  own[VD_BLOCKS] = 1;
+  own[VD_BYTES] = 512;
+  own[VD_PLACE_L] = block * 512;
+  own[VD_PLACE_H] = block * 512 >> 16;
+  own[VD_WINDOW] = block / 8;
+  own[VD_OFFSET] = block % 8 * 512;
+  own[VD_DIN] = byte;
+  own[VD_WR] = 1;
 }
 
 static void drive_written(unsigned number, unsigned offset, unsigned value) {
@@ -231,6 +257,10 @@ static void drive_written(unsigned number, unsigned offset, unsigned value) {
       own[VD_DIRTY] = 1;
       own[VD_FLUSHING] = own[VD_FLUSH] = 0;
       flush_at[drive] = now + own[VD_DELAY] * CYCLES_PER_MS;
+    }
+    if (offset == VD_ACK && !value && next_blocks[drive]) {
+      hand_in(drive, next_block[drive][0][0], next_block[drive][0][1]);
+      memmove(next_block[drive][0], next_block[drive][1], --next_blocks[drive] * sizeof next_block[drive][0]);
     }
     if (offset == VD_FLUSHING && value) own[VD_FLUSH] = 0;
     if (offset == VD_DIRTY && !value) {
@@ -466,12 +496,19 @@ static int execute_command(const char *line) {
     for (i = 0; i < 32; i++) printf("%04X%s", menu_bits[i], i % 16 == 15 ? "\n" : " ");
   }
   else if (!strcmp(name, "history")) print_history(a & 511);
-  else if (!strcmp(name, "write")) {
-    unsigned short *own = find_window(drives_device, a + 1)->word;
-    own[VD_BLOCKS] = 1;
-    own[VD_BYTES] = 512;
-    own[VD_DIN] = b;
-    own[VD_WR] = 1;
+  else if (!strcmp(name, "write")) hand_in(a, b, c);
+  else if (!strcmp(name, "next")) {
+    if (!find_window(drives_device, a + 1)->word[VD_WR]) hand_in(a, b, c);
+    else {
+      next_block[a][next_blocks[a]][0] = b;
+      next_block[a][next_blocks[a]++][1] = c;
+    }
+  }
+  else if (!strcmp(name, "fill")) {
+    unsigned buffer = find_window(DEV_SYSINFO, 0)->word[0x100 + a];
+    for (i = 0; i < c * 512; i++) find_window(buffer, i >> 12)->word[i & 0xFFF] = b;
+    find_window(drives_device, a + 1)->word[VD_DIRTY] = 1;
+    flush_at[a] = now + find_window(drives_device, a + 1)->word[VD_DELAY] * CYCLES_PER_MS;
   }
   else if (!strcmp(name, "read")) {
     unsigned short *own = find_window(drives_device, a + 1)->word;
@@ -566,9 +603,10 @@ int main(int argc, char **argv) {
   while (!stopped) {
     unsigned sp;
     if (*at_command && read_register(PC) == at_address) {
-      char command[sizeof at_command];
-      strcpy(command, at_command);
+      char commands[sizeof at_command], *command = commands, *end;
+      strcpy(commands, at_command);
       *at_command = 0;
+      while ((end = strstr(command, "; "))) { *end = 0; execute_command(command); command = end + 2; }
       execute_command(command);
     }
     if (execute()) { stopped = "HALT"; break; }

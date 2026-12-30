@@ -212,6 +212,7 @@ VD_STROBE_IM    SYSCALL(enter, 1)
                 SYSCALL(leave, 1)
                 RET
 
+VD_ALL          .EQU    0xFFFF
 VD_DIRTY        INCRB
                 MOVE    TB_UNSAVED, R0
                 CMP     1, @R0
@@ -255,7 +256,6 @@ CRTROM_M_GI
 UNLOAD_CRTROM
 CRTROM_CSR_W
 CRTROM_HAS_CSR
-VD_ANY_DIRTY
 HANDLE_CRTROM_M HALT                            ; only for ROMs
 OPTM_SET
 OPTM_SHOW
@@ -275,6 +275,7 @@ WORD2HEXSTR
 WAIT333MS
 WAIT1SEC
 HANDLE_IO
+SAVE_OLD_DISK                                   ; mount_wait_test.py
 KEYB$SCAN
 KEYB$SCAN_ACC
 SAVE_DEVSEL

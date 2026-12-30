@@ -311,10 +311,13 @@ _VDAD_1         CMP     R2, R3                  ; all drives checked?
 
 ; The same question for one drive
 ;
-; Input:   R9: virtual drive number
+; Input:   R9: virtual drive number, or VD_ALL for any drive (VD_ANY_DIRTY)
 ; Returns: Carry=1 if there is unsaved data, else Carry=0
 ;          All registers are unchanged
-VD_DIRTY        INCRB
+VD_ALL          .EQU 0xFFFF
+VD_DIRTY        CMP     VD_ALL, R9
+                RBRA    VD_ANY_DIRTY, Z
+                INCRB
                 MOVE    R8, R0                  ; save R8 and R9
                 MOVE    R9, R1
                 MOVE    R9, R3                  ; R3: vdrive
@@ -623,9 +626,9 @@ VD_DRV_WRITE    INCRB
 ;
 ; Needs to run in an invisible options menu session (SC$SESSION), because
 ; HANDLE_MOUNTING uses OPTM_SET. The full-screen window shows the progress bar
-; while loading. HANDLE_IO is not called meanwhile, except by the window that
-; says that the new image cannot be remembered (RMB$TELL_DUE), and that comes
-; after the mount.
+; while loading. HANDLE_IO is called once before that, and by the window that
+; says that the new image cannot be remembered (RMB$TELL_DUE), which comes after
+; the mount.
 ;
 ; Input:
 ;   R8: Virtual drive number
@@ -786,8 +789,16 @@ _VDNX_SKIP      MOVE    R2, R10                 ; continue after the candidate:
                 RSUB    DIRBROWSE_NEXT, 1
                 RBRA    _VDNX_CHK, 1
 
-                ; Mount the candidate the regular way, but without browser
-_VDNX_LOAD      MOVE    HM_PRESELECT, R0
+                ; Mount the candidate the regular way, but without browser.
+                ; Reading the folder has taken a while: a block that the drive
+                ; has handed in since then belongs to the old image, and with
+                ; it the write cache is dirty.
+_VDNX_LOAD      RSUB    HANDLE_IO, 1
+                MOVE    4, R6                   ; status: SD card changed
+                MOVE    SD_CHANGED, R0
+                CMP     0, @R0
+                RBRA    _VDNX_RET, !Z
+                MOVE    HM_PRESELECT, R0
                 MOVE    R1, @R0
                 MOVE    R7, R8                  ; R8: virtual drive number
                 XOR     R9, R9                  ; R9: not OPTM_KEY_SELALT

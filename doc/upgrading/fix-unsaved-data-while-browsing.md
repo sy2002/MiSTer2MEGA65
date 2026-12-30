@@ -1,0 +1,60 @@
+# Mounting another disk image does not destroy unsaved data
+
+- Kind: fix
+- Area: drives
+- Size: S
+
+## What goes wrong without it
+
+A disk image is mounted, and the user opens the file browser to choose another one. The machine goes on meanwhile, and it may write to the old disk, for example because a program is still saving. When the user picks a file, the Shell loads the new image over the old one, and the data that the drive has not saved yet is gone. If the Shell is in the middle of saving at this moment, it is worse: it goes on with the new image and the old position, the old file stays half new and half old, and the Shell stops with "Write disk: Writing failed."
+
+Now the Shell looks at the drive once more when the user has picked a file. If there is unsaved data, a window asks the user to wait, and the new image is mounted as soon as everything is saved. Space, Run/Stop and Enter leave the window, and the old image stays.
+
+The machine also goes on while the Shell copies the new image, which takes some seconds. A simulated disk drive that saves track by track can hand in the next block in exactly this time. Without this change the Shell takes the block after the mount, puts it into the new image, and saves it there: the new file on the SD card is damaged for good, without a message. Now the block goes into the old file, where it belongs. On a real machine, too, what was written before the disk was changed is on the old disk.
+
+This closes the gap that step 5 of `fix-load-wait.md` names.
+
+"Next disk" (`VD_NEXT_DISK`) has both gaps as well, and a third one: a block that the drive hands in while the Shell reads the folder. It answers "saving is pending" now.
+
+## Who needs it
+
+Every core with virtual drives that can write.
+
+## Does your core have it?
+
+Run this in the root of your core:
+
+```
+grep -n 'SAVE_OLD_DISK' M2M/rom/shell.asm
+```
+
+If it finds nothing, you do not have it.
+
+## Files
+
+- `M2M/rom/shell.asm`: in `HANDLE_MOUNTING` from `_HM_SDMOUNTED3` to `_HM_SDMOUNTED3L`, and `R4` at the call of `SELECT_FILE` and at `_HM_PRESEL`; the routine `SAVE_OLD_DISK`, its two calls around `VD_STROBE_IM`, and in `LOAD_IMAGE` the copy of the old file handle
+- `M2M/rom/vdrives.asm`: `VD_ALL` and the two lines for it in `VD_DIRTY`, and `_VDNX_LOAD` in `VD_NEXT_DISK`
+- `M2M/rom/warnings.asm`: `WARN$WAIT_FOR` and the text `WRN_WAIT_MOUNT`
+- `M2M/rom/tests/mount_wait_test.py`, `mounting_test.asm`, `next_disk_test.asm`, `warnings_test.py`
+
+## How to take it over
+
+1. Take `fix-load-wait.md` first. It has the same wait for cartridges and ROMs, and this change makes one piece of code of both: a ROM waits for all drives (`VD_ALL`), a disk image only for its own drive.
+2. `VD_DIRTY` comes with `fix-load-wait.md`. Take `VD_ALL` with its two lines there, and `WARN$WAIT_FOR`. `WARN$WAIT` stays as it is for your own calls.
+3. Take the lines with `R4`. A file that "Next disk" or a remembered file has chosen does not wait here: `HANDLE_MOUNTING` has looked at the drive at `_HM_MOUNTED`, and nobody has called `HANDLE_IO` since then.
+4. The rule of `fix-load-wait.md` counts for drives as well: from the last look at the drive to the end of `LOAD_IMAGE` nobody may call `HANDLE_IO`, also not your `PREP_LOAD_IMAGE`.
+5. Take `SAVE_OLD_DISK` with all three places that belong to it:
+   - `LOAD_IMAGE` copies the file handle of the drive into the scratch handle `_DIRBR_FH` before it opens the new file, and clears the flags in the copy. So nobody may use `_DIRBR_FH` between `LOAD_IMAGE` and the mount.
+   - The first call is right before `VD_STROBE_IM`. `R9` says whether the drive had a disk image. If it was empty, a waiting block belongs to no file and is dropped.
+   - The second call is right behind `VD_STROBE_IM`, for a block that has come between the last question and the strobe.
+
+   If the user picks the file again that is mounted already, the block stays where it is, and `HANDLE_IO` puts it into the new image as always. A block that is bigger than the rest of the old file is cut off at the end of the file, as in `FLUSH_CACHE`. If the SD card fails in this moment, the core stops with an error message.
+6. The window needs a screen of 45 x 33 characters, see step 4 of `feature-warning-windows.md`. With this change every core with a drive can show it.
+
+## Test
+
+`python3 run_tests.py mount-wait load-wait mounting next-disk warnings`, and `sim-new-disk` if you have the full-system simulation (`tool-fullsystem-sim.md`): there the real `vdrives.vhd` hands in the block
+
+## Origin
+
+Found by reading while the chapter about the drives was written. The C64 core has the same defect. The repair was written for the template.

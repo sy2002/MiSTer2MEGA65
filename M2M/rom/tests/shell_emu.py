@@ -137,7 +137,8 @@ class User:
 
     def at(self, address, command, *numbers):
         """Do something when the firmware comes to this address the next time:
-        at(shell.labels["OPTM_SHOW"], "write", 0, 0x41)"""
+        at(shell.labels["OPTM_SHOW"], "write", 0, 0x41)
+        Several commands: "write 0 41; card 1", with hexadecimal numbers."""
         return self.do("at %X %s" % (address, command), *numbers)
 
     def screen(self):

@@ -88,6 +88,7 @@ HANDLE_AWARE = {
     "FATAL",            # shell.asm, prints with SCR$PRINTSTR and puts
     "FATAL_IDX",        # shell.asm, enters FATAL
     "WARN$WAIT",        # warnings.asm, passes R8 to SCR$PRINTSTR
+    "WARN$WAIT_FOR",    # warnings.asm, the same code
     "WARN$CONFIRM",     # warnings.asm, passes R8 to SCR$PRINTSTR
 }
 
@@ -180,6 +181,10 @@ PINS = {
     "optm_cw_f": ("M2M/rom/menu.asm", [
         "_OPTM_CW_F MOVE OPTM_CLBK_FATAL, R7",
         "RBRA _OPTM_CALL, 1",
+    ]),
+    # The window that waits for the drives, with one of two texts
+    "hm_wait": ("M2M/rom/shell.asm", [
+        "_HM_SDMOUNTED3E RSUB WARN$WAIT_FOR, 1",
     ]),
     # PREP_LOAD_IMAGE returns its message in R9. Its only caller LOAD_IMAGE
     # calls it twice for a disk image: first with a scratch file handle
@@ -371,6 +376,13 @@ ALLOWLIST = [
          context=["MOVE WRN_EMPTY_BRW, R8",
                   "_S_NOTHING_1 RSUB SCR$CLRINNER, 1",
                   "RSUB SCR$PRINTSTR, 1"]),
+
+    # The text of the window that waits for the drives depends on what the
+    # user mounts. The other text is in front of the call, so it is simple.
+    dict(file="M2M/rom/shell.asm", label="WRN_WAIT_LOAD", via=["hm_wait"],
+         context=["MOVE WRN_WAIT_LOAD, R8",
+                  "CMP 1, R5",
+                  "RBRA _HM_SDMOUNTED3E, Z"]),
 
 ]
 
@@ -1092,13 +1104,15 @@ def check_aware_routines(b):
             any(mentions_r8(ops) for _, ops in code):
         errors.append("SCR$PRINTSTRXY no longer passes R8 unchanged to "
                       "SCR$PRINTSTR")
-    # WARN$WAIT prints the text of its window, R8. Before that it only calls
-    # _WARN_KEYS_INIT, which does not use R8, and WARN$OPEN, which restores R8
-    # with SYSCALL(leave, 1). WARN$CONFIRM keeps the text in R0.
+    # WARN$WAIT runs into WARN$WAIT_FOR, which prints the text of its window,
+    # R8. Before that it only calls _WARN_KEYS_INIT, which does not use R8, and
+    # WARN$OPEN, which restores R8 with SYSCALL(leave, 1). WARN$CONFIRM keeps
+    # the text in R0.
     call = ("RSUB", ["SCR$PRINTSTR", "1"])
     enter, leave = ("ASUB", ["enter", "1"]), ("ASUB", ["leave", "1"])
     code = body("WARN$WAIT")
-    frame = [enter, ("RSUB", ["_WARN_KEYS_INIT", "1"]), ("RSUB", ["WARN$OPEN", "1"])]
+    frame = [enter, ("MOVE", ["VD_ALL", "R9"]), ("RBRA", ["_WARNW_START", "1"]), enter, ("MOVE", ["R9", "R0"]),
+             ("RSUB", ["_WARN_KEYS_INIT", "1"]), ("RSUB", ["WARN$OPEN", "1"])]
     if call not in code or code[:code.index(call)] != frame:
         errors.append("WARN$WAIT no longer passes R8 unchanged to SCR$PRINTSTR")
     if any(mentions_r8(ops) for _, ops in body("_WARN_KEYS_INIT")):

@@ -360,6 +360,14 @@
     "timeout": 600
   },
   {
+    "name": "mount-wait",
+    "about": "Another disk image waits until the drive has saved the old one",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 mount_wait_test.py",
+    "timeout": 600
+  },
+  {
     "name": "system-start",
     "about": "When the core leaves the reset and sees keyboard and joysticks",
     "groups": ["gate"],

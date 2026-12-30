@@ -394,6 +394,7 @@ _HM_SDMOUNTEDX2 MOVE    HM_PRESELECT, R9        ; file preselected?
                 RBRA    _HM_PRESEL, !Z          ; yes: skip the file browser
                 MOVE    HM_KEYREAD, R9          ; the file browser reads keys
                 MOVE    1, @R9                  ; (see shell_vars.asm)
+                XOR     R4, R4                  ; R4=0: the user has browsed
                 RSUB    SELECT_FILE, 1
 
                 ; No error and no special status
@@ -416,6 +417,7 @@ _HM_SDCHANGED   MOVE    LOG_STR_SD, R8
                 ; preselected file: use it only once (a retry after an error
                 ; goes to the file browser)
 _HM_PRESEL      XOR     @R9, @R9
+                MOVE    1, R4                   ; R4=1: no browsing
                 RBRA    _HM_SDMOUNTED3, 1
 
                 ; Cancelled via Run/Stop
@@ -481,23 +483,42 @@ _HM_SDMOUNTED3  MOVE    R8, R0                  ; R8: selected file name
                 SYSCALL(crlf, 1)
                 MOVE    R8, R2                  ; R2: file name
 
-                ; A cartridge or ROM resets the machine when it is loaded:
-                ; either the core does so in PREP_LOAD_IMAGE, or the device
-                ; when it has parsed the file. A drive that holds unsaved data
-                ; would lose it. So wait until everything is saved, and after
-                ; the window is drawn ask once more: see the rule at
-                ; VD_ANY_DIRTY. Only the time to open and to load the file is
-                ; left: a block that a drive hands in then is lost. Nobody
-                ; calls HANDLE_IO meanwhile, so at least no drive gets the
-                ; answer that the block was taken.
+                ; The machine has been running while the user was browsing, and
+                ; it may have written to a drive. Wait until this is saved:
+                ; * A new disk image overwrites the buffer with the old one, so
+                ;   its drive must not have unsaved data. A write-back that is
+                ;   running would even go on with the new file.
+                ; * A cartridge or ROM resets the machine when it is loaded:
+                ;   either the core does so in PREP_LOAD_IMAGE, or the device
+                ;   when it has parsed the file. Every drive that holds unsaved
+                ;   data would lose it.
+                ; After the window is drawn, ask once more: see the rule at
+                ; VD_ANY_DIRTY.
+                ;
+                ; From here to the end of LOAD_IMAGE nobody calls HANDLE_IO: no
+                ; drive gets the answer that a block was taken and then loses
+                ; it. But the machine runs on while we open and copy the file,
+                ; so a drive can still hand in a block. A block of an old disk
+                ; is not lost: SAVE_OLD_DISK writes it into the old file. When a
+                ; cartridge or ROM is loaded, the reset takes it away.
+                ;
+                ; A preselected disk image does not wait here: _HM_MOUNTED has
+                ; just asked the drive.
+_HM_SDMOUNTED3Q MOVE    VD_ALL, R9              ; R9: the drives to wait for
                 CMP     1, R5                   ; CRT/ROM mode?
-                RBRA    _HM_SDMOUNTED3L, !Z     ; no: virtual drive
-_HM_SDMOUNTED3Q RSUB    HANDLE_IO, 1            ; also looks at the SD card
-                RSUB    VD_ANY_DIRTY, 1
+                RBRA    _HM_SDMOUNTED3D, Z      ; yes: all drives
+                CMP     1, R4                   ; preselected disk image?
+                RBRA    _HM_SDMOUNTED3L, Z
+                MOVE    R7, R9                  ; only this drive
+_HM_SDMOUNTED3D RSUB    HANDLE_IO, 1            ; also looks at the SD card
+                RSUB    VD_DIRTY, 1
                 RBRA    _HM_SDMOUNTED3S, !C     ; everything is saved
 #ifdef RELEASE
                 MOVE    WRN_WAIT_LOAD, R8
-                RSUB    WARN$WAIT, 1
+                CMP     1, R5
+                RBRA    _HM_SDMOUNTED3E, Z
+                MOVE    WRN_WAIT_MOUNT, R8
+_HM_SDMOUNTED3E RSUB    WARN$WAIT_FOR, 1
                 RBRA    _HM_SDMOUNTED2E, !C     ; user left: like Run/Stop
                 RSUB    FRAME_FULLSCR, 1        ; empty window for the..
                 RSUB    SCR$OSM_M_ON, 1         ; ..progress bar
@@ -505,7 +526,7 @@ _HM_SDMOUNTED3Q RSUB    HANDLE_IO, 1            ; also looks at the SD card
 #else
                 ; firmware in RAM: it has no windows (RELEASE in m2m-rom.asm)
 _HM_SDMOUNTED3W RSUB    HANDLE_IO, 1
-                RSUB    VD_ANY_DIRTY, 1
+                RSUB    VD_DIRTY, 1
                 RBRA    _HM_SDMOUNTED3W, C
 #endif
 
@@ -686,7 +707,16 @@ _HM_SDMOUNTED6N RSUB    SCR$OSM_OFF, 1          ; hide the big window
                 ; are in virtual drive mode, otherwise skip
                 CMP     0, R5                   ; vdrive mode?
                 RBRA    _HM_SDMOUNTED6B, !Z     ; no
+
+                ; Blocks that the drive has handed in while we copied the new
+                ; image belong to the old disk
                 MOVE    R7, R8                  ; yes: R8: drive number
+                RSUB    VD_MOUNTED, 1           ; is there an old disk?
+                MOVE    SR, R4
+                AND     0x0004, R4              ; R4: Carry
+                MOVE    R4, R9
+                RSUB    SAVE_OLD_DISK, 1
+
                 MOVE    HNDL_VD_FILES, R9
                 ADD     R7, R9
                 MOVE    @R9, R9
@@ -698,6 +728,12 @@ _HM_SDMOUNTED6N RSUB    SCR$OSM_OFF, 1          ; hide the big window
                 XOR     R11, R11                ; 0=read/write disk
                 MOVE    R6, R12                 ; R12: disk image type
                 RSUB    VD_STROBE_IM, 1         ; notify MiSTer
+
+                ; A block that has come between the last question and the
+                ; strobe belongs to the old disk as well: the drive has not
+                ; seen a single byte of the new one yet.
+                MOVE    R4, R9
+                RSUB    SAVE_OLD_DISK, 1
 
                 ; remember the folder of the image for VD_NEXT_DISK in the
                 ; four words of VD_NXT_INFO for this drive
@@ -759,10 +795,11 @@ _HM_SDMOUNTED7  RSUB    RMB$TELL_DUE, 1
                 ; VD_ANY_DIRTY. The rule covers a drive that is switched off:
                 ; here with Space, elsewhere by a reset after a warning window
                 ; or by a load that resets the machine, also the load of a
-                ; remembered file. It does not cover a disk that is replaced by
-                ; another one (Return, "Next disk"): the file browser and the
+                ; remembered file. A disk that is replaced by another one
+                ; (Return, "Next disk") needs more: the file browser and the
                 ; load of the new image come behind this question and take
-                ; time. That is the subject of a later fix of V2.1.0.
+                ; time. So _HM_SDMOUNTED3D asks again behind the browser, and
+                ; SAVE_OLD_DISK saves what the drive hands in after that.
 _HM_MOUNTED     MOVE    R7, R9
                 RSUB    VD_DIRTY, 1
                 RBRA    _HM_MOUNTED_C, !C       ; everything is saved: continue
@@ -891,6 +928,17 @@ LOAD_IMAGE      SYSCALL(enter, 1)
                 MOVE    R9, R7                  ; R7: img type or error msg
                 CMP     0, R6                   ; rejected?
                 RBRA    _LI_FREAD_RET, !Z       ; yes: drive stays untouched
+
+                ; From now on the scratch handle keeps the old file of the
+                ; drive, see SAVE_OLD_DISK
+                MOVE    HNDL_VD_FILES, R8
+                ADD     R1, R8
+                MOVE    @R8, R8
+                MOVE    _DIRBR_FH, R9
+                MOVE    FAT32$FDH_STRUCT_SIZE, R10
+                SYSCALL(memcpy, 1)
+                ADD     FAT32$FDH_FLAGS, R9     ; never dirty: the sector..
+                MOVE    0, @R9                  ; ..buffer may be another one
 
                 MOVE    HNDL_VD_FILES, R9
                 RBRA    _LI_OPENFILE, 1
@@ -1438,6 +1486,116 @@ _HDW_DONE       MOVE    R0, R8
                 RSUB    VD_DRV_WRITE, 1
 
 _HDW_RET        SYSCALL(leave, 1)
+                RET
+
+; Save the blocks of a drive that belong to its old disk image:
+;
+; While LOAD_IMAGE copies a new disk image, nobody serves the drive. A block that
+; it hands in meanwhile belongs to the old disk, but the buffer holds the new image
+; already. Everything else of the old disk is on the SD card (HANDLE_MOUNTING has
+; waited for that). So write the block into the old file, without the buffer.
+; LOAD_IMAGE keeps the old file handle in _DIRBR_FH.
+;
+; If this does not work, the core stops with an error message, as in FLUSH_CACHE.
+;
+; Input:  R8: drive number
+;         R9: 0=there was no disk image: the blocks belong to nothing
+; Output: none, registers remain unchanged
+SAVE_OLD_DISK   SYSCALL(enter, 1)
+
+                MOVE    R8, R0                  ; R0: drive number
+                MOVE    R9, R1                  ; R1: is there an old file?
+
+_SOD_BLOCK      MOVE    R0, R8
+                MOVE    VD_WR, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     1, R8                   ; does a block wait?
+                RBRA    _SOD_RET, !Z            ; no: done
+                CMP     0, R1
+                RBRA    _SOD_ACK, Z
+
+                ; If the user has picked the same file again, the block belongs
+                ; to the new image as well: HANDLE_IO takes it as always
+                MOVE    HNDL_VD_FILES, R8
+                ADD     R0, R8
+                MOVE    @R8, R8
+                ADD     FAT32$FDH_START_CLUS_LO, R8
+                MOVE    _DIRBR_FH, R9
+                ADD     FAT32$FDH_START_CLUS_LO, R9
+                CMP     @R8++, @R9++            ; FDH_START_CLUS_HI follows
+                RBRA    _SOD_WRITE, !Z
+                CMP     @R8, @R9
+                RBRA    _SOD_RET, Z
+
+                ; place in the file and size of the block
+_SOD_WRITE      MOVE    R0, R8
+                MOVE    VD_BYTES_H, R9
+                RSUB    VD_DRV_READ, 1
+                MOVE    R8, R10                 ; R10: place: high word
+                MOVE    R0, R8
+                MOVE    VD_SIZEB, R9
+                RSUB    VD_DRV_READ, 1
+                MOVE    R8, R3                  ; R3: amount of bytes
+                MOVE    R0, R8
+                MOVE    VD_BYTES_L, R9
+                RSUB    VD_DRV_READ, 1
+                MOVE    R8, R4                  ; R4: place: low word
+
+                MOVE    R0, R8                  ; the drive still has to wait
+                MOVE    VD_WR, R9               ; now, see HANDLE_DRV_WR
+                RSUB    VD_DRV_READ, 1
+                CMP     1, R8
+                RBRA    _SOD_RET, !Z
+
+                MOVE    R4, R9
+                MOVE    _DIRBR_FH, R8
+                SYSCALL(f32_fseek, 1)
+                CMP     0, R9
+                RBRA    _SOD_ERROR, !Z
+
+                XOR     R4, R4                  ; R4: bytes written
+_SOD_BYTE       MOVE    VD_B_ADDR, R8           ; read the next byte from the..
+                MOVE    R4, R9                  ; ..buffer of the drive
+                RSUB    VD_CAD_WRITE, 1
+                MOVE    R0, R8
+                MOVE    VD_B_DIN, R9
+                RSUB    VD_DRV_READ, 1
+                MOVE    R8, R9
+                MOVE    _DIRBR_FH, R8
+                SYSCALL(f32_fwrite, 1)
+                CMP     0, R9
+                RBRA    _SOD_ERROR, !Z
+                ADD     1, R4
+                CMP     R3, R4                  ; done?
+                RBRA    _SOD_BYTE, !Z
+
+_SOD_FLUSH      MOVE    _DIRBR_FH, R8
+                SYSCALL(f32_fflush, 1)
+                CMP     0, R9
+                RBRA    _SOD_LOST, !Z
+
+                ; Now the drive may go on. The acknowledge makes its cache dirty,
+                ; but the cache is the one of the new disk image.
+_SOD_ACK        MOVE    R0, R8
+                MOVE    VD_ACK, R9
+                MOVE    VD_ACK_WR, R10
+                RSUB    VD_DRV_WRITE, 1
+                XOR     R10, R10
+                RSUB    VD_DRV_WRITE, 1
+                MOVE    VD_CACHE_DIRTY, R9
+                RSUB    VD_DRV_WRITE, 1
+                RBRA    _SOD_BLOCK, 1           ; maybe one more
+
+                ; What is behind the end of the file has no place there. This
+                ; is the same as in FLUSH_CACHE.
+_SOD_ERROR      CMP     FAT32$EOF, R9
+                RBRA    _SOD_FLUSH, Z
+                CMP     FAT23$ERR_SEEKTOOLARGE, R9
+                RBRA    _SOD_ACK, Z
+_SOD_LOST       MOVE    ERR_FATAL_WRITE, R8     ; R9 contains error code
+                RBRA    FATAL, 1
+
+_SOD_RET        SYSCALL(leave, 1)
                 RET
 
 ; ----------------------------------------------------------------------------
