@@ -7,8 +7,8 @@ the whole window with the strings, presses right and wrong keys, and ticks the
 box "Do not show this warning again". Before "Reset", which resets the machine,
 the user also has to wait until a drive has saved its data. The drives also hand
 in a block at the worst moments: right before the Shell looks at them, while it
-writes the last bytes of a drive to the SD card, and while it draws the menu
-again. shell_emu.c reports a lost block as LOST.
+writes the last bytes of a drive to the SD card, when the window closes, and
+while the menu is drawn again. shell_emu.c reports a lost block as LOST.
 
 The first checks are for the core in CORE/: do its texts fit into the window,
 and does the window fit onto its screen?
@@ -290,6 +290,21 @@ def reset_test(shell):
         results.append(compare("drive %d hands in a block with the last bytes of drive %d" % (writes, saving),
                                ["RESET", "RUN", "MOUNT"] + safe(2), events(trace)))
         results.append(compare("both blocks are on the card", [[1, 1], expected], [settings[0], blocks]))
+
+    # A shortcut has no menu to draw, but closing the window takes a moment as well
+    user = session(0xEE).press("F9", *GO).wait(SHOWN).at(shell.labels["_WARNW_DONE"], "write", 0, 0xFF).wait(8000).settings()
+    trace, screens, settings, saved = run(user, Card(fat))
+    results.append(compare("a shortcut, and a block while the window closes", [safe(2), [1, 0], True],
+                           [events(trace), settings[0], saved == b"\xFF" * 512]))
+
+    # Space on the line of the second drive while a block of it waits. The first drive is empty
+    card = Card(fat)
+    user = User().press("HELP", "DOWN", "DOWN", "DOWN", "DOWN", "RETURN", "RETURN").do("late write", 1, 0x44)
+    trace, screens, _, saved = run(user.press("SPACE").screen().wait(4000).press("SPACE").screen(), card)
+    results.append(compare("Space does not take the disk out of the second drive while a block waits",
+                           [["=Other:<Saving>", " Other:<Mount Drive>"], ["MOUNT", "SAVED", "UNMOUNT"], True],
+                           [[screen.lines[4] for screen in screens], [event.split()[0] for event in trace.of("MOUNT", "UNMOUNT", "SAVED", "LOST")],
+                            saved == b"\x44" * 512]))
 
     # The next block comes when everything is saved and the menu is drawn: the window opens once more
     def second(byte):

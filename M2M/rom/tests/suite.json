@@ -48,6 +48,14 @@
     "timeout": 240
   },
   {
+    "name": "test-tools",
+    "about": "The tools of these tests notice an error in a test, and what the hardware does not forgive",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 tools_test.py",
+    "timeout": 180
+  },
+  {
     "name": "shell-session",
     "about": "The complete firmware starts with the menu of this core, and a user works with it",
     "groups": ["gate"],

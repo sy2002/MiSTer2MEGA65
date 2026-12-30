@@ -11,8 +11,9 @@ has a warning window, which must not come at the start.
 If config.vhd has the switch RESET_KEEP, the restore runs with both values: the
 machine starts behind the welcome screen, or it has been running for a while.
 
-    python3 remember_test.py            the start with three files, a file that is
-                                        saved later, and errors of the SD card
+    python3 remember_test.py            the start with three files, what the core
+                                        remembers and forgets, and errors of the
+                                        SD card
     python3 remember_test.py full       everything
 
 done by sy2002 in 2026 and licensed under GPL v3
@@ -353,11 +354,32 @@ class Test:
         self.check("a file that cannot be read", (expected, trace.screens[0].lines[:len(expected)]), (trace.screens[0].full, trace.screens[1].full))
         self.check("the good file of the other drive is mounted", (["MOUNT DRIVE 0 SIZE 1024 TYPE 1"], trace.of("MOUNT")),
                    (["=A:good.d64", " B:<Mount Drive>"], trace.screens[2].lines[:2]))
+        for sectors, who in ((0, "the Shell"), (1, "PREP_LOAD_IMAGE")):
+            after = card("/bad.d64", "", sectors)
+            self.run(User().press("DOWN", "DOWN", "DOWN", "RETURN").wait(5000), after)  # nothing else has mounted the card
+            self.check("Forget this file as the first answer, %s has seen the error: the settings are saved" % who, (record(), self.saved(after)[1][0]))
         after = card("/bad.d64", "")
         user = User().press("DOWN", "RETURN").screen().press("RUNSTOP", "DOWN", "DOWN", "DOWN", "RETURN").screen().wait(5000)
         trace = self.run(user, after)
         self.check("Select another file: the browser reads the card", (["bad.d64", "good.d64", "settings"], trace.screens[0].lines[:3]))
         self.check("Forget this file: the settings are saved", (None, trace.screens[1]), (record(), self.saved(after)[1][0]))
+
+    def taken_out(self):
+        """Space takes out a disk and a ROM: the core forgets both."""
+        card = card_with(ON + record(ONE) + record("/root.d64") + record(GAME))
+        trace = self.run(User().press("HELP", "SPACE", "DOWN", "DOWN", "SPACE").screen().press("HELP").wait(5000), card)
+        self.check("Space takes out a disk and a ROM", (["UNMOUNT DRIVE 0 SIZE 0 TYPE 0"], trace.of("UNMOUNT")), ("ROM 0120 UNLOADED", trace.of("ROM")[-1]),
+                   ([" A:<Mount Drive>", "=B:root.d64", " ROM:<Load>"], trace.screens[0].lines[:3]))
+        self.check("the core forgets them and keeps the other disk", ([record(), record("/root.d64"), record()], self.saved(card)[1]))
+
+    def other_folder(self):
+        """The user loads a ROM from another folder and then takes the next disk."""
+        card = card_with(ON + record(ONE) + record() + record())
+        user = User().press("HELP", "DOWN", "DOWN", "RETURN", "DOWN", "DOWN", "RETURN", "DOWN", "RETURN").screen()      # roms, game.crt
+        trace = self.run(user.press("HELP", "F11").wait(5000), card)
+        self.check("a ROM from another folder, then the next disk", (["=A:one.d64", " B:<Mount Drive>", "=ROM:game.crt"], trace.screens[0].lines[:3]),
+                   (["MOUNT DRIVE 0 SIZE 1024 TYPE 1", "MOUNT DRIVE 0 SIZE 1024 TYPE 2"], trace.of("MOUNT")))
+        self.check("the core remembers each one with its own folder", ([record(TWO), record(), record(GAME)], self.saved(card)[1]))
 
     def busy(self):
         """A disk is mounted while the other drive still saves, and the menu closes at
@@ -423,6 +445,8 @@ def test(full):
         t = Test(shell)
         t.order()
         t.busy()
+        t.taken_out()
+        t.other_folder()
         t.sd_error()
         if not full:
             return t.results
