@@ -77,7 +77,7 @@ What the user can change is an output of `CORE/vhdl/mega65.vhd`, which the core 
 | `qnice_video_mode_o` | HDMI | the HDMI mode |
 | `qnice_zoom_crop_o`, `qnice_zoom_window_o` | HDMI | "Zoom-in" on or off, and which of its two windows |
 | `qnice_hdmi_view_size_o` | HDMI | one of four sizes of the zoomed picture |
-| `qnice_ascal_mode_o`, `qnice_ascal_polyphase_o` | HDMI | the filter of the scaler, if the firmware does not control it |
+| `qnice_ascal_mode_o`, `qnice_ascal_polyphase_o` | HDMI | the filter of the scaler, if `ASCAL_USAGE` in `config.vhd` is 2. Otherwise the firmware sets it, see [The filters](#the-filters) |
 | `qnice_dvi_o` | HDMI | a signal without sound, for displays that do not understand HDMI |
 | `qnice_osm_cfg_scaling_o` | both | the size of the menu |
 
@@ -286,20 +286,20 @@ Four things about the scaler that a core has to know:
 
 ### The filters
 
-The scale factor is almost never a whole number. In 720p the 382 columns of the C64 become 960, which is 2.51 times. If each pixel were repeated, some would be two columns wide and others three. The filter decides what happens instead. The scaler has four built-in filters and a fifth kind that works with tables:
+The scale factor is almost never a whole number. In 720p the 382 columns of the C64 become 960, which is 2.51 times. If each pixel were repeated, some would be two columns wide and others three. The filter decides what happens instead. The scaler has four built-in filters and a fifth mode that works with tables. The template offers eight filters, three of the built-in ones and five with tables:
 
-| Menu line | Mode of the scaler | Horizontal table | Vertical table |
-| --- | --- | --- | --- |
-| `No Filter` | `M2M$ASCAL_NEAREST` | | |
-| `Sharp Bilinear` | `M2M$ASCAL_SBILINEAR` | | |
-| `Bicubic` | `M2M$ASCAL_BICUBIC` | | |
-| `Smooth` | `M2M$ASCAL_POLYPHASE` | `GS_Sharpness_050` | the same |
-| `Lanczos` (default) | `M2M$ASCAL_POLYPHASE` | `lanczos2_12` | the same |
-| `Scanlines` | `M2M$ASCAL_POLYPHASE` | `lanczos2_12` | `Scan_Br_110_80` |
-| `CRT (S-Video)` | `M2M$ASCAL_POLYPHASE` | `CRT_Sim_SVideo_H` | `Scan_Br_110_80` |
-| `CRT (Composite)` | `M2M$ASCAL_POLYPHASE` | `CRT_Sim_Composite_H` | `Scan_Br_110_80` |
+| Filter | Name in the firmware | Mode of the scaler | Horizontal table | Vertical table |
+| --- | --- | --- | --- | --- |
+| No Filter | `M2M$FLT_NONE` | `M2M$ASCAL_NEAREST` | | |
+| Sharp Bilinear | `M2M$FLT_SHARP` | `M2M$ASCAL_SBILINEAR` | | |
+| Bicubic | `M2M$FLT_BICUBIC` | `M2M$ASCAL_BICUBIC` | | |
+| Smooth | `M2M$FLT_SMOOTH` | `M2M$ASCAL_POLYPHASE` | `GS_Sharpness_050` | the same |
+| Lanczos (default) | `M2M$FLT_LANCZOS` | `M2M$ASCAL_POLYPHASE` | `lanczos2_12` | the same |
+| Scanlines | `M2M$FLT_SCANLINES` | `M2M$ASCAL_POLYPHASE` | `lanczos2_12` | `Scan_Br_110_80` |
+| CRT (S-Video) | `M2M$FLT_SVIDEO` | `M2M$ASCAL_POLYPHASE` | `CRT_Sim_SVideo_H` | `Scan_Br_110_80` |
+| CRT (Composite) | `M2M$FLT_COMPOSITE` | `M2M$ASCAL_POLYPHASE` | `CRT_Sim_Composite_H` | `Scan_Br_110_80` |
 
-`No Filter` repeats pixels, with the uneven widths of the example. `Scanlines` looks like a tube with dark lines between the lines of the picture, and the two CRT filters add the horizontal blur of an old video cable.
+No Filter repeats pixels, with the uneven widths of the example. Scanlines looks like a tube with dark lines between the lines of the picture, and the two CRT filters add the horizontal blur of an old video cable.
 
 **How a table works.** An output pixel usually lies somewhere between two pixels of the machine. A *polyphase filter* takes the four pixels around it, multiplies each with a weight and adds them up. Which weights it takes depends on the place between the two pixels, in 64 steps:
 
@@ -312,19 +312,78 @@ The scale factor is almost never a whole number. In 720p the 382 columns of the 
    result = (c0 x p0 + c1 x p1 + c2 x p2 + c3 x p3) / 256        c0..c3 = row 25 of the table
 ```
 
-So a table has 64 rows of four numbers, 256 words, and there is one table for each direction. A weight of 256 means 1. If the four weights of a row add up to 256, the brightness stays the same. The vertical table of `Scanlines` has rows with a smaller sum halfway between two lines, and there the picture gets darker. The sources of the tables are the filter files of MiSTer. `M2M/video_filters/convert.py` turns such a text file into a table for the firmware, and `M2M/video_filters/README.md` explains the conversion.
+So a table has 64 rows of four numbers, 256 words, and there is one table for each direction. A weight of 256 means 1. If the four weights of a row add up to 256, the brightness stays the same. The vertical table of Scanlines has rows with a smaller sum halfway between two lines, and there the picture gets darker. The sources of the tables are the filter files of MiSTer. `M2M/video_filters/convert.py` turns such a text file into a table for the firmware, and `M2M/video_filters/README.md` explains the conversion and says what each table of the folder does.
+
+The two CRT filters use the vertical table of Scanlines and not the one that MiSTer has for them. MiSTer's table expects a correction of the brightness behind it that the template does not have, and the picture would be much too dark.
+
+**Where the tables are.** The firmware only copies a table and never executes it, so the tables do not take room in its ROM. They have a block RAM of their own, `i_vfilters` in `M2M/vhdl/qnice_wrapper.vhd`, which QNICE reads as the device `0x0008` (`M2M$VFILTERS`). It has eight *slots* of 256 words. The first five hold the tables of the eight filters, and the other three are free for your core. `CORE/m2m-rom/make_rom.sh` writes the contents into the file `video_filters.rom`, together with the firmware.
 
 **Who sets the filter.** This is the constant `ASCAL_USAGE` in `CORE/vhdl/config.vhd`:
 
 | Value | Meaning |
 | --- | --- |
-| 0 | the filter is always the one of `ASCAL_MODE` in the same file |
-| 1 | the firmware sets it. A menu with several filters needs this value |
-| 2 | the core sets it with `qnice_ascal_mode_o` and `qnice_ascal_polyphase_o` |
+| 0 | the firmware sets the mode `ASCAL_MODE` of the same file once, when it starts |
+| 1 | the firmware leaves the mode alone, and the code of your core sets it. A menu of filters needs this value |
+| 2 | the core sets the mode with `qnice_ascal_mode_o` and `qnice_ascal_polyphase_o`, all the time. The firmware cannot change it |
 
-With the value 1 the firmware writes the mode into the register `M2M$ASCAL_MODE`. For the lines that need tables it also copies the two tables into a memory inside the scaler, the device `M2M$ASCAL_PPHASE` of QNICE. `M2M$LOAD_POLYPHASE` in `M2M/rom/tools.asm` does this for two tables that lie in the memory of QNICE. The new filter is visible at once, and the machine keeps running. At every start the firmware first loads one pair of tables by itself (`LOAD_ASCAL_FLT` in `M2M/rom/filters.asm`: `lanczos2_12` and `Scan_Br_110_80`). After that the core sets its filter at two moments: in the callback `PREP_START`, after the settings have been read from the SD card, and in the callback `OSM_SEL_POST`, when the user selects another line. (A *callback* is a function that the firmware calls at a fixed moment and that the core can fill, see [The firmware](firmware.md).)
+The mode is one half of a filter, the tables are the other one. In every case the firmware loads one pair of tables by itself when it starts (`LOAD_ASCAL_FLT` in `M2M/rom/filters.asm`): `lanczos2_12` and `Scan_Br_110_80`, the pair of Scanlines. So a core with the value 2 can offer the built-in filters and Scanlines without any code in the firmware. The demo core does this with one line: "HDMI: CRT emulation" is connected to `qnice_ascal_polyphase_o` and switches between No Filter and Scanlines.
 
-The two CRT filters use the vertical table of `Scanlines` and not the one that MiSTer has for them. MiSTer's table expects a correction of the brightness behind it that the template does not have, and the picture would be much too dark.
+**A menu of filters.** For the complete choice the firmware has two routines in `M2M/rom/filters.asm`:
+
+| Routine | Input | What it does |
+| --- | --- | --- |
+| `M2M$SET_FILTER` | `R8` number of a filter, `M2M$FLT_...` | copies the tables of the filter into the scaler, if it has some, and then sets the mode. In this order the scaler never shows the new mode with the old tables. A number that does not exist counts as Lanczos |
+| `M2M$SET_FLT_MENU` | `R8` address of a list | looks for the selected line of the menu and calls `M2M$SET_FILTER` with its filter. If no line of the list is selected, it takes Lanczos |
+
+The new filter is visible at once, and the machine keeps running. To offer the eight filters to the user:
+
+1. Set `ASCAL_USAGE` to 1. In `mega65.vhd` set `qnice_ascal_mode_o` to `"00"` and `qnice_ascal_polyphase_o` to `'0'`, and remove the line "HDMI: CRT emulation" with its constant.
+2. Add a submenu to `config.vhd` with one line for each filter. With `" HDMI Filter: %s\n"` as the line that opens it, the main menu shows the selected one. All eight lines are one group, for example `OPTM_G_FILTER`, and the line of Lanczos gets `OPTM_G_STDSEL`. You can leave filters out. The menu needs about 240 more words of memory for the eight lines and the submenu around them, see `MENU_HEAP_SIZE` in [The on-screen menu](menu.md#things-that-break-easily).
+3. Give each line a constant `C_MENU_FLT_...` with its number in `mega65.vhd`. No VHDL uses them. `make_rom.sh` hands them to the firmware under the names `OSM_FLT_...`.
+4. Write the list into `CORE/m2m-rom/m2m-rom.asm`, in front of `END_OF_ROM`. It says which line is which filter:
+
+   ```
+   HDMI_FILTERS    .DW OSM_FLT_NONE,      M2M$FLT_NONE
+                   .DW OSM_FLT_SHARP,     M2M$FLT_SHARP
+                   .DW OSM_FLT_BICUBIC,   M2M$FLT_BICUBIC
+                   .DW OSM_FLT_SMOOTH,    M2M$FLT_SMOOTH
+                   .DW OSM_FLT_LANCZOS,   M2M$FLT_LANCZOS
+                   .DW OSM_FLT_SCANLINES, M2M$FLT_SCANLINES
+                   .DW OSM_FLT_SVIDEO,    M2M$FLT_SVIDEO
+                   .DW OSM_FLT_COMPOSITE, M2M$FLT_COMPOSITE
+                   .DW M2M$FLT_END
+   ```
+
+5. Use the list at two moments. The first is the callback `PREP_START`, when the settings have been read from the SD card. (A *callback* is a routine that the firmware calls at a fixed moment and that the core can fill, see [The firmware](firmware.md#the-callbacks-of-the-core).) These two lines stand in front of the ones that clear `R8` and `R9`:
+
+   ```
+                   MOVE    HDMI_FILTERS, R8
+                   RSUB    M2M$SET_FLT_MENU, 1
+   ```
+
+   The second moment is the callback `OSM_SEL_POST`, when the user has selected another line:
+
+   ```
+   OSM_SEL_POST    INCRB
+                   CMP     OPTM_G_FILTER, R8
+                   RBRA    _OSM_SP_RET, !Z
+                   MOVE    HDMI_FILTERS, R8
+                   RSUB    M2M$SET_FLT_MENU, 1
+   _OSM_SP_RET     XOR     R8, R8
+                   XOR     R9, R9
+                   DECRB
+                   RET
+   ```
+
+**A table of your own.** `convert.py` makes it from a filter file of MiSTer. Write the `.asm` file into the list `CORE_FILTERS` in `CORE/m2m-rom/make_rom.sh`, with its path as seen from this folder:
+
+```
+CORE_FILTERS=(../../M2M/video_filters/SharpBilinear_080.asm)
+```
+
+The first table of the list gets the slot `M2M$VF_CORE`, and the next two get the numbers behind it. `M2M$LOAD_POLYPHASE` in `M2M/rom/tools.asm` loads a pair into the scaler: `R8` is the horizontal table and `R9` the vertical one, each as the number of a slot (`M2M$VF_...`). It also takes the address of a table that you have included in `m2m-rom.asm`, which costs 256 words of the firmware ROM. The routine does not change the mode, so write `M2M$ASCAL_POLYPHASE` into the register `M2M$ASCAL_MODE` afterwards. A slot without a table contains zeros, and with it the picture is black.
+
+To make your pair a ninth filter of the menu, add a number for it and a row to the list `_M2M$FLT_TAB` in `filters.asm`, and change the comparison at the start of `M2M$SET_FILTER`: it sends every number behind the last filter to the default. The order of the slots is written down twice, in the constants `M2M$VF_...` of `filters.asm` and in `M2M/tools/make_filter_rom.sh`. Change both together.
 
 ### The shape of the picture
 
@@ -583,6 +642,8 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | Wrong on both connectors, menu fine | the signals of the core: the colors, the blanking and its polarity, `video_ce_o` |
 | Shifted, rolling or torn to the side on VGA, HDMI fine | the polarity and the length of the sync signals. The scaler finds the picture by the blanking, so HDMI does not show this mistake |
 | HDMI black with a menu, VGA fine | the horizontal blanking: if it is always `'0'`, the scaler finds no lines. A blanking signal that is always `'1'` makes both outputs black |
+| HDMI black with one filter only | a slot without a table: `CORE_FILTERS`, and the numbers that go to `M2M$LOAD_POLYPHASE` |
+| Another filter in the menu changes nothing on HDMI | `ASCAL_USAGE` is 2, or the list of the filters has the wrong lines, see [The filters](#the-filters) |
 | HDMI without a signal, VGA fine | the HDMI mode and the display. Try another mode, then `qnice_dvi_o` |
 | VGA without a signal in `Standard`, fine at 15 kHz | the scandoubler and `video_ce_ovl_o`, then the sync pulses (`VGA_STD_SYNC`) |
 | VGA without a signal at 15 kHz | normal for a PC monitor |
@@ -623,7 +684,9 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `hdmi-audio-clock` | the number from which the display makes its audio clock is exact on average, in every HDMI mode and after each change of the mode | seconds |
 | `mmcm-tables` | the tables of the pixel clocks | seconds |
 | `zoom-window` | which pixels reach the scaler with your numbers in `HDMI_ZOOM_WINDOWS` | seconds |
-| `polyphase` | the firmware copies a pair of filter tables into the scaler | seconds |
+| `hdmi-filters` | each of the eight filters, by its number and by its menu line, brings the right mode and the right tables to the scaler, and so do tables of a core. The routines of the Shell run on the simulated QNICE with the real block RAM | about half a minute |
+| `video-filters` | `convert.py` makes the tables of the folder again, and both tools refuse wrong tables | seconds |
+| `polyphase` | the firmware copies a pair of filter tables from its own memory into the scaler | seconds |
 | `interlace` | the scaler puts two fields together, and progressive pictures stay as they are | under a minute |
 | `scandoubler` | both scandoublers with 2, 3, 4 and 10 cycles per pixel: every pixel of every line arrives | 1 to 2 minutes |
 | `analog-adjust` | position and edges of the VGA picture, alone and together with the sync reshaper | under a minute |
@@ -634,7 +697,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `sdram` | the scaler with its frame buffer in the SDRAM and a small picture, also after resets, and who gets which memory on all four boards | about a minute |
 | `framebuffer_budget` | the frame buffer of your picture fits in front of the memory of the core, and the assertions stop pictures that are too large | seconds |
 
-Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `polyphase`, a change of `video_fl_o` needs `interlace`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust` and `osm`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer.
+Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `hdmi-filters` and `polyphase`, a new table or a change of the tools for the tables needs `video-filters`, `hdmi-filters` and `make-rom`, a change of `video_fl_o` needs `interlace`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust` and `osm`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer.
 
 What no suite covers: the picture behind a filter, the loop of flicker-free with the clocks of a core, and how a real display reacts. On the hardware look at these:
 
@@ -662,5 +725,6 @@ The files to open first:
 | `M2M/vhdl/av_pipeline/av_pipeline.vhd` | both paths, the way of the settings into their clocks, the memory of the menu |
 | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd` | the HDMI modes, the shapes, the presets for the sync pulses |
 | `M2M/vhdl/av_pipeline/digital_pipeline.vhd` | the scaler with all its settings, the rectangle, the encoder |
+| `M2M/rom/filters.asm` | the eight HDMI filters with their tables, and the routines that switch between them |
 | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` | the whole VGA path |
 | `M2M/vhdl/hdmi_flicker_free.vhd` | the measurement of the distance |

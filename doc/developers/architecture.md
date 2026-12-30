@@ -380,7 +380,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 | Registers and devices of QNICE | `M2M/rom/sysdef.asm`, `M2M/vhdl/QNICE/qnice.vhd`, `M2M/vhdl/qnice_wrapper.vhd` | this chapter, [The firmware](firmware.md) |
 | Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
 | Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |
-| HDMI modes, scaler, filters | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `M2M/video_filters/` | [Video](video.md) |
+| HDMI modes, scaler, filters | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `M2M/rom/filters.asm`, `M2M/video_filters/` | [Video](video.md) |
 | VGA | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` | [Video](video.md) |
 | How the menu is drawn | `M2M/vhdl/av_pipeline/video_overlay.vhd`, `M2M/vhdl/av_pipeline/vga_osm.vhd` | [Video](video.md) |
 | Sound | `M2M/vhdl/av_pipeline/audio_out.v`, the constants `audio_*` in `globals.vhd` | [Audio](audio.md) |

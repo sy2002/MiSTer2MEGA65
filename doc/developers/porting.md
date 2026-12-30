@@ -239,7 +239,7 @@ On MiSTer, `emu` hands its picture to `video_mixer`, which doubles the lines, an
 | `VIDEO_ARX`, `VIDEO_ARY` | `HDMI_VIEW` in `globals.vhd`, with `qnice_zoom_crop_o` |
 | `CROP_SIZE` of `video_freak` | `HDMI_ZOOM_WINDOWS` in `globals.vhd` |
 | the resolution in `MiSTer.ini` | `qnice_video_mode_o`, chosen in the menu. The table `C_VIDEO_MODES` in `M2M/vhdl/av_pipeline/video_modes_pkg.vhd` has all modes |
-| the filters of the scaler | the HDMI filters of the menu |
+| the filters of the scaler | eight HDMI filters, chosen in the menu, see [The filters](video.md#the-filters) |
 | Scandoubler Fx, `VGA_SL` (scanlines) | a filter for HDMI. On VGA the lines are doubled without an effect |
 
 Three differences touch your code. The template wants the two blanking signals separately and not `VGA_DE`. It wants the pixel rate as a clock enable, and a second enable for the menu on VGA; [Phase 4](#phase-4-wire-mainvhd) explains both. And it expects that the picture and the machine use the same clock, or that you bring the picture onto its own clock yourself, as the Game Boy core does. [Video](video.md) explains what happens to the picture afterwards.

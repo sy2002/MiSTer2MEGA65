@@ -385,9 +385,11 @@ The files that Quartus has generated, such as `rtl/pll.v`, carry the license of 
 - *Read first:* `VIDEO_ARX` and `VIDEO_ARY`, and the size of the active picture inside the border.
 - *Where:* `HDMI_VIEW` and `HDMI_ZOOM_WINDOWS` in `CORE/vhdl/globals.vhd`.
 
-**23. The HDMI filters.** The demo has a menu with eight: No Filter, Sharp Bilinear, Bicubic, Smooth, Lanczos, Scanlines, and two looks of a CRT. Keep the list and pick the default.
+**23. The HDMI filters.** The template has eight for the menu: No Filter, Sharp Bilinear, Bicubic, Smooth, Lanczos, Scanlines, and two looks of a CRT. Offer all of them and pick the default.
 
-- *The three cores:* Scanlines (C64), Lanczos (Amiga and Game Boy).
+- *The three cores:* all eight, with Scanlines (C64) or Lanczos (Amiga and Game Boy) as the default.
+- *Where:* `ASCAL_USAGE` and the menu lines in `CORE/vhdl/config.vhd`, and the list of these lines in `CORE/m2m-rom/m2m-rom.asm`. [Video](developers/video.md#the-filters) goes through the steps.
+- *Default:* Lanczos.
 
 **24. The VGA modes.** All three cores offer "Standard", "15 kHz with HS/VS" and "15 kHz with CSYNC", and the demo has them. HS and VS are the two sync signals, one for the lines and one for the frames. CSYNC is both on one wire, as many televisions and old monitors want it. If a monitor shows wrong colors in "Standard" and right ones at 15 kHz, the pulses of the sync are the reason: `VGA_STD_SYNC` in `CORE/vhdl/globals.vhd` reshapes them, which cured the Game Boy core.
 

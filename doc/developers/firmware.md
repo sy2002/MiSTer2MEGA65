@@ -111,7 +111,7 @@ The numbers below `0x0100` belong to `M2M/`:
 | `0x0004` | `M2M$HYPERRAM` | the whole HyperRAM |
 | `0x0005`, `0x0006` | | the I2C bus and the real-time clock. `sysdef.asm` has the name `M2M$SDRAM` for `0x0005`: do not use it |
 | `0x0007` | `M2M$STRROM` | the string ROM, see [below](#the-string-rom) |
-| `0x0008` | `M2M$VFILTERS` | the tables of the HDMI filters, see [Video](video.md) |
+| `0x0008` | `M2M$VFILTERS` | the tables of the HDMI filters, see [Video](video.md#the-filters) |
 | `0x00FF` | `M2M$SYS_INFO` | facts about the hardware: the lists of drives and ROMs from `globals.vhd`, the size of the screen, the video timing of the core, the board |
 
 **The numbers from `0x0100` on are yours.** Define a constant `C_DEV_<name>` in `CORE/vhdl/globals.vhd` and connect the device in the process `core_specific_devices` of `CORE/vhdl/mega65.vhd`. The firmware gets the number under the name `DEV_<name>`, because `make_rom.sh` reads the constants ([How the firmware is built](#how-the-firmware-is-built)). A device that does not exist answers `0xEEEE`.
@@ -251,7 +251,7 @@ All files are in `M2M/rom/`. The first four are the ones that you will open most
 | `warnings.asm`, `remember.asm` | warning windows; the files that the core mounts again after a restart |
 | `whs.asm` | welcome screen and help pages |
 | `keyboard.asm`, `screen.asm` | the keys with their repeat; printing, frames, scrolling |
-| `gencfg.asm`, `filters.asm` | the settings of `config.vhd` for reset, pause and the scaler; the filters that the scaler starts with |
+| `gencfg.asm`, `filters.asm` | the settings of `config.vhd` for reset, pause and the scaler; the eight HDMI filters, and the pair of tables that the scaler starts with |
 | `coreinfo.asm`, `strings.asm`, `strrom.asm` | the routines that write the log; the texts of all messages, also those of the log; the string ROM |
 | `main.asm`, `monitor/` | the way from reset to `START_FIRMWARE`; the files of the Monitor that the template changes |
 
@@ -290,7 +290,7 @@ The assembler reads the source several times, so the Shell can call a routine th
 
 `START_FIRMWARE` is the entry of your part of the firmware. In the demo core it has one line, `RBRA START_SHELL, 1`. If your core has variables, set them here, in front of the jump. Do not count on zeros: a long press of the reset button starts the firmware again, and the RAM keeps what was in it. The Amiga core calls four such routines here. `PREP_START` would be too late for a variable that `HANDLE_CORE_IO` uses, because the first `HANDLE_IO` already runs while the welcome screen is shown.
 
-`PREP_START` comes when the settings and the ROMs are loaded. Use it for what depends on them: the C64, the Amiga and the Game Boy core load the HDMI filter that the user has saved. If something is missing without which the machine cannot run, return a message in R8. The Shell then shows it as a fatal error and stops.
+`PREP_START` comes when the settings and the ROMs are loaded. Use it for what depends on them. A core with a menu of HDMI filters calls `M2M$SET_FLT_MENU` here, which switches to the filter that the user has saved. If something is missing without which the machine cannot run, return a message in R8. The Shell then shows it as a fatal error and stops.
 
 ### `HANDLE_CORE_IO`: a job in the background
 
@@ -310,7 +310,7 @@ Your routine can also change the open menu. `OPTM_LIVE_TEXT` replaces a fixed nu
 
 Most of the behavior that is special about a core is here. The Shell calls `OSM_SEL_PRE` before it acts on a selection, while the hardware still has the old setting, and `OSM_SEL_POST` afterwards, when your core sees the new one. [The on-screen menu](menu.md#the-callbacks-around-a-selection) shows the complete order, the values in R8 to R10, and the selections that call neither of the two. The line "Close Menu" calls both, with the group `OPTM_CLOSE`.
 
-`OSM_SEL_POST` is the place for actions that need the new setting. The C64 core resets the machine here after a change of the Kernal, and loads the tables of a new HDMI filter. The routine compares R8 with `OPTM_G_<name>` for each group that it cares about and leaves the others alone.
+`OSM_SEL_POST` is the place for actions that need the new setting. The C64 core resets the machine here after a change of the Kernal. A core with a menu of HDMI filters calls `M2M$SET_FLT_MENU` here, too. Your routine compares R8 with `OPTM_G_<name>` for each group that it cares about and leaves the others alone.
 
 `OSM_SEL_PRE` is the place for everything that has to happen before, and for a "no", as described in [Refusing a selection](menu.md#refusing-a-selection). The C64 core refuses with `OSM_SEL_CANCEL` when the user leaves a warning window. When the user loads a cartridge while the real expansion port is selected, it switches to "Simulate cartridge" first, with `M2M$FORCE_MENU`.
 
@@ -369,7 +369,9 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `OPTM_LIVE_TEXT` | `R8` menu line, `R9` first character, `R10` text, `R11` length | changes a part of a menu line while the menu is open |
 | `M2M$CHK_EXT` | `R8` name, `R9` extension; returns the carry flag | does the name end like this? Both in capital letters |
 | `M2M$RPL_S` | `R8` text with `%s`, `R9` target, `R10` replacement, `R11` maximum length | fills in `%s` and shortens the result with `...` |
-| `M2M$LOAD_POLYPHASE` | `R8`, `R9` two tables | loads a pair of filters into the HDMI scaler, see [Video](video.md) |
+| `M2M$SET_FLT_MENU` | `R8` address of a list of menu lines and filters | switches to the HDMI filter whose menu line is selected, see [Video](video.md#the-filters) |
+| `M2M$SET_FILTER` | `R8` number of a filter, `M2M$FLT_...` | switches to this HDMI filter: its tables and its mode |
+| `M2M$LOAD_POLYPHASE` | `R8` horizontal table, `R9` vertical table: the number of a slot, `M2M$VF_...`, or an address | loads a pair of tables into the HDMI scaler and leaves its mode alone |
 | `FB_RE_INIT` | | the file browser forgets its list and starts again in the folder `DIR_START` |
 | `CRTROM_CSR_R`, `CRTROM_CSR_W` | `R8` device, `R9` register, `R10` value | read and write the status registers of a ROM device |
 | `CRTROM_M_UNLD` | `R8` number of the ROM | unloads a ROM or cartridge. Call it in [`UNLOAD_CRTROM`](drives.md#unloading-with-space) |
@@ -465,7 +467,7 @@ The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. Th
 
 The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints the size after each build, for example `Shell ROM: 26457/28672 words.`
 
-When it gets tight, look for texts first. Move them between the markers of the string ROM. Filters for the HDMI scaler are the next large pieces: each table has 256 words. The C64 core keeps three of them in a block RAM of its own, which the firmware reads as a device.
+When it gets tight, look for texts first. Move them between the markers of the string ROM. Large tables that the firmware only copies are the next candidates, because they can be in a block RAM that the firmware reads as a device. The tables of the HDMI filters, 256 words each, are in such a block RAM, the device `M2M$VFILTERS`. It has room for three tables of your core, so do not include them in the firmware ([Video](video.md#the-filters) shows how to add one).
 
 ### The menu heap
 
@@ -595,12 +597,12 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 - After a call of `HANDLE_IO`, or of anything that prints, select your device again. The window shows what was selected last, and the read from the wrong device gives a value without any error.
 - R8 decides whether the machine lives. `PREP_START`, `OSM_SEL_PRE` and `OSM_SEL_POST` return 0 in R8 when all is well. Every other value is taken for a message or for a cancel.
 - Use `OR` and `AND` for `M2M$CSR`. The register holds the reset, the pause, the menu overlay, the connection of keyboard and joysticks, and the choice of the SD card. A `MOVE` into it changes all of them.
-- Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm` and `shell_fh_ptrs.asm` are overwritten by the next build.
+- Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm` and `video_filters.rom` are overwritten by the next build.
 - `M2M/QNICE` is a submodule. A change in there is lost with the next clone unless you fork the repository. The template keeps its own versions of three files of the Monitor in `M2M/rom/monitor/` for this reason, and `M2M/vhdl/QNICE/` does the same for the VHDL.
 
 ## How to test a change
 
-Everything here runs without a MEGA65. The suites of the firmware take from less than a second to about ten seconds each, and `make-rom` a little more.
+Everything here runs without a MEGA65. The suites of the firmware take from less than a second to about ten seconds each, `make-rom` a little more, and `hdmi-filters` about half a minute.
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
@@ -613,6 +615,7 @@ Everything here runs without a MEGA65. The suites of the firmware take from less
 | `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
 | the file browser | `python3 run_tests.py llist dirbrowse next-disk` | reading and sorting, and where the cursor is after a mount |
+| `filters.asm`, `M2M$LOAD_POLYPHASE`, a filter table | `python3 run_tests.py hdmi-filters video-filters polyphase` | the mode and the tables that arrive at the scaler. `hdmi-filters` needs GHDL, because the emulator does not have the block RAM with the tables |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
 | the menu engine | see [the on-screen menu](menu.md) | |
 | anything, before you hand work over | `python3 run_tests.py gate` | all suites that every change should pass |
