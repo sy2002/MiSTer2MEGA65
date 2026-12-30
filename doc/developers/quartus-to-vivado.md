@@ -36,7 +36,7 @@ After a build in the window of Vivado, search two files instead: `CORE/CORE-R6.r
 | Message | Only if it contains | Where it comes from |
 | --- | --- | --- |
 | `Synth 8-7129` | `xpm_memory_base` | a FIFO of Xilinx, which leaves ports open that it does not use |
-| `Synth 8-6014` | `av_pipeline` | the stages that draw the menu copy whole records, and the synthesis removes the fields that nobody reads |
+| `Synth 8-6014` | `av_pipeline` | the stages that draw the menu and the filter for the sound carry values along that nobody reads, and the synthesis removes them |
 | `Constraints 18-4570` | `i_hyperram` | 11 registers of the HyperRAM have two rules for their place, and the right one wins |
 | `Designutils 20-1567` | `common.xdc` | the synthesis leaves out a rule about hold times, and the implementation applies it |
 
@@ -314,7 +314,7 @@ If you want Vivado to read MiSTer's own top file for a first look at its errors,
 
 Then no part of the core may count with a fixed frequency any more. The C64 core hands the frequency of its PAL clock or of its NTSC clock in Hertz into the MiSTer sources, `clk32_speed` for the module with the time of day, and what measures time counts with it. It keeps this number also while the second clock of the standard runs, the one that fits the HDMI picture. The next paragraph has the reason. [Clocks and resets](clocks-and-resets.md) shows such a counter.
 
-Decide for each counter whether it has to follow real time or the clock of the machine. The simulated disk drive of the C64 has to follow the machine: when the C64 runs 0.25 percent slower to fit the HDMI picture, the drive has to become slower by the same amount, otherwise fast loaders fail. With the number of the original clock it does. Fast loaders are programs that load faster because they count on the exact time that the drive needs. **Example.** `C64MEGA65: CORE/C64_MiSTerMEGA65/rtl/fpga64_sid_iec.vhd` (`clk32_speed`) and `iec_drive_ce_proc` in `C64MEGA65: CORE/vhdl/main.vhd`, with the reason in its comment.
+Decide for each counter whether it has to follow real time or the clock of the machine. The simulated disk drive of the C64 has to follow the machine: when the C64 runs 0.25 percent slower to fit the HDMI picture, the drive has to become slower by the same amount, otherwise *fast loaders* fail, programs that load faster because they count on the exact time that the drive needs. With the number of the original clock the drive becomes slower in the same way. **Example.** `C64MEGA65: CORE/C64_MiSTerMEGA65/rtl/fpga64_sid_iec.vhd` (`clk32_speed`) and `iec_drive_ce_proc` in `C64MEGA65: CORE/vhdl/main.vhd`, with the reason in its comment.
 
 ### Divided and gated clocks
 
@@ -423,7 +423,7 @@ In the C64 core this happened twice. The simulated 1581, a disk drive, did not s
 
 **Replacement.** Move the declarations in front of the `generate` block. Do this for every signal that goes into an instance inside of a `generate`. Names that are used too early in other places, in an `always` block or on the right side of an `assign`, are connected correctly. Leave them: every moved line makes the next merge with MiSTer harder.
 
-**The test suite `project-verilog` finds the lost signals** (`python3 run_tests.py project-verilog`, about a second). It reads the Verilog files of the Vivado projects with Icarus Verilog, a free simulator for Verilog. In the old file of the C64 core it names all five, each with its line: `a generate block connects fd_any above its declaration. Vivado makes another signal of it, which nothing drives. Move the declaration up`. The word `generate` is optional in Verilog, and the suite does not need it: a `for` or an `if` around the instance is enough. An element of a vector at a port, such as `late[i]`, passes, because it makes no new wire.
+**The test suite `project-verilog` finds the lost signals** (`python3 run_tests.py project-verilog`, about a second). It reads the Verilog files of the Vivado projects with Icarus Verilog, a free simulator for Verilog. It finds the lost signals only when Icarus can read all files, because another mistake stops it before. In the old file of the C64 core this was an `always begin` without a sensitivity list. With this line repaired, the suite names all five signals, each with its line: `a generate block connects fd_any above its declaration. Vivado makes another signal of it, which nothing drives. Move the declaration up`. The word `generate` is optional in Verilog, and the suite does not need it: a `for` or an `if` around the instance is enough. An element of a vector at a port, such as `late[i]`, passes, because it makes no new wire.
 
 For a file that is not in the projects yet, call Icarus yourself, with the option `-Wimplicit` ([Checks without Vivado](#checks-without-vivado) has the command). It says `warning: implicit definition of wire 'fd_any'.` and leaves the rest to you: only a warning for an instance inside of a `generate` block is a lost signal. Outside of such a block, the wire and the later declaration belong to the same module and become one signal: the Amiga core has six such warnings, for example for `hpos` in `agnus.v`, and works.
 
