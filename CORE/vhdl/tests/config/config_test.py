@@ -6,7 +6,8 @@ The script reads OPTM_GROUPS and RESET_KEEP out of config.vhd, calculates which
 words the firmware has to see, and compares them with the ones of a simulation.
 It does this three times: with config.vhd as it is, with a copy in which some
 lines have a dependency and RESET_KEEP has the other value, and with a copy that
-has 512 lines, which is the maximum.
+has 512 lines, which is the maximum. And no copy may come to life in which a line
+depends on the fifth item of another group.
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
@@ -86,6 +87,13 @@ def changed(source):
     return source[:begin] + ",\n".join(entries) + ")" + source[end:]
 
 
+def with_dependency(source, added):
+    """The third line depends on another one."""
+    begin, end, entries = find_groups(source)
+    entries[2] += " + " + added
+    return source[:begin] + ",\n".join(entries) + ")" + source[end:]
+
+
 def with_512_lines(source):
     """Repeat the first line until there are 512. The text of the menu does not matter here."""
     begin, end, entries = find_groups(source)
@@ -107,6 +115,15 @@ def main():
         if got != wanted:
             failed.append(name)
             print("\n".join(difflib.unified_diff(wanted, got, "expected", "got", lineterm="", n=0)))
+    # There are four bits for the items. The fifth item would be the bit of OPTM_G_ACTION: the line would be always
+    # visible and start an action.
+    for added in ("OPTM_DEP(1, 4)", "OPTM_DEP2(1, 0, 4)", "OPTM_DEP2(1, 4, 0)"):
+        got = simulate(with_dependency(source, added), 3)
+        rejected = any("bound check failure" in line for line in got)
+        print("%-4s config.vhd with %s" % ("ok" if rejected else "FAIL", added))
+        if not rejected:
+            failed.append(added)
+            print("the simulation accepts it. The first three lines of the menu: %s" % got[0])
     print("RESULT: FAIL " + ", ".join(failed) if failed else "RESULT: PASS")
     sys.exit(1 if failed else 0)
 

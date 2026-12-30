@@ -522,16 +522,17 @@ constant OPTM_G_About      : integer := 14;
 -- 4. The first and the last line of a submenu, the lines that close the menu and help lines cannot be dependent. Mount lines,
 --    lines that load a ROM and the start line can.
 --
--- The firmware checks this at startup and shows a fatal error with the index of the wrong line. It does not check the
--- selected item of rule 2 and the circle of mothers of rule 3.
+-- The firmware checks the rules 2 to 4 at startup and shows a fatal error with the index of the wrong line. It does not
+-- check the selected item of rule 2 and the circle of mothers of rule 3: M2M/tools/check_menu.py does. The functions do
+-- not accept an item above 3, because it would change the meaning of the line: item 4 is the bit of OPTM_G_ACTION.
 
 -- !!! DO NOT TOUCH !!!
-function OPTM_DEP(mother : natural; item : natural) return natural is
+function OPTM_DEP(mother : natural; item : natural range 0 to 3) return natural is
 begin
    return OPTM_G_DEPENDENT + ((2 ** item) * 16#02000000#) + (mother * 16#00020000#);
 end function OPTM_DEP;
 
-function OPTM_DEP2(mother : natural; item_a : natural; item_b : natural) return natural is
+function OPTM_DEP2(mother : natural; item_a : natural range 0 to 3; item_b : natural range 0 to 3) return natural is
 begin
    if item_a = item_b then
       return OPTM_DEP(mother, item_a);
