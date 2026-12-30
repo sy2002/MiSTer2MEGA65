@@ -294,7 +294,7 @@ Vivado decides by itself where a memory goes, and two of its decisions can hurt 
 set_property RAM_STYLE BLOCK [get_cells CORE/bios/i_tdp_ram/ram_reg*]
 ```
 
-The path in it consists of the names of your instances. If you rename one, the line has no effect any more. `dualport_2clk_ram` has a generic that does the same without a path: `RAM_STYLE_SELECT => "block"`. **Example.** `gbc4mega65: CORE/CORE.xdc`.
+The path in it consists of the names of your instances. If you rename one, the line has no effect any more. `dualport_2clk_ram` has a generic that does the same without a path: `RAM_STYLE_SELECT => "block"`. **Example.** `CORE/vhdl/demo_rom.vhd` for the generic, `gbc4mega65: CORE/CORE.xdc` for the constraint.
 
 ## Clocks
 
@@ -560,7 +560,7 @@ A false path sets no limit at all. The module needs all bits of a word within on
 
 A constraint finds its objects by their names in the finished design. If the name is wrong, the constraint applies to nothing. Vivado prints a message (`No pins matched`) into the log of the implementation and goes on, and the build can still meet timing on paper. These are the usual reasons:
 
-- **An instance or a register got another name.** `CORE/clk_gen/i_clk_main/CLKOUT0` in the template's `CORE/CORE.xdc` is a chain of instance names. When you rename one of them, change the constraint in the same step.
+- **An instance or a register got another name.** `CORE/clk_gen/i_clk_fast/CLKOUT0` in the template's `CORE/CORE.xdc` is a chain of instance names. `CORE/hr_core_speed_reg/Q` in the same file is the register `hr_core_speed` of `mega65.vhd`, with the ending `_reg` that Vivado gives to registers. When you rename one of them, change the constraint in the same step.
 - **The hierarchy is gone.** By default Vivado may dissolve the borders between modules, and then the names change. The four projects of the template keep the hierarchy (`FlattenHierarchy` in the `.xpr`). Leave this setting alone.
 - **The pin has another name.** A flip-flop starts a path at its pin `C`. A LUT RAM starts it at `CLK`. The false paths of the scaler in `M2M/common.xdc` start at pins that end with `/C`, so they do not cover its two buffers, which are LUT RAMs. Two lines of their own cover these.
 - **The pattern has to match the whole name.** With `-regexp`, a pattern without `.*` at the beginning finds only names that begin with it. All such patterns in `M2M/common.xdc` therefore begin with `.*/`.
@@ -568,7 +568,7 @@ A constraint finds its objects by their names in the finished design. If the nam
 
 `python3 run_tests.py build-tcl` finds the first of these mistakes without Vivado. It walks through the VHDL files from the board top down and looks for every instance, register and pin that a constraint names with `get_cells` or `get_pins`. It also understands a short form like `-hier`, a condition about `NAME` in a `-filter`, and the search behind `-of_objects`. A search that it cannot check, for example `get_cells -hier -filter {REF_NAME == IDDR}`, is a failure until you have looked at it in Vivado and written it into the list `REVIEWED_SEARCHES` in `CORE/tests/build_scripts/test_build_tcl.py`. The suite does not look into Verilog modules, so a name below such a module counts as found, and it does not know which registers Vivado merges or removes.
 
-To see whether a line finds something, open the finished design in Vivado and type the inner part into the Tcl console, for example `llength [get_pins CORE/clk_gen/i_clk_main/CLKOUT0]`. The answer has to be larger than 0. For the constraints that matter most, the script `CORE/signoff_gates.tcl` does this after each build with `CORE/build_all.sh` (these checks are called sign-off gates). Add your own ones there. A build in the window of Vivado does not run them: [Timing closure](timing-closure.md#after-a-build-in-the-ide) shows how you start them there.
+To see whether a line finds something, open the finished design in Vivado and type the inner part into the Tcl console, for example `llength [get_pins CORE/clk_gen/i_clk_fast/CLKOUT0]`. The answer has to be larger than 0. For the constraints that matter most, the script `CORE/signoff_gates.tcl` does this after each build with `CORE/build_all.sh` (these checks are called sign-off gates). Add your own ones there. A build in the window of Vivado does not run them: [Timing closure](timing-closure.md#after-a-build-in-the-ide) shows how you start them there.
 
 A message that is harmless: `[Project 1-236]` says that some constraints are ignored in the synthesis and used in the implementation. They name parts that do not exist earlier.
 

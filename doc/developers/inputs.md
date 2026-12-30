@@ -99,7 +99,7 @@ One step lasts 751 cycles of the clock of the demo core, which is 13.9 microseco
 keyscan_delay      <= clock_frequency / (72 * scan_frequency);
 ```
 
-That is why the times are the same in every core, and why `CORE_CLK_SPEED` has to be the real frequency of your clock. (`SCAN_FREQUENCY` in `m2m_keyb.vhd` is 1000, and its comment speaks of 1 kHz. The formula divides by 72 keys and the walk visits 80, which gives the 900.)
+That is why the times are the same in every core, and why `CORE_CLK_SPEED` has to be the real frequency of your clock. In a core that switches between two clocks to follow HDMI, as the demo core does, it is the original one. The other clock is a fraction of a percent away, and this does no harm to any time in this chapter. (`SCAN_FREQUENCY` in `m2m_keyb.vhd` is 1000, and its comment speaks of 1 kHz. The formula divides by 72 keys and the walk visits 80, which gives the 900.)
 
 The state on `main_kb_key_pressed_n_i` belongs to the number next to it and to no other key. So the first thing that a core does is to give each key a register, and to store the state whenever the walk comes by. This is the whole logic of the demo core's `CORE/vhdl/keyboard.vhd`:
 
@@ -588,7 +588,7 @@ key_left_n <= key_pressed_n(m65_left_crsr) or not kb_capslock_n_i;
 - The menu key and the shortcut keys also reach the core. Leave them out of the mapping.
 - The paddle values are inverted. An empty socket reads 0 and not 255.
 - A false path between the clocks of QNICE and the core brings torn paddle values back. Without the bus skew constraint nothing warns you.
-- `CORE_CLK_SPEED` is the real frequency of the clock. The walk over the keys, the filter, the guard time and the mouse compute their times from it.
+- `CORE_CLK_SPEED` is the real frequency of the clock, and the original one if the core has two that are close together. The walk over the keys, the filter, the guard time and the mouse compute their times from it.
 
 ## How to test a change
 
