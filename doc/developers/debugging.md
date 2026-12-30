@@ -12,7 +12,7 @@ A *bitstream* is the file that configures the FPGA, the chip in the MEGA65 in wh
 2. **The firmware was built and fits.** The template contains a second small computer, QNICE, which runs the menu. Its program, the *firmware*, is a part of the bitstream. `grep "Shell ROM" CORE/build_all.out` prints a line like `Shell ROM: 20624/28672 words.` In a build with `build_all.sh`, no line means that no firmware was built.
 3. **The `RESULT` line of the board says `OK`.** The build script ends with one such line per board. Vivado also leaves a bitstream behind after `TIMING-FAILED` and `SIGNOFF-FAILED`. Such a file can show a first picture, and it is worth a look on the first day. But every fault that you see with it may come from the timing: it works on one day and not on the next. Do not search for the reason of a fault with such a build. [Building](building.md) explains every form of the line.
 4. **The log of Vivado has no surprise.** Vivado only warns when a Verilog source names a ROM file that is not there, or when a signal has no source. Both give a perfect bitstream with a dead machine in it. The section [What Vivado has written](#what-vivado-has-written) has the search commands.
-5. **The bitstream belongs to the board.** The MEGA65 exists in the revisions R3, R3A, R4, R5 and R6, and their pins differ. `mega65_r3.bit` is for R3 and R3A, `mega65_r6.bit` is for R6 only.
+5. **The bitstream belongs to the board.** The MEGA65 exists in the revisions R3, R3A, R4, R5, R6 and R6A, and most of them differ in their pins or in some of their chips. `mega65_r3.bit` is for R3 and R3A, `mega65_r4.bit` for R4, `mega65_r5.bit` for R5, and `mega65_r6.bit` for R6 and R6A.
 
 One more thing saves days: **run the untouched template once on the machine of your user, before the first line of your core is written.** It contains a small demo game with picture, sound and menu. When it has worked with this board, this cable and this monitor, all of them are out of suspicion later.
 
@@ -407,7 +407,7 @@ grep -E "Slice LUTs|Block RAM Tile" CORE-R6.runs/impl_1/mega65_r6_utilization_pl
 grep -n -m 3 -A 40 "Slack (VIOLATED)" CORE-R6.runs/impl_1/mega65_r6_timing_summary_postroute_physopted.rpt
 ```
 
-[Timing closure](timing-closure.md) explains what to do with it. In the same report, the section "Clock Summary" lists each clock with its period. If your clock is missing there or has a strange period, you have found the reason for leaf B or for a machine that runs at the wrong speed.
+[Porting](porting.md#phase-9-timing) has a table that leads from the failing path to the cure, and [Timing closure](timing-closure.md) explains the one path that can fail although the design is right. In the same report, the section "Clock Summary" lists each clock with its period. If your clock is missing there or has a strange period, you have found the reason for leaf B or for a machine that runs at the wrong speed.
 
 ## On the hardware
 
