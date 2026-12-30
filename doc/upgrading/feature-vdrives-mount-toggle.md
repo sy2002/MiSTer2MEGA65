@@ -35,19 +35,19 @@ A 0 means that you do not have it.
 ## Files
 
 - `M2M/vhdl/vdrives.vhd`
-- the test: `M2M/vhdl/tests/run_vdrives_test.sh`, `vdrives_test.vhd`, `globals_stub.vhd` and `xpm_cdc_array_single_stub.vhd` in the same folder
+- the test: `M2M/vhdl/tests/run_vdrives_test.sh`, and in the same folder `vdrives_test.vhd`, `vdrives_transfer_test.vhd`, `globals_stub.vhd` and `xpm_cdc_array_single_stub.vhd`
 
 ## How to take it over
 
 1. The file also has the changes of the cards `fix-vdrives-blkcnt-7bit.md` and `fix-vdrives-reset-unmount-strobe.md`. If your core takes these two as well and has no changes of its own in `vdrives.vhd`, copy the whole file. `git hash-object M2M/vhdl/vdrives.vhd` prints `7e06bedcc5f8a47f665658844a918b01071b8949` for the unchanged file of M2M V2.0.0 and V2.0.1. The new port is the last one and has a default, so all your port maps stay as they are.
-2. Otherwise take the change by hand, and with it the one of the card `fix-vdrives-reset-unmount-strobe.md`, because both are in the process `handle_drive_mounted`. For the bit you need the port `img_mounted_toggle_o` and its assignment, and the signals `img_mounted_d` and `img_mounted_toggle_reg`, the second one with its start value. The signals that begin with `cdc_` only group the same bits in another way. The synthesis does not need them, but the simulator nvc refuses the file without them, so take them over if you want to run the simulation of `tool-fullsystem-sim.md`. The process keeps the old value of the pulse in `img_mounted_d` and acts only on the rising edge. If your core already sends an unmount of its own after a reset, as C64MEGA65 does, keep it, and let the bit change there as well.
+2. Otherwise take the change by hand, and with it the one of the card `fix-vdrives-reset-unmount-strobe.md`, because both are in the process `handle_drive_mounted`. For the bit you need the port `img_mounted_toggle_o` and its assignment, and the signals `img_mounted_d` and `img_mounted_toggle_reg`, the second one with its start value. The signals that begin with `cdc_` only group the same bits in another way. The synthesis does not need them, but the simulator nvc refuses the file without them, so take them over if you want to run the simulation of `tool-fullsystem-sim.md`. The process keeps the old value of the pulse in `img_mounted_d` and acts only on the rising edge. If your core already sends an unmount of its own after a reset, as C64MEGA65 does, keep it, and let the bit change there as well. The test also checks the change of `fix-vdrives-blkcnt-7bit.md`: without it the test says FAIL although your change is right.
 3. Add `img_mounted_toggle_o` to the port map of `vdrives` in your core. Without this line it stays unconnected, and nothing reports it. Connect the bit of the drive to the input that got the flipping bit before, and remove the code that made this bit.
 
 The bit is 0 at power-on, and a reset does not set it back to 0, because the drive would take that for a new disk. A reset unmounts all drives. For a drive that had a disk this counts as one unmount, so its bit changes once. The other card explains this unmount.
 
 ## Test
 
-`M2M/vhdl/tests/run_vdrives_test.sh` simulates mounts, replacements, unmounts and resets with GHDL. It takes a few seconds. With the runner of `tool-test-runner.md` it is the suite `vdrives`. There is no record of a test on hardware.
+`M2M/vhdl/tests/run_vdrives_test.sh` simulates mounts, replacements, unmounts and resets, and the transfer of blocks. It runs with every simulator that it finds, GHDL and nvc, and takes a few seconds. `run_vdrives_test.sh ghdl` takes only GHDL, for a core without the signals that begin with `cdc_` (step 2). With the runner of `tool-test-runner.md` it is the suite `vdrives` for nvc and `vdrives-ghdl` for GHDL. There is no record of a test on hardware.
 
 ## Origin
 
