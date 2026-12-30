@@ -122,7 +122,7 @@ Hardware and firmware have to agree on some numbers, for example on the number o
 | `shell_fh_ptrs.asm` | a table with the addresses of these blocks |
 | `shell_switches.asm` | the switch `REMEMBER_FILES` for the preprocessor, if `RMB_FILES` is not 0. Without it the firmware contains no code for remembered files |
 
-For the demo core, which has three drives, no loadable files, one setting without a menu line and one remembered file, `globals.asm` contains:
+For the demo core, which has three drives, one file that the user can load, no file that is loaded at the start, one setting without a menu line and one remembered file, `globals.asm` contains:
 
 ```
 VDRIVES_MAX                 .EQU 3
@@ -134,12 +134,12 @@ RMB_PATH_SIZE               .EQU 256
 RMB_CFG_BYTES               .EQU 256
 ```
 
-In the first three lines a 0 becomes a 1, because the firmware reserves memory for at least one of each kind.
+The third line shows a rule: in the first three lines a 0 becomes a 1, because the firmware reserves memory for at least one of each kind.
 
 These are four lines of its `osm_const.asm`, one of each kind. The constants in the VHDL are `C_MENU_HDMI_ZOOM`, `OPTM_G_Drive_X`, `OPTM_FLAG_WARN_A4` and `C_DEV_DEMO_VD`:
 
 ```
-OSM_HDMI_ZOOM                   .EQU 31
+OSM_HDMI_ZOOM                   .EQU 32
 OPTM_G_Drive_X                  .EQU 3
 OPTM_FLAG_WARN_A4               .EQU 0
 DEV_DEMO_VD                     .EQU 0x0101
@@ -151,7 +151,7 @@ Never edit these files, because the next run overwrites them. Change the constan
 
 The script reads the VHDL files line by line and does not understand VHDL. So write each of these constants on a line of its own, with a plain number: `constant C_VDNUM : natural := 3;`. What happens otherwise depends on the constant:
 
-- **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 323 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
+- **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 316 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
 - **`OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE`:** the build stops as well, also if one of them is missing. A core without such settings or files keeps the first two lines and writes 0.
 - **The three constants from `globals.vhd` in `globals.asm`:** the script takes the first word behind `:=` without a check. It reads `2 + 1` as 2, and the firmware has room for two drives while the hardware has three. With the name of another constant as the value of `C_VDNUM`, the build ends with a list of errors about `HNDL_VD_FILES`, which do not name the reason.
 
@@ -250,7 +250,7 @@ These are all forms of the line in the summary of `build_all.sh`:
 | `RESULT R3 TIMING-FAILED WNS=.. WHS=..` | timing missed, and no re-roll; a line below says why not | see [Timing closure](timing-closure.md), the last section |
 | `RESULT R3 REROLL-FAILED none of 16 attempts met timing (..)` | timing missed in the first build and in every attempt | the same |
 | `RESULT R3 REROLL-FAILED - see build_R3_reroll.log` | Vivado ended during the re-roll without a result | look at the end of that log |
-| `RESULT R3 SIGNOFF-FAILED ..` | a constraint does not find its object, `main_clk` does not have the period of `CORE_CLK_SPEED`, or the bits of one word arrive too far apart (Vivado calls this bus skew); each problem has a `GATE` line below | read the `GATE` lines, see below, and never ignore them |
+| `RESULT R3 SIGNOFF-FAILED ..` | a constraint does not find its object, `main_clk` does not have the period that `signoff_gates.tcl` expects, or the bits of one word arrive too far apart (Vivado calls this bus skew); each problem has a `GATE` line below | read the `GATE` lines, see below, and never ignore them |
 
 Vivado evaluates the assertions because the four projects switch on its option `-assert`. That a false one stops the synthesis rests on the documentation of Vivado and was not tried with a build of the template. You do not have to wait for a build, though: the suite `core-vhdl` finds a false assertion with `severity failure` in the VHDL of your core in a second. An assertion about a signal is a check for the simulator, and VHDL files of a MiSTer core can have some of these. Hide them from the synthesis, with `-- synthesis translate_off` in front and `-- synthesis translate_on` behind. The suite `build-tcl` names the files and lines, and [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) explains the difference.
 
@@ -263,14 +263,14 @@ RESULT R4 SIGNOFF-FAILED WNS=0.312 WHS=0.036
 
 The list of the template was written from the constraint files. If the first build of a core ends with such a line, check the name in the list before you suspect the design.
 
-One gate compares two numbers, and you meet it as soon as your core gets a clock of its own. `main_clk` is the clock of the core. `CORE/vhdl/clk.vhd` makes it, and the constant `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd` tells the rest of the design how fast it is. Here somebody has changed `clk.vhd` to 32 MHz and forgotten the constant, which still says 54 MHz:
+One gate compares two numbers, and you meet it as soon as your core gets a clock of its own. `main_clk` is the clock of the core, and `CORE/vhdl/clk.vhd` makes it. The template has two versions of this clock, the original one and one that is a little faster, so that the machine can [keep step with HDMI](clocks-and-resets.md#two-clocks-that-are-close-together). Vivado checks the timing with the faster one, and `CORE/signoff_gates.tcl` has the period of this clock in nanoseconds. Here somebody has changed `clk.vhd` to 32 MHz and forgotten the period, which is still the one of the demo core:
 
 ```
-    GATE R6: main_clk has a period of 31.250 ns (clk.vhd, CORE.xdc), but CORE_CLK_SPEED of globals.vhd says 18.519 ns, see signoff_gates.tcl
+    GATE R6: main_clk has a period of 31.250 ns (clk.vhd, CORE.xdc), but signoff_main_clk_period says 18.475 ns, see signoff_gates.tcl
 ```
 
-- If your core has one clock, write its frequency in Hz into `CORE_CLK_SPEED`, as a plain number like `32_000_000`. The gate cannot read anything else, and then it says `CORE_CLK_SPEED of globals.vhd is not a plain number, so set signoff_main_clk_period in signoff_gates.tcl`.
-- If your core switches between several clocks, for example for PAL and NTSC, Vivado checks the timing with the fastest of them, and that is not always `CORE_CLK_SPEED`. Write the period of the fastest clock in nanoseconds into `signoff_main_clk_period` at the top of `CORE/signoff_gates.tcl`. For the clocks of the C64 core this is `set signoff_main_clk_period 30.497`.
+- If your core switches between two or more clocks, to follow HDMI or for PAL and NTSC, write the period of the fastest of them into `signoff_main_clk_period` at the top of `CORE/signoff_gates.tcl`: 1000 divided by the frequency in MHz. For the clocks of the C64 core this is `set signoff_main_clk_period 30.497`.
+- If your core has one clock, write `set signoff_main_clk_period ""`, and delete the gate of the pin `CORE/hr_core_speed_reg/Q` in the same file. Without these two changes every build of such a core ends with `SIGNOFF-FAILED`. The gate then compares `main_clk` with the frequency in Hz in `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`, and this has to be a plain number like `32_000_000`. The gate cannot read anything else, and then it says `CORE_CLK_SPEED of globals.vhd is not a plain number, so set signoff_main_clk_period in signoff_gates.tcl`. [A core with one clock](clocks-and-resets.md#a-core-with-one-clock) has the other places that change.
 
 `python3 run_tests.py build-tcl` compares the same numbers in a few seconds and without Vivado. Run it after each change of a clock, and you do not lose a night.
 
@@ -426,7 +426,7 @@ coretool -B ~/Desktop/demo-r6.cor --bit CORE/CORE-R6.runs/impl_1/mega65_r6.bit -
 
 The core remembers what the user has selected in the menu, and on his wish also the disk images and cartridges that he uses, in a file on the SD card. The constant `CFG_FILE` in `CORE/vhdl/config.vhd` has its name, `/m2m/m2m-demo-V1.0.cfg` in the demo core, and `SAVE_SETTINGS` switches the feature on or off.
 
-The firmware can change the bytes of an existing file, but it cannot create a file or change its length. So the file has to be on the card before the core starts, and it needs the right size from the beginning. The size follows from constants in `config.vhd`: one byte per line of the menu (`OPTM_SIZE`), one byte per setting that has no line in the menu (`OPTM_FLAGS`), and 256 bytes for each file that the core can remember (`RMB_FILES`). For the demo core these are 36 + 1 + 256 = 293 bytes. `make_config.sh` makes the file:
+The firmware can change the bytes of an existing file, but it cannot create a file or change its length. So the file has to be on the card before the core starts, and it needs the right size from the beginning. The size follows from constants in `config.vhd`: one byte per line of the menu (`OPTM_SIZE`), one byte per setting that has no line in the menu (`OPTM_FLAGS`), and 256 bytes for each file that the core can remember (`RMB_FILES`). For the demo core these are 63 + 1 + 256 = 320 bytes. `make_config.sh` makes the file:
 
 ```
 M2M/tools/make_config.sh ~/Desktop/m2m-demo-V1.0.cfg auto
@@ -536,7 +536,7 @@ If your core needs more than `release.toml` can say, write the file `CORE/releas
 - Build the QNICE programs again when another operating system has used the clone, because a compiled program runs on one system only.
 - Add, rename and remove a source file in all four projects in the same commit, because the forgotten board fails only when somebody builds it, maybe months later. A file for some of the boards only goes into the projects of these boards and into `CORE/tests/projects/boards.txt`.
 - When you rename something that a timing constraint names, change the constraint and `CORE/signoff_gates.tcl` in the same commit. The constraint has no effect otherwise, and the gate stops the build. The suite `build-tcl` finds the forgotten place before the build.
-- When you change the clock in `clk.vhd`, change `CORE_CLK_SPEED` or `signoff_main_clk_period` with it, because a sign-off gate compares them at the end of the build.
+- When you change a clock in `clk.vhd`, change `CORE_CLK_SPEED` and `signoff_main_clk_period` with it, because a sign-off gate compares the periods at the end of the build.
 - Set the version in `config.vhd` before the build of a release, because `make_release.py` reads the source file and cannot look into the bitstream.
 - Make a new settings file when the number of menu lines, of settings without a line or of remembered files changes, because the core ignores a file with another size and then saves nothing. And give the core a new version when lines have changed their places, because a file with the right size can be wrong as well.
 
