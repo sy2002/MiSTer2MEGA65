@@ -575,7 +575,7 @@ _SCK_MOUNT_X    MOVE    OPTM_G_Drive_X, R8      ; same as Return on this line
                 RBRA    _SCK_NONE, 1
 ```
 
-F9 opens the file browser for "Drive X". F10 mounts the next disk image of the same folder, for games that come on several disks. If the drive is empty or the SD card was changed, F10 opens the file browser instead. F11 switches "HDMI: Zoom-in". The other three keys do nothing.
+F9 opens the file browser for "Drive X". F10 mounts the [next disk image](drives.md#next-disk-the-image-that-follows-with-one-key) of the same folder, for games that come on several disks. If the drive is empty or the SD card was changed, F10 opens the file browser instead. F11 switches "HDMI: Zoom-in". The other three keys do nothing.
 
 An action works in one of three ways:
 

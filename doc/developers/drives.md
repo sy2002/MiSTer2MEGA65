@@ -235,10 +235,39 @@ Four rules for this callback:
 
 - **Refuse everything that does not fit into the mount buffer.** Nobody else checks it.
 - **Leave the read pointer of a disk image at the first byte.** You may read a header, but go back to the start afterwards: `SYSCALL(f32_fseek, 1)` with the file handle in `R8` and the position 0 in `R9` (low word) and `R10` (high word). It returns 0 in `R9`, or an error code. `LOAD_IMAGE` copies from the read pointer to the end, while the write-back writes the buffer to the file from its first byte on. If the buffer started behind a header, the first save would shift the whole file. For a ROM, which is never written back, skipping a header is fine.
-- **Do nothing but check.** For a disk image the callback runs twice, once in step 4 and once in step 5.
+- **Do nothing but check.** For a disk image the callback runs twice, once in step 4 and once in step 5. And [Next disk](#next-disk-the-image-that-follows-with-one-key) calls it for each file that it tries, also for one that it does not mount afterwards. So do not remember anything here that is only true for a file that is loaded.
 - **Always return a message, and end it without a prompt.** The Shell prints `Error code: ` with your code, then your message, then its own line that asks for Space. Without a message it prints neither and waits for Space all the same, so the user looks at a bare number. Start the message with `\n\n` and end it with `\n`, and the three parts are separated by empty lines.
 
 Why does step 4 use a file handle of its own? The write-back goes through the handle of the drive. If a refused file had already taken over this handle, the old image would still be in the buffer, and the next save of the machine would write it over the file that was refused.
+
+### Next disk: the image that follows, with one key
+
+Many games come on several disks, one image per disk side, and all of them are in one folder. In the middle of a game the user would have to open the menu, go to the drive and find the right file. The routine `VD_NEXT_DISK` in `M2M/rom/vdrives.asm` needs one key press for it. It mounts the image that follows the mounted one, in the order of the file browser, and after the last image it starts again with the first one. Folders, empty files and files that `FILTER_FILES` hides or `PREP_LOAD_IMAGE` refuses are skipped.
+
+A core calls it in the action of a [keyboard shortcut](menu.md#keyboard-shortcuts). In the demo core this is F10, that is Shift and F9, for "Drive X" (`CORE/m2m-rom/shortcut_keys.asm`):
+
+```
+_SCK_NEXT_X     MOVE    SC_NEXT_IN, R8          ; mount it in an invisible menu
+                XOR     R9, R9                  ; ..session; R9: virtual drive
+                RSUB    SC$SESSION, 1           ; R8: result of VD_NEXT_DISK
+```
+
+`SC$SESSION` opens the menu without showing it and runs the routine `SC_NEXT_IN` there. This is necessary because a mount also changes the line of the drive in the data of the menu. `SC_NEXT_IN` calls `VD_NEXT_DISK` with the number of the drive in `R8`, and gets one of these results in `R8`:
+
+| Result | What it means | What the demo core does |
+| --- | --- | --- |
+| 0 | the next image is mounted, and `R9` points to its name | shows `Drive X:` and the name for a second |
+| 1 | the drive has no image | opens the file browser |
+| 2 | the folder has no other image that the core accepts | shows `Drive X: no other disk image` |
+| 3 | the drive holds unsaved data | shows `Drive X: still saving` |
+| 4 | the SD card was changed after the mount, or the folder cannot be read | opens the file browser |
+
+With every result but 0, nothing has changed for the drive. A mounted image arrives like any other: the Shell shows the progress bar while it copies the file, the drive sees a strobe, and when the user opens the file browser for this drive again, it is in the same folder with the cursor on the new image.
+
+Two rules for a core that uses it:
+
+- **Make the message inside of the session.** The name in `R9` is a part of the list of the file browser and is valid only until the next file operation. `SC_NEXT_IN` copies it with `SC$MSG_START` and `SC$MSG_ADD` into the buffer of the message.
+- **Write one action per drive, and check whether the drive is switched on** if the user can switch it off. `VD_NEXT_DISK` does not look at the other drives. If the next image is already in another drive, for example side 2 of a game in the second one, both drives work with a copy of their own and write it back to the same file, and the last one wins. The file browser allows this as well, but with one key it happens more easily.
 
 ## Following a read
 
@@ -592,7 +621,7 @@ How to write a suite of your own is in [Testing](testing.md).
 | --- | --- |
 | `M2M/vhdl/vdrives.vhd` | the comment at the top: register map and MiSTer protocol. Then the processes `handle_drive_mounted` and `write_qnice_registers` |
 | `M2M/rom/shell.asm` | `HANDLE_MOUNTING`, `LOAD_IMAGE`, `HANDLE_IO`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE` |
-| `M2M/rom/vdrives.asm` | `VD_INIT`, `VD_STROBE_IM`, and the routines that read and write the registers |
+| `M2M/rom/vdrives.asm` | `VD_INIT`, `VD_STROBE_IM`, the routines that read and write the registers, and `VD_NEXT_DISK` |
 | `M2M/rom/crts-and-roms.asm` | `CRTROM_INIT`, `CRTROM_AUTOLOAD`, `HANDLE_CRTROM_M` |
 | `M2M/rom/sysdef.asm` | the registers `VD_*` and `CRTROM_*` |
 | `M2M/vhdl/qnice_csr.vhd` | the handshake of a loaded ROM |

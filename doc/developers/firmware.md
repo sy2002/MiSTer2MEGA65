@@ -244,7 +244,7 @@ All files are in `M2M/rom/`. The first four are the ones that you will open most
 | `options.asm` | the menu as the user knows it: opening it, the settings file, what happens when a line is selected |
 | `menu.asm`, `menu_struct.asm`, `optm_deps.asm` | the menu engine: drawing, moving, submenus, lines that depend on others |
 | `selectfile.asm`, `dirbrowse.asm`, `llist.asm` | the file browser: keys and drawing, reading a folder, the sorted list |
-| `vdrives.asm` | the registers of the virtual drives |
+| `vdrives.asm` | the registers of the virtual drives, and mounting the next image of a folder |
 | `crts-and-roms.asm` | loading ROMs and cartridges, at the start and from the menu |
 | `shortcuts.asm` | the machinery behind the shortcut keys: menu actions without a visible menu, short messages |
 | `warnings.asm`, `remember.asm` | warning windows; the files that the core mounts again after a restart |
@@ -373,7 +373,7 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `CRTROM_CSR_R`, `CRTROM_CSR_W` | `R8` device, `R9` register, `R10` value | read and write the status registers of a ROM device |
 | `SC$PRESS` | `R8` menu group; returns `R8` 1 if it worked | selects a line of the main menu without showing the menu, with all callbacks |
 | `SC$SESSION` | `R8` address of a routine, `R9` its input; returns `R8` | runs a routine that needs the data of the menu while the menu is closed |
-| `VD_NEXT_DISK` | `R8` drive; returns `R8` 0 and `R9` the file name, or `R8` the reason why not | mounts the next disk image of the folder. Run it with `SC$SESSION` |
+| `VD_NEXT_DISK` | `R8` drive; returns `R8` 0 and `R9` the file name, or `R8` the reason why not | mounts the next disk image of the folder. Run it with `SC$SESSION`, see [Drives and loading](drives.md#next-disk-the-image-that-follows-with-one-key) |
 | `SC$TOAST`, `SC$TOAST2` | `R8`, `R9` texts | shows one line for a second while the machine runs |
 | `SC$SAVE_LATER` | | saves the settings about three seconds after the last change |
 | `LOG_STR`, `SYSCALL(puts, 1)`, `SYSCALL(puthex, 1)` | `R8` text or number | write to the serial port |
