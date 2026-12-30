@@ -722,10 +722,13 @@ begin
          hr_waitrequest_i         => hr_waitrequest_i
       ); -- i_digital_pipeline
 
-   -- Monitor the read and write accesses to the frame buffer by the ascaler.
+   -- Is the core too fast or too slow for HDMI? The core has to stay between 4,096 and 8,192 words of 16 bits
+   -- in front of HDMI. For 720 pixels per line these are 3.8 to 7.5 lines, for 320 pixels 8 to 16. The lower
+   -- threshold has to be larger than the part of a line that the slower one of the two clocks loses in a frame.
+   -- Every line that you add makes the HDMI picture come a line later.
    i_hdmi_flicker_free : entity work.hdmi_flicker_free
       generic map (
-         G_THRESHOLD_LOW  => X"0000_1000",  -- @TODO: Optimize these threshold values
+         G_THRESHOLD_LOW  => X"0000_1000",
          G_THRESHOLD_HIGH => X"0000_2000"
       )
       port map (

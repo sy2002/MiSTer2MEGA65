@@ -351,7 +351,7 @@ end function selected_line;
 
 -- The lines of the menu that select an HDMI mode, and the mode of each of them. The modes are in video_modes_pkg.vhd.
 -- HDMI 640x480 is not in the menu: the scaler only makes pictures larger, so of the 720 pixels per line of the demo
--- core the last 95 would be missing.
+-- core the last 95 would be missing. The test M2M/vhdl/tests/hdmi/test_flicker_free.py checks which modes are complete.
 constant C_HDMI_LINES : menu_lines_t := (
    C_MENU_HDMI_16_9_50, C_MENU_HDMI_16_9_60, C_MENU_HDMI_4_3_50, C_MENU_HDMI_5_4_50, C_MENU_HDMI_720_5994,
    C_MENU_SVGA_800_60);

@@ -62,5 +62,29 @@
     "needs": ["nvc"],
     "run": "python3 test_genlock_picture.py real",
     "timeout": 14400
+  },
+  {
+    "name": "flicker-free",
+    "about": "A core with two clocks follows HDMI in each mode without a tear line",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_flicker_free.py",
+    "timeout": 900
+  },
+  {
+    "name": "flicker-free-full",
+    "about": "The same from more starting points and for ten seconds each",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_flicker_free.py full",
+    "timeout": 3600
+  },
+  {
+    "name": "flicker-free-picture",
+    "about": "Pictures with the raster of the demo core through the real scaler in all HDMI modes: complete, no tear line",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_flicker_free.py picture",
+    "timeout": 7200
   }
 ]
