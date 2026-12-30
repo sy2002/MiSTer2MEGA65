@@ -363,6 +363,44 @@ def case_one_bad_board(name, box):
     check(name, "the warning is about this board only", box.out.count("A FAILED BUILD") == 1, box.out)
 
 
+def case_force(name, box):
+    """--force writes into the folder of an earlier run. The files of other boards stay there,
+    so a release can hold bitstreams of two builds."""
+    text = "The release folder also has files of an earlier run"
+    box.good()
+    box.release()
+    check(name, "a new folder: no word about an earlier run", box.status == 0 and text not in box.words, box.out)
+    everything = box.files()
+    board, others = box.boards[0], box.boards[1:]
+    box.run(box.version, "--force")
+    check(name, "all boards again: no word about an earlier run", box.status == 0 and box.files() == everything
+          and text not in box.words, box.out)
+    box.run(box.version, board, "--force")
+    left = [f"{box.config.file_base}-{box.version}-{other}.{kind}" for other in others for kind in ("bit", "cor")]
+    check(name, "one board again: the files of the others stay", box.status == 0 and box.files() == everything, box.out)
+    if others:
+        check(name, "and the summary names each of them", text in box.words
+              and all(file in box.words for file in left), box.out)
+        check(name, "but not the files of this board", f"{box.version}-{board}." not in box.words.partition(text)[2], box.out)
+
+    # A run that ends in the middle leaves no core file of the earlier run next to a new bitstream
+    tool = box.root / "bin" / "coretool"
+    last = box.boards[-1]
+    for what, script in (("writes nothing and says nothing", "#!/bin/sh\nexit 0\n"),
+                         ("fails at the last board", FAKE_CORETOOL.replace("args = ", f"if any(a.endswith('-{last}.cor') for a in"
+                                                                          " sys.argv): sys.exit(3)\nargs = "))):
+        tool.write_text(FAKE_CORETOOL)
+        box.release()
+        complete = box.files() == everything
+        tool.write_text(script)
+        box.run(box.version, "--force")
+        there = [file for file in box.files() if file.endswith(".cor")]
+        new = [] if "nothing" in what else [f"{box.config.file_base}-{box.version}-{b}.cor" for b in box.boards[:-1]]
+        check(name, f"a tool that {what}: an error, and no old core file is left",
+              complete and box.status == 1 and there == new, box.out + "\n".join(there))
+    tool.write_text(FAKE_CORETOOL)
+
+
 def case_no_log(name, box):
     """A build in the Vivado IDE leaves no log and no RESULT line."""
     b = box.boards[0]

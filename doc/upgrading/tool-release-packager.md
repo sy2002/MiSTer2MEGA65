@@ -15,7 +15,7 @@ python3 make_release.py WIP-V1-A6 ~/releases R3,R6
 
 The first command makes the folder `~/releases/<name of the core>-V1.1` with the files for all boards. The second one packs an alpha version for two boards.
 
-The script stops when the version on the command line is not the one in the source of the core, when a bitstream is missing, when the build of a board failed, or when the folder already has files in it. It reads the results of the builds from the logs of `CORE/build_all.sh`, see `fix-release-build-result.md`, and warns if there is no result for a bitstream. If you pack all boards, it also warns about bitstreams that were not built today.
+The script stops when the version on the command line is not the one in the source of the core, when a bitstream is missing, when the build of a board failed, or when the folder already has files in it. It reads the results of the builds from the logs of `CORE/build_all.sh`, see `fix-release-build-result.md`, and warns if there is no result for a bitstream. If you pack all boards, it also warns about bitstreams that were not built today. With `--force` it writes into a folder that already has files. It deletes the old files of the boards that it packs before it makes the new ones, so a run that ends with an error leaves no old core file next to a new bitstream. The bitstreams of boards that it does not pack this time stay there, and the summary names them, because a release must not mix two builds by accident.
 
 ## Who needs it
 

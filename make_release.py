@@ -1267,7 +1267,9 @@ def build_parser(cfg: ReleaseConfig) -> argparse.ArgumentParser:
     parser.add_argument("-f", "--force", action="store_true",
                         help="Overwrite an existing, non-empty release "
                              "subfolder. Without this flag, the script "
-                             "refuses to clobber an existing release.")
+                             "refuses to clobber an existing release. Files "
+                             "of boards that are not packed this time stay "
+                             "there, and the summary names them.")
     parser.add_argument("-i", "--ignore", action="store_true",
                         help="Ignore the standard version-name grammar and "
                              "skip the alpha/beta-release row check. The version "
@@ -1395,6 +1397,13 @@ def main() -> None:
         elif stale.exists():
             die(f"Cannot remove stale non-file artifact: {stale}")
 
+    # With --force: the files that this run makes anew go first. Otherwise a tool that fails, or
+    # that writes nothing, leaves an old core file next to a new bitstream.
+    for rev in targets:
+        for stale_name in (dest_bit_name(cfg, args.version, rev), dest_cor_name(cfg, args.version, rev)):
+            if (out / stale_name).is_file():
+                (out / stale_name).unlink()
+
     info(f"Parent folder:  {parent}")
     info(f"Release folder: {out}")
 
@@ -1415,6 +1424,18 @@ def main() -> None:
         if not dst_cor.is_file():
             die(f"[{rev}] {core_file_tool.name} did not produce {dst_cor}.")
         ok(f"[{rev}] {dst_cor.name} ({dst_cor.stat().st_size:,} bytes)")
+
+    # 8b) With --force the folder can hold bitstreams of an earlier run, for boards that
+    #     this run does not pack. Nobody has checked them now, and they can be of another
+    #     build. They may also be right, so only say so.
+    packed = {name for rev in targets for name in (dest_bit_name(cfg, args.version, rev),
+                                                   dest_cor_name(cfg, args.version, rev))}
+    left = sorted(p.name for p in out.iterdir()
+                  if p.suffix.lower() in (".bit", ".cor") and p.name not in packed)
+    if left:
+        warn("The release folder also has files of an earlier run, which nobody has checked now:\n"
+             + "\n".join(f"  {name}" for name in left)
+             + "\nDelete them if they do not belong to this release.", full=True)
 
     # 9) Generate the shell config file alongside the cores when configured.
     cfg_dst = None
