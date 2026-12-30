@@ -506,7 +506,7 @@ From bit 0 upwards the vector has one byte each for seconds, minutes, hours (0 t
 **How it works.** The template reads the clock chip once, at the start. After that a counter in the FPGA goes on, so the lower 56 bits always show the current time. But **bit 64 changes only when the chip was read**, and not every second. Most MiSTer cores take the time over when bit 64 changes, and never look at the vector again. From then on they count by themselves. This is where the two cores differ:
 
 - The model of the PCF8583 is a complete clock. It takes the time over once and then runs by itself. It needs nothing more.
-- The clock in the Amiga core counts only the seconds. On a MiSTer the Linux side sends a new time each minute. Here nobody does, so the time would stand still after the first minute. The firmware of the core does the job: when the minute in the RTC device of the template changes, `RTC_STEP` writes a stop and then `RTC_CMD_RESYNC` into the command register. The template reads the chip again, bit 64 changes, and the Amiga takes the new time.
+- The clock in the Amiga core counts only the seconds. On a MiSTer most cores get the time once, when they start, but the Linux side sends it to the Amiga core again each minute. Here nobody does that, so the time would stand still after the first minute. The firmware of the core does the job: when the minute in the RTC device of the template changes, `RTC_STEP` writes a stop and then `RTC_CMD_RESYNC` into the command register. The template reads the chip again, bit 64 changes, and the Amiga takes the new time.
 
 **To copy it**
 
