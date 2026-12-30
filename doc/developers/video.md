@@ -198,6 +198,8 @@ As long as the filter is off, both show the same picture if the clock is fast en
 
 The plain line doubler has a rule of its own: `video_ce_o` has to be regular, and it must not stop during the vertical blanking, because the doubler measures the length of a pixel there. A core that cannot keep this rule sets `VGA_LINEDOUBLER` to `false`.
 
+The scandoubler is a part of MiSTer's `video_mixer.sv`, which can also correct the gamma curve of the picture. The template does not use this: the parameter `GAMMA` keeps its default 0, `analog_pipeline.vhd` leaves the port `gamma_bus` open, and the file `gamma_corr.sv` is in none of the Vivado projects.
+
 ### Wrong colors on a PC monitor: the sync pulses
 
 A PC monitor has to guess what kind of signal it gets, and it looks at the width and the direction of the sync pulses for this. The pulses of an old machine have some other width. Then a monitor can take the signal for television video with 480 lines: it treats the colors as television colors, or it cuts off the edges. The Game Boy core had a pink picture on one monitor for this reason, although every color on the connector was right.
