@@ -45,6 +45,7 @@ python3 run_tests.py --list           # what there is
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
 | `polyphase` | `polyphase_test.asm`, `polyphase_test.exp` | `M2M$LOAD_POLYPHASE` of `tools.asm` copies a pair of filters into the scaler |
+| `hdmi-filters` | `hdmi_filters_test.asm`, `hdmi_filters_test.py`, `hdmi_filters_tb.vhd` | `M2M$SET_FILTER` and `M2M$SET_FLT_MENU` of `filters.asm`: each filter brings the right mode and the right tables to the scaler. It runs on the real CPU in a simulation with GHDL, with the real `qnice_wrapper.vhd` |
 | `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
 | `menu-nav` | `menu_nav_test.asm`, `menu_nav_test.py`, `menu_model.py` | the navigation of `menu.asm`: scripts press keys and look where the cursor lands, which line is highlighted and what is selected |
 | `menu-keys` | `menu_keys_test.asm`, `menu_keys_test.py` | `OPT_MENU_GETKEY` of `options.asm` translates the keys of the MEGA65 for the menu and ignores all others |

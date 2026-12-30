@@ -440,7 +440,7 @@ begin
          -- Scaler format. 00=16bpp 565, 01=24bpp 10=32bpp
          format            => "01",                         -- input: 24bpp
 
-         -- Polyphase filter coefficients (not used by us)
+         -- Polyphase filter coefficients: the firmware writes them (M2M/rom/filters.asm)
          poly_clk          => qnice_poly_clk_i,             -- input
          poly_dw           => qnice_poly_dw_i,              -- input
          poly_a            => qnice_poly_a_i,               -- input

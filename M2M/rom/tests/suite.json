@@ -48,6 +48,14 @@
     "timeout": 60
   },
   {
+    "name": "hdmi-filters",
+    "about": "Each HDMI filter brings its mode and its tables to the scaler",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 hdmi_filters_test.py",
+    "timeout": 240
+  },
+  {
     "name": "menu-struct",
     "about": "Submenus inside of submenus, broken brackets, the summary of a submenu",
     "groups": ["gate"],

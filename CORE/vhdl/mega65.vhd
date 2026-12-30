@@ -543,8 +543,8 @@ begin
    -- 11 : Bicubic
    qnice_ascal_mode_o         <= "00";
 
-   -- If polyphase is '1' then the ascal filter mode is ignored and polyphase filters are used instead
-   -- @TODO: Right now, the filters are hardcoded in the M2M framework, we need to make them changeable inside m2m-rom.asm
+   -- If polyphase is '1' then the ascal filter mode is ignored and polyphase filters are used instead.
+   -- This is one switch between two filters. For a menu with all eight filters see M2M/rom/filters.asm.
    qnice_ascal_polyphase_o    <= qnice_osm_control_i(C_MENU_CRT_EMULATION);
 
    -- ascal triple-buffering

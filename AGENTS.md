@@ -319,6 +319,10 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
   measures the address gap and pulses `hr_high_o`/`hr_low_o` (→ core `hr_high_i`/`hr_low_i`) so the
   core can nudge its clock to stay phase-aligned. **The template/democore does NOT consume these**
   — to actually get flicker-free a porter wires them to a dynamic (reconfigurable) core clock.
+- **Eight HDMI filters** (`M2M/rom/filters.asm`, tables in `M2M/video_filters/`): `M2M$SET_FILTER` sets the
+  mode of the scaler and loads the tables, `M2M$SET_FLT_MENU` does it for the selected menu line. With
+  `ASCAL_USAGE` = 2 in `config.vhd` the mode comes from the core and they cannot change it: the demo core has
+  2 and a single switch, "CRT emulation".
 - **Audio**: signed 16-bit PCM at 12.288 MHz → optional MiSTer biquad filter (`audio_out.v`,
   coefficients are **core-owned constants** in `globals.vhd:168`, copied from the MiSTer core's
   `sys/sys_top.v`) → both the analog jack and HDMI.

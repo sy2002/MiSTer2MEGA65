@@ -1,0 +1,8 @@
+{
+  "name": "video-filters",
+  "about": "The tables of the HDMI filters are right, and convert.py refuses wrong ones",
+  "groups": ["gate"],
+  "needs": [],
+  "run": "python3 test_video_filters.py",
+  "timeout": 30
+}
