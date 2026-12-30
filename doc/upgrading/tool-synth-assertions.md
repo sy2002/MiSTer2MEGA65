@@ -42,7 +42,7 @@ You have it if the first command prints a 1 for each project and the second one 
 ```
 
 2. Copy the part with `ARGS.ASSERT` into your `build_bitstream.tcl`, between `open_project` and `reset_run`. It is for a project that has lost the option. It does nothing if the option is on, because Vivado writes a property into the project file at once.
-3. Vivado promises to evaluate assertions about constants only. An assertion over signals is a check for the simulator, and the synthesis must not see it. In the files of the template there are four, in the three VHDL files named above. Put `-- synthesis translate_off` in front of each and `-- synthesis translate_on` behind it. In `avm_arbit.vhd` one of them is the only statement of a `when others` branch, so a `null;` follows it. The simulators go on checking all four.
+3. Vivado promises to evaluate assertions about constants only. An assertion over signals is a check for the simulator, and the synthesis must not see it. In the files of the template there are four, in the three VHDL files named above. A core without `feature-avm-decrease-rewrite.md` and `feature-sdram-framebuffer.md` has only the two in `avm_arbit.vhd`. Put `-- synthesis translate_off` in front of each and `-- synthesis translate_on` behind it. In `avm_arbit.vhd` one of them is the only statement of a `when others` branch, so a `null;` follows it. The simulators go on checking all four.
 4. Do the same in the VHDL files of your own core and of its MiSTer sources. The test finds the places. If a file belongs to a submodule and you cannot change it, look at the assertion, and write the path of the file into `REVIEWED_ASSERTIONS` in `test_build_tcl.py`.
 5. The first build may stop at an assertion that nobody has ever seen. Read its message before you switch the option off again.
 
@@ -51,6 +51,8 @@ Nobody has built the template with this option yet. The line in the project come
 ## Test
 
 `python3 run_tests.py build-tcl`. It runs `build_bitstream.tcl` with a project that has the option and with one that does not, looks for the line in the four projects, and searches all VHDL files of the projects for assertions over signals that are not hidden.
+
+`test_build_tcl.py` looks at all build scripts, projects and constraint files together. It ends with `RESULT: PASS` only in a core that also has `tool-build-one-command.md`, `tool-signoff-gates.md`, `tool-timing-reroll.md`, `tool-xpr-strategy.md`, `tool-synth-warning-filter.md`, `fix-ascal-lutram-cdc.md`, `fix-hyperram-rx-timing.md`, `fix-paddle-sync.md`, `fix-rtc-cdc.md`, `feature-avm-decrease-rewrite.md` and `feature-sdram-framebuffer.md`. Without one of them it says FAIL, although this change is right. Then look at the cases of this card, `build_assertions`, `projects_evaluate_assertions` and `assertions_over_signals`. The output has the name of each case on a line of its own, and a line with `FAIL` below it for each mistake. The first one also fails when a gate in your `CORE/signoff_gates.tcl` finds nothing, see step 3 of `tool-signoff-gates.md`. The last one also counts the hidden assertions in `avm_decrease.vhd` and `sdram.vhd` of the template: its messages about these two files belong to the two feature cards.
 
 ## Origin
 
