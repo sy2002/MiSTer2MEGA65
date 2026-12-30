@@ -94,7 +94,7 @@ This is the log of the demo core with an SD card that has no settings file:
 MiSTer2MEGA65 Firmware and Shell, done by sy2002 & MJoergen in 2022 & 2023
 https://github.com/sy2002/MiSTer2MEGA65
 
-Press 'Run/Stop' + 'Cursor Up' and then while holding these press 'Help' to enter the debug mode.
+Press 'Run/Stop' + 'Cursor Up' and then while holding these press the menu key (normally 'Help') to enter the debug mode.
 
 Core: M2M DEMO CORE V1.0
 Configuration: Remember settings: ON  Config file not found: /m2m/m2mcfg  Using factory defaults.
