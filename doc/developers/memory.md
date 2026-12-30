@@ -24,7 +24,7 @@ The large difference is in the row "First word of a read". The CPU of an old com
 
 ## How much block RAM is free
 
-The template itself needs about 60 of the 365 blocks: 32 for the ROM, the string ROM and the RAM of QNICE, the others for the text of the menu, its font, the tables of the HDMI filters and the buffers of the video path. So about 300 blocks, 1.2 MB, are free for your core. More is possible, but tight, as the Amiga core below shows. The exact number is in the report of a build. Build the demo core first, the small game that the template contains in the place of a real machine: it has no block RAM of its own, so this line of the report shows what the template takes:
+The template itself needs about 60 of the 365 blocks: 32 for the ROM, the string ROM and the RAM of QNICE, the others for the text of the menu, the tables of the HDMI filters and the buffers of the video path. The font of the menu and the two lines that the scandoubler stores are in *LUTs*, the small logic cells of the FPGA. With `VGA_LINEDOUBLER` at `false` in `CORE/vhdl/globals.vhd`, the scandoubler of MiSTer takes five to eight blocks more ([Video](video.md#the-scandoubler)). So about 300 blocks, 1.2 MB, are free for your core. More is possible, but tight, as the Amiga core below shows. The exact number is in the report of a build. Build the demo core first, the small game that the template contains in the place of a real machine: it has no block RAM of its own, so this line of the report shows what the template takes:
 
 ```
 grep "Block RAM Tile" CORE/CORE-R3.runs/impl_1/mega65_r3_utilization_placed.rpt
@@ -40,7 +40,7 @@ Add up what your machine needs before you start: main memory, video memory, ever
 
 The Amiga core is the upper limit. Its 320 blocks and the needs of `M2M/` are together a little more than the chip has: the build uses 364 or 365 blocks and makes the rest from logic. The memory also decided what this core can be: an Amiga 500 with 1 MB of RAM fits, an Amiga 1200 with its 2 MB does not.
 
-**A full FPGA does not say that it is full.** When a design asks for more blocks than there are, Vivado, the program that turns the VHDL into the configuration of the FPGA, makes the rest from *LUTs*, the small logic cells of the FPGA (such memory is called LUTRAM). It reports this only as a warning, `Synth 8-5835`. The build goes on, needs thousands of LUTs more, and may miss its timing in a place that has nothing to do with memory. So look for this warning in the log when your core uses most of the free blocks. In such a core each new buffer goes into the HyperRAM or, if it is small, into LUTRAM on purpose.
+**A full FPGA does not say that it is full.** When a design asks for more blocks than there are, Vivado, the program that turns the VHDL into the configuration of the FPGA, makes the rest from LUTs (such memory is called LUTRAM). It reports this only as a warning, `Synth 8-5835`. The build goes on, needs thousands of LUTs more, and may miss its timing in a place that has nothing to do with memory. So look for this warning in the log when your core uses most of the free blocks. In such a core each new buffer goes into the HyperRAM or, if it is small, into LUTRAM on purpose.
 
 These questions lead to a place for each memory:
 
@@ -84,7 +84,7 @@ Port A belongs to the machine, port B to QNICE. Unused inputs have default value
 | `ROM_PRELOAD`, `ROM_FILE`, `ROM_FILE_HEX` | contents that the RAM has after power-on: a text file with one word per line, binary, or hexadecimal if `ROM_FILE_HEX` is true. Without it the RAM starts with zeros. For the path see below |
 | `FALLING_A`, `FALLING_B` | this port works on the falling edge of its clock |
 | `LATCH_ADDR_A`, `LATCH_ADDR_B` | the port keeps its address while `do_latch_addr_a` or `do_latch_addr_b` is `'0'`, for machines that take the address away before they read the data. A read then takes two clocks. Data and write enable are not kept, so a write goes to the address that was kept before: use it for ports that only read |
-| `RAM_STYLE_SELECT` | what Vivado builds the RAM from: `"block"` for block RAM, `"distributed"` for LUTs, or `"auto"`, the default, with which Vivado decides. A small RAM between two clocks has to be `"block"` ([From Quartus to Vivado](quartus-to-vivado.md#block-ram-turns-into-logic) has the reason) |
+| `RAM_STYLE_SELECT` | what Vivado builds the RAM from: `"block"` for block RAM, `"distributed"` for LUTs, as for the font of the menu, or `"auto"`, the default, with which Vivado decides. A small RAM between two clocks has to be `"block"` ([From Quartus to Vivado](quartus-to-vivado.md#block-ram-turns-into-logic) has the reason) |
 | `MAXIMUM_SIZE` | nothing reads it. A ROM of 40 KB takes the blocks of 64 KB, unless you build it from two RAMs |
 
 A path that starts with `../../` as seen from `M2M/vhdl/`, the folder of the file that opens it, begins in the root of the repository: `../../BootROMs/cgb_boot.rom` above, or `../../CORE/ram_init.hex` in the C64 core. The ROMs of the C64's disk drives have paths of a second kind, which fit the folder of the synthesis run, `CORE/CORE-R3.runs/synth_1`: `../../C64_MiSTerMEGA65/rtl/iec_drive/c1541_rom.mif.hex`. Both kinds are in use on hardware. After the first build look in the log whether the file was found, because a ROM full of zeros looks like a dead machine.
