@@ -219,7 +219,7 @@ For the second way the firmware of your core has a callback. A *callback* is a r
 `OPTM_DX` and `OPTM_DY` are the width and the height of the menu window in characters, without the frame. The Shell draws the window in the upper right corner of the screen.
 
 - `OPTM_DY` is the number of lines of the **largest view**. A view is what the user sees at once: the main menu or one submenu. Count the opening line of a submenu in the menu above it and the closing line inside. Of lines that are never visible together, count only as many as can be visible at the same time.
-- The frame takes one character on each side, and a character has 16 by 16 pixels. So `OPTM_DX + 2` must not be larger than `VGA_DX / 16`, and `OPTM_DY + 2` not larger than `VGA_DY / 16`. `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` are the size of the visible picture of your core.
+- The frame takes one character on each side, and a character has 16 by 16 pixels. So `OPTM_DX + 2` must not be larger than `VGA_DX / 16`, and `OPTM_DY + 2` not larger than `VGA_DY / 16`. `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` are the size of the visible picture of your core. This limit is the same for every output and for every size in which the menu is drawn. On an output with fewer lines or columns, for example HDMI with 640x480, the menu gets smaller by itself ([Video](video.md#outputs-with-fewer-lines-than-the-canvas)).
 
 The demo core has 720 by 576 pixels, which is 45 by 36 characters, so its menu can have at most 43 characters in a line and 34 lines in a view. The Amiga core has the same picture and uses all 34 lines. The Game Boy core has only 28 rows and therefore at most 26 lines.
 

@@ -622,14 +622,18 @@ There are two copies of this memory, because each output reads it with its own c
 
 ### The size
 
-The menu can be drawn in nine sizes. `qnice_osm_cfg_scaling_o` has nine bits, and the lowest bit that is `'1'` selects the size:
+The menu can be drawn in nine sizes. `qnice_osm_cfg_scaling_o` has nine bits. While none of them is `'1'`, the menu keeps its size. Otherwise the lowest bit that is `'1'` selects it:
 
 | Bit | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Pixels per character | 16 | 15 | 14 | 13 | 12 | 11 | 10 | 9 | 8 |
 | Size | 100% | 94% | 88% | 81% | 75% | 69% | 63% | 56% | 50% |
 
-The letters are stored with 8 x 8 pixels (`M2M/font/Anikki-8x8-m2m.rom`). At 100% each pixel of a letter becomes a block of 2 x 2, at 50% it is one pixel. For the sizes between, a filter mixes neighboring pixels, so that no stroke of a letter gets lost. At 15 kHz this works for 88, 75, 63 and 50% only: with 94, 81, 69 and 56% the upper stroke of a letter can fall between two lines of the screen, and a `T` looks like an `I`. Recommend the other sizes to users of a tube. `FONT_DX` and `FONT_DY` in `globals.vhd` stay 16 in every size, because they describe the canvas and not the font.
+The letters are stored with 8 x 8 pixels (`M2M/font/Anikki-8x8-m2m.rom`). At 100% each pixel of a letter becomes a block of 2 x 2, at 50% it is one pixel. For the sizes between, a filter mixes neighboring pixels, so that no stroke of a letter gets lost. At 15 kHz this works for 88, 75, 63 and 50% only: with 94, 81, 69 and 56% the upper stroke of a letter can fall between two lines of the screen, and a `T` looks like an `I`. Recommend the other sizes to users of a tube.
+
+To let the user choose, give nine lines of the menu that follow each other one group, with 100% as the first one, and connect their bits. In the Amiga core these are the lines 77 to 85, so the assignment is `qnice_osm_cfg_scaling_o <= qnice_osm_control_i(85 downto 77);`.
+
+A font of your own has to consist of blocks of 2 x 2 equal pixels, because only one pixel of each block is stored. `M2M/font/README.md` describes how to make the file. `FONT_DX` and `FONT_DY` in `globals.vhd` stay 16 in every size, because they describe the canvas and not the font.
 
 A smaller size does not give you more room. The canvas keeps its number of characters, so the limit for a menu window is the same in all sizes: `OPTM_DX` in `CORE/vhdl/config.vhd` can be at most `VGA_DX/16 - 2`, and `OPTM_DY` at most `VGA_DY/16 - 2`. The 2 is the frame. For 720 x 576 these are 43 columns and 34 lines. If a window is larger, the firmware stops with a fatal error at the start of the core, before the machine runs, and the error code is the largest value that fits. A menu or a submenu with more lines than `OPTM_DY` stops it at the start as well. [The on-screen menu](menu.md) says how to divide a long menu.
 

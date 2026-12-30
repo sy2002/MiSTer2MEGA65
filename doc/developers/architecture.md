@@ -383,8 +383,8 @@ It takes a second and finds ports that an instance does not name, signals withou
 | Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
 | Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |
 | HDMI modes, scaler, filters | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `M2M/rom/filters.asm`, `M2M/video_filters/` | [Video](video.md) |
-| VGA | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` | [Video](video.md) |
-| How the menu is drawn | `M2M/vhdl/av_pipeline/video_overlay.vhd`, `M2M/vhdl/av_pipeline/vga_osm.vhd` | [Video](video.md) |
+| VGA | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` with `analog_positioner.vhd` and `analog_overscan.vhd` next to it, `M2M/vhdl/controllers/MiSTer/scandoubler.v` | [Video](video.md) |
+| How the menu is drawn, its size and its font | `M2M/vhdl/av_pipeline/video_overlay.vhd`, `M2M/vhdl/av_pipeline/vga_osm.vhd`, `M2M/font/README.md` | [Video](video.md#the-size) |
 | Sound, volume, stereo mix | `M2M/vhdl/audio_volume.vhd`, `M2M/vhdl/av_pipeline/audio_out.v`, the constants `audio_*` in `globals.vhd` | [Audio](audio.md) |
 | Keyboard | `CORE/vhdl/keyboard.vhd`, `M2M/vhdl/m2m_keyb.vhd` | [Inputs](inputs.md) |
 | Joysticks, paddles, mice | `M2M/vhdl/debouncer.vhd`, `M2M/vhdl/controllers/M65/mouse_input.vhdl` | [Inputs](inputs.md) |

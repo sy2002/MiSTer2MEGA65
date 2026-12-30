@@ -332,7 +332,7 @@ A picture that is wrong on both outputs is wrong in the signals of the core. A p
 | VGA rolls or is torn to the side, HDMI is steady | polarity and length of the sync. The report shows both |
 | the picture on HDMI has a dark or a colored stripe at one side, or a side is cut off | the blanking begins or ends at the wrong pixel |
 | the picture on HDMI is garbled, and the machine has more than 1,322 visible pixels per line | the scaler moves a line in at most 31 pieces of 128 bytes, with 3 bytes per pixel (`i_hburst` in `M2M/vhdl/av_pipeline/ascal.vhd`). Check first whether `video_ce_o` comes too often |
-| the menu is too wide, too narrow or in the wrong place, on VGA only | `video_ce_ovl_o`, and `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` |
+| the menu is too wide, too narrow, too small or in the wrong place, on VGA only | `video_ce_ovl_o`, and `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` |
 | red and blue are exchanged, or everything is much too dark | the order of the colors, or a color with 4 bits that is connected to the lower half of the 8 bits. Repeat the 4 bits in both halves |
 | a tear line wanders slowly through the picture on HDMI | the machine and the monitor have different frame rates. This is no fault of your wiring, see [Video](video.md#a-frame-rate-that-does-not-fit) |
 
