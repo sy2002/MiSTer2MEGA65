@@ -11,17 +11,18 @@ has a warning window, which must not come at the start.
 If config.vhd has the switch RESET_KEEP, the restore runs with both values: the
 machine starts behind the welcome screen, or it has been running for a while.
 
-    python3 remember_test.py            the start with three files, and a file that
-                                        is saved later
+    python3 remember_test.py            the start with three files, a file that is
+                                        saved later, and errors of the SD card
     python3 remember_test.py full       everything
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
+import itertools
 import sys
 
 from mkfat32 import Fat32
-from shell_emu import CLOSE, DRIVE, ROM, ROM_DEVICES, SINGLE, START, Card, Core, Shell, User
+from shell_emu import CLOSE, DRIVE, KEYS, ROM, ROM_DEVICES, SINGLE, START, Card, Core, Shell, User
 from testbed import compare, report
 
 SIZE = 256                          # RMB_PATH_SIZE
@@ -38,19 +39,37 @@ ON = [0, 0, 0, 1, 1, 1, 0, 0]       # the settings file with all switches on; th
 
 CALLBACKS = {
     # the first byte of a file is its image type. "X": the core refuses it. "R":
-    # the machine is in reset from now on, so vdrives.vhd ignores the mount
-    "PREP_LOAD_IMAGE": """ SYSCALL(f32_fread, 1)                   ; R9: byte
-                CMP     'X', R9
+    # the machine is in reset from now on, so vdrives.vhd ignores the mount.
+    # The core reads on into the second sector. If that does not work, it
+    # refuses the file. "C": a careless core accepts it all the same.
+    "PREP_LOAD_IMAGE": """ INCRB
+                SYSCALL(f32_fread, 1)                   ; R9: byte, R10: error
+                MOVE    R9, R1                          ; R1: first byte
+                MOVE    600, R0
+TB_PLI_READ     SYSCALL(f32_fread, 1)
+                CMP     0, R10
+                RBRA    TB_PLI_ERROR, !Z
+                SUB     1, R0
+                RBRA    TB_PLI_READ, !Z
+                XOR     R9, R9                          ; back to the first byte
+                XOR     R10, R10
+                SYSCALL(f32_fseek, 1)
+                CMP     'X', R1
                 RBRA    TB_PLI_BAD, Z
-                CMP     'R', R9
+                CMP     'R', R1
                 RBRA    TB_PLI_OK, !Z
                 MOVE    M2M$CSR, R8
                 OR      M2M$CSR_RESET, @R8
 TB_PLI_OK       XOR     R8, R8
+                MOVE    R1, R9
                 AND     0x0003, R9
+                DECRB
                 RET
+TB_PLI_ERROR    CMP     'C', R1
+                RBRA    TB_PLI_OK, Z
 TB_PLI_BAD      MOVE    1, R8
                 XOR     R9, R9
+                DECRB
                 RET""",
     "OSM_SEL_PRE": """ SYSCALL(enter, 1)
                 CMP     2, R8                           ; drive B
@@ -284,19 +303,51 @@ class Test:
         trace = self.run(User().press("HELP").screen(), card_with(ON + records))
         self.check("wrong records", (" A:<Mount Drive>", trace.screens[0].lines[0]), ([], trace.of("MOUNT", "ROM")))
 
+    @staticmethod
+    def broken_card(a, b, sectors=0, first=b"2"):
+        """An SD card that can be read except for /bad.d64: only its first sectors are there."""
+        fat = Fat32()
+        fat.add_file("/good.d64", b"1" * 1024)
+        fat.add_file("/bad.d64", first * 1024, high=True)                               # at the end of the card
+        fat.add_file("/settings", bytes(ON + record(a) + record(b) + record()))
+        card = Card(fat)
+        with open(card.path, "r+b") as f:
+            f.truncate(card.place("/bad.d64")[0] + sectors * 512)
+        return card
+
+    def sd_error(self):
+        """The SD card fails while the core looks at a remembered file, or while it saves another drive."""
+        labels, error = self.shell.labels, "The SD card cannot be read (error %s)."
+        shown = lambda screen, code: (window("A", error % code, "/bad.d64")[:12], screen and screen.lines[:12])
+
+        # PREP_LOAD_IMAGE cannot read the second sector. Then the card does not answer at all: a timeout.
+        # A new setting is saved afterwards, and nothing has mounted the card in between but the error itself
+        card = self.broken_card("/bad.d64", "", 1)
+        user = User().screen().at(labels["PREP_LOAD_IMAGE"], "sd", 1, 1).press("RETURN").wait(4000).screen()
+        user.press("DOWN", "DOWN", "DOWN", "RETURN").wait(5000)
+        trace = self.run(user, card)
+        self.check("PREP_LOAD_IMAGE cannot read the file", shown(trace.screens[0], "2704"))
+        self.check("the card does not answer", shown(trace.screens[1], "EEFF"))
+        self.check("Forget this file: the settings are saved", (record(), self.saved(card)[1][0]))
+        trace = self.run(User().screen().press("RUNSTOP"), self.broken_card("/bad.d64", "", 1, b"C"))
+        self.check("a core that does not notice the error", shown(trace.screens[0], "2704"), ([], trace.of("MOUNT")))
+
+        # The other drive is being saved, some of its bytes are in the sector buffer, and the card does not take them
+        # when the user tries the file again. The Shell mounts the card then. This works, or the card needs more time
+        # than the mount waits (1.5 seconds): for the reset, or for the first sector, which comes into the buffer late.
+        for how, reset, read in (("", 0, 0), (", a slow reset", 2000, 0), (", a slow read", 0, 2000)):
+            card = self.broken_card("/bad.d64", "/good.d64")
+            user = User().do("write", 1, 0x41).do("sd", 2, 0).do("slow", reset, read)
+            trace = self.run(user.at(labels["_FC_CONT"], "key", KEYS["RETURN"], 0).wait(6000).screen().wait(4000), card)
+            self.check("the data of another drive cannot be written%s: the window has the error" % how, shown(trace.screens[0], "4E01"))
+            self.check("the drive starts again and saves everything" + how,
+                       (["MOUNT DRIVE 1 SIZE 1024 TYPE 1", "SAVED DRIVE 1"], trace.of("MOUNT", "SAVED", "LOST")),
+                       ([(0x41, 512), (ord("1"), 512)], [(byte, len(list(same))) for byte, same in itertools.groupby(card.read("/good.d64"))]))
+
     def unreadable(self):
         """The first sector of a file cannot be read. After such an error the SD
         card controller ignores all commands until it gets a reset."""
-        def card(a, b):
-            fat = Fat32()
-            fat.add_file("/good.d64", b"1" * 1024)
-            fat.add_file("/bad.d64", b"2" * 1024, high=True)                            # behind the end of the short card
-            fat.add_file("/settings", bytes(ON + record(a) + record(b) + record()))
-            card = Card(fat)
-            with open(card.path, "r+b") as f:
-                f.truncate(100000 * 512)
-            return card
-
+        card = self.broken_card
         expected = window("B", "The SD card cannot be read (error 2704).", "/bad.d64")
         trace = self.run(User().screen().press("RETURN").screen().press("RUNSTOP", "HELP").screen(), card("/good.d64", "/bad.d64"))
         self.check("a file that cannot be read", (expected, trace.screens[0].lines[:len(expected)]), (trace.screens[0].full, trace.screens[1].full))
@@ -372,6 +423,7 @@ def test(full):
         t = Test(shell)
         t.order()
         t.busy()
+        t.sd_error()
         if not full:
             return t.results
         t.life()

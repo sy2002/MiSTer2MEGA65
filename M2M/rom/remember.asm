@@ -872,7 +872,15 @@ _RMBA_CTX       MOVE    R7, R8
                 MOVE    R1, R9
                 MOVE    R0, R10
                 RSUB    PREP_LOAD_IMAGE, 1
-                CMP     0, R8
+                MOVE    R8, R6                  ; R6: 0=accepted
+
+                ; PREP_LOAD_IMAGE reads the file, but it cannot say that the SD
+                ; card did not answer. So ask the controller: 0, the error of
+                ; the last command, or a timeout if it never ended.
+                RSUB    SD$WAIT_BUSY, 1
+                MOVE    R8, R5
+                RBRA    _RMBA_SD, !Z
+                CMP     0, R6
                 RBRA    _RMBA_REJ, !Z
 
                 ; mount or load it as the user would, but with this file
@@ -937,8 +945,17 @@ _RMBA_REJ       MOVE    RMB_R_REJECT, R8
                 ; After an error the SD card controller ignores all commands
                 ; until it gets a reset, and only a mount sends one. Without
                 ; it, no answer in the window works, and the settings cannot be
-                ; saved any more.
+                ; saved any more. The error can also come from a drive that is
+                ; being saved: f32_cd and f32_fopen first write what it has in
+                ; the sector buffer. The mount drops this data, and FLUSH_CACHE
+                ; notices it and saves the image again. It has to notice it
+                ; after a failed mount, too: a slow card is still busy then, or
+                ; it delivers the partition table into the buffer later. So the
+                ; buffer gets free here, and not only by a mount that works.
 _RMBA_SD        MOVE    HANDLE_DEV, R8
+                ADD     FAT32$DEV_BUFFERED_FDH, R8
+                MOVE    0, @R8
+                MOVE    HANDLE_DEV, R8
                 MOVE    0, @R8
                 MOVE    1, R9                   ; partition #1 hardcoded
                 SYSCALL(f32_mnt_sd, 1)          ; R9: error code

@@ -44,7 +44,7 @@ If the file is not there, you do not have it.
 
 ## How to take it over
 
-1. Take over these cards first: `feature-next-disk.md`, `feature-unload-crtrom.md`, `fix-mount-reject.md`, `feature-warning-windows.md` and everything that they need.
+1. Take over these cards first: `feature-next-disk.md`, `feature-unload-crtrom.md`, `fix-mount-reject.md`, `fix-save-after-remount.md`, `feature-warning-windows.md` and everything that they need.
 2. Take all hooks. They are the calls of `RMB$...` in the five files of the Shell and `_HM_FORGET` in `shell.asm`. A missing one fails silently: without `RMB$CD_PATH`, for example, the path in the settings file is wrong. Two more lines of `options.asm` belong to them, although a search for `RMB$` does not find them:
    - `ADD RMB_CFG_BYTES, R2` in the size check behind `_HLP_CA_5`. Without it the Shell takes the longer settings file for a wrong one. It uses the default settings and saves nothing.
    - `RSUB SC$SAVE_LATER, C` behind `RMB$DIRTY` at `_ROSMS_NOWR`. Without it the core forgets a new file if another drive is still saving when the menu closes.

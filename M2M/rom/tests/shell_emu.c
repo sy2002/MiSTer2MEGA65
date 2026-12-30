@@ -45,6 +45,11 @@
 **    card <0 or 1>         a card in the slot at the back: no, yes
 **    refuse <0 or 1>       the parser of the cartridge and ROM devices finds
 **                          an error in every file: no, yes
+**    sd <1 or 2> <0 or 1>  the next read (1) or write (2) of a sector on the SD
+**                          card fails (0) or never ends (1). In both cases the
+**                          controller needs a reset
+**    slow <ms> <ms>        the next reset of the SD card controller takes the
+**                          first time, and the first read after it the second one
 **
 ** Lines that begin with "@" come from this file, all others are the serial
 ** console of the Shell.
@@ -83,7 +88,10 @@ static unsigned long long flush_at[16];                 /* 0: the drive has no u
 static int rom_devices[16], rom_device_count, rom_refuses;
 static char *card[2];
 static int back_card, attached = -1;
-static unsigned long long now, last_poll, due;
+static unsigned sd_bad, sd_hangs, sd_busy;              /* the command that goes wrong; it never ends; right now */
+static unsigned slow_reset, slow_read;                  /* in ms */
+static enum { NO_READ, NEXT_READ, READ_RUNS } sd_read;  /* the read that takes slow_read */
+static unsigned long long now, last_poll, due, sd_ready;    /* sd_ready: the controller is busy until then */
 static unsigned keys_down;
 static unsigned long long key_down;                     /* when the last key went down */
 static char late[200];                                  /* the command that waits for the next key */
@@ -247,6 +255,39 @@ static int active_card(void) {
   return active;
 }
 
+static int sd_is_busy(void) {
+  if (sd_busy || now < sd_ready) return 1;
+  if (sd_read == READ_RUNS) {                           /* it ends: its data comes into the sector buffer */
+    sd_read = NO_READ;
+    sd_write_register(SD_CSR, 1);
+  }
+  return 0;
+}
+
+/* The register for the commands. Return -1 if the controller of sd.c has to answer. */
+static int sd_command(int write, unsigned value) {
+  if (!write) return sd_is_busy() ? 0x8000 : -1;
+  if (value == 0) {                                     /* the reset of the controller */
+    sd_busy = 0;
+    sd_ready = now + slow_reset * CYCLES_PER_MS;
+    sd_read = slow_read ? NEXT_READ : NO_READ;
+    slow_reset = 0;
+  }
+  else if (sd_is_busy()) return value;
+  else if (value == 1 && sd_read == NEXT_READ) {
+    sd_read = READ_RUNS;
+    sd_ready = now + slow_read * CYCLES_PER_MS;
+    slow_read = 0;
+    return value;
+  }
+  else if (value == sd_bad) {
+    sd_bad = 0;
+    if (sd_hangs) { sd_busy = 1; return value; }
+    sd_write_register(SD_ADDR_HI, 0xFFFF);              /* there is no such sector on the card */
+  }
+  return -1;
+}
+
 /* ---- all accesses of the CPU to the memory ------------------------------ */
 
 static int execute_command(const char *line);
@@ -302,6 +343,8 @@ static int m2m_access(unsigned address, int write, unsigned value) {
         say("@OPEN %dx%d", registers[OSM_DXDY - 0xFFE0] >> 8, registers[OSM_DXDY - 0xFFE0] & 0xFF);
       active_card();
       return value;
+    case IO_SD_BASE_ADDRESS + SD_CSR: return sd_command(write, value);
+    case IO_SD_BASE_ADDRESS + SD_DATA: return sd_is_busy() && write ? value : -1;       /* as in sdcard.vhd: no effect */
     case CFD_DATA:
       if (write) data_bits[registers[CFD_ADDR - 0xFFE0] & 31] = value;
       return data_bits[registers[CFD_ADDR - 0xFFE0] & 31];
@@ -417,6 +460,8 @@ static int execute_command(const char *line) {
   else if (!strcmp(name, "restart")) restart();
   else if (!strcmp(name, "card")) back_card = a;
   else if (!strcmp(name, "refuse")) rom_refuses = a;
+  else if (!strcmp(name, "sd")) { sd_bad = a; sd_hangs = b; }
+  else if (!strcmp(name, "slow")) { slow_reset = a; slow_read = b; }
   else { say("@UNKNOWN COMMAND %s", name); return 0; }
   return 1;
 }

@@ -1523,9 +1523,28 @@ _FC_START       MOVE    R0, R8
 
                 ; Continue with a flushing process that alrady begun earlier
 
+                ; All files share the sector buffer of the FAT32 library, and
+                ; a mount of the SD card drops its content, for example the
+                ; mount after an error in _RMB_AUTO (remember.asm). If there
+                ; were bytes of this drive in the buffer, its file handle is
+                ; still marked as dirty, but it does not own the buffer any
+                ; more. These bytes are not on the card, so start again: the
+                ; disk image in the RAM is complete.
+_FC_CONT        MOVE    R1, R8
+                ADD     FAT32$FDH_FLAGS, R8
+                MOVE    @R8, R8
+                AND     FAT32$FDHF_DIRTY, R8
+                RBRA    _FC_CONT_1, Z           ; nothing in the buffer
+                MOVE    R1, R8
+                ADD     FAT32$FDH_DEVICE, R8
+                MOVE    @R8, R8
+                ADD     FAT32$DEV_BUFFERED_FDH, R8
+                CMP     @R8, R1                 ; still our buffer?
+                RBRA    _FC_PREP, !Z            ; no
+
                 ; retrieve 4K window and offset and retrieve amount of
                 ; bytes that still need to be written
-_FC_CONT        XOR     R3, R3                  ; R3: bytes wrtn. in this itr.
+_FC_CONT_1      XOR     R3, R3                  ; R3: bytes wrtn. in this itr.
                 MOVE    VDRIVES_FL_4K, R4
                 ADD     R0, R4
                 MOVE    @R4, R4                 ; R4: 4k win
