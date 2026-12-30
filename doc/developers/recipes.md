@@ -9,7 +9,7 @@ The three cores are public, and each of them is built on this template: [C64MEGA
 1. Find the subject in the table below, and read the recipe to its end before you copy anything. The traps are at the end.
 2. Clone the core and check out the commit that the recipe was written for, see below. The links of this chapter point to files at these commits, and the names in the text are the names in those files.
 3. Take the files, not single lines. Where a recipe asks you to change a file below `M2M/` in your core, move the change over by hand: each core has changed its own copy of `M2M/`, so its `framework.vhd` is not your `framework.vhd`.
-4. Keep the headers. All three cores have the same license as the template, GPL v3. Single files can have other terms, above all files from the MiSTer core or from the MEGA65 project: read the header before you copy one. A copied file keeps its header with the names in it, and your `AUTHORS` file and your README name the core that it comes from.
+4. Keep the headers. All three cores have the same license as the template, GPL v3. Single files can have other terms, above all files from the MiSTer core or from the MEGA65 project: read the header before you copy one. Decision 2 of [Starting a new core](../starting-a-core.md#round-1-before-the-first-line-of-code) says what each kind of header means for your core, and what a file without a license means. A copied file keeps its header with the names in it, and your `AUTHORS` file and your README name the core that it comes from.
 
 ```
 git clone https://github.com/MJoergen/C64MEGA65
@@ -76,7 +76,7 @@ if wide = '0' then
 
 What is left is a picture of 382 x 270 pixels: the screen of the C64 with a part of its border. The entity also makes new sync pulses at fixed positions (`hsync_out`, `vsync_out`), because the horizontal sync of the C64 is much too long: 12.7 microseconds become 4.8.
 
-**To copy it.** Write your own file after this pattern, with your own numbers. The file has only 113 lines, and it names its author but states no license. Three things in it belong to the C64: a pixel takes four clock cycles (`clk_cnt` has two bits and starts again at each horizontal sync), there is one set of numbers for PAL and one for NTSC (the input `ntsc`), and all numbers count from the edges of its video chip. For your machine, take the first and the last visible pixel and line from the documentation of its video chip, or from the MiSTer core. If you have neither, make the visible window large first, look at the picture, and then cut it down. In the template all four signals are `'1'` while the sync or the blanking lasts. Name your entity differently if your MiSTer core contains a `video_sync` as well.
+**To copy it.** Write your own file after this pattern, with your own numbers. The file has only 113 lines. Three things in it belong to the C64: a pixel takes four clock cycles (`clk_cnt` has two bits and starts again at each horizontal sync), there is one set of numbers for PAL and one for NTSC (the input `ntsc`), and all numbers count from the edges of its video chip. For your machine, take the first and the last visible pixel and line from the documentation of its video chip, or from the MiSTer core. If you have neither, make the visible window large first, look at the picture, and then cut it down. In the template all four signals are `'1'` while the sync or the blanking lasts. Name your entity differently if your MiSTer core contains a `video_sync` as well.
 
 **Traps**
 
@@ -531,7 +531,7 @@ When a core fails on the hardware and every simulation passes, you want to see s
 - [`C64MEGA65: CORE/debug.tcl`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/CORE/debug.tcl), 233 lines: finds the marked signals and builds one analyzer per clock.
 - [`C64MEGA65: CORE/build_bitstream.tcl`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/CORE/build_bitstream.tcl), the block that begins with "Debug build", and the variable `dbg` in [`C64MEGA65: CORE/build_all.sh`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/CORE/build_all.sh).
 
-**The script belongs to somebody else, so do not copy it.** `debug.tcl` comes from a post in the forum of Xilinx, its author is J. McCluskey, and it states no license. Read it as a description of the job, and write your own. It runs after the synthesis and before `opt_design`, because later the marked signals may be gone: it finds all signals with the attribute `MARK_DEBUG`, joins the bits of a vector to one probe, and finds the clock of each signal through the flip-flop that drives it. Then it makes one analyzer per clock (`create_debug_core`), connects the clock and the probes, calls `implement_debug_core`, and writes the list of the probes with `write_debug_probes` into an `.ltx` file, which the Hardware Manager needs next to the bitstream.
+**How it works.** `debug.tcl` runs after the synthesis and before `opt_design`, because later the marked signals may be gone. It finds all signals with the attribute `MARK_DEBUG`, joins the bits of a vector to one probe, and finds the clock of each signal through the flip-flop that drives it. Then it makes one analyzer per clock (`create_debug_core`), connects the clock and the probes, calls `implement_debug_core`, and writes the list of the probes with `write_debug_probes` into an `.ltx` file, which the Hardware Manager needs next to the bitstream.
 
 **How to use it.** Mark a signal in the VHDL source and build:
 
@@ -540,7 +540,7 @@ attribute mark_debug : string;
 attribute mark_debug of sdram_a : signal is "true";
 ```
 
-**To copy it.** Take the block of `build_bitstream.tcl` that calls the script. It opens the result of the synthesis, runs the script, and then implements the design step by step in the same session, because the marked signals exist only there. So a debug build does not use the strategy of the Vivado project, it is not re-rolled when it misses timing, and the sign-off gates are only printed (see [Timing closure](timing-closure.md)). It is not a bitstream for a release.
+**To copy it.** You need `debug.tcl`, a script by J. McCluskey from the forum of Xilinx, from `build_bitstream.tcl` the variable `debug` and the block that calls the script, and from `build_all.sh` the variable `dbg` and the result `OK-DEBUG`. The block opens the result of the synthesis, runs the script, and then implements the design step by step in the same session, because the marked signals exist only there. So a debug build does not use the strategy of the Vivado project, it is not re-rolled when it misses timing, and the sign-off gates are only printed (see [Timing closure](timing-closure.md)). It is not a bitstream for a release.
 
 **Traps**
 
