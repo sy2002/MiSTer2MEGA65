@@ -324,6 +324,14 @@ END_OF_ROM      .DW 0
 ; You need to deduct MENU_HEAP_SIZE from the actual heap size below.
 ; Example: If your HEAP_SIZE would be 29696, then you write 29696-1024=28672
 ; instead, but when doing the sanity check calculations, you use 29696
+;
+; A menu needs this many words:
+;    22 + characters of OPTM_ITEMS + 4 x OPTM_SIZE
+;       + (2 x virtual drives + submenus + lines that load a ROM) x (OPTM_DX + 2)
+; If this is more than MENU_HEAP_SIZE, the Shell stops with an error when the
+; menu opens for the first time. The suite menu-heap finds it earlier and
+; prints how much is free. Every word here is missing in the heap of the file
+; browser.
 MENU_HEAP_SIZE  .EQU 1024
 
 #ifndef RELEASE

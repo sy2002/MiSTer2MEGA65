@@ -52,7 +52,7 @@ If the file is missing, you do not have it.
 4. Write your own `SC_KEY`. The names of the menu lines and groups come from `osm_const.asm`, see `tool-osm-const-export.md`. If your core opens the menu with F9, F11 or F13 (see `feature-osm-hotkey.md`), give this key no action.
 5. The core sees the function keys and Shift as well. If it uses them, hide them in your `keyboard.vhd` while F9, F11 or F13 is held. The C64 core has an example.
 6. An action that changes a setting without the menu calls `M2M$SET_SETTING`. Of a radio group, set the new item first and then clear the old one, so that the hardware never sees a group without an item.
-7. Still open here: when the menu is opened for the first time while a drive that a shortcut has mounted has unsaved data, its line loses its label after `<Saving>` and shows only the file name, until the next mount. The repair is in the C64MEGA65 commits `41898742` and `8b9a2ad4`. Take them as well.
+7. If your core has virtual drives, take `fix-saving-text.md` with it. Otherwise the menu line of a drive can lose its label after a shortcut has mounted an image.
 
 ## Test
 

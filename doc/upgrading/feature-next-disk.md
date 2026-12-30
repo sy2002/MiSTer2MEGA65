@@ -43,7 +43,7 @@ If it finds nothing, you do not have it.
 3. Call `VD_NEXT_DISK` only inside of `SC$SESSION`, as `shortcut_keys.asm` shows it. The name that it returns is only valid until the next file operation, so make the message in there.
 4. If your core has more than one drive, use one action per drive, and check whether the drive is switched on. `VD_NEXT_DISK` does not look at the other drives. If the next image is already mounted in another drive, for example side 2 of a game in the second drive, both drives have a copy of their own and write it back to the same file: the last one wins. The file browser allows this as well, but with one key it happens more easily.
 5. If `FILTER_FILES` or `PREP_LOAD_IMAGE` of your core look at the menu group: they get the one of the drive, as in the file browser. `VD_NEXT_DISK` calls `PREP_LOAD_IMAGE` for each file that comes into question, also for files that are not mounted afterwards. `LOAD_IMAGE` calls it again for the one that is mounted, with `fix-mount-reject.md` twice. So `PREP_LOAD_IMAGE` must not remember anything that is only true for a file that is loaded.
-6. Still open here: when the menu is opened for the first time while a drive that was mounted this way has unsaved data, its line loses its label after `<Saving>` and shows only the file name, until the next mount. The repair is in the C64MEGA65 commits `41898742` and `8b9a2ad4`. Take them as well.
+6. Take `fix-saving-text.md` with it. Otherwise the menu line of a drive can lose its label after the next image has been mounted.
 
 ## Test
 

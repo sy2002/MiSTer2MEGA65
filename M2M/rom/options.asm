@@ -189,12 +189,15 @@ _HLP_HEAP1_OK   MOVE    MENU_HEAP_SIZE, R8
                 ; of submenus plus the amount of manual CRT/ROM loading items
                 ; (i.e. CRTROM_MAN_NUM).
                 ;
-                ; But need one more than that (i.e. VDRIVES_NUM +
-                ; amount of submenus + CRTROM_MAN_NUM) because we need a
-                ; scratch buffer to remember the adjusted filename during the
+                ; Behind these strings, every virtual drive needs one more
+                ; buffer of @SCR$OSM_O_DX words, its parking slot: it
+                ; remembers the text of the line of the drive during the
                 ; period, where OPTM_S_SAVING from config.vhd is being shown,
-                ; i.e. while the save buffer is dirty. We store the pointer
-                ; to this in OPTM_HEAP_LAST.
+                ; i.e. while the save buffer is dirty. OPTM_HEAP_LAST points
+                ; to the parking slot of drive 0; the slot of drive n is at
+                ; @OPTM_HEAP_LAST + n x @SCR$OSM_O_DX. So the demand is
+                ; (2 x VDRIVES_NUM + amount of submenus + CRTROM_MAN_NUM)
+                ; times @SCR$OSM_O_DX.
                 MOVE    OPTM_SCOUNT, R11        ; R11: amount of submenus
                 MOVE    @R11, R11
                 MOVE    SCR$OSM_O_DX, R8
@@ -209,8 +212,11 @@ _HLP_HEAP1_OK   MOVE    MENU_HEAP_SIZE, R8
                 MOVE    R10, @R8
                 MOVE    OPTM_HEAP, R11
                 ADD     @R11, @R8
-                MOVE    SCR$OSM_O_DX, R8        ; VDRIVES_NUM + amt submen + 1
-                ADD     @R8, R10
+                MOVE    SCR$OSM_O_DX, R8        ; demand: R9 is still the
+                MOVE    @R8, R8                 ; amount of %s strings; add
+                MOVE    VDRIVES_NUM, R11        ; one parking slot per
+                ADD     @R11, R9                ; virtual drive and multiply
+                SYSCALL(mulu, 1)                ; with @SCR$OSM_O_DX
                 RSUB    LOG_HEAP2, 1
                 MOVE    OPTM_HEAP_SIZE, R8
                 CMP     R10, @R8                ; demand > heap?
@@ -1826,10 +1832,26 @@ _OPTM_CBS_1     MOVE    VD_CACHE_DIRTY, R9
                 CMP     2, @R8                  ; did we replace earlier?
                 RBRA    _OPTM_CBS_RET, Z        ; yes: return
 
-                MOVE    R0, R8                  ; remember filename
-                MOVE    OPTM_HEAP_LAST, R9
-                MOVE    @R9, R9
+                MOVE    OPTM_HEAP_LAST, R9      ; remember the text of the line
+                MOVE    @R9, R9                 ; in the parking slot of this
+                ADD     R0, R9                  ; drive: @OPTM_HEAP_LAST plus
+                MOVE    OPTM_HEAP, R8           ; R0 minus @OPTM_HEAP
+                SUB     @R8, R9
+                MOVE    R0, R8
                 SYSCALL(strcpy, 1)
+
+                ; A keyboard shortcut can mount a disk image while the menu
+                ; is invisible, so the line may still hold the bare file name
+                ; of HANDLE_MOUNTING (flag 0) instead of the complete line
+                ; (flag 1). Park the flag, too, in the last word of the slot,
+                ; so that case #2b can complete a bare file name. (Why this
+                ; word is free: see case #2b.)
+                MOVE    SCR$OSM_O_DX, R8
+                MOVE    @R8, R8
+                SUB     1, R8                   ; R8: offset of the flag
+                ADD     R8, R9                  ; R9: flag in the parking slot
+                ADD     R0, R8                  ; R8: flag of the line
+                MOVE    @R8, @R9
 
                 MOVE    M2M$RAMROM_DEV, R3      ; replace %s w. OPTM_S_SAVING
                 MOVE    M2M$CONFIG, @R3
@@ -1853,16 +1875,14 @@ _OPTM_CBS_1     MOVE    VD_CACHE_DIRTY, R9
                 ; _OPTM_CBS_REPL can do its job
 
                 ; Check, if we already did replace "%s" during a former
-                ; callback: we use the last byte within the current line
-                ; of the scratch buffer as flag. We can do this, because the
-                ; scratch buffer is 2 bytes longer than the maximum length
-                ; of the string; one of these bytes is used for the zero
-                ; terminator in case of a long string and one is used for
-                ; this flag.
-                ; We need to check this, because otherwise we will have a
-                ; nested replacement because %s will replaced by something
-                ; that has already been the result of a replacement.
+                ; callback, otherwise we would replace it a second time. The
+                ; flag is the last word of the slot of the line (index
+                ; @SCR$OSM_O_DX - 1). This word is free: a complete line has
+                ; at most @SCR$OSM_O_DX - 2 characters plus zero terminator,
+                ; and the bare file name of HANDLE_MOUNTING can be one longer,
+                ; then its zero terminator is the flag and means 0.
                 ;
+                ; Flag = 0: The slot holds the bare file name: replace
                 ; Flag = 1: We replaced the file name in a former run of #2b
                 ; Flag = 2: We replaced due to case #2a, i.e. we need to
                 ;           restore the original filename
@@ -1876,10 +1896,19 @@ _OPTM_CBS_2     MOVE    SCR$OSM_O_DX, R8        ; read "%s is replaced" flag
                 RBRA    _OPTM_CBS_3, !Z         ; no: normal case #2b
 
                 ; we need to restore the original filename
-                MOVE    OPTM_HEAP_LAST, R8
-                MOVE    @R8, R8
+                MOVE    OPTM_HEAP_LAST, R8      ; restore the text from the
+                MOVE    @R8, R8                 ; parking slot of this drive
+                ADD     R0, R8
+                MOVE    OPTM_HEAP, R9
+                SUB     @R9, R8
                 MOVE    R0, R9
                 SYSCALL(strcpy, 1)
+                MOVE    SCR$OSM_O_DX, R9        ; parked flag 0 (see case #2a):
+                MOVE    @R9, R9                 ; the text is the bare file
+                SUB     1, R9                   ; name, so replace %s by it
+                ADD     R8, R9                  ; like the normal case #2b
+                CMP     0, @R9
+                RBRA    _OPTM_CBS_3, Z
                 RBRA    _OPTM_CBS_4, 1          ; set replaced flag
 
                 ; Replace %s by filename

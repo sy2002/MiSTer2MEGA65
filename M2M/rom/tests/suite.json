@@ -152,6 +152,22 @@
     "timeout": 60
   },
   {
+    "name": "drive-lines",
+    "about": "The menu lines of drives that save at the same time",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 drive_lines_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-heap",
+    "about": "The menu of the core fits into MENU_HEAP_SIZE",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 menu_heap_test.py",
+    "timeout": 20
+  },
+  {
     "name": "crt-unload",
     "about": "Unload a cartridge or ROM, and find the one of a menu group",
     "groups": ["gate"],
