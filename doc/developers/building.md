@@ -239,7 +239,7 @@ These are all forms of the line in the summary of `build_all.sh`:
 | --- | --- | --- |
 | `RESULT R3 OK WNS=.. WHS=.. bit=..` | timing met, gates passed | use the bitstream |
 | `RESULT R3 OK after re-roll 2/15 (..) WNS=.. WHS=.. bit=..` | the same, with the settings in the brackets | use the bitstream, it is as good as any other |
-| `RESULT R3 FAILED synth_1: ..` | the synthesis failed; the text comes from Vivado | look for the first error in `build_R3.log` |
+| `RESULT R3 FAILED synth_1: ..` | the synthesis failed; the text comes from Vivado | look for the first error in `build_R3.log`. It can also be the text of an assertion in the VHDL, a condition that has to be true, for example that the picture is not too large for the memory |
 | `RESULT R3 FAILED impl_1: ..` | the implementation failed, for example because the design does not fit into the FPGA | the same |
 | `RESULT R3 FAILED - see build_R3.log` | Vivado ended without a result: it did not start, or it was killed | look at the end of `build_R3.log`, and search `build_all.out` for `Killed`: if the system has stopped Vivado, only this file says so |
 | `RESULT R3 TIMING-FAILED WNS=.. WHS=..` | timing missed, and no re-roll; a line below says why not | see [Timing closure](timing-closure.md), the last section |

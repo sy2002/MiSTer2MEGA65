@@ -503,7 +503,7 @@ These three can wait until the first picture is there, but their ports need a dr
 
 ### The check, and the mistakes
 
-`python3 run_tests.py core-vhdl` reads all files and finds wrong names, types and widths. It does not know whether a level is right. So go through your table once more, row by row, and compare it with the finished file. In the Game Boy port this review, together with a simulation, found two faults of the picture before the first build. In the Amiga port it found a key that would have stayed pressed: `keyboard.vhd` threw away the release of a key when its queue was full.
+`python3 run_tests.py core-vhdl` reads all files and finds wrong names, types and widths, and an assertion that stops the build. It does not know whether a level is right. So go through your table once more, row by row, and compare it with the finished file. In the Game Boy port this review, together with a simulation, found two faults of the picture before the first build. In the Amiga port it found a key that would have stayed pressed: `keyboard.vhd` threw away the release of a key when its queue was full.
 
 ## Phase 5: the memories
 

@@ -243,7 +243,7 @@ An `initial` block in front of it sets all words to zero. Vivado uses such a blo
 		severity failure;
 ```
 
-**Vivado looks at an assertion only if `synth_design` runs with the option `-assert`.** Without it the build goes on as if these lines were not there. The projects of the template do not set the option, and the suites `core-vhdl` and `project-vhdl` do not notice a false assertion either, because they do not start a simulation. So search all instances for the option yourself before you leave it out. [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) has another example of such an assertion.
+**Vivado looks at an assertion only if `synth_design` runs with the option `-assert`.** The four projects of the template have it, so the synthesis stops at an instance that uses the missing option. Without Vivado you find only a part of these places. The suite `core-vhdl` evaluates the assertions with `severity failure`, but it does not read Verilog, so it does not see an instance in a Verilog file. `project-vhdl` reads the files of all projects and evaluates no assertion. So search all instances for the option yourself before you leave it out. An assertion about a signal, which only a simulation can judge, must not reach the synthesis: put `-- synthesis translate_off` in front of it and `-- synthesis translate_on` behind it. VHDL files of a MiSTer core can have some of these, and the suite `build-tcl` names the file and the line. If you cannot change the file, look at the assertion and write the path into the list `REVIEWED_ASSERTIONS` in `CORE/tests/build_scripts/test_build_tcl.py`. [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) has another example of an assertion that stops the build.
 
 **Example.** `AExp: CORE/Minimig_MiSTerMEGA65/rtl/bram.vhd`, and `gbc4mega65: CORE/GameBoy/gb.v` and `sprites.v`.
 
@@ -688,7 +688,7 @@ A look into Vivado takes minutes, and an error in the last file shows up after a
 python3 run_tests.py core-vhdl project-vhdl vivado-projects board-tops
 ```
 
-`core-vhdl` analyzes all VHDL files in `CORE/vhdl` and elaborates `MEGA65_Core`, so it finds wrong names, widths and types. Add your files to `CORE/vhdl/tests/static/files.txt`. If your MiSTer core has VHDL files, add those that `main.vhd` uses as well, and declare Verilog modules as components. The suite reads all files as VHDL-2008. If a file is only right as [VHDL-93](#vhdl-93-or-vhdl-2008), leave it out of the list and declare a component for its entity, too.
+`core-vhdl` analyzes all VHDL files in `CORE/vhdl` and elaborates `MEGA65_Core`, so it finds wrong names, widths and types, and an assertion that stops the build. Add your files to `CORE/vhdl/tests/static/files.txt`. If your MiSTer core has VHDL files, add those that `main.vhd` uses as well, and declare Verilog modules as components. The suite reads all files as VHDL-2008. If a file is only right as [VHDL-93](#vhdl-93-or-vhdl-2008), leave it out of the list and declare a component for its entity, too.
 
 `project-vhdl` reads all VHDL files of the four Vivado projects, those of the MiSTer core included, and elaborates the complete design of each board. Where VHDL uses a Verilog module, it compares the ports: their names, directions and widths. Some files of MiSTer cores are right for Vivado and not for a simulator, for example old ones that are read as VHDL-93. Write such a file into `CORE/tests/projects/unchecked.txt`, with the tool and the reason, and the suite goes on without its content. [Testing](testing.md#every-file-of-the-vivado-projects) explains the suites.
 

@@ -491,7 +491,7 @@ Many first-day problems can be found without a machine. These suites cover what 
 
 | Suite | Which first-day problem it finds | Time |
 | --- | --- | --- |
-| `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries | a second |
+| `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, an assertion that stops the build | a second |
 | `menu-heap` | a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
 | `shell-session` | a Shell that stops at the start or when the menu is opened, for example because the menu has more lines than `OPTM_DY`. It starts the real firmware with your `config.vhd` in the emulator of QNICE, and the message of the Shell is in its output | 45 seconds |
 | `sim-boot` | the same for the start alone, with the VHDL of QNICE in a simulation. It also sees whether the machine leaves its reset at the right moment | a minute |

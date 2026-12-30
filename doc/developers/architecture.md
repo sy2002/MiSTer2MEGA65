@@ -419,7 +419,7 @@ These suites check the structure. They need no Vivado and no MEGA65:
 | `python3 run_tests.py project-vhdl` | every VHDL file of the projects compiles, and the complete design of each board fits together, from the board top down | 5 seconds |
 | `python3 run_tests.py project-verilog` | Icarus Verilog reads every Verilog file of the projects | 1 second |
 | `python3 run_tests.py build-tcl` | every instance, register and port that a constraint or a sign-off gate names is there | 10 seconds |
-| `python3 run_tests.py core-vhdl` | the VHDL of `CORE/` compiles, and `OPTM_GROUPS` in `config.vhd` has as many entries as `OPTM_SIZE` says. It does not count the lines of the menu text `OPTM_ITEMS` | 1 second |
+| `python3 run_tests.py core-vhdl` | the VHDL of `CORE/` compiles, `OPTM_GROUPS` in `config.vhd` has as many entries as `OPTM_SIZE` says, and no assertion stops the build, for example because the picture is too large for its place in the HyperRAM. It does not count the lines of the menu text `OPTM_ITEMS` | 1 second |
 
 None of them runs the design. A missing crossing block, a signal that is connected to the wrong partner of the same type (only the pins of the floppy drive are compared by name), or a path that is too slow passes all of them. The timing shows only in a build with Vivado, and the function shows in the suites of the single subjects or on the MEGA65. `python3 run_tests.py gate` runs every quick suite, and [Testing](testing.md) says which one belongs to which part.
 

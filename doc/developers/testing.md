@@ -226,19 +226,23 @@ CORE/vhdl/clk.vhd
 CORE/vhdl/main.vhd
 CORE/vhdl/mega65.vhd
 
-# Units to elaborate. This checks widths, and that OPTM_GROUPS in config.vhd has OPTM_SIZE entries.
+# Units to elaborate. This checks widths, that OPTM_GROUPS in config.vhd has OPTM_SIZE entries, and the
+# assertions. R3 is here as well, because the frame buffer of the scaler is in the HyperRAM there.
 elaborate config
+elaborate MEGA65_Core G_BOARD=MEGA65_R3
 elaborate MEGA65_Core G_BOARD=MEGA65_R6
 ```
 
 `CORE/vhdl/config.vhd` describes the menu of the core. Its table `OPTM_GROUPS` needs one entry for each menu line, and `OPTM_SIZE` is the number of lines. A table that is too short or too long is an error, so this check finds a frequent mistake of a menu edit. It does not count the lines of the menu text `OPTM_ITEMS`, which is one long string for VHDL.
+
+After the elaboration the check starts each unit for a moment, without letting any time pass. This evaluates the *assertions*, conditions in the VHDL that have to be true. One with `severity failure` stops a build with Vivado, so it fails the check, with its message, its file and its line. An example is a picture that is so large that the frame buffer of the HDMI scaler reaches into the memory of the core on R3.
 
 **This is the first test that a new core needs.** The start of a port is the time in which `main.vhd`, `clk.vhd`, `keyboard.vhd` and `mega65.vhd` change every hour and nothing runs yet, so there is no behavior to test, but there are many names, types and widths to get wrong. Keep `files.txt` in step with your files from the first day. The check fails when a VHDL file below `CORE/vhdl` is not in the list, so you cannot forget one.
 
 Two limits:
 
 - **Verilog is invisible here.** GHDL and nvc read VHDL only. If your VHDL uses a Verilog module of a MiSTer core, declare a VHDL `component` for it and instantiate the component. The simulator then checks your port map against this declaration, but not the declaration against the Verilog file. Vivado also accepts `entity work.<name>` for a Verilog module. The check does not: it looks for a VHDL entity with this name and stops with `not found in library`.
-- **GHDL checks less than nvc.** The suite `core-vhdl-ghdl` does not notice a wrong width in an assignment.
+- **GHDL checks less than nvc.** The suite `core-vhdl-ghdl` notices neither a wrong width in an assignment nor a false assertion.
 
 ### Every file of the Vivado projects
 
@@ -246,7 +250,7 @@ Two limits:
 
 | Suite | What it does |
 | --- | --- |
-| `project-vhdl` | nvc analyzes all VHDL files of each board and elaborates the complete design, from the board top down. Five seconds |
+| `project-vhdl` | nvc analyzes all VHDL files of each board and elaborates the complete design, from the board top down. It does not evaluate assertions. Five seconds |
 | `project-vhdl-ghdl` | GHDL analyzes the same files. It finds less and takes half a minute, so it is not in the gate |
 | `project-verilog` | Icarus Verilog reads all Verilog files. It also notices a file that is missing in the projects, and an expression in a `generate` block, for example in an `assign`, that uses a signal above its declaration |
 
