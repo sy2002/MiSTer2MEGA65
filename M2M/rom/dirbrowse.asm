@@ -245,10 +245,8 @@ _DIRBR_NEWELM   INCRB
                 MOVE    R9, R4                  ; R4: maximum heap memory
                 MOVE    R10, R5                 ; R5: current heap memory
                 XOR     R6, R6                  ; R6: is it a directory?
-                ADD     SLL$NEXT, R0            ; init NEXT with 0 
-                MOVE    0, @R0
-                ADD     SLL$PREV, R1            ; init PREV with 0
-                MOVE    0, @R1
+                ADD     SLL$NEXT, R0
+                ADD     SLL$PREV, R1
                 ADD     SLL$DATA_SIZE, R2
                 ADD     SLL$DATA, R3
 
@@ -267,19 +265,21 @@ _DIRBR_NEWELM   INCRB
                 ADD     _DIRBR_DSDESIZE, R9     ; add size of "<" ">"
                 MOVE    1, R6                   ; R6: directory flag = 1
 
-                ; R9 now contains the heap space needed: check if we still
-                ; have enough heap to accommodate R9: create the linked-list
-                ; data blob using this memory layout:
+                ; R9 now contains the size of the data blob: check if we still
+                ; have enough heap for it and for the list node in front of
+                ; it: create the linked-list data blob using this memory
+                ; layout:
                 ; filename (+ "<" and ">" if directory)
                 ; dir-flag: 0: normal file, 1: directory
                 ; start cluster: low word, high word (see DIRBROWSE_NEXT)
-_DIRBR_NEWELM2  MOVE    R5, R7                  ; current heap memory
-                ADD     R9, R7                  ; memory needed by new entry
-                MOVE    R7, R10                 ; return new heap memory
-                ADD     SLL$OVRHD_SIZE, R10
-                CMP     R7, R4                  ; current+new <= max?
+_DIRBR_NEWELM2  MOVE    R5, R10                 ; current heap memory
+                ADD     R9, R10                 ; memory needed by data blob..
+                ADD     SLL$OVRHD_SIZE, R10     ; ..and node: new heap memory
+                CMP     R10, R4                 ; current+new <= max?
                 RBRA    _DIRBR_NEOOM, N         ; no: out-of-memory!
 
+                MOVE    0, @R0                  ; init NEXT with 0
+                MOVE    0, @R1                  ; init PREV with 0
                 MOVE    R9, @R2                 ; put data size in SLL struct.
                 CMP     1, R6                   ; is it a directory?
                 RBRA    _DIRBR_NEWELM3, !Z      ; no: continue

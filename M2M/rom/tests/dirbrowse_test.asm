@@ -5,8 +5,9 @@
 ;
 ; Mounts the SD card, asks for a path and whether to hide .TXT files, and
 ; prints the sorted directory: one line per entry, which starts with the
-; directory flag (0000 = file, 0001 = directory). dirbrowse_test.py builds the
-; SD card and judges the output.
+; directory flag (0000 = file, 0001 = directory). It also says when words
+; behind the heap have changed. dirbrowse_test.py builds the SD card and judges
+; the output.
 ;
 ; done by sy2002 in 2021 - 2026 and licensed under GPL v3
 ; ****************************************************************************
@@ -58,12 +59,14 @@ MOUNT_OK        MOVE    STARTPATH_STR, R8       ; user enters start path
                 MOVE    CONTEXT_DATA, @R8
 
                 ; load sorted directory list into memory
-READ_DIR        MOVE    INPUTBUFFER, R9         ; start path
+READ_DIR        RSUB    GUARD_SET, 1
+                MOVE    INPUTBUFFER, R9         ; start path
                 MOVE    HEAP, R10               ; start address of heap   
                 MOVE    HEAP_SIZE, R11          ; maximum memory available
                                                 ; for storing the linked list
                 MOVE    SD_DEVHANDLE, R8        ; pointer to device handle
                 RSUB    DIRBROWSE_READ, 1       ; read directory content
+                RSUB    GUARD_CHECK, 1          ; all registers stay as they are
                 CMP     0, R11                  ; errors?
                 RBRA    LOAD_OK, Z              ; no
                 CMP     1, R11                  ; error: path not found
@@ -114,6 +117,42 @@ ERR_UNKNOWN     MOVE    ERR_UNKNOWN_STR, R8
                 RBRA    END, 1                
 
 ; ----------------------------------------------------------------------------
+; The words behind the heap: nobody may write there
+; ----------------------------------------------------------------------------
+
+GUARD_SIZE      .EQU 16
+GUARD_VALUE     .EQU 0xCA5E
+
+GUARD_SET       SYSCALL(enter, 1)
+                MOVE    HEAP, R8
+                ADD     HEAP_SIZE, R8
+                MOVE    GUARD_SIZE, R9
+                MOVE    GUARD_VALUE, R10
+                SYSCALL(memset, 1)
+                SYSCALL(leave, 1)
+                RET
+
+GUARD_CHECK     SYSCALL(enter, 1)
+                MOVE    HEAP, R0
+                ADD     HEAP_SIZE, R0
+                MOVE    GUARD_SIZE, R1
+                XOR     R2, R2                  ; R2: words that changed
+_GUARD_LOOP     CMP     GUARD_VALUE, @R0++
+                RBRA    _GUARD_NEXT, Z
+                ADD     1, R2
+_GUARD_NEXT     SUB     1, R1
+                RBRA    _GUARD_LOOP, !Z
+                CMP     0, R2
+                RBRA    _GUARD_RET, Z
+                MOVE    ERR_GUARD_STR, R8
+                SYSCALL(puts, 1)
+                MOVE    R2, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+_GUARD_RET      SYSCALL(leave, 1)
+                RET
+
+; ----------------------------------------------------------------------------
 ; Filter function: hide files (and not folders) with .TXT in their name
 ; Input:
 ;   R8: name in upper case
@@ -159,6 +198,7 @@ SPACE_STR       .ASCII_W " "
 ERR_MNT_STR     .ASCII_W "Error mounting device: SD Card. Error code: "
 ERR_PATH_STR    .ASCII_W "Path not found: "
 ERR_UNKNOWN_STR .ASCII_W "Unknown error.\n"
+ERR_GUARD_STR   .ASCII_W "Words written behind the end of the heap (in hex): "
 WRN_MAX_STR     .ASCII_W "Warning: More files in this path than memory permits.\nAmount of read file names (in hex): "
 
 ; ----------------------------------------------------------------------------

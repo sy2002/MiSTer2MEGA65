@@ -24,7 +24,7 @@ HIDDEN = 0x22
 # A name that ends with "/" is a folder. The order here is the order on the card.
 FOLDERS = {
     "/": ["zebra.d64", "Many/", "GAME.D64", "apple.d64", "Apple2.d64", "Numbers/", "years/",
-          "A name with blanks.crt", "_first.prg", "Deep/", "x" * 251 + ".d64"],
+          "A name with blanks.crt", "_first.prg", "Deep/", "Full/", "x" * 251 + ".d64"],
     "/Numbers": ["100", "9", "11", "1", "20", "2", "10", "readme.txt"],
     "/years": ["1990/", "85/", "2026/", "1/", "notes/", "old.txt/", "1990.txt", "About.TXT", "1990.d64"],
     "/Deep/Level One/level2": ["b", "A", "c"],
@@ -59,19 +59,37 @@ def fits(names, heap_size):
     three words that link the list."""
     used = 0
     for count, name in enumerate(names):
-        need = len(show(name)) + 4
-        if used + need > heap_size:
+        used += len(show(name)) + 7
+        if used > heap_size:
             return names[:count]
-        used += need + 3
     return names
+
+
+def full_folder(heap_size, too_much, last):
+    """A folder that needs so many words more than the heap has. The last entry decides it."""
+    names, left = [], heap_size - (len("<..>") + 7)
+    while left > 150:
+        names.append("%03d fills the heap" % len(names))
+        left -= len(names[-1]) + 7
+    end = "/" if last == "folder" else ""
+    length = left + too_much - 7
+    return names + ["z" * (length - len(show("z" + end)) + 1) + end]
 
 
 def test():
     with open(os.path.join(HERE, "dirbrowse_test.asm")) as f:
         heap_size = int(re.search(r"HEAP_SIZE\s+\.EQU\s+(\d+)", f.read()).group(1))
 
+    # The last file or folder ends with the heap, or 1 to 4 words behind it
+    folders = dict(FOLDERS)
+    for last in ("file", "folder"):
+        for too_much in range(5):
+            folders["/Full/%s, %d words too much" % (last, too_much)] = full_folder(heap_size, too_much, last)
+    for free in range(4):
+        folders["/Full/%d words free, one more file" % free] = full_folder(heap_size, -free, "file") + ["zz one more"]
+
     card = Fat32()
-    for folder, names in FOLDERS.items():
+    for folder, names in folders.items():
         for name in names:
             path = folder.rstrip("/") + "/" + name
             if name.endswith("/"):
@@ -90,7 +108,7 @@ def test():
             start = [i for i, line in enumerate(lines) if line.startswith(PROMPT)]
             return lines[start[0]:] if start else lines
 
-        for folder, names in FOLDERS.items():
+        for folder, names in folders.items():
             # Every folder but the root starts with the entry ".."
             names = names if folder == "/" else ["../"] + names
             read = fits(names, heap_size)
