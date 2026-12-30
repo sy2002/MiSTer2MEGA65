@@ -97,11 +97,11 @@ https://github.com/sy2002/MiSTer2MEGA65
 Press 'Run/Stop' + 'Cursor Up' and then while holding these press the menu key (normally 'Help') to enter the debug mode.
 
 Core: M2M DEMO CORE V1.0
-Configuration: Remember settings: ON  Config file not found: /m2m/m2mcfg  Using factory defaults.
+Configuration: Remember settings: ON  Config file not found: /m2m/m2m-demo-V1.0.cfg  Using factory defaults.
 Configuration: Smart dependencies (OPTM_DEP): ON
 ```
 
-The *Shell* is the main program of the firmware. The name after `Core:` is `CORENAME` in `CORE/vhdl/config.vhd`. It is the quickest proof that the right bitstream is running, so change it with every version that you hand out. A core that loads ROMs at the start lists them before the line `Configuration:`, and writes one line per file after it, for example `LOADING ROM #0000: OK`.
+The *Shell* is the main program of the firmware. The name after `Core:` is `CORENAME` in `CORE/vhdl/config.vhd`, and the version in it is the constant `CORE_VERSION`. The line is the quickest proof that the right bitstream is running, so change `CORE_VERSION` with every version that you hand out. A core that loads ROMs at the start lists them before the line `Configuration:`, and writes one line per file after it, for example `LOADING ROM #0000: OK`.
 
 The place where the log ends tells where the firmware stands:
 
@@ -151,14 +151,14 @@ Each of the usual mistakes has its own pattern:
 | `DX` and `DY` as small as the pauses, here 144 and 49, and front porches near 4096 | both blanking signals are inverted |
 | `Pixel rate` is a multiple or a fraction of the right one, and `DX` with it | `video_ce_o` comes too often or too rarely |
 | good numbers, except that `DX` or `DY` is a little too large or too small | the blanking begins or ends at the wrong pixel |
-| `Warning: ASCAL and M2M measurements diverge.` | the two sizes differ. This is normal while a zoom option of the core cuts the picture for the scaler. It also comes with most of the patterns above in which a signal is missing. Without any picture, for example, the scaler says `DX=1  DY=1` where the counter says 0. If both sizes look right, the size changes from picture to picture |
+| `Warning: ASCAL and M2M measurements diverge.` | the two sizes differ. This is normal while a zoom option of the core cuts the picture for the scaler. It can also come when one of the sync or blanking signals is missing. The firmware prints no warning while the line `M2M` says `DX=0  DY=0`: the scaler says `DX=1  DY=1` then, and this is no size. If both sizes look right, the size changes from picture to picture |
 | good numbers everywhere | the timing is right. The colors are black, or the picture gets lost behind the core |
 
 The numbers near 4096 come from the counter. It has 12 bits and calculates the length of the pulse as its end minus its beginning. If the signal is upside down, the end comes first, the result is -64, and in 12 bits this is 4096 - 64 = 4032.
 
 ### The report about the memory
 
-When the menu opens for the first time after a start, the firmware writes how much memory it has left, in words of 16 bits. The lines `Free menu heap space:` and `Free OPTM heap space:` shrink when the menu grows. If one of them is close to zero, enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` before you add more lines. The heap of the file browser, `HEAP_SIZE`, lies in the same RAM. So lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments. Otherwise the suite `menu-heap` fails, and if everything together is larger than the RAM, `make_rom.sh` stops and says how many words are missing. [The firmware](firmware.md#the-menu-heap) explains these memories.
+When the menu opens for the first time after a start, the firmware writes how much memory it has left, in words of 16 bits. The lines `Free menu heap space:` and `Free OPTM heap space:` shrink when the menu grows. If one of them is close to zero, enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` before you add more lines. The heap of the file browser, `HEAP_SIZE`, lies in the same RAM. So lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments. Otherwise the [menu checker](menu.md#the-menu-checker) reports a mistake, and if everything together is larger than the RAM, `make_rom.sh` stops and says how many words are missing. [The firmware](firmware.md#the-menu-heap) explains these memories.
 
 ### Fatal errors
 
@@ -168,12 +168,12 @@ A fatal error is good news on the first day: the firmware runs and HDMI works. T
 
 | The text | The reason and the cure |
 | --- | --- |
-| begins with `config.vhd:` | the menu in `CORE/vhdl/config.vhd` contradicts itself. The text names the constant. In many cases the error code is the index of the wrong menu line, counted from 0 and written as a hexadecimal number. See [The on-screen menu](menu.md) |
+| begins with `config.vhd:` | the menu in `CORE/vhdl/config.vhd` contradicts itself. `python3 M2M/tools/check_menu.py` finds most of these mistakes without a MEGA65. The text names the constant. In many cases the error code is the index of the wrong menu line, counted from 0 and written as a hexadecimal number. See [The on-screen menu](menu.md) |
 | begins with `menu.asm: OPTM_CHK_WIN:` or `menu.asm: OPTM_SHOW:` | the menu window is larger than the screen, or the menu has more lines than its window. The text names `OPTM_DX` or `OPTM_DY` |
-| begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong, or the firmware was built before you changed `C_CRTROMS_MAN_NUM` or `C_CRTROMS_AUTO_NUM`: run `make_rom.sh` in the folder `CORE/m2m-rom` and build again. The text `C_CRTROMS_MAN_NUM too large` can mean either of the two numbers, and `C_CRTROMS_AUT` in a text is the list `C_CRTROMS_AUTO` |
+| begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong, or the firmware was built before you changed `C_CRTROMS_MAN_NUM` or `C_CRTROMS_AUTO_NUM`: run `make_rom.sh` in the folder `CORE/m2m-rom` and build again. The text `C_CRTROMS_MAN_NUM too large` can mean either of the two numbers |
 | a file name, then `File not found or file read error.` | a ROM without which the machine cannot start is not on the SD card. The error code `EE20` means that the file or its folder is missing |
 | `This core needs to load one or more mandatory ROMs from SD card. But no SD card can be mounted.` | there is no card, or it is not formatted as FAT32 |
-| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory than it has. The error code is the number of missing words. Enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, and lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments, see [The menu heap](firmware.md#the-menu-heap). This error comes when the menu is opened for the first time, and not at the start. `python3 run_tests.py menu-heap` finds it without a MEGA65 |
+| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory than it has. The error code is the number of missing words. Enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, and lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments, see [The menu heap](firmware.md#the-menu-heap). This error comes when the menu is opened for the first time, and not at the start. `python3 M2M/tools/check_menu.py` finds it without a MEGA65 |
 | `Stack overflow: Hint: B_STACK_SIZE` | the file browser has used more stack than it has. See [The firmware](firmware.md) |
 | `Too many virtual drives: Hint: VDRIVES_MAX` or `Not enough buffers for virtual drives.` | `C_VDNUM` and `C_VD_BUFFER` in `CORE/vhdl/globals.vhd` do not fit together, or the firmware was built before you changed them, see [Drives and loading](drives.md) |
 | begins with `SD Card:`, or an error code beside `Cannot mount SD card!` | see the next table. The second text stands in the file browser and does not stop the firmware: Return tries again |
@@ -492,10 +492,10 @@ Many first-day problems can be found without a machine. These suites cover what 
 | Suite | Which first-day problem it finds | Time |
 | --- | --- | --- |
 | `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, an assertion that stops the build | a second |
-| `menu-heap` | a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
+| `menu-rules` | a menu whose parts do not fit together: a missing line, a constant `C_MENU_*` that points to the wrong line, a window that is larger than the screen, or a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
 | `shell-session` | a Shell that stops at the start or when the menu is opened, for example because the menu has more lines than `OPTM_DY`. It starts the real firmware with your `config.vhd` in the emulator of QNICE, and the message of the Shell is in its output | 45 seconds |
 | `sim-boot` | the same for the start alone, with the VHDL of QNICE in a simulation. It also sees whether the machine leaves its reset at the right moment | a minute |
-| `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages | seconds |
+| `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages, a Verilog signal that Vivado loses because it is [declared too late](quartus-to-vivado.md#a-name-used-in-an-instance-before-its-declaration) | seconds |
 | `vivado-projects` | a source file that is missing in the project of one board | a second |
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |
 | `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a constraint with a wrong name | seconds |
