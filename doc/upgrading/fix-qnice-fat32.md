@@ -62,7 +62,7 @@ CORE/make_qasm.sh
 #include "../../M2M/QNICE/monitor/fat32_library.asm"
 ```
 
-3. Build the firmware with `CORE/m2m-rom/make_rom.sh`. It becomes a little larger: 177 words in the Game Boy core, which came from the version of M2M V2.0.1.
+3. Build the firmware: `( cd CORE/m2m-rom && ./make_rom.sh )`. It becomes a little larger: 177 words in the Game Boy core, which came from the version of M2M V2.0.1.
 4. Commit the new state of `M2M/QNICE`, and build the bitstreams with the new firmware.
 
 If your core has no `CORE/make_qasm.sh`, see the card `fix-qasm-bootstrap.md`.
