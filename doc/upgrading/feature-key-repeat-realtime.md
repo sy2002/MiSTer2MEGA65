@@ -45,6 +45,8 @@ The fast repeat looks best together with `feature-browser-scroll.md`.
 
 `python3 run_tests.py key-repeat`
 
+The test reads the constant `M2M$KEY_SHIFT` in `sysdef.asm`, which belongs to `feature-keyboard-shortcuts.md`. If your core does not have that card, copy the four lines from `M2M$KEY_F9` to `M2M$KEY_SHIFT`. The firmware does not change.
+
 ## Origin
 
 C64MEGA65, issue #273, commits `17b982b0` and `97b608e7` by sy2002, 2026-12-13.

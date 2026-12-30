@@ -42,6 +42,8 @@ The scaler uses the tables only in its polyphase mode. With `ASCAL_USAGE` at 2 i
 
 `python3 run_tests.py polyphase hdmi-filters`. The first one loads tables from the memory of QNICE, the second one from the block RAM.
 
+`polyphase` also needs the file `M2M/rom/strrom.asm` of `feature-string-rom.md`. Your core does not have to use the string ROM for it. The second suite is the one of `feature-hdmi-filters.md`. It selects the menu lines 300 and 511, so it needs `feature-menu-512-items.md` as well.
+
 ## Origin
 
 C64MEGA65, issue #223, commits `7976c745` and `57c15c03` by sy2002.

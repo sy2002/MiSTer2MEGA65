@@ -31,7 +31,7 @@ A 0 means that this board does not pass the pins on.
 
 1. Add the 13 ports to the entity in your `mega65.vhd`, and right away the eight lines that set the outputs to `'1'`. All signals are low active. Synthesis may tie an output without a driver to `'0'`. Then the drive is selected with motor and write gate on, and it can erase the disk inside of it. So these lines leave your core only together with the arrival of a controller that drives every output, in reset as well.
 2. In each of the four tops remove the eight lines that set the pins of drive A to `'1'`, keep `f_motorb_o` and `f_selectb_o`, and add the 13 lines to the port map of `CORE`.
-3. Run the check of the board tops.
+3. Run the check of the board tops, see "Test". Do not leave it out: an output that you forget can erase a disk.
 
 The constraint files have the pins already.
 
@@ -44,7 +44,7 @@ For your controller:
 
 ## Test
 
-`python3 M2M/vhdl/tests/board_tops/check.py` finds a forgotten pin and an output without a driver. It needs GHDL and Python 3.
+`python3 M2M/vhdl/tests/board_tops/check.py` finds a forgotten pin and an output without a driver. It needs GHDL and Python 3. The check comes with the card `tool-board-top-lint.md`: take that card first.
 
 ## Origin
 

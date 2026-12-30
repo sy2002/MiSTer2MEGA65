@@ -45,6 +45,8 @@ If your core stops after you have added this check, then one of your submenus ha
 
 `python3 run_tests.py menu-start menu-size`
 
+`menu-start` tests all checks of the menu at the start. Besides `feature-osm-deps.md` and the cards that it needs, it needs `feature-menu-512-items.md` and `feature-settings-flags.md`: it expects that a menu with three flags can have 509 lines. Without them it says FAIL although this change is right. `menu-size` needs `fix-osm-size-checks.md`.
+
 ## Origin
 
 C64MEGA65, commit `c18c6d79` by sy2002. There it writes a line to the log. In the template it stops the core.

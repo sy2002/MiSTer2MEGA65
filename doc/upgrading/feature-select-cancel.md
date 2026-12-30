@@ -29,7 +29,7 @@ If it finds nothing, you do not have it.
 - `M2M/rom/options.asm`: `_OPTMC_CANCEL` in `OPTM_CB_SEL`
 - `M2M/rom/sysdef.asm`: the constant `OSM_SEL_CANCEL`
 - `CORE/m2m-rom/m2m-rom.asm`: the comment of `OSM_SEL_PRE`
-- `M2M/rom/tests/select_cancel_test.py`
+- `M2M/rom/tests/select_cancel_test.py`. The tools that it uses come with `feature-settings-flags.md` and `feature-menu-nested.md` (`menu_model.py`)
 
 ## How to take it over
 
@@ -42,6 +42,8 @@ If it finds nothing, you do not have it.
 ## Test
 
 `python3 run_tests.py select-cancel`
+
+The test builds the complete firmware and runs it in the QNICE emulator. So it also needs `feature-string-rom.md`, `feature-settings-flags.md`, `feature-keyboard-shortcuts.md`, `feature-osm-deps.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them it stops at once. Then leave it out and try by hand a line that your `OSM_SEL_PRE` refuses: the menu has to look as before.
 
 ## Origin
 

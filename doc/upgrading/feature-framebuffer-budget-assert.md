@@ -46,6 +46,10 @@ On R4 to R6 the frame buffer has the SDRAM for itself, so there is no core that 
 
 The test runs the assertions in a simulator, so it finds the mistake also when the option `-assert` is missing in your project.
 
+It elaborates `MEGA65_Core` with the list `CORE/vhdl/tests/static/files.txt` and the script `check_vhdl.py`. Both come with `tool-static-vhdl-chain.md`: take that card first and write the list for your core. The other file that it uses, `M2M/tools/cut_entity.py`, comes with `tool-test-runner.md`.
+
+The table `CASES` in the script has two answers in each row, one for R3 and one for R6, and it takes for granted that the frame buffer of R6 is in the SDRAM (`feature-sdram-framebuffer.md`). If you have removed the part `G_BOARD /= "MEGA65_R3" or` in step 3, the build stops on R6 in the same cases as on R3. The test then says FAIL although your change is right, until the second answer of each row is the same as the first one.
+
 ## Origin
 
 C64MEGA65, commit `ba886b45` (July 2026), issue #63. New here: the board decides which limit counts, the limit of 8 MB, and the test.

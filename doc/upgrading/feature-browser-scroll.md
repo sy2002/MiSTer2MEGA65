@@ -39,6 +39,8 @@ If it finds nothing, you do not have it.
 
 `python3 run_tests.py browser-scroll`
 
+The test program contains the complete file browser. So it also needs `feature-key-repeat-realtime.md`, and of `feature-string-rom.md` the file `M2M/rom/strrom.asm` and the constant `M2M$STRROM` in `sysdef.asm`. Without them it does not assemble. Your core does not have to use the string ROM for it.
+
 ## Origin
 
 C64MEGA65, issue #273, commit `17b982b0` by sy2002, 2026-12-13. The test is new and shorter than the one of the C64 core, which simulates the video RAM.

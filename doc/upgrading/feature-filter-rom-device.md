@@ -50,6 +50,12 @@ A trap: a simulation that contains `qnice_wrapper.vhd` needs the file, too. Run 
 
 `python3 run_tests.py hdmi-filters video-filters make-rom polyphase`
 
+`video-filters` needs only this card and the folder `M2M/video_filters/` of `feature-hdmi-filters.md`. The others need more:
+
+- `polyphase`: the file `M2M/rom/strrom.asm` of `feature-string-rom.md`. Your core does not have to use the string ROM for it.
+- The suite of `feature-hdmi-filters.md`: this card and `feature-menu-512-items.md`, because it selects the menu lines 300 and 511.
+- `make-rom`: everything that the `make_rom.sh` of the template does, that is `fix-rom-ceiling-guard.md`, `feature-string-rom.md`, `feature-settings-flags.md`, `tool-osm-const-export.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. In a core with less it says FAIL although this change is right.
+
 ## Origin
 
 C64MEGA65, commit `f1d16004` by sy2002. New in the template: the block RAM is a device of the framework and holds all tables, and the core can add its own.

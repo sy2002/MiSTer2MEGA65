@@ -41,6 +41,8 @@ If your code writes to the SD card: `SD_CHANGED` does not tell you about every c
 
 `python3 run_tests.py handle-io`
 
+The suite tests all of `HANDLE_IO`, so it also needs `fix-flush-one-drive.md`: take both cards. Without that one it says FAIL although this change is right, because it expects that only one drive at a time saves its data.
+
 ## Origin
 
 The Amiga core (AExp), commit `2dece73`, and C64MEGA65, commit `92c5f742`, both by sy2002. In the Amiga core it is marked with `M2M-UPSTREAM core-io-hook`.

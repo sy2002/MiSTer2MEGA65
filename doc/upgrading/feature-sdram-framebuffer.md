@@ -49,7 +49,7 @@ No output: it closes a row too early after a write, as the one of C64MEGA65 does
 - `CORE/CORE-R4.xpr` to `-R6.xpr`: the two source files
 - `CORE/signoff_gates.tcl`: the build looks up the controller. Its test is in `CORE/tests/build_scripts/`
 - `CORE/tests/projects/boards.txt`: the two source files belong to R4, R5 and R6 only
-- `M2M/vhdl/tests/sdram/`
+- `M2M/vhdl/tests/sdram/`. The test uses `M2M/tools/cut_entity.py`, `M2M/tools/vhdl_reader.py` and `M2M/vhdl/tests/stubs/`, which come with `tool-board-top-lint.md`
 
 ## How to take it over
 

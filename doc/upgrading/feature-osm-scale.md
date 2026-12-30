@@ -31,7 +31,7 @@ grep -c C_NATIVE_FONT_DX M2M/vhdl/av_pipeline/vga_osm.vhd
 - `M2M/font/Anikki-8x8-m2m.rom`, its generator `Anikki-8x8-m2m.c`, `Anikki-16x16-m2m.h`, `README.md`
 - `M2M/vhdl/av_pipeline/av_pipeline.vhd` (the processes `p_video_osm_size` and `p_hdmi_osm_size`)
 - `CORE/vhdl/globals.vhd` (`FONT_FILE`), `CORE/vhdl/mega65.vhd` (`qnice_osm_cfg_scaling_o`)
-- `M2M/vhdl/tests/osm/`, `M2M/vhdl/tests/hdmi/test_av_wiring.py`
+- `M2M/vhdl/tests/osm/`, and in `M2M/vhdl/tests/hdmi/` the files `test_av_wiring.py`, `tb_av_wiring.vhd` and `stage.py`
 
 ## How to take it over
 
@@ -57,7 +57,7 @@ To let the user choose the size, give nine consecutive menu lines one group and 
 
 `M2M/vhdl/tests/osm/check_osm.py` (nvc and a C compiler, about a minute). It draws a menu with all 256 characters on a progressive and on a 15 kHz picture and compares every pixel with a picture computed from the 16x16 source font and the formulas of the filter. `check_osm.py full` does this in all nine sizes (about four minutes).
 
-`M2M/vhdl/tests/hdmi/test_av_wiring.py` checks that the size arrives in both pipelines, and that the menu keeps its size while no bit is set.
+`M2M/vhdl/tests/hdmi/test_av_wiring.py` checks that the size arrives in both pipelines, and that the menu keeps its size while no bit is set. It also checks the settings of `feature-screen-center.md` and the signal of `feature-interlace.md`, and it uses `M2M/tools/vhdl_reader.py` of `tool-board-top-lint.md`. In a core without these three it stops: leave it out there.
 
 Not covered: timing and resources. Look at both in your Vivado report. AExp and gbc4mega65 use the strategy of the card `tool-xpr-strategy.md` with it.
 

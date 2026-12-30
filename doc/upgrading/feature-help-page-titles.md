@@ -27,7 +27,7 @@ If it finds nothing, you do not have it.
 - `M2M/rom/whs.asm`: `_WHS_TITLE`, and its call in `WHS_SHOW_PAGES`
 - `M2M/rom/screen.asm`: a comment at `SCR$PRINTSTR`
 - `CORE/vhdl/config.vhd`: the titles of the three help pages of the demo core
-- `M2M/rom/tests/help_titles_test.py`
+- `M2M/rom/tests/help_titles_test.py`. The tools that it uses come with `feature-settings-flags.md`
 
 ## How to take it over
 
@@ -38,6 +38,8 @@ If it finds nothing, you do not have it.
 ## Test
 
 `python3 run_tests.py help-titles`
+
+The test builds the complete firmware and runs it in the QNICE emulator. So it also needs `feature-string-rom.md`, `feature-settings-flags.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them it stops before it looks at a page. Then leave it out and open the welcome screen and each help page of your core.
 
 ## Origin
 

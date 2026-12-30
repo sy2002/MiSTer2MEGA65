@@ -35,7 +35,7 @@ If the file exists, you have the test. The behavior is the same in the C64, Amig
 
 - `CORE/vhdl/config.vhd`: the comment above the constants of the menu groups
 - `M2M/tools/check_menu.py`: `Check.shared`, see `tool-menu-checker.md`
-- `M2M/rom/tests/menu_shared_test.py` and its entry in `M2M/rom/tests/suite.json`
+- `M2M/rom/tests/menu_shared_test.py` and its entry in `M2M/rom/tests/suite.json`. The tools that it uses come with `feature-settings-flags.md` and `feature-menu-nested.md` (`menu_model.py`)
 
 ## How to take it over
 
@@ -46,6 +46,8 @@ If the file exists, you have the test. The behavior is the same in the C64, Amig
 ## Test
 
 `python3 run_tests.py menu-shared check-menu`. `menu-shared` switches lines with the same number in the complete firmware, saves the settings and starts the core again.
+
+For this it builds the firmware and runs it in the QNICE emulator. So it needs `feature-string-rom.md`, `feature-settings-flags.md`, `feature-keyboard-shortcuts.md`, `feature-osm-deps.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. In a core without them leave it out: this card changes nothing in the firmware. `check-menu` is the suite of `tool-menu-checker.md`.
 
 ## Origin
 

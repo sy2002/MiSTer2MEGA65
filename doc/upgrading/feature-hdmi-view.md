@@ -93,6 +93,8 @@ What to look out for:
 
 `python3 run_tests.py hdmi-modes` (nvc, seconds). It checks the rectangle of both views and of all four sizes in every HDMI mode, once with `C_HDMI_VIEW_LEGACY` and once with a view of 4:3 and 10:9. It puts these two settings in the place of yours. So after the build, look at each view in each HDMI mode.
 
+This is the suite of `feature-hdmi-mode-table.md`, and it compares your core with the fifteen modes of the template. The section "Test" of that card says what your core needs for it. With less the bench does not compile, or the suite says FAIL although your change is right.
+
 ## Origin
 
 MiSTer2MEGA65, commits `627446d` and `ff1f248` (2026-07-20) by sy2002, made for the Game Boy core.

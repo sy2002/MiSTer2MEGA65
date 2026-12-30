@@ -26,6 +26,7 @@ If it finds nothing, you do not have it.
 
 - `M2M/rom/menu.asm`: `OPTM_KEY_FIRST`, `OPTM_KEY_LAST` and the parts behind `_OPTM_RUN_FL1` and `_OPTM_RUN_FL2`
 - `M2M/rom/options.asm`: the end of `OPT_MENU_GETKEY`
+- `M2M/rom/tests/`: `menu_keys_test.asm`, `menu_keys_test.py`, `menu_nav_test.asm`, `menu_nav_test.py` and `menu_model.py`
 
 ## How to take it over
 
@@ -36,6 +37,8 @@ If your core shows help about the keys of the menu, add the two keys there.
 ## Test
 
 `python3 run_tests.py menu-nav menu-keys`
+
+`menu-keys` needs only this card. `menu-nav` walks through the whole menu engine of the template: it also needs `feature-menu-nested.md`, `feature-osm-deps.md`, `fix-menu-set-idempotent.md` and `fix-osm-percent-fix.md`. In a core with an older menu it does not assemble. Then leave it out and try cursor left and right in the main menu and in a submenu.
 
 ## Origin
 

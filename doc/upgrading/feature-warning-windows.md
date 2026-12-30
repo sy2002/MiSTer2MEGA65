@@ -55,6 +55,13 @@ The firmware grows by about 550 words, and the string ROM by about 600 character
 
 `python3 run_tests.py warnings strrom bank-depth`
 
+`warnings` also tests the question at `_HM_MOUNTED` of `fix-load-wait.md`: without it the suite says FAIL although this change is right, because Space takes a disk out of its drive while a block of it waits. The suite also needs the constants `RMB_FILES` and `RMB_PATH_SIZE` of `feature-remember-files.md` in `config.vhd`. Until you take that card, write these two lines into the file:
+
+```vhdl
+constant RMB_FILES         : natural := 0;
+constant RMB_PATH_SIZE     : natural := 256;
+```
+
 ## Origin
 
 C64MEGA65, issue #213, commits `b3c704d0`, `b59bbda0` and `f4179b06` by sy2002, 2026-12-17. New in the template: `WARN$CONFIRM`, which does what every warning needs, the check of the screen size, and a shorter test.

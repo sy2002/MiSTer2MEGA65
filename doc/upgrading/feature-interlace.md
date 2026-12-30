@@ -70,6 +70,8 @@ Good to know:
 
 `python3 run_tests.py interlace` (nvc, less than a minute). It sends progressive and interlaced pictures through `framework.vhd` and the real scaler, and it checks each row of the HDMI picture. A second run with `INTER => false` shows the flicker and proves that progressive pictures are the same in both. The bench starts at the ports of `framework.vhd`, so it does not see a missing line in a board top. The command above and the suite `board-tops` (card `tool-board-top-lint.md`) do.
 
+The test puts a value of its own into `HDMI_VIEW` in `globals.vhd`, and it uses `M2M/tools/vhdl_reader.py`. So it needs `feature-hdmi-view.md` together with `feature-hdmi-mode-table.md`, and `tool-board-top-lint.md`. Interlace itself does not need these cards. In a core without them leave the test out.
+
 On hardware: switch the machine to an interlaced still picture, for example the Workbench of an Amiga in 640 x 512. The text has to stand still.
 
 ## Origin
