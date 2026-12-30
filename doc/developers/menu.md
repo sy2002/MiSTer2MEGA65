@@ -132,7 +132,8 @@ The demo core has other parts that belong to its own menu. If you replace that m
 
 - the `C_MENU_*` constants in `mega65.vhd` and the lines that use them,
 - the virtual drives, because each drive needs a menu line. For a menu without drives, like this one, set the three constants that the comment above `C_VDNUM` in `CORE/vhdl/globals.vhd` names, and delete the example `i_vdrives` in `mega65.vhd`,
-- the firmware in `CORE/m2m-rom/` where it names menu lines. In the demo core these are the keyboard shortcuts in `shortcut_keys.asm`. Their test `M2M/rom/tests/shortcut_keys_test.py` names the same lines.
+- the firmware in `CORE/m2m-rom/` where it names menu lines or groups. In the demo core these are the keyboard shortcuts in `shortcut_keys.asm`, the [warning window](#warning-windows) of "Item A.4" in `warning_windows.asm`, and the switch "Remember Drive X" in [`remembered_files.asm`](#files-that-the-core-remembers). The test `M2M/rom/tests/shortcut_keys_test.py` names the lines of the shortcuts, too,
+- the constants `OPTM_FLAGS` and `RMB_FILES` below `OPTM_GROUPS`. Set them to 0 if your menu has no warning and no remembered file, and do not delete them.
 
 ## Writing the lines
 
@@ -756,10 +757,10 @@ If your core lets the user open the menu with F9, F11 or F13, give this key no a
 The example is a new switch "Fast loader" in the demo menu, behind "Audio improvements".
 
 1. **Write the text.** Add `" Fast loader\n"` to `OPTM_ITEMS` in `CORE/vhdl/config.vhd`.
-2. **Give it a group number.** Add a constant with the next free number: `constant OPTM_G_Fast : integer := 9;`.
+2. **Give it a group number.** Add a constant with the next free number: `constant OPTM_G_Fast : integer := 10;`.
 3. **Write its meaning** at the same place in `OPTM_GROUPS`: `OPTM_G_Fast + OPTM_G_SINGLESEL,`. Add `+ OPTM_G_STDSEL` if it is on by default.
-4. **Increase `OPTM_SIZE`** by one, and `OPTM_DY` if the largest view grew.
-5. **Move the constants.** In `CORE/vhdl/mega65.vhd`, every `C_MENU_*` behind the new line grows by one. Add the new one: the line behind "Audio improvements" (32) has the index 33.
+4. **Increase `OPTM_SIZE`** by one, and `OPTM_DY` if the largest view grew. Here it did, because the main menu is the largest view of the demo core.
+5. **Move the constants.** In `CORE/vhdl/mega65.vhd`, every `C_MENU_*` behind the new line grows by one. Add the new one: the line behind "Audio improvements" (32) has the index 33, and `C_MENU_REMEMBER_X` becomes 34.
 6. **Use the bit.** Read `main_osm_control_i(C_MENU_FAST_LOADER)` or `qnice_osm_control_i(C_MENU_FAST_LOADER)` where the feature is. For a choice, think about [the moment without a bit](#the-moment-without-a-bit).
 7. **Run the menu checker and the suites** of [How to test a change](#how-to-test-a-change).
 8. **Make a new settings file,** and give the core a new version before you hand it to other people.
