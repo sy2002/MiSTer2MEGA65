@@ -64,7 +64,7 @@ The core controls both paths. What never changes while the core runs is a consta
 | `VGA_DX`, `VGA_DY` | the size of the analog picture after the scandoubler, and with it the size of the area on which the menu is drawn |
 | `VGA_LINEDOUBLER` | which of the two scandoublers is built |
 | `VGA_STD_SYNC` | the shape of the sync pulses for PC monitors |
-| `VGA_ADJUST` | whether the analog picture can be moved |
+| `VGA_ADJUST` | whether the analog picture and its edges can be moved |
 | `HDMI_VIEW` | the shape and the size of the picture inside the HDMI frame |
 | `HDMI_ZOOM_WINDOWS` | the part of the picture that is left when the user cuts the border away with ["Zoom-in"](#zoom-in-the-part-of-the-picture-that-is-shown) |
 
@@ -218,9 +218,25 @@ On a tube the picture of a machine can sit too far to one side, or it can show m
 | Field | What it moves | Unit |
 | --- | --- | --- |
 | `POS_X`, `POS_Y` | the whole picture together with the menu, positive is right and down | two cycles of the video clock, one line of the core |
-| `EDGE_LEFT`, `EDGE_RIGHT`, `EDGE_TOP`, `EDGE_BOTTOM` | one edge of the visible part. The picture stays where it is, and more or less of it is shown | one cycle of the video clock, one line |
+| `EDGE_LEFT`, `EDGE_RIGHT`, `EDGE_TOP`, `EDGE_BOTTOM` | one edge of the visible part, positive is right and down. The picture stays where it is, and more or less of it is shown | one cycle of the video clock, one line |
 
-The position works by moving the sync pulses against the picture (`analog_positioner.vhd`), the edges by making a new blanking (`analog_overscan.vhd`). Both know their limits, so a value that is too large does no harm. The position stops before the sync pulse reaches the picture. Edges that would hide more than half of the picture do not move, because then the user could not see the menu any more. The new blanking is made from the measured values of the picture before, so the machine has to send pictures with a constant number of lines. The two fields of an interlaced picture may differ, the field flag `video_fl_o` tells them apart. HDMI does not notice any of this. A flat monitor that finds the position of the picture by itself can cancel the movement again. Keep the order at the end of `analog_pipeline.vhd`: menu, position, sync reshaper. The block for the position needs sync pulses that are active high, and the reshaper can turn them around.
+The position works by moving the sync pulses against the picture (`analog_positioner.vhd`), the edges by making a new blanking in front of the scandoubler (`analog_overscan.vhd`). HDMI does not notice any of this. A flat monitor that finds the position of the picture by itself can cancel the movement again.
+
+Both blocks know their limits, so no value can make the screen black:
+
+- To the side, the position stops before the sync pulse reaches the picture, and after an eighth of a line at the latest.
+- Up and down, it stops after 64 lines. If the value is larger than the blanking next to the vertical sync, the pulse lies on the first or the last lines of the picture, and the monitor does not show these lines.
+- An edge that moves outwards stops before the sync pulses as well. If the edges would hide more than half of the columns, neither the left nor the right one moves, because then the user could not see the menu any more. The same holds for the lines and the other two edges.
+
+The picture of the machine has to be regular for this:
+
+- The new blanking is made from the measured values of the picture before, so every picture has the same number of lines. The two fields of an interlaced picture may differ, the field flag `video_fl_o` tells them apart.
+- A line has at most 4,000 cycles of the video clock. That is a clock of 62 MHz at 15.6 kHz. With a longer line the edges stay where they are, and so does the position at 15 kHz.
+- In the mode `Standard`, the position also needs lines that all have the same, even number of cycles. Otherwise the picture stays where it is.
+
+Keep the order at the end of `analog_pipeline.vhd`: menu, position, sync reshaper. The block for the position needs sync pulses that are active high, and the reshaper can turn them around.
+
+The position is in use in the Amiga core. The edges are only simulated, with many rasters and with the real scandoubler behind them. Nobody has seen them on a monitor.
 
 The values can come from lines of the menu or be constants. The Amiga core reads them from a file on the SD card and has one set for each of its screen modes, see [Recipes](recipes.md#a-picture-that-the-user-can-move-and-crop). With `VGA_ADJUST` at `false`, the default, the logic is not built and the values do nothing.
 

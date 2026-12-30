@@ -132,7 +132,7 @@ The port list of this entity in `CORE/vhdl/mega65.vhd` is the complete list of w
 | `qnice_video_mode_o`, `qnice_dvi_o` | out | the HDMI mode, and HDMI with sound or DVI without |
 | `qnice_zoom_crop_o`, `qnice_zoom_window_o`, `qnice_hdmi_view_size_o` | out | which part of the picture HDMI shows, and how large |
 | `qnice_ascal_mode_o`, `qnice_ascal_polyphase_o`, `qnice_ascal_triplebuf_o` | out | how the HDMI scaler filters and buffers the picture |
-| `qnice_scandoubler_o`, `qnice_retro15kHz_o`, `qnice_csync_o`, `qnice_vga_adjust_o` | out | the VGA mode, and the position of the VGA picture |
+| `qnice_scandoubler_o`, `qnice_retro15kHz_o`, `qnice_csync_o`, `qnice_vga_adjust_o` | out | the VGA mode, and the position and the edges of the VGA picture |
 | `qnice_osm_cfg_scaling_o` | out | the size of the menu on the screen |
 | `qnice_audio_filter_o`, `qnice_audio_mute_o` | out | "Audio improvements", and silence |
 | `qnice_flip_joyports_o`, `qnice_paddle_atari_o` | out | exchange the joystick ports; the kind of paddles in each port |
