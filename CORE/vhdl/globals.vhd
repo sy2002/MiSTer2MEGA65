@@ -165,21 +165,27 @@ constant C_HMAP_DEMO          : std_logic_vector(15 downto 0) := x"0200";     --
 -- example virtual drive handler, which is connected to nothing and only here to demo
 -- the file- and directory browsing capabilities of the firmware
 constant C_DEV_DEMO_VD        : std_logic_vector(15 downto 0) := x"0101";
-constant C_DEV_DEMO_NOBUFFER  : std_logic_vector(15 downto 0) := x"AAAA";
+
+-- The buffers of the three drives. Each drive needs a buffer of its own, which is as large as its largest disk image:
+-- with the same number for two drives, the second disk overwrites the first one, and the firmware saves this mixture
+-- to the SD card. The demo core has no RAM behind these numbers, so its disks are never read.
+constant C_DEV_DEMO_BUFFER_X  : std_logic_vector(15 downto 0) := x"0110";
+constant C_DEV_DEMO_BUFFER_Y  : std_logic_vector(15 downto 0) := x"0111";
+constant C_DEV_DEMO_BUFFER_Z  : std_logic_vector(15 downto 0) := x"0112";
 
 -- Virtual drive management system (handled by vdrives.vhd and the firmware)
 -- If you are not using virtual drives, make sure that:
 --    C_VDNUM        is 0
 --    C_VD_DEVICE    is x"EEEE"
 --    C_VD_BUFFER    is (x"EEEE", x"EEEE")
--- Otherwise make sure that you wire C_VD_DEVICE in the qnice_ramrom_devices process and that you
--- have as many appropriately sized RAM buffers for disk images as you have drives
+-- Otherwise make sure that you wire C_VD_DEVICE in the process core_specific_devices of mega65.vhd and
+-- that you have as many appropriately sized RAM buffers for disk images as you have drives
 type vd_buf_array is array(natural range <>) of std_logic_vector;
 constant C_VDNUM              : natural := 3;                                          -- amount of virtual drives; maximum is 15
 constant C_VD_DEVICE          : std_logic_vector(15 downto 0) := C_DEV_DEMO_VD;        -- device number of vdrives.vhd device
-constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_DEMO_NOBUFFER,
-                                                   C_DEV_DEMO_NOBUFFER,
-                                                   C_DEV_DEMO_NOBUFFER,
+constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_DEMO_BUFFER_X,
+                                                   C_DEV_DEMO_BUFFER_Y,
+                                                   C_DEV_DEMO_BUFFER_Z,
                                                    x"EEEE");                           -- Always finish the array using x"EEEE"
 
 ----------------------------------------------------------------------------------------------------------

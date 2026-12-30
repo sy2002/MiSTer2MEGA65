@@ -6,10 +6,6 @@ handle of their own for the same card."""
 from cards import Card, pattern, settings_path
 from results import menu_line
 
-# The drives of the demo core have no memory for their images: all of them name the same device in C_VD_BUFFER
-PATCHES = {"CORE/vhdl/globals.vhd": [(r"(constant C_VD_BUFFER\s*:\s*vd_buf_array\s*:=)[^;]*;",
-                                      r'\g<1> (x"0102", x"0103", x"0104", x"EEEE");')]}
-
 SESSIONS = ["""
 sd int 1
 reset

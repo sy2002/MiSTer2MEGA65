@@ -295,20 +295,13 @@ signal main_core_audio_left   : signed(15 downto 0);
 signal main_core_audio_right  : signed(15 downto 0);
 
 ---------------------------------------------------------------------------------------------
--- main_clk (MiSTer core's clock)
+-- The lines of the menu
 ---------------------------------------------------------------------------------------------
 
----------------------------------------------------------------------------------------------
--- qnice_clk
----------------------------------------------------------------------------------------------
-
----------------------------------------------------------------------------------------------
--- Menu lines
----------------------------------------------------------------------------------------------
-
--- Each constant is the number of a line in OPTM_ITEMS (config.vhd), and the number of its bit in the
--- OSM control vectors. Every core has such a list, with the lines of its own menu. The firmware gets
--- the constants as OSM_* (see CORE/m2m-rom/make_rom.sh).
+-- @PORT-TODO: Replace these numbers when you write your own menu. Each one is the position of a line in OPTM_ITEMS
+-- of config.vhd, counted from 0, and it is also the number of the bit in qnice_osm_control_i and main_osm_control_i.
+-- The firmware gets them as OSM_* (see CORE/m2m-rom/make_rom.sh). CORE/vhdl/tests/menu_wiring compares them with the
+-- text of the menu.
 -- A new line in the menu moves all lines behind it. Write the text of the line behind the constant,
 --    constant C_MENU_HDMI_ZOOM : natural := 31;   -- menu: "HDMI: Zoom-in"
 -- then M2M/tools/check_menu.py finds a constant that is wrong, and it names the ones that it cannot check.
@@ -316,13 +309,64 @@ constant C_MENU_HDMI_16_9_50   : natural := 12;
 constant C_MENU_HDMI_16_9_60   : natural := 13;
 constant C_MENU_HDMI_4_3_50    : natural := 14;
 constant C_MENU_HDMI_5_4_50    : natural := 15;
-constant C_MENU_HDMI_640_60    : natural := 16;
-constant C_MENU_HDMI_720_5994  : natural := 17;
-constant C_MENU_SVGA_800_60    : natural := 18;
-constant C_MENU_CRT_EMULATION  : natural := 30;
-constant C_MENU_HDMI_ZOOM      : natural := 31;
-constant C_MENU_IMPROVE_AUDIO  : natural := 32;
-constant C_MENU_REMEMBER_X     : natural := 33;    -- only the firmware uses this one (remembered_files.asm)
+constant C_MENU_HDMI_720_5994  : natural := 16;
+constant C_MENU_SVGA_800_60    : natural := 17;
+constant C_MENU_CRT_EMULATION  : natural := 29;
+constant C_MENU_HDMI_ZOOM      : natural := 30;
+constant C_MENU_IMPROVE_AUDIO  : natural := 31;
+constant C_MENU_REMEMBER_X     : natural := 32;    -- only the firmware uses this one (remembered_files.asm)
+
+-- Which line of a group is selected?
+--
+-- The firmware writes the bits of the menu one after the other. When the user goes from one line to another, there
+-- are some microseconds in which no line or two lines are selected. A decoder like "x when bit 1, else y when bit 2,
+-- else z" shows a third value in this time, and some settings do not forgive that: with a wrong video mode the clock
+-- generator of HDMI is programmed twice, and a wrong volume is a loud click. So every choice of the menu has a
+-- register that keeps its value until exactly one line is selected. This function calculates the next value: the
+-- position of the selected line in the list, starting with 0.
+type menu_lines_t is array (natural range <>) of natural;
+
+pure function selected_line(
+   control : std_logic_vector;      -- the bits of the menu, one per line
+   lines   : menu_lines_t;          -- the lines of the group
+   current : natural                -- the value of the register
+) return natural is
+   variable result : natural range 0 to lines'length := 0;
+   variable count  : natural range 0 to lines'length := 0;
+begin
+   for i in lines'range loop
+      if control(lines(i)) = '1' then
+         result := i;
+         count  := count + 1;
+      end if;
+   end loop;
+   if count = 1 then
+      return result;
+   end if;
+   return current;
+end function selected_line;
+
+-- The lines of the menu that select an HDMI mode, and the mode of each of them. The modes are in video_modes_pkg.vhd.
+-- HDMI 640x480 is not in the menu: the scaler only makes pictures larger, so of the 720 pixels per line of the demo
+-- core the last 95 would be missing.
+constant C_HDMI_LINES : menu_lines_t := (
+   C_MENU_HDMI_16_9_50, C_MENU_HDMI_16_9_60, C_MENU_HDMI_4_3_50, C_MENU_HDMI_5_4_50, C_MENU_HDMI_720_5994,
+   C_MENU_SVGA_800_60);
+type hdmi_modes_t is array (natural range <>) of video_mode_type;
+constant C_HDMI_MODES : hdmi_modes_t(C_HDMI_LINES'range) := (
+   C_VIDEO_HDMI_16_9_50, C_VIDEO_HDMI_16_9_60, C_VIDEO_HDMI_4_3_50, C_VIDEO_HDMI_5_4_50, C_VIDEO_HDMI_720_5994,
+   C_VIDEO_SVGA_800_60);
+
+---------------------------------------------------------------------------------------------
+-- qnice_clk
+---------------------------------------------------------------------------------------------
+
+-- The selected line, as a position in the list above
+signal qnice_hdmi_line        : natural range C_HDMI_LINES'range := 0;
+
+---------------------------------------------------------------------------------------------
+-- main_clk (MiSTer core's clock)
+---------------------------------------------------------------------------------------------
 
 ---------------------------------------------------------------------------------------------
 -- Democore & example stuff: Delete before starting to port your own core
@@ -531,20 +575,16 @@ begin
    -- Audio and video settings (QNICE clock domain)
    ---------------------------------------------------------------------------------------------
 
-   -- Due to a discussion on the MEGA65 discord (https://discord.com/channels/719326990221574164/794775503818588200/1039457688020586507)
-   -- we decided to choose a naming convention for the PAL modes that might be more intuitive for the end users than it is
-   -- for the programmers: "4:3" means "meant to be run on a 4:3 monitor", "5:4 on a 5:4 monitor".
-   -- The technical reality is though, that in our "5:4" mode we are actually doing a 4/3 aspect ratio adjustment
-   -- while in the 4:3 mode we are outputting a 5:4 image. This is kind of odd, but it seemed that our 4/3 aspect ratio
-   -- adjusted image looks best on a 5:4 monitor and the other way round.
-   -- Not sure if this will stay forever or if we will come up with a better naming convention.
-   qnice_video_mode_o <= C_VIDEO_SVGA_800_60   when qnice_osm_control_i(C_MENU_SVGA_800_60)    = '1' else
-                         C_VIDEO_HDMI_720_5994 when qnice_osm_control_i(C_MENU_HDMI_720_5994)  = '1' else
-                         C_VIDEO_HDMI_640_60   when qnice_osm_control_i(C_MENU_HDMI_640_60)    = '1' else
-                         C_VIDEO_HDMI_5_4_50   when qnice_osm_control_i(C_MENU_HDMI_5_4_50)    = '1' else
-                         C_VIDEO_HDMI_4_3_50   when qnice_osm_control_i(C_MENU_HDMI_4_3_50)    = '1' else
-                         C_VIDEO_HDMI_16_9_60  when qnice_osm_control_i(C_MENU_HDMI_16_9_60)   = '1' else
-                         C_VIDEO_HDMI_16_9_50;
+   -- The HDMI mode. "4:3" and "5:4" in its name are the shape of the display that it is made for, see display_shape_t
+   -- in video_modes_pkg.vhd.
+   p_menu_qnice : process (qnice_clk_i)
+   begin
+      if rising_edge(qnice_clk_i) then
+         qnice_hdmi_line <= selected_line(qnice_osm_control_i, C_HDMI_LINES, qnice_hdmi_line);
+      end if;
+   end process p_menu_qnice;
+
+   qnice_video_mode_o <= C_HDMI_MODES(qnice_hdmi_line);
 
    -- Use On-Screen-Menu selections to configure several audio and video settings
    -- Video and audio mode control
