@@ -71,6 +71,8 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- That means a maximum of 15 menu items in the Options menu can be tagged as "Help"
 -- The selector's bits 7 downto 0 are selecting the page within the WHS array, so maximum 256 pages per Welcome Screen or Help menu item
 --
+-- The first line of a page that contains "==" is its title. The Shell shows it in the color of the headlines.
+--
 -- Within a selector's address range, address 0 is the beginning of the string itself, while address 0xFFF of the 4k
 -- window contains the amount of pages, so each zero-terminated string can be up to 4095 bytes = 4094 characters long.
 
@@ -98,7 +100,7 @@ constant SCR_WELCOME : string :=
 
 constant HELP_1 : string :=
 
-   "\n Demo Core for MEGA65 Version 1\n\n" &
+   "\n Demo Core for MEGA65 ============= 1 of 3\n\n" &
 
    " MiSTer port 2022 by YOU\n" &
    " Powered by MiSTer2MEGA65\n\n\n" &
@@ -114,12 +116,12 @@ constant HELP_1 : string :=
    " Sed diam nonumy eirmod tempor invidunt ut\n" &
    " labore et dolore magna aliquyam era\n\n" &
 
-   " Cursor right to learn more.       (1 of 3)\n" &
+   " Cursor right to learn more.\n" &
    " Press Space to close the help screen.";
 
 constant HELP_2 : string :=
 
-   "\n Demo Core for MEGA65 Version 1\n\n" &
+   "\n Demo Core for MEGA65 ============= 2 of 3\n\n" &
 
    " XYZ ABCDEFGH:\n\n" &
 
@@ -137,19 +139,19 @@ constant HELP_2 : string :=
    " exerci tation ullamcorper suscipit lobor\n" &
    " tis nisl ut aliquip ex ea commodo.\n\n" &
 
-   " Crsr left: Prev  Crsr right: Next (2 of 3)\n" &
+   " Cursor left: Back   Cursor right: Next\n" &
    " Press Space to close the help screen.";
 
 constant HELP_3 : string :=
 
-   "\n Help Screens\n\n" &
+   "\n Help Screens ===================== 3 of 3\n\n" &
 
    " You can have 255 screens per help topic.\n\n" &
 
    " 15 topics overall.\n" &
    " 1 menu item per topic.\n\n\n\n" &
 
-   " Cursor left to go back.           (3 of 3)\n" &
+   " Cursor left to go back.\n" &
    " Press Space to close the help screen.";
 
 -- Concatenate all your Welcome and Help screens into one large string, so that during synthesis one large string ROM can be build.

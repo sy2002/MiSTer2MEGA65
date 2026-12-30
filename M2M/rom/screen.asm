@@ -371,6 +371,9 @@ SCR$CALC_VRAM   SYSCALL(enter, 1)
 ; \n (backslash char and n)        ditto
 ; <  (less than)                   special character in Anikki-16x16 font
 ; >  (greater than)                ditto
+;
+; _WHS_TITLE (whs.asm) finds the lines of a page by the same rules: If you
+; change how a new line starts here, then change it there, too.
 ; ----------------------------------------------------------------------------
 
 SCR$PRINTSTR    SYSCALL(enter, 1)

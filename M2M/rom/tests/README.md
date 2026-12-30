@@ -76,6 +76,7 @@ python3 run_tests.py --list           # what there is
 | `fatal` | `fatal_test.asm`, `fatal_test.py` | `FATAL` and `FATAL_IDX` of `shell.asm` print a complete error message, and no message of the Shell or the core repeats a line that the Shell adds itself |
 | `select-cancel` | `select_cancel_test.py` | the core refuses selections with `OSM_SEL_CANCEL`: in the main menu, in a submenu, for a line that others depend on, and for a keyboard shortcut |
 | `warnings` | `warnings_test.py` | the windows of `warnings.asm`: the complete picture, the four keys, the box "Do not show this warning again", waiting for a drive before a reset, and a keyboard shortcut. It also checks whether the texts of this core fit into the window and the window onto the screen |
+| `help-titles` | `help_titles_test.py` | the pages of the welcome screen and of a help topic: their text, and the color of the title line |
 | `settings-file` | `settings_file_test.py` | the complete firmware loads and saves its settings on an SD card, also the ones without a menu line (`OPTM_FLAGS`). Files with a wrong size stay as they are |
 | `rosm-save` | `rosm_save_test.asm`, `rosm_save_test.py` | `ROSM_SAVE` of `options.asm` does not save the settings while one of up to 15 virtual drives has unsaved data, and it always comes to an end. A keyboard shortcut can force it to save |
 
