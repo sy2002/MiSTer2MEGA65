@@ -27,13 +27,13 @@ A line that begins with the label `M2M$RESET_CORE` or `RESET_CORE` means that yo
 ## Files
 
 - `M2M/rom/tools.asm`: `M2M$RESET_CORE` and `WAIT_PULSE`
-- `M2M/rom/tests/reset_core_test.py` and its entry in `M2M/rom/tests/suite.json`, `shell_emu.c` (the command `stamp`), `polyphase_test.asm`
+- `M2M/rom/tests/reset_core_test.py` and its entry in `M2M/rom/tests/suite.json`, `shell_emu.c` (the command `stamp`), `polyphase_test.asm`. The other tools of the test come with `feature-settings-flags.md`, and `menu_action_test.py` with `feature-menu-action-items.md`
 
 ## How to take it over
 
 1. Take both routines. `sysdef.asm` has the constants `M2M$CSR_RESET` and `M2M$CSR_UN_RESET` since the first version.
 2. If your core has its own `RESET_CORE`, delete it and call the new one. If your core needs the shorter time, keep yours.
-3. Look at each call. A reset throws away the data that a virtual drive has not yet saved, also a block that it has just handed in. So call `HANDLE_IO` first, then `VD_ANY_DIRTY`, and the routine right behind it if the answer is Carry = 0. Do nothing between the question and the reset that takes time: a drive can hand in the next block at any moment. The comment of the routine has the lines to copy. `WARN$CONFIRM` with `R10` = 1 lets the user wait before a setting takes effect, see `feature-warning-windows.md`.
+3. Look at each call. A reset throws away the data that a virtual drive has not yet saved, also a block that it has just handed in. So call `HANDLE_IO` first, then `VD_ANY_DIRTY` (in `vdrives.asm`, it belongs to `feature-warning-windows.md`), and the routine right behind it if the answer is Carry = 0. Do nothing between the question and the reset that takes time: a drive can hand in the next block at any moment. The comment of the routine has the lines to copy. `WARN$CONFIRM` with `R10` = 1 lets the user wait before a setting takes effect, see `feature-warning-windows.md`.
 4. Do not call it in `OSM_SEL_POST` after a line that loads a cartridge or ROM, see step 3 of `fix-load-wait.md`.
 5. If your core has the suite `polyphase`, take the change in `polyphase_test.asm`, too: the test includes the whole `tools.asm`, and the new routine needs three more names there.
 6. In the board tops of older versions, a reset by the firmware also goes to `main_reset_m2m_i`, so the core cannot tell it from a hard reset. Take `fix-qnice-reset-soft-only.md` first if your core unmounts disks or drops a cartridge there.
@@ -41,6 +41,8 @@ A line that begins with the label `M2M$RESET_CORE` or `RESET_CORE` means that yo
 ## Test
 
 `python3 run_tests.py reset-core` measures the pulse in the complete firmware, looks at the other bits, and tries to reset the machine while a drive has unsaved data, also with a block that comes at the last moment.
+
+The test builds the firmware with a small core of its own that has all of this in it: a shortcut, a line that starts an action, and the question for unsaved data. So it needs `feature-string-rom.md`, `feature-settings-flags.md`, `feature-keyboard-shortcuts.md`, `feature-warning-windows.md`, `feature-menu-action-items.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them it stops at once. Then leave it out and try the change by hand: each call has to reset the machine, and the menu has to show empty drives afterwards.
 
 ## Origin
 
