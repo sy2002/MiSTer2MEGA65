@@ -345,6 +345,25 @@ class Test:
                    (None, trace.screens[1]), (2, len(trace.of("MOUNT"))), (record(), self.saved(card)[1][0]))
         self.check("it does not come again when the user leaves the browser", (None, trace.screens[2]))
 
+    def deep_folders(self):
+        """The path of a folder is too long, and the user goes back."""
+        folder = "/a/" + "f" * 240                                                      # 243 characters
+        fat = Fat32()
+        fat.add_file(folder + "/inside.d64", b"1" * 1024)
+        fat.add_file(folder + "/another folder/deeper/x.d64", b"2" * 1024)              # 258 up to "folder"
+        fat.add_file("/settings", bytes(ON + [0] * 3 * SIZE))
+        card = Card(fat)
+        down = lambda: User().press("F9", "RETURN", *["DOWN", "RETURN"] * 3).screen()   # two folders too deep
+        trace = self.run(down().press("DOWN", "RETURN").screen().press("SPACE").wait(5000), card)
+        self.check("a file two folders too deep: a window says so", ("x.d64", trace.screens[0].lines[1].strip()),
+                   (True, " This file cannot be remembered: the core" in trace.screens[1]), (record(), self.saved(card)[1][0]))
+        user = down().press("RETURN").screen().press("UP", "RETURN").screen().press("DOWN", "RETURN").screen().wait(5000)
+        trace = self.run(user, card)
+        self.check("two folders up", ("<deeper>", trace.screens[1].selected), ("<another folder>", trace.screens[2].selected), (None, trace.screens[3]))
+        self.check("the path is known again", (record(folder + "/inside.d64"), self.saved(card)[1][0]))
+        trace = self.run(User(), card)
+        self.check("and it is right", (["MOUNT DRIVE 0 SIZE 1024 TYPE 1"], trace.of("MOUNT")))
+
 
 def test(full):
     settings = {"RMB_FILES": 3}
@@ -360,6 +379,7 @@ def test(full):
         t.unreadable()
         t.other_card()
         t.long_paths()
+        t.deep_folders()
         results = t.results
         has_switch = "constant RESET_KEEP" in shell.read("config.vhd")
     for value in ("true", "false") if has_switch else ():

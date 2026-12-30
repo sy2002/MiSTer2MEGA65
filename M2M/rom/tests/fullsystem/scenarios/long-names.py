@@ -27,15 +27,6 @@ press HELP
 screen again
 """]
 
-KNOWN_DEFECT = """
-Opening the folder needs 805 words of the stack of the file browser, and B_STACK_SIZE in m2m-rom.asm is 768. The rest
-lands in the main stack, which starts below it. After the mount the menu finds its data destroyed and stops the Shell."""
-FATAL = r"fatal error of the Shell: menu\.asm: OPTM_RUN: Corrupt memory layout"
-FAILS = {"the script saw all it waited for": r"^ERROR press 0010: the Shell has stopped.*" + FATAL,
-         "within the limit: stack of the file browser": r"^80\d of 768$",
-         "the menu shows the beginning of its name": FATAL,
-         "the menu closes and opens again": FATAL}
-
 
 def card():
     sd = Card()

@@ -16,6 +16,14 @@
     "timeout": 60
   },
   {
+    "name": "stack-room",
+    "about": "The stacks have room for file and folder names of 255 characters",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 stack_room_test.py",
+    "timeout": 240
+  },
+  {
     "name": "strrom",
     "about": "Every message is in the string ROM, and only routines that print get its handle",
     "groups": ["gate"],

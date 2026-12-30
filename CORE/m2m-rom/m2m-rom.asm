@@ -349,9 +349,6 @@ END_OF_ROM      .DW 0
 
 ; The On-Screen-Menu uses the heap for several data structures. This heap
 ; is located before the main system heap in memory.
-; You need to deduct MENU_HEAP_SIZE from the actual heap size below.
-; Example: If your HEAP_SIZE would be 29696, then you write 29696-1024=28672
-; instead, but when doing the sanity check calculations, you use 29696
 ;
 ; A menu needs this many words:
 ;    22 + characters of OPTM_ITEMS + 4 x OPTM_SIZE
@@ -371,37 +368,39 @@ MENU_HEAP_SIZE  .EQU 1024
 HEAP_SIZE       .EQU 6144                       ; 7168 - 1024 = 6144
 HEAP            .BLOCK 1
 
-; in RELEASE mode: 28k of heap which leads to a better user experience when
-; it comes to folders with a lot of files
+; in RELEASE mode: about 28k of heap which leads to a better user experience
+; when it comes to folders with a lot of files
 #else
 
-HEAP_SIZE       .EQU 28672                      ; 29696 - 1024 = 28672
+HEAP_SIZE       .EQU 28160                      ; 29184 - 1024 = 28160
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract
 ; it from FF00 because this is at the moment the highest address that we
 ; can use as RAM: 0xFEE0
-; The stack starts at 0xFEE0 (search var VAR$STACK_START in osm_rom.lis to
-; calculate the address). To see, if there is enough room for the stack
-; given the HEAP_SIZE do this calculation: Add 29696 words to HEAP which
-; is currently 0xXXXX and subtract the result from 0xFEE0. This yields
-; currently a stack size of more than 1.5k words, which is sufficient
-; for this program.
+;
+; The stack starts at 0xFEE0 and grows downwards. So this must not be above
+; 0xFEE0: HEAP + MENU_HEAP_SIZE + HEAP_SIZE + STACK_SIZE + 2 (START_SHELL pushes
+; two words). A new variable moves HEAP up. make_rom.sh prints how many words
+; are left, and it stops if the sum is too high. The suite stack-room does the
+; same for a firmware in RAM.
 
                 .ORG    0xFEE0                  ; TODO: automate calculation
 #endif
 
-; STACK_SIZE: Size of the global stack and should be a minimum of 768 words
-; after you subtract B_STACK_SIZE.
-; B_STACK_SIZE: Size of local stack of the the file- and directory browser. It
-; should also have a minimum size of 768 words. If you are not using the
-; Shell, then B_STACK_SIZE is not used.
-; STACK_SIZE does not reserve anything, only the log at the start uses it. The
-; global stack gets what is left between the heap and 0xFEE0, minus
-; B_STACK_SIZE. Mind the menu: OPTM_RUN and OPTM_SHOW each take one word of the
-; global stack per menu line. So when a menu with hundreds of lines needs a
-; larger MENU_HEAP_SIZE, lower HEAP_SIZE by the same number of words.
-STACK_SIZE      .EQU    1536
-B_STACK_SIZE    .EQU    768
+; STACK_SIZE: both stacks together. The general stack gets
+; STACK_SIZE - B_STACK_SIZE words. Its deepest chains open a file whose name has
+; 255 characters from the menu (823 words plus one per menu line) and a
+; remembered file in a folder that is 126 levels deep (933 words). So a menu
+; with more than 137 lines needs a larger stack.
+; STACK_SIZE does not reserve anything: the general stack gets what is left
+; between the heap and 0xFEE0, minus B_STACK_SIZE. So when you raise STACK_SIZE
+; or MENU_HEAP_SIZE, lower HEAP_SIZE by the same number of words.
+; B_STACK_SIZE: the stack of the file browser. It opens a folder whose name has
+; 255 characters: 807 words. If you are not using the Shell, then B_STACK_SIZE
+; is not used.
+; The suite stack-room fails when fewer than 64 words are left in one of them.
+STACK_SIZE      .EQU    2048
+B_STACK_SIZE    .EQU    1024
 
 #include "../../M2M/rom/main_vars.asm"
