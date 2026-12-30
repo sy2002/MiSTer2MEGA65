@@ -408,7 +408,7 @@ The firmware should not contain a line number, because the next menu line would 
 | `C_MENU_HDMI_ZOOM` in `mega65.vhd`: the index of a line | `OSM_HDMI_ZOOM` |
 | `OPTM_G_HDMI` in `config.vhd`: a group number | `OPTM_G_HDMI` |
 
-For this the constants have to stand on a line of their own with a plain number, `constant C_MENU_HDMI_ZOOM : natural := 31;`. The build stops with a message if it cannot read one. A line that only the firmware needs gets a `C_MENU_*` constant as well.
+For this the constants have to stand on a line of their own with a plain number, `constant C_MENU_HDMI_ZOOM : natural := 31;`. The build stops with a message if it cannot read one, or if there is none of a kind. The flags, for example `OPTM_G_HELP`, get no name in the firmware. A line that only the firmware needs gets a `C_MENU_*` constant as well.
 
 Three routines in `M2M/rom/tools.asm` work with these names. All take the index of the line in `R8`:
 

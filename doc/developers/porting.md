@@ -544,7 +544,7 @@ Then take the services in this order. Each one is small, and each has a first pr
 
 How each of them works is in the chapters [Drives and loading](drives.md) (1, 5, 6, 7), [Inputs](inputs.md) (3) and [The on-screen menu](menu.md) (4, 8). The callbacks with names in capital letters are routines in `CORE/m2m-rom/m2m-rom.asm` that the Shell calls, see [The firmware](firmware.md). Three rules hold for all of them:
 
-- **Take one service per commit and per build.** After each one, run the gate, and run `make_rom.sh` when you have changed a `.asm` file or a constant that the firmware takes over: those of `globals.vhd`, `C_MENU_*` in `mega65.vhd` and `OPTM_G_*` in `config.vhd`.
+- **Take one service per commit and per build.** After each one, run the gate, and run `make_rom.sh` when you have changed a `.asm` file or a constant that the firmware takes over: the numbers of drives and ROMs and `C_DEV_*` in `globals.vhd`, `C_MENU_*` in `mega65.vhd` and `OPTM_G_*` in `config.vhd`.
 - **A new menu line moves all lines behind it.** Correct the constants `C_MENU_*` in the same commit. With a wrong one the core still works, and obeys the wrong line.
 - **Do not take the settings for the first picture from the menu.** A constant cannot be wrong because of a shifted line, or because an old settings file is on the SD card.
 

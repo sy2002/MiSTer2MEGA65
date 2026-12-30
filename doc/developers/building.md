@@ -108,11 +108,12 @@ Look for the line `Shell ROM`, and not only at the status, because there is a se
 
 ### Files that the script writes
 
-Hardware and firmware have to agree on some numbers, for example on the number of virtual drives, whose disks are image files on the SD card. These numbers stand in one place, `CORE/vhdl/globals.vhd`, and `make_rom.sh` carries them over into three assembler files in `CORE/m2m-rom`:
+Hardware and firmware have to agree on some numbers, for example on the number of virtual drives, whose disks are image files on the SD card. These numbers stand in one place, the VHDL files in `CORE/vhdl`, and `make_rom.sh` carries them over into four assembler files in `CORE/m2m-rom`:
 
 | File | Content |
 | --- | --- |
-| `globals.asm` | `C_VDNUM` (virtual drives), `C_CRTROMS_MAN_NUM` (files that the user loads from the menu) and `C_CRTROMS_AUTO_NUM` (files that are loaded at the start), under the names that the firmware uses |
+| `osm_const.asm` | names for the lines of the menu (`C_MENU_*` in `mega65.vhd`), for the menu groups (`OPTM_G_*` in `config.vhd`) and for the devices of the core (`C_DEV_*` in `globals.vhd`) |
+| `globals.asm` | from `globals.vhd`: `C_VDNUM` (virtual drives), `C_CRTROMS_MAN_NUM` (files that the user loads from the menu) and `C_CRTROMS_AUTO_NUM` (files that are loaded at the start), under the names that the firmware uses |
 | `shell_fhandles.asm` | the memory for one open file per drive and per loadable file |
 | `shell_fh_ptrs.asm` | a table with the addresses of these blocks |
 
@@ -126,9 +127,22 @@ CRTROM_AUT_MAX              .EQU 1
 
 A 0 becomes a 1 here, because the firmware reserves memory for at least one of each kind.
 
-Never edit these files. The next run overwrites them, and git ignores them, so your change would not even reach the next clone. Change `globals.vhd` and run the script.
+These are three lines of its `osm_const.asm`, one of each kind. The constants in the VHDL are `C_MENU_HDMI_ZOOM`, `OPTM_G_Drive_X` and `C_DEV_DEMO_VD`:
 
-The script reads `globals.vhd` line by line and does not understand VHDL. So write each of the three constants on one line, with a plain number: `constant C_VDNUM : natural := 3;`. It takes only the first word behind `:=`, so it reads `2 + 1` as 2 without a warning, and the firmware has room for two drives while the hardware has three. With the name of another constant as the value of `C_VDNUM`, the build ends with a list of errors about `HNDL_VD_FILES`, which do not name the reason.
+```
+OSM_HDMI_ZOOM                   .EQU 31
+OPTM_G_Drive_X                  .EQU 3
+DEV_DEMO_VD                     .EQU 0x0101
+```
+
+The firmware uses the names, so it follows by itself when a new menu line moves the ones behind it. The flags of the menu, for example `OPTM_G_HELP`, are not in the file: the script leaves out `OPTM_G_TEXT`, `OPTM_G_CLOSE` and all values above `16#FF#`.
+
+Never edit these files, because the next run overwrites them. Change the constant in the VHDL and run the script.
+
+The script reads the VHDL files line by line and does not understand VHDL. So write each of these constants on a line of its own, with a plain number: `constant C_VDNUM : natural := 3;`. What happens otherwise depends on the constant:
+
+- **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 312 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
+- **The three constants in `globals.asm`:** the script takes the first word behind `:=` without a check. It reads `2 + 1` as 2, and the firmware has room for two drives while the hardware has three. With the name of another constant as the value of `C_VDNUM`, the build ends with a list of errors about `HNDL_VD_FILES`, which do not name the reason.
 
 The assembler leaves three more files, which help when you look for a mistake: `m2m-rom.lis` is the listing with the address of every line and a list of all labels at the end, `m2m-rom.def` has only the labels with their addresses, and `m2m-rom.out` is the program with its addresses, in the format of the emulator and of the Monitor. `m2m-rom.rom` is a text file as well, with one word of 16 binary digits per line.
 
@@ -137,7 +151,7 @@ The assembler leaves three more files, which help when you look for a mistake: `
 The four projects tell Vivado to run `CORE/m2m-rom/synth_pre.tcl` before every synthesis, and this file calls `make_rom.sh`. Three things follow from it:
 
 - The bitstream always contains the firmware of the sources as they are at that moment, also the ones that you have not committed. A change of an `.asm` file needs a new bitstream, because the firmware is a part of it.
-- A firmware that does not build stops the synthesis. It is quicker to find that out before, so run `make_rom.sh` after every change of an `.asm` file or of one of the three constants, and before you ask somebody for a build.
+- A firmware that does not build stops the synthesis. It is quicker to find that out before, so run `make_rom.sh` after every change of an `.asm` file or of one of the constants above, and before you ask somebody for a build.
 - The computer with Vivado needs an assembler for its own operating system. With an assembler of the Mac in a shared folder, the build ends with `cannot execute binary file` and `ERROR: assembling m2m-rom.asm failed.`
 
 [The chapter on the firmware](firmware.md) explains the Shell itself, and how to try a new firmware on the MEGA65 without a new bitstream.
@@ -479,7 +493,7 @@ If your core needs more than `release.toml` can say, write the file `CORE/releas
 
 - Judge a build by its `RESULT` line and never by the bitstream file, because the file is also there after a build that has missed timing.
 - Change nothing in the clone while `build_all.sh` runs, because each board reads the sources when its own build starts.
-- Change the numbers for the firmware in `CORE/vhdl/globals.vhd` and never in the generated `.asm` files, because the next build writes those again. Write them as plain numbers on one line, because `make_rom.sh` does not understand VHDL.
+- Change the numbers for the firmware in the VHDL files of `CORE/vhdl` and never in the generated `.asm` files, because the next build writes those again. Write them as plain numbers on a line of their own, because `make_rom.sh` does not understand VHDL.
 - Build the QNICE programs again when another operating system has used the clone, because a compiled program runs on one system only.
 - Add, rename and remove a source file in all four projects in the same commit, because the forgotten board fails only when somebody builds it, maybe months later.
 - When you rename something that a timing constraint names, change the constraint and `CORE/signoff_gates.tcl` in the same commit. The constraint has no effect otherwise, and the gate stops the build.
@@ -496,7 +510,7 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | `CORE/build_all.sh` | `build-all` | 9 seconds | runs the script with a program that only acts like Vivado, and compares every form of the summary |
 | `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, a clock, a constraint file | `build-tcl` | 3 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, and compares the gates with the constraint files and with `CORE/vhdl/clk.vhd` |
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |
-| `CORE/m2m-rom/make_rom.sh` | `make-rom` | 7 seconds, needs the QNICE tools | builds the firmware, and then broken ones that the script has to refuse |
+| `CORE/m2m-rom/make_rom.sh` | `make-rom` | 10 to 15 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, and then builds broken ones that the script has to refuse |
 
 None of them starts Vivado. An option or a command that Vivado does not know, and a name in the gates that is different in the finished design, show only in a real build. So after a change of one of the Tcl scripts, ask for a build of one board before you rely on it.
 
