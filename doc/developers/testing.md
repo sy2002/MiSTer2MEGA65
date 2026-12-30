@@ -203,6 +203,8 @@ table  M        D  O0      O1  pixel clock
 
 The three have one thing in common: the script knows the rule from somewhere else than the file that it checks. It compares four lists with each other, it knows how the carry works, it calculates a table. A script that only searches for a line of text proves that the line is there, and no more.
 
+The suite `menu-rules` belongs to this kind as well. It compares the lines of your menu with everything that depends on their number, their order and their width: the constants `C_MENU_*`, the settings file, the drives, the window and the memory ([The menu checker](menu.md#the-menu-checker)).
+
 ### The static chain: does the VHDL of the core fit together?
 
 A simulator reads VHDL in two steps before it executes anything. It *analyzes* each file: is the syntax right, does every name exist, do the types fit? Then it *elaborates* the design: it puts all instances together from the top down, and now the width of every vector is a number that can be checked. Both steps together take a few seconds for all files of a core, while Vivado needs minutes to report the first wrong name.
@@ -338,22 +340,28 @@ with Shell() as shell:
 
 `trace` has the screens as text, the menu bits, the events of the drives and the text of the serial console, and `card` has the files as the firmware has left them. `Shell()` takes the core in `CORE/`. A test that needs a certain menu, drives or callbacks describes a small core of its own, `Shell(Core(menu=...))`, and so it still works when `CORE/` is a real core. A session takes less than a second, and building the firmware for it some seconds.
 
-These suites work like this, and all of them are in the gate:
+These suites work like this. They are in the gate, unless the table names the group `long`:
 
 | Suite | What it does |
 | --- | --- |
 | `shell-session` | starts the core in `CORE/`, opens and closes its menu, and prints how many words of both stacks stay free. If the example "Remember Drive X" is still there, its disk has to come back. Then a user walks through a small core: submenu, help page, file browser, mount, save |
 | `select-cancel` | the core refuses selections, and nothing changes |
+| `select-post` | what `OSM_SEL_PRE` and `OSM_SEL_POST` get for each kind of menu line, with both keys and by a keyboard shortcut |
+| `menu-action` | a [line that starts an action](menu.md#lines-that-start-an-action): its bit is long enough for a slow clock, and neither the settings file nor the default settings can start the action |
+| `menu-shared` | switches that share a menu group keep their own mark, bit and byte in the settings file |
+| `menu-close` | the drives get their blocks while the menu closes, and the core does not see the key. The menu closes in three ways, one of them is F9 |
+| `reset-core` | `M2M$RESET_CORE` resets the machine for long enough, and not while a drive has unsaved data |
 | `warnings` | the warning windows: the picture, the keys, the box, the wait for the drives. It also measures the texts and the screen of your core |
 | `remember` | disks and a ROM come back at the next start. `remember-full` in the group `long` has files that are gone, refused or unreadable, long paths, and another SD card. It takes about two minutes |
 | `load-wait` | the load of a cartridge or ROM waits until the drives have saved |
 | `help-titles` | the pages of the welcome screen and of a help topic, and the color of their titles |
 | `settings-file` | the settings are saved and found again, also the ones without a menu line, and files of a wrong size stay as they are |
 | `stack-room` | the deepest chains of calls, measured and calculated, and the layout of the RAM |
+| `menu-key`, `core-info` | two suites of the group `long`, each less than a minute: a function key that opens and closes the menu does not run its shortcut, and the report about the picture on the serial console warns only when two measurements differ |
 
 Each session also fails when the firmware uses more register banks than the hardware has, when the general stack runs into the heap, or when the firmware writes into a device that can only be read.
 
-The models are the limit of these tests. Their author wrote the registers and the drives a second time, in C, so a wrong idea about them is in the model, too. Their drives never read a block and always write the first one of an image, there is no short press of the reset button, and time is counted in instructions.
+The models are the limit of these tests. Their author wrote the registers and the drives a second time, in C, so a wrong idea about them is in the model, too. Their drives read and write only the first block of an image, there is no short press of the reset button, and time is counted in instructions.
 
 ### The whole Shell in a simulation
 
@@ -406,7 +414,7 @@ What the scenarios do not show:
 - **Clock crossings.** Everything runs on one clock.
 - **What no script does.** No scenario of the template opens a help page, loads a ROM or a cartridge, or has submenus inside of submenus, dependent lines or texts that change while the menu is open. (Help pages and loads are in `shell-session`, `help-titles` and `load-wait`, with the models of the emulator.) If your core uses one of them, write a scenario for it.
 
-**The first scenario to write is one for your own menu.** The bit of a menu item is the number of its line, and `mega65.vhd` has these numbers in the constants `C_MENU_*`. A line that somebody adds to the menu without changing the constants makes the core react to the wrong items, and it builds without a message. A scenario takes the text from `config.vhd` and the number from `mega65.vhd` and finds this before the first build. This one is for a core with a line "NTSC" in its menu:
+**The first scenario to write is one for your own menu.** The bit of a menu item is the number of its line, and `mega65.vhd` has these numbers in the constants `C_MENU_*`. A line that somebody adds to the menu without changing the constants makes the core react to the wrong items, and it builds without a message. The menu checker finds a wrong number by reading. A scenario takes the text from `config.vhd` and the number from `mega65.vhd` as well, and it shows that the Shell really sets this bit when the user selects the line. This one is for a core with a line "NTSC" in its menu:
 
 ```python
 """The user can switch to NTSC, and the core gets the bit."""
@@ -532,31 +540,33 @@ Find your change on the left. The third column is as important as the second: it
 | You changed | Run | What a pass does not tell you |
 | --- | --- | --- |
 | any `.asm` file in `M2M/rom/` or `CORE/m2m-rom/` | `make-rom` (the firmware assembles and fits into its ROM and its RAM), `bank-depth` (its calls do not nest too deep), `firmware-carry`, `shell-session` (the firmware starts, and your menu opens) and `sim-boot` (the same start on the simulated hardware) | whether it does the right thing; that needs a test of the routine, [a session in the emulator](#the-complete-firmware-in-the-emulator) or [a scenario](#the-whole-shell-in-a-simulation) |
-| `menu.asm`, `menu_struct.asm`, `optm_deps.asm` or `options.asm` in `M2M/rom/` | also `menu-size menu-struct menu-nav menu-keys menu-start menu-update menu-bits help-menu drive-lines optm-deps optm-live rosm-save shortcuts select-cancel settings-file`. [The on-screen menu](menu.md#how-to-test-a-change) says which of them belong to which file. These use small menus of their own; `sim-menu` in the group `long` opens the real one | how the menu looks on a display, and what the core does with its bits |
+| `menu.asm`, `menu_struct.asm`, `optm_deps.asm` or `options.asm` in `M2M/rom/` | also `menu-size menu-struct menu-nav menu-keys menu-start menu-update menu-bits help-menu drive-lines optm-deps optm-live rosm-save shortcuts select-cancel select-post menu-action menu-shared menu-close settings-file`, and `menu-key` from the group `long`. [The on-screen menu](menu.md#how-to-test-a-change) says which of them belong to which file. These use small menus of their own; `sim-menu` in the group `long` opens the real one | how the menu looks on a display, and what the core does with its bits |
 | `shortcuts.asm` in `M2M/rom/`, or `CORE/m2m-rom/shortcut_keys.asm` | also `shortcuts main-loop` for the first file and `shortcut-actions` for the second. `shortcut-actions` names what the keys of the demo core do, so change it together with your keys. `sim-shortcuts` presses them in the whole Shell | whether your machine does something with the same keys |
 | `llist.asm`, `dirbrowse.asm` or `selectfile.asm` in `M2M/rom/` | also `llist`, `dirbrowse`, `browser-scroll` and `next-disk`, and `sim-browser sim-long-names` for the keys and the windows | the keys F1 and F3 of the file browser; the order in a folder that mixes names that are numbers with other names, because there is no fixed rule for it |
 | `keyboard.asm` in `M2M/rom/` | also `key-repeat`. When you change the speed, change the numbers `SPEC_...` in `keyrepeat_test.py`, too | how the speed feels |
 | `warnings.asm` in `M2M/rom/`, or `CORE/m2m-rom/warning_windows.asm` | also `warnings load-wait strrom`, and `sim-settings` for the window of the demo core | whether your warning says the right thing, and whether it comes for the right line: write a session for it |
 | `remember.asm` in `M2M/rom/`, a place that calls it, or `CORE/m2m-rom/remembered_files.asm` | also `remember settings-file next-disk mounting strrom`, and from the group `long` `remember-full sim-remembered` | the real SD card, and whether your machine notices a disk that appears after its start |
 | `whs.asm` in `M2M/rom/` | also `help-titles shortcuts` | whether the text of your pages fits onto the screen |
-| `shell.asm`, `vdrives.asm`, `crts-and-roms.asm`, `gencfg.asm`, `tools.asm` or `strings.asm` in `M2M/rom/` | also `system-start main-loop handle-io mounting load-image load-wait next-disk crt-unload drive-block fatal polyphase hdmi-filters`. [The firmware](firmware.md#how-to-test-a-change) and [Drives and loading](drives.md#how-to-test-a-change) say which of them belong to which routine; `polyphase` and `hdmi-filters` test the loader of the HDMI filters. For the real registers, `sim-drive sim-unmount sim-settings sim-together sim-no-card sim-other-card` from the group `long` | the HyperRAM behind the devices, and how fast the Shell answers a drive |
+| `shell.asm`, `vdrives.asm`, `crts-and-roms.asm`, `gencfg.asm`, `tools.asm` or `strings.asm` in `M2M/rom/` | also `system-start main-loop handle-io mounting load-image load-wait next-disk crt-unload drive-block fatal polyphase hdmi-filters`, and for `tools.asm` `chk-ext reset-core menu-close menu-action`. [The firmware](firmware.md#how-to-test-a-change) and [Drives and loading](drives.md#how-to-test-a-change) say which of them belong to which routine; `polyphase` and `hdmi-filters` test the loader of the HDMI filters. For the real registers, `sim-drive sim-unmount sim-settings sim-together sim-no-card sim-other-card` from the group `long` | the HyperRAM behind the devices, and how fast the Shell answers a drive |
+| `coreinfo.asm` in `M2M/rom/` | also `core-info` from the group `long` | whether the numbers are those of your picture: they come from the hardware |
 | a message in an `.asm` file, or the way of a message to the routine that prints it | also `strrom` | whether the text says the right thing, and whether it fits onto the screen |
 | `strrom.asm` in `M2M/rom/`, or `M2M/tools/asm_strrom.sh` | also `strrom strrom-tool strrom-sim` | whether Vivado finds the file `m2m-strings.rom` and makes a block RAM of it |
-| `MENU_HEAP_SIZE`, `HEAP_SIZE`, `STACK_SIZE` or `B_STACK_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, a new variable, or a callback that needs much of the stack | also `menu-heap stack-room` | whether a large folder still fits into the heap of the file browser, and how much of the stack your own callbacks need, unless you add them to `stack_room_test.py` |
+| `MENU_HEAP_SIZE`, `HEAP_SIZE`, `STACK_SIZE` or `B_STACK_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, a new variable, or a callback that needs much of the stack | also `menu-rules stack-room` | whether a large folder still fits into the heap of the file browser, and how much of the stack your own callbacks need, unless you add them to `stack_room_test.py` |
 | `filters.asm` in `M2M/rom/`, a table or `convert.py` in `M2M/video_filters/`, `M2M/tools/make_filter_rom.sh` | `hdmi-filters video-filters polyphase make-rom` | how the picture looks with a filter: the tests end at the port of the scaler |
 | the submodule `M2M/QNICE` | build the QNICE tools again, then `make-rom bank-depth menu-size menu-bits llist dirbrowse shell-session vivado-projects project-vhdl sim-boot` | whether all of the QNICE hardware works: `menu-bits` and `sim-boot` run programs on its CPU, and the SD card controller is only compiled |
 | `qnice.vhd` or `qnice_globals.vhd` in `M2M/vhdl/QNICE/` | `menu-bits`, `hdmi-filters`, `strrom-sim`, `sim-boot`, `bank-depth`, `board-tops`, `project-vhdl` | the registers that the Shell does not need for its start, the SD card controller, and the timing: Vivado |
-| `CORE/vhdl/config.vhd` (the menu) | `core-vhdl config-menu menu-heap make-rom shell-session sim-boot`. `shell-session` and `sim-boot` start the Shell with your menu, and it stops if a view has more lines than `OPTM_DY` or if the window is larger than the screen. `shell-session` also opens the menu | whether the texts are right and fit into the width of the window, and whether the line numbers `C_MENU_...` in `mega65.vhd` still point to the right lines: a scenario for your own menu shows both |
+| `CORE/vhdl/config.vhd` (the menu) | `menu-rules core-vhdl config-menu make-rom shell-session sim-boot`. `menu-rules` is [the menu checker](menu.md#the-menu-checker): it compares the texts, the groups and the constants `C_MENU_*`, and it finds most mistakes in less than a second. `shell-session` and `sim-boot` start the Shell with your menu, and `shell-session` also opens it | whether the texts say the right thing, what the core does with a bit, and whether a constant `C_MENU_*` is right that has no comment with the text of its line: a scenario for your own menu shows it |
 | `main.vhd`, `keyboard.vhd` or another VHDL file of the core | `core-vhdl` | the behavior; that needs a bench of its own |
 | a Verilog file | `project-verilog`, and `project-vhdl` if its ports changed; `vivado-projects`, if the file is new or has a new name | the behavior. Only the scandoubler (next row) and `audio_out.v` with `iir_filter.v` (suite `audio_out`) have a bench |
 | `scandoubler.v`, `hq2x.sv` or `video_mixer.sv` in `M2M/vhdl/controllers/MiSTer/` | `scandoubler analog-pins`; `scandoubler-full` for the full height of a PAL picture | the smoothing filter of Hq2x, which is switched off, and what a monitor makes of the signal |
-| `CORE/vhdl/globals.vhd` | `core-vhdl`, `make-rom`, `qnice-devices`, `build-tcl`, `menu-heap` for the number of drives and ROMs, and `framebuffer_budget` for the size of the picture and the map of the HyperRAM | whether the values are right, for example the size of the screen, the audio filter or the ids of the devices; only `CORE_CLK_SPEED` is compared with another file |
+| `CORE/vhdl/globals.vhd` | `core-vhdl`, `make-rom`, `qnice-devices`, `build-tcl`, `menu-rules` for the number of drives and ROMs and the size of the screen, and `framebuffer_budget` for the size of the picture and the map of the HyperRAM | whether the values are right for your machine, for example the size of the screen, the audio filter or the ids of the devices; only `CORE_CLK_SPEED` is compared with another file |
 | a clock: `clk.vhd`, `CORE_CLK_SPEED` | `core-vhdl`, `build-tcl` | whether the clock generator can make this frequency: Vivado. Further clocks of your own need an entry in `CORE/signoff_gates.tcl` |
-| `mega65.vhd`, or a port between it, `framework.vhd` and the tops | `board-tops`, `core-vhdl`, and `make-rom` for a constant `C_MENU_*` | whether the signal arrives at the right place: two swapped ports of the same type pass, except for the pins of the floppy drive, which `board-tops` compares by name |
-| `framework.vhd` or a board top | `board-tops project-vhdl input-path rtc-crossing reset-tops sdram` | the same: `input-path` follows the joystick lines, the paddle values and the reset button through `framework.vhd`, and `rtc-crossing` does the same with the date and time. `sdram` follows the requests of the scaler, the core and QNICE to the two memories, also through the tops. No suite follows another signal through the tops, and `reset-tops` looks at nothing but the two resets of the core. Also what the other blocks inside of `framework.vhd` do |
+| `mega65.vhd`, or a port between it, `framework.vhd` and the tops | `board-tops`, `core-vhdl`, and `menu-rules make-rom` for a constant `C_MENU_*` | whether the signal arrives at the right place: two swapped ports of the same type pass, except for the pins of the floppy drive, which `board-tops` compares by name |
+| `framework.vhd` or a board top | `board-tops project-vhdl input-path rtc-crossing reset-tops sdram` | the same: `input-path` follows the joystick lines, the paddle values and the reset button through `framework.vhd`, and `rtc-crossing` does the same with the date and time. `sdram` follows the requests of the scaler, the core and QNICE to the two memories, also through the tops. No suite follows another signal through the tops, and `reset-tops` looks at nothing but the resets. Also what the other blocks inside of `framework.vhd` do |
 | `m2m_keyb.vhd`, or a file of the keyboard in `M2M/vhdl/controllers/M65/` | `keyboard shortcut-keys` | the wires between the keyboard and the core, and what your `keyboard.vhd` makes of the keys |
 | `debouncer.vhd`, `amiga_mouse.vhd` or `mouse_input.vhdl` | `joyports amiga-mouse paddles input-path`. [Inputs](inputs.md#how-to-test-a-change) says which of them belong to which file, and what the long versions are for | how fast a real line rises, and whether a real mouse or paddle behaves like the model |
 | `reset_manager.vhd` | `reset-manager input-path` | what the core does with its two resets |
+| `clk_m2m.vhd` | `reset-tops` for its three resets, `audio_out` from the group `long` for the clock of the sound | the frequencies of the other clocks: the timing report of Vivado lists them |
 | `cdc_stable.vhd` | `cdc-stable input-path rtc-crossing` | the constraint that each crossing needs: Vivado |
 | `rtc_controller.vhd` or `rtc_master.vhd` in `M2M/vhdl/i2c/` | `rtc_controller` | the I2C bus and the real clock chips, because the bench plays both; whether day 0 of the week is a Monday in a real machine |
 | `audio_volume.vhd` | `audio-volume`, `core-vhdl` | whether `mega65.vhd` connects the right menu lines, and how it sounds |
@@ -577,8 +587,8 @@ Find your change on the left. The third column is as important as the second: it
 | a constraint file (`.xdc`) | `board-tops` (pins), `build-tcl` (clocks, instances, registers) | whether Vivado keeps the registers, and timing. The test does not look into Verilog modules |
 | the name of an instance or a register | `build-tcl` | names inside of Verilog modules, and a constraint with a wildcard that still finds something else, but not your object |
 | a file that uses a new part of `unisim` or `xpm` | add the part to the stubs, then `vhdl-stubs` and `vhdl-stubs-ghdl` | whether Vivado accepts its settings |
-| `CORE/build_all.sh`, `CORE/m2m-rom/make_rom.sh`, `M2M/tools/make_config.sh`, or a `.tcl` file in `CORE/` or `CORE/m2m-rom/` | `build-all`, `make-rom`, `settings-file`, `build-tcl` | whether Vivado accepts the commands, and which messages it really hides. `CORE/make_qasm.sh` has no test |
-| `make_release.py` or `CORE/release.toml` | `make-release` | whether the script understands the files of a real build, and what your `CORE/release_hooks.py` does |
+| `CORE/build_all.sh`, `CORE/m2m-rom/make_rom.sh`, `M2M/tools/make_config.sh`, or a `.tcl` file in `CORE/` or `CORE/m2m-rom/` | `build-all`, `make-rom`, `make-config settings-file`, `build-tcl` | whether Vivado accepts the commands, and which messages it really hides. `CORE/make_qasm.sh` has no test |
+| `make_release.py`, `CORE/release.toml`, or `CORE_VERSION` or `CFG_FILE` in `config.vhd` | `make-release release-names` | whether the script understands the files of a real build, and what your `CORE/release_hooks.py` does |
 | `run_tests.py`, a checker or a bench | its own test (table above), and a mutant | whether the rule in the checker is the right one |
 
 The table names kinds of changes, and your core has files of its own. This command prints the test files that mention a file, here `vdrives.vhd`:
@@ -707,11 +717,12 @@ This section is about the test tools themselves. For a change of anything else, 
 | --- | --- | --- |
 | `run_tests.py` | `python3 run_tests.py run-tests` | 6 s |
 | `check_firmware.py`, `check_xpr.py` or `mmcm_tables.py` in `M2M/tools/` | `python3 run_tests.py check-firmware firmware-carry check-xpr-test vivado-projects mmcm-tables` | 10 s |
+| `check_menu.py` in `M2M/tools/` | `python3 run_tests.py check-menu menu-rules` | 2 s |
 | `M2M/vhdl/tests/board_tops/check.py` | `python3 run_tests.py board-tops board-tops-test` | 30 s |
 | `check_sources.py` or `check_vhdl.py` in `M2M/tools/` | `python3 run_tests.py check-sources check-sources-verilog check-sources-ghdl project-vhdl project-vhdl-ghdl project-verilog check-vhdl check-vhdl-ghdl core-vhdl core-vhdl-ghdl` | 1 min |
 | `CORE/tests/build_scripts/design_names.py` | `python3 run_tests.py build-tcl` | 10 s |
 | `vhdl_reader.py` or `cut_entity.py` in `M2M/tools/` | all suites above, `build-tcl` and `qnice-devices` | 2 min |
-| `shell_emu.py`, `shell_emu.c` or `shell_devices.vhd` in `M2M/rom/tests/` | `python3 run_tests.py shell-session select-cancel warnings remember load-wait help-titles settings-file stack-room` | 5 min |
+| `shell_emu.py`, `shell_emu.c` or `shell_devices.vhd` in `M2M/rom/tests/` | `python3 run_tests.py shell-session select-cancel select-post menu-action menu-shared menu-close reset-core warnings remember load-wait help-titles settings-file stack-room`, then `menu-key core-info` | 8 min |
 | `sim.py`, `results.py`, `cards.py` or `tb/` in `M2M/rom/tests/fullsystem/` | `python3 run_tests.py sim-boot`, then the scenarios that use what you changed | 1 min, and about 45 min for all 16 |
 | a stub in `M2M/vhdl/tests/stubs/` | the complete gate, because other suites compile the stubs as well | a quarter of an hour or more |
 
