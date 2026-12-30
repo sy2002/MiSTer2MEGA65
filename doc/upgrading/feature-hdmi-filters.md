@@ -78,10 +78,11 @@ grep -rnE 'SET_FILTER +SYSCALL|LOAD_HDMI_FILTER +INCRB' M2M/rom CORE/m2m-rom
                    RSUB    M2M$SET_FLT_MENU, 1
    ```
 
-   And in `OSM_SEL_POST`, for the moment when the user selects a filter:
+   And in `OSM_SEL_POST`, for the moment when the user selects a filter. If your callback has other lines already, keep them. The call of `RMB_POST` is such a line: it belongs to `feature-remember-files.md`, and without this feature you leave it out.
 
    ```
    OSM_SEL_POST    INCRB
+                   RSUB    RMB_POST, 1
                    CMP     OPTM_G_FILTER, R8
                    RBRA    _OSM_SP_RET, !Z
                    MOVE    HDMI_FILTERS, R8
