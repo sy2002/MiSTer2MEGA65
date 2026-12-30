@@ -8,17 +8,22 @@ at the RESULT line, the exit status and the commands that were called.
 The design of these builds has exactly the clocks, cells, pins and ports that the
 constraint files name, main_clk has the period that the MMCM in clk.vhd makes,
 the two buffers of the scaler are in LUTRAM if ascal.vhd says so, and a word that
-crosses in cdc_stable.vhd has the bits that common.xdc finds. So the sign-off
-gates pass only if signoff_gates.tcl, the constraint files, clk.vhd, ascal.vhd,
+crosses in cdc_stable.vhd has the bits that common.xdc finds. A vector in a
+constraint has as many cells as its declaration says. So the sign-off gates pass
+only if signoff_gates.tcl, the constraint files, clk.vhd, ascal.vhd,
 framework.vhd, cdc_stable.vhd and CORE_CLK_SPEED in globals.vhd agree.
 
 design_names.py reads the names of all instances, registers and ports from the
 VHDL files of the Vivado projects. Every name in a constraint file and in the
 gates has to be one of them.
 
+The lists SIZES, REVIEWED_SEARCHES and REVIEWED_ASSERTIONS are empty in the
+template. They are for what the test cannot find out in your core.
+
 Run it without arguments. The last line is "RESULT: PASS" or "RESULT: FAIL ..".
 """
 
+import functools
 import re
 import shutil
 import subprocess
@@ -44,21 +49,60 @@ def check(case, what, ok, detail=""):
         print(f"  FAIL {what}" + (f"\n{detail}" if detail else ""))
 
 
-def objects(text, commands="cells|pins"):
-    """(command, name, options) for each name in the [get_cells ..] and [get_pins ..]
-    of a constraint file. Searches that need Vivado are left out."""
-    result = []
-    for start in re.finditer(rf"\[get_({commands})\s", text):
+# The options of get_cells, get_pins and so on. Vivado accepts the beginning of an
+# option as well, for example -hier. These have a value behind them:
+WITH_VALUE = ("-filter", "-of_objects", "-hsc", "-match_style")
+OPTIONS = WITH_VALUE + ("-hierarchical", "-regexp", "-nocase", "-leaf", "-quiet", "-verbose",
+                        "-include_replicated", "-include_replicated_objects", "-include_generated_clocks")
+
+# Searches in a constraint file that the test cannot check, for example with -filter and
+# without a NAME in it: the text between the brackets, with one blank between two words.
+# Look in Vivado whether the search finds what it should before you add it here.
+REVIEWED_SEARCHES = ()
+
+
+def read_search(text):
+    """[(name, options)] of what follows get_cells or get_pins, or None if the test cannot
+    check this search. A name in a -filter has the option "-filter": Vivado compares it
+    with the complete path."""
+    word = r"\{(?:[^{}]|\{[^{}]*\})*\}|\"[^\"]*\"|(?:\[(?:[^][]|\[(?:[^][]|\[[^][]*\])*\])*\]|[^][\s])+"
+    words = re.findall(word, text)
+    names, options, values = [], set(), {}
+    while words:
+        word = words.pop(0)
+        if word.startswith("-"):
+            option = next((o for o in OPTIONS if o.startswith(word)), word)
+            options.add(option)
+            if option in WITH_VALUE and words:
+                values[option] = words.pop(0).strip('{}"')
+        else:
+            names += re.sub(r'[{}"]', " ", re.sub(r"^\[list\s(.*)\]$", r"\1", word, flags=re.S)).split()
+    search = options & {"-hierarchical", "-regexp"}
+    found = [(name, search) for name in names]
+    found += [(name, search - {"-hierarchical"} | {"-filter"}) for name in
+              re.findall(r"\bNAME\s*=[=~]\s*\"?([^\s\"&|()]+)", values.get("-filter", ""), re.I)]
+    # The objects behind -of_objects are a search of their own.
+    if options <= set(OPTIONS) - {"-nocase", "-hsc", "-match_style"} \
+            and (found or "[get_" in values.get("-of_objects", "")):
+        return found
+    return None
+
+
+def find_searches(text, commands="cells|pins"):
+    """(command, search) for each [get_cells ..] and [get_pins ..] of a constraint file"""
+    for start in re.finditer(rf"\[\s*get_({commands})\s", text):
         depth, end = 1, start.end()
         while depth:                            # up to the bracket that closes it
             depth += {"[": 1, "]": -1}.get(text[end], 0)
             end += 1
-        words = re.sub(r"^\[list\s(.*)\]$", r"\1", text[start.end():end - 1].strip())
-        words = re.sub(r'[{}"]', " ", words).split()
-        options = {w for w in words if w.startswith("-")} - {"-quiet", "-include_replicated"}
-        if options <= {"-hierarchical", "-regexp"}:
-            result += [(start.group(1), w, options) for w in words if not w.startswith("-")]
-    return result
+        yield start.group(1), " ".join(text[start.end():end - 1].split())
+
+
+def objects(text, commands="cells|pins"):
+    """(command, name, options) for each name in the searches of a constraint file. The
+    options are those that change what the name means: -hierarchical, -regexp, -filter."""
+    return [(command, name, options) for command, search in find_searches(text, commands)
+            for name, options in read_search(search) or []]
 
 
 def object_names(text, commands="cells|pins"):
@@ -70,9 +114,13 @@ def object_names(text, commands="cells|pins"):
 GATED_CELLS = ("i_framework/i_hyperram", "i_framework/sdram_gen")
 
 
+# Lines that a case adds to CORE.xdc
+extra_constraints = []
+
+
 def constraint_text(board):
     """The constraint files of a board without their comments."""
-    lines = []
+    lines = list(extra_constraints)
     for path in (ROOT / "M2M" / "common.xdc", ROOT / "M2M" / f"MEGA65-{board}.xdc",
                  CORE / "CORE.xdc"):
         lines += [line for line in path.read_text().splitlines()
@@ -149,13 +197,30 @@ def crossings(board):
     return result
 
 
+# How many cells a name with [*] in a constraint stands for: {name: number}. Only for a
+# vector that the test cannot count, for example one in a Verilog module. Without a
+# number here it has one cell.
+SIZES = {}
+
+
+@functools.lru_cache(maxsize=None)
+def design_of(board):
+    return design_names.Names(board)
+
+
+def size_of(board, name):
+    """How many cells or pins a name in a constraint stands for, None if nobody knows it."""
+    if "[*]" not in name:
+        return 1
+    return SIZES.get(name) or design_of(board).number_of(name)
+
+
 def design(board):
-    """The design as Tcl for the stub: one object per name, and eight for [*], as
-    many as the HyperRAM has data lines."""
+    """The design as Tcl for the stub: one object per name, and all bits for [*]."""
     clocks, names = constraints(board)
     tcl = [f"set clocks({c}) 10.000" for c in clocks]
     tcl += [f"set clocks(main_clk) {main_clk_period():.3f}"]
-    tcl += [f"set {{found({n})}} {8 if '[*]' in n else 1}" for n in names]
+    tcl += [f"set {{found({n})}} {size_of(board, n) or 1}" for n in names]
     tcl += [f"set {{found({n})}} 1" for n in object_names(constraint_text(board), "ports")]
     tcl += ["set objects {%s}" % "\n".join(scaler_objects())]
     for cell, (pins, number) in crossings(board).items():
@@ -210,8 +275,10 @@ def case_gates_match_constraints(name, box):
     """signoff_gates.tcl and the constraint files name the same objects."""
     for board in BOARDS:
         box.run("build_bitstream.tcl", board)
-        check(name, f"{board}: all gates pass", box.status == 0 and not box.gates,
-              box.out)
+        failed = "\n".join(box.gates)
+        unknown = [n for n in constraints(board)[1] if n in failed and size_of(board, n) is None]
+        check(name, f"{board}: all gates pass" + (" (the test cannot count these cells, see SIZES: "
+              + ", ".join(unknown) + ")") * bool(unknown), box.status == 0 and not box.gates, box.out)
         looked = {c.split(None, 1)[1] for c in box.calls
                   if c.startswith(("look ", "clock "))}
         clocks, names = constraints(board)
@@ -304,17 +371,25 @@ Slack ({'MET' if slack >= 0 else 'VIOLATED'}) :             {slack:.3f}ns  (requ
 GATED = "RESULT R6 SIGNOFF-FAILED WNS=0.312 WHS=0.036"
 
 
+def dead_searches(board, text):
+    """What is wrong with the names in the constraints of a board."""
+    result = [f"the design has no {command} {path}, which a constraint names"
+              for command, path, options in objects(text) if not design_of(board).is_known(path, options)]
+    result += [f"the test cannot check [get_{command} {search}], see REVIEWED_SEARCHES"
+               for command, search in find_searches(text, "cells|pins|clocks|ports")
+               if read_search(search) is None and search not in REVIEWED_SEARCHES]
+    return result
+
+
 def case_names_match_sources(name, box):
     """Every instance, register and pin that a constraint or a gate names is in the
     design, at this place in the hierarchy."""
     for board in BOARDS:
-        design_of_board = design_names.Names(board)
+        design_of_board = design_of(board)
         text = constraint_text(board)
-        wanted = objects(text)
-        check(name, f"{board}: the constraints name something", len(wanted) > 20)
-        for command, path, options in wanted:
-            check(name, f"{board}: the design has no {command} {path}, which a constraint names",
-                  design_of_board.is_known(path, "-regexp" in options, "-hierarchical" in options))
+        check(name, f"{board}: the constraints name something", len(objects(text)) > 20)
+        for problem in dead_searches(board, text):
+            check(name, f"{board}: {problem}", False)
 
         box.run("build_bitstream.tcl", board)
         paths = [c.split(None, 1)[1] for c in box.calls if c.startswith("look ")]
@@ -324,17 +399,73 @@ def case_names_match_sources(name, box):
                   design_of_board.is_known(path))
         for search in (c.split(None, 1)[1] for c in box.calls if c.startswith("search ")):
             check(name, f"{board}: the design has nothing like {search}, which signoff_gates.tcl names",
-                  design_of_board.is_known(search, regexp=True))
+                  design_of_board.is_known(search, {"-regexp"}))
 
         clocks = constraints(board)[0]
         for _, clock, _ in objects(text, "clocks"):
             check(name, f"{board}: no constraint makes the clock {clock}", clock in clocks)
 
 
+def case_searches_in_constraints(name, box):
+    """A constraint that finds nothing is a problem in every way to write it."""
+    dead, unclear = "the design has no", "the test cannot check"
+    div = "i_framework/i_video_out_clock/clki_div_reg"
+    for search, problem in (
+            (f"get_cells {div}", None), ("get_cells clki_div_reg", dead),
+            ("get_cells -hier clki_div_reg", None), ("get_pins -hier clki_div_reg/C", None),
+            ("get_pins -quiet -hierarchical {clki_div_reg/C no_such_reg/C}", dead),
+            ("get_pins -hier no_such_reg[*]/C", dead), ("get_cells -hier *i_clock/clki_div_reg", dead),
+            ("get_cells -hier -regexp {.*/clki_div_reg}", None), ("get_cells -hier -regexp clki_div_reg", dead),
+            ("get_cells -hier -filter {NAME =~ */clki_div_reg}", None),
+            ("get_cells -hier -filter {NAME =~ clki_div_reg}", dead),
+            ("get_cells -hierarchical -filter \"NAME =~ */clki_div_reg && IS_SEQUENTIAL\"", None),
+            ("get_cells -hier -filter {REF_NAME == FDRE && NAME =~ */no_such_reg}", dead),
+            (f"get_cells -filter {{NAME == {div} || NAME == no_such_reg}}", dead),
+            ("get_cells -hier -filter {REF_NAME == IDDR}", unclear), ("get_cells -hier -filter $wanted", unclear),
+            ("get_cells -hier -nocase CLKI_DIV_REG", unclear), ("get_cells -new clki_div_reg", unclear),
+            (f"get_cells -of_objects [get_pins {div}/C]", None), ("get_cells -of [get_pins no_such_reg/C]", dead),
+            ("get_cells [list clk_mux_reg {no_such_reg}]", dead),
+            # Verilog modules: scandoubler.v has a register pix_len
+            ("get_pins -hier pix_len_reg[*]/C", None), ("get_cells -hier *no_such_word*", dead)):
+        found = dead_searches("R6", f"set_false_path -from [{search}]")
+        check(name, f"[{search}]: {problem or 'fine'}",
+              found and all(f.startswith(problem) for f in found) if problem else not found, str(found))
+
+
+def case_gate_for_a_vector(name, box):
+    """A core adds a constraint for a vector and a gate that counts its cells, for example
+    for the paddles. The test takes the number of cells from the VHDL."""
+    crossing = "i_framework/i_qnice2main_paddles"
+    ends = [f"{crossing}/input_reg_gen.src_data_reg[*]", f"{crossing}/cdc_stable_gen.dst_data_d_reg[*]"]
+    extra_constraints.append("set_bus_skew -from [get_cells {%s}] -to [get_cells {%s}] 10.000" % tuple(ends))
+    try:
+        box.change("signoff_gates.tcl", r"^    return \$gate\n\}\n\n# Bus skew sign-off", f"""
+    foreach cells {{{{{ends[0]}}} {{{ends[1]}}}}} {{
+        set n [llength [get_cells -quiet $cells]]
+        if {{$n != $::paddle_bits}} {{ lappend gate "paddles: $cells resolves to $n cells" }}
+    }}
+    return $gate
+}}
+
+# Bus skew sign-off""")
+        for bits, lost in ((32, 0), (31, 2)):
+            box.run("build_bitstream.tcl", "R6", scenario=f"set paddle_bits {bits}")
+            check(name, f"a gate that expects {bits} cells: {lost} GATE lines", len(box.gates) == lost
+                  and all("resolves to 32 cells" in gate for gate in box.gates), box.out)
+        names = design_of("R6")
+        for path, number in (("i_framework/i_hyperram/hyperram_rx_inst/iddr_dq_gen[*].iddr_dq_inst", 8),
+                             ("i_framework/i_hyperram/hyperram_rx_inst/iddr_dq_gen[3].iddr_dq_inst", 1),
+                             ("i_framework/i_qnice2main_rtc/cdc_stable_gen.dst_data_d_reg[*]/D", 65),
+                             ("i_framework/no_such_reg[*]", None)):
+            check(name, f"{path} has {number} cells", names.number_of(path) == number, str(names.number_of(path)))
+    finally:
+        extra_constraints.clear()
+
+
 def case_ports_of_the_gates(name, box):
     """At least one board has each port that signoff_gates.tcl asks for. One board may
     lack it: a gate can ask for a pin to find out whether the board has a chip."""
-    designs = {board: design_names.Names(board) for board in BOARDS}
+    designs = {board: design_of(board) for board in BOARDS}
     some = next(port for port in designs["R6"].ports if not designs["R3"].has_port(port))
     box.change("signoff_gates.tcl", r"^proc signoff_gates \{\} \{$",
                f"proc signoff_gates {{}} {{\n    get_ports -quiet {some}\n    get_ports -quiet no_such_port")

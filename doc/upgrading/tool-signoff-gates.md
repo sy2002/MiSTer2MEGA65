@@ -33,7 +33,7 @@ No output means no. AExp and gbc4mega65 have a short list inside `CORE/build_bit
 
 - `CORE/signoff_gates.tcl`
 - `CORE/build_bitstream.tcl` and `CORE/build_all.sh`, which use it
-- `CORE/tests/build_scripts/` (the test, with `design_names.py`, which reads the names of all instances, registers and ports from the VHDL files)
+- `CORE/tests/build_scripts/` (the test, with `design_names.py`, which reads the names of all instances, registers and ports and the sizes of the vectors from the VHDL files)
 - `M2M/tools/cut_entity.py`, `M2M/tools/vhdl_reader.py` and `M2M/vhdl/tests/stubs/`, which `design_names.py` uses
 
 ## How to take it over
@@ -41,7 +41,7 @@ No output means no. AExp and gbc4mega65 have a short list inside `CORE/build_bit
 1. Copy `CORE/signoff_gates.tcl`, and take over the lines with `signoff` in `CORE/build_bitstream.tcl` and the line with `GATE` in `CORE/build_all.sh`.
 2. `main_clk` needs no change if your core has one clock: the gate takes its period from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. If your core switches between several clocks, for example for PAL and NTSC, Vivado times it at the fastest of them. Write the period of that one into `signoff_main_clk_period`. For C64MEGA65 this is 30.497, for AExp 35.165 and for gbc4mega65 29.644.
 3. The rest of the list fits the stock template. Compare the names with your `M2M/common.xdc` and `M2M/MEGA65-R6.xdc`. C64MEGA65, for example, has two more clocks in `common.xdc`. The two loops with `scaler` belong to `fix-ascal-lutram-cdc.md`: take that fix as well, or leave them out. The block about the date and time belongs to `fix-rtc-cdc.md`. Without that fix it finds nothing and reports nothing, but the case `gate_date_and_time` of the test below fails: take the fix as well, or leave out both.
-4. Add a gate for each constraint of your own in `CORE/CORE.xdc` whose loss would not show in the timing report: other clocks, `set_case_analysis`, `set_false_path`, `set_max_delay`, `set_bus_skew`. `CORE/signoff_gates.tcl` of C64MEGA65 has examples of each kind.
+4. Add a gate for each constraint of your own in `CORE/CORE.xdc` whose loss would not show in the timing report: other clocks, `set_case_analysis`, `set_false_path`, `set_max_delay`, `set_bus_skew`. `CORE/signoff_gates.tcl` of C64MEGA65 has examples of each kind. If a gate counts the cells of a vector, the test takes the right number from the VHDL. It cannot do this for a vector in a Verilog module, or if the range needs a constant of a package: then write the number into `SIZES` in `test_build_tcl.py`.
 
 A gate that names a wrong object fails every build. So build one board first.
 
@@ -49,7 +49,7 @@ A gate that names a wrong object fails every build. So build one board first.
 
 `CORE/tests/build_scripts/test_build_tcl.py` compares the gates with the constraint files of all four boards and with the clock in `CORE/vhdl/clk.vhd`, removes one object after the other and expects one `GATE` line for it. It also looks for every name of a constraint and of a gate in the VHDL files of the Vivado projects, at its place in the hierarchy. So a renamed instance or register shows up in seconds and not after a build. A gate may ask with `get_ports` whether a board has a pin: this name has to be a port of at least one board top. The test needs `tclsh` and no Vivado. Run it after each change of a clock and after each renaming.
 
-The test does not look into Verilog modules: a name behind one of them always counts as found.
+The test does not look into Verilog modules: a name behind one of them always counts as found, and a search with `-hierarchical` (or `-hier`) counts as found if a Verilog file has a word that fits. In a `-filter` the test looks only at the conditions about `NAME`. If a search has no name at all, for example `get_cells -hier -filter {REF_NAME == FDRE}`, or an option that the test does not know, the test fails. Look at such a search in Vivado, and then write it into `REVIEWED_SEARCHES` in `test_build_tcl.py`.
 
 ## Origin
 
