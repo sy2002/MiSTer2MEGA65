@@ -624,6 +624,37 @@ def case_build_assertions(name, box):
               and "ASSERT" not in box.out, box.out)
 
 
+def case_before_the_synthesis(name, box):
+    """synth_pre.tcl builds the firmware and hides warnings that are harmless."""
+    run = box.core / "CORE" / "CORE-R6.runs" / "synth_1"
+    firmware = box.core / "CORE" / "m2m-rom"
+    run.mkdir(parents=True)
+    firmware.mkdir()
+    shutil.copy(CORE / "m2m-rom" / "synth_pre.tcl", firmware)
+    (run / "hook.tcl").write_text("source ../../m2m-rom/synth_pre.tcl\nputs \"ends in [pwd]\"\n")
+    (run / "scenario.tcl").touch()
+
+    def start(status):
+        (firmware / "make_rom.sh").write_text(f"#!/usr/bin/env bash\necho firmware in $PWD\nexit {status}\n")
+        (firmware / "make_rom.sh").chmod(0o755)
+        p = subprocess.run(["tclsh", str(HERE / "vivado_stub.tcl"), "scenario.tcl", "hook.tcl"],
+                           cwd=str(run), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True, timeout=60)
+        return p.returncode, p.stdout
+
+    status, out = start(1)
+    check(name, "a firmware that fails stops the synthesis", status != 0
+          and f"firmware in {firmware.resolve()}" in out and "ends in" not in out, out)
+    status, out = start(0)
+    check(name, "it ends in the folder where it started", status == 0
+          and f"firmware in {firmware.resolve()}" in out and f"ends in {run.resolve()}" in out, out)
+    rules = [c for c in (run / "calls.txt").read_text().splitlines() if c.startswith("set_msg_config")]
+    check(name, "there are rules, each with an id, a string and -suppress", len(rules) > 0 and all(
+        re.fullmatch(r"set_msg_config -id [A-Z]\w+ \d+-\d+ -string \{?[\w./]{4,}\}? -suppress", r)
+        for r in rules), "\n".join(rules))
+    check(name, "each rule is there once", len(set(rules)) == len(rules), "\n".join(rules))
+
+
 def case_projects_evaluate_assertions(name, box):
     for board in BOARDS:
         root = ElementTree.parse(str(CORE / f"CORE-{board}.xpr")).getroot()

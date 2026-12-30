@@ -63,7 +63,7 @@ proc source {args} {
 
 foreach command {
     open_project close_project reset_run launch_runs wait_on_run open_run
-    open_checkpoint close_design set_param
+    open_checkpoint close_design set_param set_msg_config
     place_design phys_opt_design route_design
 } {
     proc $command {args} "note $command {*}\$args"
