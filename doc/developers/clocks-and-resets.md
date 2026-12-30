@@ -381,7 +381,7 @@ A reset is dangerous where two parts talk to each other and only one of them is 
 
 | What belongs together | What happens without it | Where | Suite |
 | --- | --- | --- | --- |
-| HyperRAM and core | the HyperRAM waits for a burst that nobody finishes: dead menu, on R3 also no HDMI picture | `hr_rst` in `M2M/vhdl/clk_m2m.vhd` | none, check the line by reading |
+| HyperRAM and core | the HyperRAM waits for a burst that nobody finishes: dead menu, on R3 also no HDMI picture | `hr_rst` in `M2M/vhdl/clk_m2m.vhd` | `reset-tops` |
 | scaler and its write burst | now and then after a short press the HDMI picture stays black or shows stripes, on R3 also a dead menu | `avl_write_i` and `i_wr` in `M2M/vhdl/av_pipeline/ascal.vhd` | `ascal_reset`, `sdram` |
 | a read of QNICE and its answer | the menu is dead after a press while the machine loads from a disk, or the machine gets a wrong word | the counter that asks again (the *watchdog*) in `M2M/vhdl/qnice2hyperram.vhd` and its input `m_avm_rst_i` | `qnice2hyperram` |
 | the button and unsaved data | a saved game or a document is lost | `main_prevent_reset_o` of the core, `M2M/vhdl/reset_manager.vhd` | `reset-manager` |
@@ -399,7 +399,7 @@ So the controller of the HyperRAM is reset by every press of the button, short o
 
 `core_rstn_i` is the line `reset_core_n`. The result, `hr_rst`, goes to the controller, to the arbiter that distributes the memory, to the SDRAM, to the whole scaler, and as `hr_rst_i` to the core.
 
-Do not take `core_rstn_i` out of this line because "a short press should not disturb the memory". No test suite notices it when it is gone. And do not invent a reset of your own for one side of a connection to the HyperRAM.
+Do not take `core_rstn_i` out of this line because "a short press should not disturb the memory". The suite `reset-tops` fails when it is gone. And do not invent a reset of your own for one side of a connection to the HyperRAM.
 
 A core with its own connection to the HyperRAM has an `avm_fifo` between its clock and `hr_clk`. Its two sides get the resets of their clock domains: `main_reset_m2m_i` on the side of the core and `hr_rst_i` on the side of the memory. The soft reset does not belong there, because it also comes from the firmware, and then it would empty one queue while the memory goes on with the burst. The part of the core that asks for the data is reset with the machine, and it has to live with two situations: after a short press an answer never comes, and after a reset by the firmware an answer comes that it no longer expects. The simulated floppy drives of the Amiga core solve this with two rules: data that nobody has asked for is thrown away, and after a reset the first request waits for more than a millisecond.
 
@@ -467,21 +467,34 @@ Both show the rule for all cores: **make one reset signal for the machine, in on
 
 The modules of a machine often look at their reset only when their clock enable is 1. The C64 looks once in 32 clocks, the Amiga once in 4. A shorter reset can fall between two looks and gets lost.
 
-A press of the button lasts 50 ms or more, so it is always long enough. The bit of the firmware is as long as the firmware makes it. Two instructions in a row, one that sets the bit and one that clears it, are too close together. The C64 core and the Game Boy core therefore reset the machine with this small routine in `CORE/m2m-rom/m2m-rom.asm`:
+A press of the button lasts 50 ms or more, so it is always long enough. The bit of the firmware is as long as the firmware makes it. Two instructions in a row, one that sets the bit and one that clears it, are too close together. So the template has a routine for it, `M2M$RESET_CORE` in `M2M/rom/tools.asm`:
 
 ```
-RESET_CORE      INCRB
-                MOVE    M2M$CSR, R0
-                OR      M2M$CSR_RESET, @R0      ; assert soft reset
-                MOVE    64, R1                  ; widen pulse to >=32 main_clk
-_RC_DELAY       SUB     1, R1                   ; cycles after the 2-FF CDC
-                RBRA    _RC_DELAY, !Z
-                AND     M2M$CSR_UN_RESET, @R0   ; release soft reset
+M2M$RESET_CORE  INCRB
+                MOVE    M2M$CSR, R0             ; do not touch the other bits
+                OR      M2M$CSR_RESET, @R0
+                RSUB    WAIT_PULSE, 1           ; a few cycles of QNICE could
+                                                ; get lost in a slow core clock
+                AND     M2M$CSR_UN_RESET, @R0
                 DECRB
                 RET
 ```
 
-Copy it into your core if a menu line has to restart the machine, and call it from `OSM_SEL_POST`, the function that the Shell calls after the user has selected a line. That holds for a setting. After a line that loads a cartridge or a ROM, the machine has to be reset earlier: [Drives and loading](drives.md#a-load-that-resets-the-machine) says where. Use `OR` and `AND` with the constants from `M2M/rom/sysdef.asm`, as the routine does. A plain write to `M2M$CSR` replaces the whole register, and the other bits of it switch the menu, the keyboard and the joysticks.
+`WAIT_PULSE` measures the time with the cycle counter of QNICE, so the reset lasts between 1.3 and 2.6 ms. The Shell keeps running, and the settings stay as they are. Call the routine when a menu line or a [keyboard shortcut](menu.md#keyboard-shortcuts) restarts the machine, and after a setting that the machine reads only when it starts. Two rules come with it:
+
+- **Serve the drives, ask them, and then reset at once.** All virtual drives are empty after the reset, and what they have not saved is lost. The bit of the firmware does not pass the reset manager, which protects them when the user presses the button. These four lines do it:
+
+  ```
+                  RSUB    HANDLE_IO, 1            ; a block that a drive has..
+                  RSUB    VD_ANY_DIRTY, 1         ; ..handed in counts, too
+                  RBRA    <not now>, C
+                  RSUB    M2M$RESET_CORE, 1
+  ```
+
+  `<not now>` is a label of yours, where the firmware goes on without a reset. A drive can hand in a block at any time, so do nothing that takes time between the question and the reset. To let the user wait until everything is saved, call `WARN$CONFIRM` in `OSM_SEL_PRE`, as [Unsaved data](#unsaved-data) says.
+- **For a setting, the place is `OSM_SEL_POST`,** the function that the Shell calls after the user has selected a line. After a line that loads a cartridge or a ROM, this is the wrong place, because the Shell calls the function also when the user has left the file browser without a file. The machine has to be reset earlier then: [Drives and loading](drives.md#a-load-that-resets-the-machine) says where.
+
+If your firmware changes `M2M$CSR` itself, use `OR` and `AND` with the constants from `M2M/rom/sysdef.asm`, as the routine does. A plain write replaces the whole register, and the other bits of it switch the menu, the keyboard and the joysticks.
 
 ### Unsaved data
 
@@ -548,6 +561,7 @@ After a long press the same list begins at step 2. All clocks except the one of 
 - Let `video_rst_o` only follow the lock of the clock. It resets the scaler without the memory.
 - Expect that every reset unmounts all disks. `vdrives.vhd` does it, and the machine has to live without them.
 - Read `reset_soft_i` and `reset_hard_i` in one place of `main.vhd` only. The protection of unsaved data sits there.
+- Before the firmware resets the machine, call `HANDLE_IO` and `VD_ANY_DIRTY`, and then `M2M$RESET_CORE` at once. This reset does not pass the reset manager, so it takes away what a drive has not saved.
 - Change `M2M$CSR` only with `OR` and `AND`. A plain write changes the menu, the keyboard and the joysticks as well.
 
 ## How to test a change
@@ -562,7 +576,8 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu`, `sim-boot` | 1 s, 3 s, 1 min | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches. `sim-boot` starts the complete Shell on a simulated QNICE, with `RESET_KEEP` at `true` and at `false` |
 | the reset lines in the board tops | `reset-tops`, `board-tops` | 1 s, 15 s | the firmware reaches only the soft reset on all four boards; all ports are connected |
 | `ascal.vhd`, the arbiter, the controllers of HyperRAM and SDRAM | `ascal_reset`, `sdram` | a minute each | the scaler with the HyperRAM: 128 resets, one at each clock from the start of a write request on, and 32 in read requests: memory, QNICE and picture survive. The scaler with the SDRAM: the picture comes back after each of 16 resets |
-| the reset lines in `clk_m2m.vhd` | none | | check by reading: `hr_rst` has to contain `core_rstn_i` |
+| the reset lines in `clk_m2m.vhd` | `reset-tops` | 1 s | each of the three resets follows its signals, and `hr_rst` contains `core_rstn_i` |
+| `M2M$RESET_CORE` or `WAIT_PULSE` in `tools.asm`, or a call of the routine | `reset-core` | half a minute | the reset is long enough, the other bits of `M2M$CSR` keep their values, and the four lines above do not reset the machine while a drive has unsaved data. A call in your own callback needs a test of its own |
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | more than a minute, 25 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, and no write in the queue is lost |
 | `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables`, `pixel-clock-tables` | half a minute, 3 s, half a minute | the pixel clock never pauses; the numbers for each HDMI mode are right; each code of `sel` loads its own table, also when its bits arrive one after the other |
 | `vdrives.vhd` | `vdrives`, and `sim-unmount` from the group `long` | 6 s, 3 min | a reset unmounts the disks and tells the drives. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |

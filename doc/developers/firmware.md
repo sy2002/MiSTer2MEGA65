@@ -310,13 +310,13 @@ Your routine can also change the open menu. `OPTM_LIVE_TEXT` replaces a fixed nu
 
 Most of the behavior that is special about a core is here. The Shell calls `OSM_SEL_PRE` before it acts on a selection, while the hardware still has the old setting, and `OSM_SEL_POST` afterwards, when your core sees the new one. [The on-screen menu](menu.md#the-callbacks-around-a-selection) shows the complete order, the values in R8 to R10, and the selections that call neither of the two. The line "Close Menu" calls both, with the group `OPTM_CLOSE`.
 
-`OSM_SEL_POST` is the place for actions that need the new setting. The C64 core resets the machine here after a change of the Kernal. A core with a menu of HDMI filters calls `M2M$SET_FLT_MENU` here, too. Your routine compares R8 with `OPTM_G_<name>` for each group that it cares about and leaves the others alone.
+`OSM_SEL_POST` is the place for actions that need the new setting. The C64 core resets the machine here after a change of the Kernal; the template has the routine `M2M$RESET_CORE` for this. A core with a menu of HDMI filters calls `M2M$SET_FLT_MENU` here, too. Your routine compares R8 with `OPTM_G_<name>` for each group that it cares about and leaves the others alone.
 
 `OSM_SEL_PRE` is the place for everything that has to happen before, and for a "no", as described in [Refusing a selection](menu.md#refusing-a-selection). To refuse, return `OSM_SEL_CANCEL` in R8 and 0 in R9: the Shell restores the old selection and does nothing else. The demo core does this when the user leaves a [warning window](menu.md#warning-windows). When the user of the C64 core loads a cartridge while the real expansion port is selected, the core switches to "Simulate cartridge" first, with `M2M$FORCE_MENU`.
 
 Any other value in R8 is the address of a message, and the Shell stops with a fatal error. So clear R8 and R9 on every normal exit. A forgotten group number in R8 stops the Shell and prints whatever is in memory at this address.
 
-[Clocks and resets](clocks-and-resets.md#how-long-a-reset-has-to-be) has the routine that resets the machine from the firmware.
+A reset takes away what a virtual drive has not saved, so ask the drives before you call `M2M$RESET_CORE`. [Clocks and resets](clocks-and-resets.md#how-long-a-reset-has-to-be) has the lines for this, and it says when `OSM_SEL_POST` is the wrong place.
 
 ### `SUBMENU_SUMMARY`: the text of a submenu line
 
@@ -384,6 +384,9 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `RMB$SWITCH` | `R8` slot, `R9` 1 for on, 0 for off | call it in `OSM_SEL_POST` when the user has used the switch of a [remembered file](menu.md#files-that-the-core-remembers) |
 | `WARN$CONFIRM` | `R8` text, `R9` number of a flag, `R10` 1 if the setting resets the machine; returns the carry flag | shows a [warning window](menu.md#warning-windows). Call it in `OSM_SEL_PRE`. The carry flag is 1 if the user has left the window |
 | `VD_ANY_DIRTY` | returns the carry flag | 1 while a virtual drive holds unsaved data. Call `HANDLE_IO` right before, so that a block counts that a drive has handed in |
+| `M2M$RESET_CORE` | | resets the machine like a short press of the button. Read [the two rules](clocks-and-resets.md#how-long-a-reset-has-to-be) first |
+| `WAIT_PULSE` | | waits 1.3 to 2.6 ms: long enough for a bit that QNICE has set to be seen in every clock above 10 kHz |
+| `WAIT333MS_IO` | | waits a third of a second and serves the drives meanwhile |
 | `LOG_STR`, `SYSCALL(puts, 1)`, `SYSCALL(puthex, 1)` | `R8` text or number | write to the serial port |
 | `SAVE_DEVSEL`, `RESTORE_DEVSEL` | `R8` address of two words | keep and restore the device selection |
 | `FATAL` | `R8` message, `R9` error code | shows the message and stops. It never returns |
