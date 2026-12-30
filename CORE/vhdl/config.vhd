@@ -663,11 +663,12 @@ constant OPTM_FLAG_WARN_A4 : natural := 0;   -- "do not show again" of the warni
 --
 -- CORE/m2m-rom/remembered_files.asm says which file belongs to which drive or menu line, and which menu line switches it
 -- on. RMB_FILES = 0: the core remembers nothing. Then the firmware does not contain this feature, but do not delete the
--- lines. If one of the two constants changes, then make a new config file (M2M/tools/make_config.sh).
+-- two constants. If one of them changes, then make a new config file (M2M/tools/make_config.sh).
 --
 -- Each file costs 257 words of RAM, and almost nothing is free. So for each file more, lower the second HEAP_SIZE in
--- CORE/m2m-rom/m2m-rom.asm by 257 (a very large folder then shows a few files less), and add the file to RMB_SLOT.
--- make_rom.sh stops with an error if the RAM is too small, and says how many words are missing.
+-- CORE/m2m-rom/m2m-rom.asm by 257 (a very large folder then shows a few files less), correct the calculation in the
+-- comment behind it, and add the file to RMB_SLOT. make_rom.sh stops with an error if the RAM is too small, and prints the
+-- new line for HEAP_SIZE.
 --------------------------------------------------------------------------------------------------------------------
 
 constant RMB_FILES         : natural := 1;   -- amount of files that can be remembered; the demo core: drive X

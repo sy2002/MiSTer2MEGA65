@@ -32,7 +32,7 @@ A 0 means that you do not have it.
 
 ## How to take it over
 
-1. In your `make_rom.sh`, replace the call of `../../M2M/QNICE/assembler/asm` and everything behind it by the end of the template's script. It also builds the string ROM, so take `feature-string-rom.md` in the same step, and make one commit of both. Keep the parts above it, where your core generates its own files, and take the line `export LC_ALL=C` from the top of the template's script.
+1. In your `make_rom.sh`, replace the call of `../../M2M/QNICE/assembler/asm` and everything behind it by the end of the template's script. It also builds the string ROM, so take `feature-string-rom.md` in the same step, and make one commit of both. Keep the parts above it, where your core generates its own files, and take the lines `CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" || exit 1` and `export LC_ALL=C` from the top of the template's script. With the first one it runs from every folder.
 2. Make sure that the line with `END_OF_ROM` in your `m2m-rom.asm` is the last one before the variables. Code, strings and include files of your core belong above it. If they do not, the build stops and says so.
 3. A comparison of the new `m2m-rom.rom` with the old one does not help: the messages have moved to the string ROM, so nearly every line is different. Run the suites `make-rom` and `strrom` instead.
 

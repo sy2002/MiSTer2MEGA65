@@ -72,8 +72,8 @@ class Tree:
         with open(self.path(name)) as f:
             return [line.split() for line in f]
 
-    def build(self):
-        done = subprocess.run(["bash", "./make_rom.sh"], cwd=self.rom_dir, env=self.env,
+    def build(self, script="./make_rom.sh", folder=None):
+        done = subprocess.run(["bash", script], cwd=folder or self.rom_dir, env=self.env,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT)
         return done.returncode, done.stdout.decode("latin-1")
@@ -191,6 +191,21 @@ def ram_test(tree, out):
         missing = more * 257 - int(free.group(1))
         check("RMB_FILES = %d is an error" % (files + more),
               status == 1 and "the RAM is too small" in out and "need %d words more" % missing in out and tree.no_result(), out)
+
+        # Who does what the message says gets a firmware, and the menu checker agrees with it
+        with open(tree.path("m2m-rom.asm")) as f:
+            firmware = f.read()
+        line = re.search(r"^ *(HEAP_SIZE\s+\.EQU.*)$", out, re.M)
+        with open(tree.path("m2m-rom.asm"), "w") as f:
+            f.write(re.sub(r"(#else.*?\n)HEAP_SIZE .*?\n", lambda m: "%s%s\n" % (m.group(1), line.group(1)), firmware, flags=re.S)
+                    if line else firmware)
+        status, out = tree.build()
+        check("with the new line for HEAP_SIZE it builds", status == 0 and "Shell RAM: 0 words are free." in out, out)
+        done = subprocess.run([sys.executable, os.path.join(tree.rom_dir, "..", "..", "M2M", "tools", "check_menu.py")],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        check("and check_menu.py accepts the line", line is not None and done.returncode == 0, done.stdout)
+        with open(tree.path("m2m-rom.asm"), "w") as f:
+            f.write(firmware)
         with open(config, "w", encoding="latin-1") as f:
             f.write(text)
 
@@ -243,6 +258,27 @@ def run(folder):
                       code="                RBRA    NO_SUCH_LABEL, 1")
     tree.expect_error("a missing include file is an error", "preprocessor failed",
                       code='#include "no-such-file.asm"')
+
+    # It does not matter where the script is started
+    tree.build_stand_in()
+    for name, script, start in (("the root of the core", os.path.join("CORE", "m2m-rom", "make_rom.sh"), folder),
+                                ("another folder", tree.path("make_rom.sh"), os.path.join(folder, "bin"))):
+        os.remove(tree.path("m2m-rom.rom"))
+        before = os.listdir(start)
+        status, out = tree.build(script, start)
+        check("make_rom.sh starts in %s" % name,
+              status == 0 and os.path.exists(tree.path("m2m-rom.rom")) and os.listdir(start) == before, out)
+        if status:
+            tree.build_stand_in()
+
+    # With CDPATH in the environment "cd" may go into the same folder of another core
+    other = os.path.join(folder, "other")
+    shutil.copytree(tree.rom_dir, os.path.join(other, "CORE", "m2m-rom"))
+    tree.env["CDPATH"] = other
+    status, out = tree.build(os.path.join("CORE", "m2m-rom", "make_rom.sh"), folder)
+    del tree.env["CDPATH"]
+    check("make_rom.sh does not follow CDPATH into another core", status == 0
+          and os.path.exists(os.path.join(other, "CORE", "m2m-rom", "m2m-rom.rom")) and "other" not in out, out)
 
     # A core that does not use the Shell has no strings to move
     status, out = tree.build_stand_in()

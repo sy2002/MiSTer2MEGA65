@@ -414,7 +414,8 @@ HEAP            .BLOCK 1
 ; with more than 137 lines needs a larger stack.
 ; STACK_SIZE does not reserve anything: the general stack gets what is left
 ; between the heap and 0xFEE0, minus B_STACK_SIZE. So when you raise STACK_SIZE
-; or MENU_HEAP_SIZE, lower HEAP_SIZE by the same number of words.
+; or MENU_HEAP_SIZE, lower HEAP_SIZE by the same number of words and correct the
+; calculation in the comment behind it: M2M/tools/check_menu.py compares them.
 ; B_STACK_SIZE: the stack of the file browser. It opens a folder whose name has
 ; 255 characters: 807 words. If you are not using the Shell, then B_STACK_SIZE
 ; is not used.

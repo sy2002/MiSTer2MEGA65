@@ -6,11 +6,13 @@
 # Generates the files that bring constants of the VHDL into the firmware
 # (osm_const.asm, globals.asm, shell_fhandles.asm, shell_fh_ptrs.asm,
 # shell_switches.asm) and assembles m2m-rom.asm into the firmware ROM
-# m2m-rom.rom and the string ROM m2m-strings.rom. Run it in this folder. Vivado
-# runs it before every synthesis (synth_pre.tcl).
+# m2m-rom.rom and the string ROM m2m-strings.rom, all of them in this folder,
+# wherever you start it. Vivado runs it before every synthesis (synth_pre.tcl).
 #
 # done by MJoergen and sy2002 in 2021 - 2026 and licensed under GPL v3
 ##############################################################################
+
+CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
 # Whatever goes wrong below, Vivado must not find the firmware of an earlier run
 rm -f m2m-rom.rom m2m-strings.rom
@@ -24,7 +26,7 @@ export LC_ALL=C
 
 if [ ! -x ../../M2M/QNICE/assembler/qasm ] || [ ! -x ../../M2M/QNICE/assembler/qasm2rom ]; then
     echo ""
-    echo "ERROR: QNICE assembler not found: ../../M2M/QNICE/assembler/qasm and qasm2rom."
+    echo "ERROR: QNICE assembler not found: M2M/QNICE/assembler/qasm and qasm2rom."
     echo ""
     echo "Things to try:"
     echo "1. This repository has dependencies: Did you run"
@@ -32,7 +34,7 @@ if [ ! -x ../../M2M/QNICE/assembler/qasm ] || [ ! -x ../../M2M/QNICE/assembler/q
     echo "   after cloning the repository? If not, run it now."
     echo ""
     echo "2. Build the QNICE assembler and the files that the firmware includes:"
-    echo "       ../make_qasm.sh"
+    echo "       CORE/make_qasm.sh"
     echo ""
     exit 1
 fi;
@@ -444,8 +446,12 @@ for name in HEAP MENU_HEAP_SIZE HEAP_SIZE STACK_SIZE; do
 done
 if [ -n "$RAM_FREE" ]; then RAM_FREE=$(( RAM_FREE - 2 )); fi    # START_SHELL pushes two words first
 if [ -n "$RAM_FREE" ] && [ "$RAM_FREE" -lt 0 ]; then
+    heap=$(( $(label HEAP_SIZE) + RAM_FREE ))
+    menu_heap=$(( $(label MENU_HEAP_SIZE) ))
     fw_fail "the RAM is too small: variables, heaps and stacks need $(( -RAM_FREE )) words more than there are.
-       Lower HEAP_SIZE in m2m-rom.asm by this number (the second one, behind #else)."
+       Lower HEAP_SIZE in m2m-rom.asm by this number (the second one, behind #else), and change the
+       calculation behind it, too, because check_menu.py compares them. The new line:
+$(printf '%-15s .EQU %-26d ; %d - %d = %d' HEAP_SIZE $heap $(( heap + menu_heap )) $menu_heap $heap)"
 fi
 
 echo "Shell ROM: ${ROM_WORDS}/${ROM_MAX_WORDS} words."
