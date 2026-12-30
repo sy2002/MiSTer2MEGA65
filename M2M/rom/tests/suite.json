@@ -5,7 +5,7 @@
     "groups": ["gate"],
     "needs": ["qnice", "cc"],
     "run": "python3 make_rom_test.py",
-    "timeout": 120
+    "timeout": 300
   },
   {
     "name": "bank-depth",

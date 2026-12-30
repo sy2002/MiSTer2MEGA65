@@ -21,11 +21,12 @@ STAND_IN = """
                 .ORG    {start}
 START           HALT
 {code}
-                .BLOCK  {fill}
+{fill}
 END_OF_ROM      .DW     0
 {behind}
                 .ORG    {variables}
 VARIABLE        .BLOCK  10
+{end}
 """
 
 failures = []
@@ -78,15 +79,22 @@ class Tree:
                               stderr=subprocess.STDOUT)
         return done.returncode, done.stdout.decode("latin-1")
 
-    def build_stand_in(self, start="0x0000", code="", fill=1, behind="", variables="0x8000"):
+    def build_stand_in(self, start="0x0000", code="", fill=1, behind="", variables="0x8000", end=""):
+        """fill is a number of words. end is what stands behind the variables."""
+        words = "\n".join("                .DW     " + ", ".join(["1"] * min(16, fill - i)) for i in range(0, fill, 16))
         with open(self.path("m2m-rom.asm"), "w") as f:
-            f.write(STAND_IN.format(start=start, code=code, fill=fill, behind=behind,
-                                    variables=variables))
+            f.write(STAND_IN.format(start=start, code=code, fill=words, behind=behind, variables=variables, end=end))
         return self.build()
 
     def expect_error(self, name, text, **defect):
         status, out = self.build_stand_in(**defect)
         check(name, status == 1 and text in out and self.no_result(), out)
+        # An editor has to find the line that the message names
+        named = re.search(r"^ +(\S+) (\S+).*\(.*line (\d+) of m2m-rom\.lis\)$", out, re.M)
+        if named:
+            with open(self.path("m2m-rom.lis"), encoding="latin-1") as f:
+                line = f.read().split("\n")[int(named.group(3)) - 1]
+            check(name + ", and its line is there", named.group(1) in line and named.group(2) in line, out + line)
 
 
 def names_test(tree):
@@ -150,6 +158,30 @@ def names_test(tree):
         tree.env["LC_ALL"] = locale
 
     change("a core without names for its menu is an error", "mega65.vhd", "", "no constant C_MENU_", remove="C_MENU_")
+
+
+def counts_test(tree):
+    """The amounts of drives and ROMs in globals.vhd go into the firmware. Vivado can calculate, this script cannot."""
+    path = os.path.join(tree.rom_dir, "..", "vhdl", "globals.vhd")
+    with open(path, encoding="latin-1") as f:
+        text = f.read()
+    for constant, label in (("C_VDNUM", "VDRIVES_MAX"), ("C_CRTROMS_MAN_NUM", "CRTROM_MAN_MAX"),
+                            ("C_CRTROMS_AUTO_NUM", "CRTROM_AUT_MAX")):
+        # The firmware has room for at least one of each kind
+        for value, wanted in (("0", 1), ("1", 1), ("12", 12), ("1 + 1", None), ("C_OTHER", None), ("2 * C_OTHER", None)):
+            changed, count = re.subn(r"^(constant %s\s*:\s*natural\s*:=\s*)\d+" % constant, r"\g<1>%s" % value, text, flags=re.M)
+            with open(path, "w", encoding="latin-1") as f:
+                f.write(changed)
+            status, out = tree.build_stand_in()
+            if wanted is None:
+                check("%s := %s is an error" % (constant, value), count == 1 and status == 1
+                      and "cannot read the constant %s" % constant in out and tree.no_result(), out)
+                continue
+            with open(tree.path("globals.asm")) as f:
+                found = re.findall(r"^%s\s+\.EQU (\d+)$" % label, f.read(), re.M)
+            check("%s := %s makes %s %d" % (constant, value, label, wanted), count == 1 and status == 0 and found == [str(wanted)], out)
+    with open(path, "w", encoding="latin-1") as f:
+        f.write(text)
 
 
 def filters_test(tree):
@@ -271,6 +303,7 @@ def run(folder):
     remembered_files_test(tree)
     ram_test(tree, out)
     names_test(tree)
+    counts_test(tree)
     filters_test(tree)
 
     # START and END_OF_ROM are two words of the stand-in
@@ -280,6 +313,15 @@ def run(folder):
     tree.expect_error("one word more is an error", "exceeds", fill=ROM_MAX - 1)
     tree.expect_error("code behind END_OF_ROM is an error", "after the END_OF_ROM marker",
                       behind="                .DW     1")
+    tree.expect_error("code behind the variables is an error", "ROUTINE MOVE R0, R1 (line ",
+                      end="ROUTINE         MOVE    R0, R1\n                MOVE    R1, R2")
+    tree.expect_error("a variable with a value is an error", "COUNTER .DW 0, 0, 7 (line ",
+                      end="                .BLOCK  5\nCOUNTER         .DW     0, 0, 7\n                .BLOCK  5")
+    tree.expect_error("a variable in the ROM is an error", "COUNTER .BLOCK 1 (0x0031, line ",
+                      code="                .DW     1%s\nCOUNTER         .BLOCK  1               ; counts something" % (47 * ", 1"))
+    status, out = tree.build_stand_in(code='TEXT            .ASCII_W "A .BLOCK 1 in a text"  ; and .BLOCK 1 in a comment\n; .BLOCK 1',
+                                      end="ONE_MORE        .BLOCK  1\nEMPTY           .DW     0")
+    check("a text and a comment with the word are none, and neither is a variable with 0", status == 0, out)
     tree.expect_error("a gap in the ROM is an error", "outside the contiguous image",
                       code="                .ORG    0x0100")
     tree.expect_error("an unknown label is an error", "assembling m2m-rom.asm failed",

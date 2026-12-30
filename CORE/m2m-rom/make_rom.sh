@@ -178,22 +178,37 @@ bash ../../M2M/tools/make_filter_rom.sh video_filters.rom "${CORE_FILTERS[@]}" |
     echo ""
 } > globals.asm
 
-awk '/constant C_VDNUM/ {gsub(/.*:=|;.*/, "", $0); split($0, a, " "); val=a[1]; if (val+0 == 0) val=1; printf("VDRIVES_MAX                 .EQU %s\n", val)}' ../vhdl/globals.vhd >> globals.asm
-awk '/constant C_CRTROMS_MAN_NUM/ {gsub(/.*:=|;.*/, "", $0); split($0, a, " "); val=a[1]; if (val+0 == 0) val=1; printf("CRTROM_MAN_MAX              .EQU %s\n", val)}' ../vhdl/globals.vhd >> globals.asm
-awk '/constant C_CRTROMS_AUTO_NUM/ {gsub(/.*:=|;.*/, "", $0); split($0, a, " "); val=a[1]; if (val+0 == 0) val=1; printf("CRTROM_AUT_MAX              .EQU %s\n", val)}' ../vhdl/globals.vhd >> globals.asm
-
-# export_number <name> <what it is>: a constant of config.vhd that the Shell
-# needs. Its value is in $value afterwards.
-export_number() {
-    value=$(awk -v name="$1" '
+# read_number <VHDL file> <name> <what it is>: a constant that the Shell needs.
+# Its value is in $value afterwards.
+read_number() {
+    value=$(awk -v name="$2" '
         tolower($0) ~ "^[ \t]*constant[ \t]+" tolower(name) "[ \t]*:" {
-            sub(/\r$/, ""); sub(/^[^=]*:=[ \t]*/, ""); sub(/[ \t]*;.*$/, ""); print; exit }' ../vhdl/config.vhd)
+            sub(/\r$/, ""); sub(/^[^=]*:=[ \t]*/, ""); sub(/[ \t]*;.*$/, ""); print; exit }' "$1")
     case "$value" in
         ''|*[!0-9]*)
-            echo "ERROR: cannot read the constant $1 from ../vhdl/config.vhd."
-            echo "       It is $2. Write it on one line and with a plain number."
+            echo "ERROR: cannot read the constant $2 from $1."
+            echo "       It is $3. Write it on one line and with a plain number."
             exit 1 ;;
     esac
+}
+
+# export_amount <name in globals.vhd> <name in the firmware> <what it is>: the
+# firmware has room for at least one of each kind.
+export_amount() {
+    read_number ../vhdl/globals.vhd "$1" "the amount of $3 (0 if there are none)"
+    value=$((10#$value > 0 ? 10#$value : 1))
+    printf '%-27s .EQU %s\n' "$2" "$value" >> globals.asm
+}
+
+export_amount C_VDNUM VDRIVES_MAX "virtual drives"
+vdrives_max=$value
+export_amount C_CRTROMS_MAN_NUM CRTROM_MAN_MAX "ROMs and cartridges that the user can load"
+crtrom_man_max=$value
+export_amount C_CRTROMS_AUTO_NUM CRTROM_AUT_MAX "ROMs and cartridges that load at the start"
+
+# export_number <name in config.vhd> <what it is>
+export_number() {
+    read_number ../vhdl/config.vhd "$1" "$2"
     printf '%-27s .EQU %s\n' "$1" "$value" >> globals.asm
 }
 
@@ -224,12 +239,6 @@ printf '%-27s .EQU %s\n' RMB_CFG_BYTES $((rmb_files * value)) >> globals.asm
     echo "; These file handles are generated based on VDRIVES_MAX and CRTROM_MAN_MAX"
     echo ""
 } > shell_fhandles.asm
-
-vdrives_max=$(awk '/constant C_VDNUM/ {gsub(/.*:=|;.*/, "", $0); split($0, a, " "); print a[1]}' ../vhdl/globals.vhd)
-crtrom_man_max=$(awk '/constant C_CRTROMS_MAN_NUM/ {gsub(/.*:=|;.*/, "", $0); split($0, a, " "); print a[1]}' ../vhdl/globals.vhd)
-
-if [ $vdrives_max -eq 0 ]; then vdrives_max=1; fi
-if [ $crtrom_man_max -eq 0 ]; then crtrom_man_max=1; fi
 
 for ((i=1; i<=vdrives_max; i++))
 do
@@ -334,7 +343,10 @@ esac
 # zero words at the end of the image. Line N of m2m-rom.rom is ROM address
 # N - 1 (M2M/QNICE/vhdl/block_rom.vhd), so the ROM image is the leading run of
 # .out records whose address equals their line number minus one. Everything
-# after it has to be a variable (address >= 0x7000), else we stop.
+# after it has to be a variable, else we stop: its address is 0x7000 or higher,
+# and its content is 0. Code, texts and values that are included behind the
+# variables would assemble, too. But they are not in the ROM, and nobody writes
+# them into the RAM.
 #
 # END_OF_ROM, the last ROM label, has to give the same size. If not, a module
 # was included behind it, and the free ROM that the Shell logs would be wrong.
@@ -370,13 +382,46 @@ function hex(s,   i, c, v, d) {
     if (!done && a == NR - 1) { n = NR; next }
     done = 1
     if (a < 28672)            { err = "address " $1 " (line " NR ") is inside the ROM but outside the contiguous image"; exit 1 }
+    if (value == "" && $2 !~ /^0x0+$/) value = $1
 }
 END {
     if (err != "")  { print "m2m-rom.out cannot be trimmed: " err; exit 1 }
     if (n + 0 == 0) { print "m2m-rom.out contains no ROM words."; exit 1 }
-    print n + 0
+    print n + 0, value
 }' m2m-rom.out); then
     fw_fail "$ROM_WORDS"
+fi
+RAM_VALUE=${ROM_WORDS#* }           # the address of the first word behind the ROM that is not 0
+ROM_WORDS=${ROM_WORDS%% *}
+
+if [ -n "$RAM_VALUE" ]; then
+    fw_fail "code, a text or a value stands behind the variables, at ${RAM_VALUE}. The firmware does not find it there,
+       because it is not in the ROM:
+$(awk -v address="$RAM_VALUE" '
+    BEGIN { address = toupper(substr(address, 3)) "" }
+    /^Label-list:/ { exit }
+    # number, address and content of the line, and the source text from column 27 on
+    /^[0-9]+  [0-9A-F][0-9A-F][0-9A-F][0-9A-F]  [0-9A-F]/ {
+        if ($2 "" <= address && $2 "" >= best "") { best = $2; number = NR; source = substr($0, 27) }
+    }
+    END { gsub(/[ \t]+/, " ", source); print "       " source " (line " number " of m2m-rom.lis)" }' m2m-rom.lis)
+       Move it in front of END_OF_ROM in m2m-rom.asm. A variable gets no value here: write .BLOCK, and let the code set it."
+fi
+
+# The opposite: a .BLOCK in the ROM. Every write to such a variable is lost.
+ROM_VARIABLE=$(awk '
+/^Label-list:/ { exit }
+/^[0-9]+  [0-6][0-9A-F][0-9A-F][0-9A-F]  [0-9A-F]/ {
+    source = substr($0, 27)
+    if (toupper(source) ~ /^[^ \t;"]*[ \t]+\.BLOCK[ \t]/) {
+        sub(/[ \t]*;.*$/, "", source); gsub(/[ \t]+/, " ", source)
+        print "       " source " (0x" $2 ", line " NR " of m2m-rom.lis)"; exit
+    }
+}' m2m-rom.lis)
+if [ -n "$ROM_VARIABLE" ]; then
+    fw_fail "a variable stands in the ROM, where every write to it is lost:
+${ROM_VARIABLE}
+       Move it behind the line .ORG 0x8000 in m2m-rom.asm."
 fi
 
 # The same number according to the END_OF_ROM marker in the listing.
