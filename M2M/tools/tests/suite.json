@@ -38,5 +38,13 @@
     "needs": [],
     "run": "python3 upgrading_test.py",
     "timeout": 120
+  },
+  {
+    "name": "release-names",
+    "about": "make_release.py stops when the core opens another config file than the one of the release",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 release_names_test.py",
+    "timeout": 120
   }
 ]

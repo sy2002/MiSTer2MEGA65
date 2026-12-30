@@ -484,6 +484,62 @@ def check_config_vhd(repo: Path, cfg: ReleaseConfig, version: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Name of the config file (the settings of the menu)
+#
+# Two places know it: CFG_FILE in config.vhd is the file that the core opens,
+# and shell_config.filename in release.toml is the file of the release. If they
+# differ, the core does not find its file, and it saves no settings.
+# ---------------------------------------------------------------------------
+
+def vhdl_string(text: str, name: str, inside: tuple[str, ...] = ()) -> str:
+    """The value of a string constant in VHDL source: texts and names of other
+    string constants, joined by &. Raise ValueError if it is anything else."""
+    if name.lower() in inside:
+        raise ValueError(f"the constant {name} is built from itself")
+    # Remove the comments. A "--" inside of a text does not begin one.
+    code = re.sub(r'("[^"\n]*")|--[^\n]*', lambda m: m.group(1) or "", text)
+    values = re.findall(r"\bconstant\s+" + re.escape(name) +
+                        r'\s*:\s*string\s*:=((?:"[^"]*"|[^;"])*);', code, re.I)
+    if len(values) != 1:
+        raise ValueError(f"there are {len(values)} string constants {name}")
+
+    # A text, a name, or a sign: parts at the even positions, & between them
+    tokens = re.findall(r'"(?:[^"]|"")*"|[A-Za-z]\w*|\S', values[0])
+    parts, signs = tokens[::2], tokens[1::2]
+    if (len(parts) != len(signs) + 1 or any(sign != "&" for sign in signs)
+            or not all(re.match(r'["A-Za-z]', part) for part in parts)):
+        raise ValueError(f"cannot read the value of {name}: {values[0].strip()}")
+    return "".join(
+        part[1:-1].replace('""', '"') if part.startswith('"')
+        else vhdl_string(text, part, inside + (name.lower(),))
+        for part in parts)
+
+
+def check_config_file_name(repo: Path, cfg: ReleaseConfig, version: str) -> None:
+    """Stop if the core opens another config file than the one of the release."""
+    if not cfg.shell_config_enabled:
+        return
+    path = repo / CONFIG_VHD
+    if not path.is_file():
+        die(f"{CONFIG_VHD} not found.")
+    try:
+        opened = vhdl_string(
+            path.read_text(encoding="utf-8", errors="replace"), "CFG_FILE")
+    except ValueError as exc:
+        die(f"{CONFIG_VHD}: {exc}. The script compares CFG_FILE with "
+            f"shell_config.filename in {RELEASE_CONFIG}, so it has to consist "
+            f"of texts and string constants of this file, joined by &.")
+    shipped = format_pattern(cfg.shell_config_filename, cfg, version)
+    if opened.rpartition("/")[2] != shipped:
+        die(f"The core opens the config file '{opened}' (CFG_FILE in "
+            f"{CONFIG_VHD}), but the file of the release is '{shipped}' "
+            f"(shell_config.filename in {RELEASE_CONFIG}). The core would not "
+            f"find it, so the two names have to be the same.")
+    ok(f"The config file of the release is the one that the core opens: "
+       f"'{opened}'.")
+
+
+# ---------------------------------------------------------------------------
 # Alpha/beta-release checks
 # ---------------------------------------------------------------------------
 
@@ -1263,6 +1319,7 @@ def main() -> None:
 
     # 3) Cross-check config.vhd or the configured replacement.
     check_config_vhd(repo, cfg, args.version)
+    check_config_file_name(repo, cfg, args.version)
 
     # 4) Alpha and beta releases: cross-check inofficial.md and git history.
     if kind in ("alpha", "beta"):

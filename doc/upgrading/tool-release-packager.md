@@ -41,7 +41,7 @@ You have it if both files exist. A `make_release.py` without `CORE/release.toml`
 
 1. Copy `make_release.py` and `CORE/release.toml`. Do not change `make_release.py`: everything about your core belongs into `CORE/release.toml`, and you can replace the script with a newer one at any time.
 2. In the section `[core]`, set `file_base` (the beginning of all file names), `display_name` (the name of the core inside the `.cor` file) and `boards`.
-3. Define the version once, as a constant in `CORE/vhdl/config.vhd`, and use it in the other strings. In the section `[version]`, set `check` to `core_version_constant`, `file` to `CORE/vhdl/config.vhd` and `constant` to the name of the constant. This is how the Game Boy core does it:
+3. Define the version once, as a constant in `CORE/vhdl/config.vhd`, and use it in the other strings, as `feature-core-version-constant.md` describes it. The constant has to be a plain text on one line. In the section `[version]`, set `check` to `core_version_constant`, `file` to `CORE/vhdl/config.vhd` and `constant` to the name of the constant. This is how the Game Boy core does it:
 
 ```vhdl
 constant CORE_VERSION : string := "WIP-V2-A2";
@@ -49,7 +49,7 @@ constant CFG_FILE          : string := "/gbc/gbc4mega65-" & CORE_VERSION & ".cfg
 constant CORENAME          : string := "Game Boy for MEGA65 " & CORE_VERSION;
 ```
 
-4. In `[shell_config]`, set `filename` to the last part of `CFG_FILE`. In the example this is `gbc4mega65-{version}.cfg`. If the two names differ, the core does not find its settings. If your core does not save settings, set `enabled = false`.
+4. In `[shell_config]`, set `filename` to the last part of `CFG_FILE`. In the example this is `gbc4mega65-{version}.cfg`. If the two names differ, the core does not find its settings, so the script compares them and stops. If your core does not save settings, set `enabled = false`.
 5. In `[release_notes]` and `[alpha]`, say whether the release needs `VERSIONS.md`, and whether an alpha or beta version needs a line in the table of `doc/inofficial.md`. The values are `required`, `optional` and `skip`.
 6. Checks and files that only your core has go into the file `CORE/release_hooks.py`. The script calls its function `validate(ctx)` before it writes anything, and `after_package(ctx)` at the end. AExp and gbc4mega65 use this to put their documents into the release, C64MEGA65 has checks there.
 

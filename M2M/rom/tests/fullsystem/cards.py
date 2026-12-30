@@ -17,7 +17,6 @@ done by sy2002 in 2026 and licensed under GPL v3
 """
 
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -25,6 +24,7 @@ import tempfile
 import sim
 
 sys.path.insert(0, os.path.join(sim.HERE, ".."))
+import testbed                          # noqa: E402
 from mkfat32 import SECTOR, Fat32       # noqa: E402
 
 
@@ -36,7 +36,7 @@ def pattern(seed, size):
 def settings_path():
     """The file with the settings: CFG_FILE in config.vhd."""
     with open(sim.source("CORE/vhdl/config.vhd"), encoding="latin-1") as f:
-        return re.search(r'constant\s+CFG_FILE\s*:\s*string\s*:=\s*"([^"]*)"', f.read()).group(1)
+        return testbed.settings_path(f.read())
 
 
 def new_settings():

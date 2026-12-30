@@ -137,6 +137,17 @@ def compare(what, expected, got):
     return same
 
 
+def settings_path(config_vhd):
+    """The path of the file with the settings on the SD card: CFG_FILE in the text of
+    config.vhd. A core builds it from other constants, make_release.py reads them."""
+    root = os.path.join(HERE, "..", "..", "..")
+    if root not in sys.path:
+        sys.path.append(root)
+    sys.dont_write_bytecode = True              # leave nothing behind in the root
+    from make_release import vhdl_string
+    return vhdl_string(config_vhd, "CFG_FILE")
+
+
 def report(test):
     """Call test(), which returns a list of the results of compare(), and end the program."""
     try:

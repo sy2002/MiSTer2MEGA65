@@ -548,9 +548,8 @@ The editable sections:
 - **General settings** (`RESET_COUNTER`, `RESET_KEEP`, `OPTM_PAUSE`, `WELCOME_ACTIVE`/`_AT_RESET`, keyboard/joystick
   enable during reset/OSM, `ASCAL_USAGE`/`ASCAL_MODE`, `SAVE_SETTINGS`, `VD_ANTI_THRASHING_DELAY`,
   `VD_ITERATION_SIZE`) and `DIR_START`/`CFG_FILE`/`CORENAME`.
-- Note: the template has **no single numeric `CORE_VERSION` constant** — the visible version is text
-  embedded in the welcome string; `config.vhd:83` literally emits `Version [WIP]` as a placeholder.
-  (Real cores add a `CORE_VERSION`; that pattern is a candidate to standardize.)
+- **`CORE_VERSION`** — the version of the core, at the top of `config.vhd`. The welcome screen, the help page,
+  `CORENAME` and `CFG_FILE` are built from it, and `make_release.py` compares it with the version of a release.
 
 ### 4.10 Porter step-by-step (what actually gets filled in)
 

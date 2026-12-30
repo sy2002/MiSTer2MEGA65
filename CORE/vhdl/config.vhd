@@ -36,6 +36,19 @@ constant CHR_LINE_10 : string := CHR_LINE_5 & CHR_LINE_5;
 constant CHR_LINE_50 : string := CHR_LINE_10 & CHR_LINE_10 & CHR_LINE_10 & CHR_LINE_10 & CHR_LINE_10;
 
 --------------------------------------------------------------------------------------------------------------------
+-- Version of the core
+--------------------------------------------------------------------------------------------------------------------
+
+-- START YOUR CONFIGURATION BELOW THIS LINE
+
+-- @PORT-TODO: Write the version of your core here, and its name into SCR_WELCOME, HELP_1, CFG_FILE and CORENAME below.
+--
+-- This is the only place that has the version: the texts for the user, the name of the config file (CFG_FILE) and the
+-- name on the serial console (CORENAME) are built from it. make_release.py compares it with the version of the release.
+-- It needs this constant on one line and with a plain text, not with an expression.
+constant CORE_VERSION : string := "V1.0";
+
+--------------------------------------------------------------------------------------------------------------------
 -- Welcome and Help Screens (Selectors 0x1000 .. 0x1FFF)
 --------------------------------------------------------------------------------------------------------------------
 
@@ -78,7 +91,7 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 
 constant SCR_WELCOME : string :=
 
-   "Name of the Demo Core Version 1.0\n" &
+   "Name of the Demo Core " & CORE_VERSION & "\n" &
    "MiSTer port done by Demo Author in 2022\n\n" &
 
    -- We are not insisting. But it would be nice if you gave us credit for MiSTer2MEGA65 by leaving these lines in
@@ -102,8 +115,9 @@ constant HELP_1 : string :=
 
    "\n Demo Core for MEGA65 ============= 1 of 3\n\n" &
 
+   " Version " & CORE_VERSION & "\n" &
    " MiSTer port 2022 by YOU\n" &
-   " Powered by MiSTer2MEGA65\n\n\n" &
+   " Powered by MiSTer2MEGA65\n\n" &
 
    " Lorem ipsum dolor sit amet, consetetur\n" &
    " sadipscing elitr, sed diam nonumy eirmod\n" &
@@ -190,8 +204,11 @@ constant SEL_CFG_FILE      : std_logic_vector(15 downto 0) := x"0101";
 
 -- START YOUR CONFIGURATION BELOW THIS LINE
 
+-- The name of the config file contains the version, because each byte of the file belongs to the line of the menu with the
+-- same number: a core with a new menu must not read the file of an old one. shell_config.filename in CORE/release.toml has
+-- the same name without the folder. make_release.py stops if the two differ.
 constant DIR_START         : string := "/m2m";
-constant CFG_FILE          : string := "/m2m/m2mcfg";
+constant CFG_FILE          : string := "/m2m/m2m-demo-" & CORE_VERSION & ".cfg";
 
 --------------------------------------------------------------------------------------------------------------------
 -- General configuration settings: Reset, Pause, OSD behavior, Ascal, etc. (Selector 0x0110)
@@ -281,7 +298,7 @@ constant SEL_CORENAME      : std_logic_vector(15 downto 0) := x"0200";
 
 -- Currently this is only used in the debug console. Use the welcome screen and the
 -- help system to display the name and version of your core to the end user
-constant CORENAME          : string := "M2M DEMO CORE V1.0";
+constant CORENAME          : string := "M2M DEMO CORE " & CORE_VERSION;
 
 --------------------------------------------------------------------------------------------------------------------
 -- "Help" menu / Options menu  (Selectors 0x0300 .. 0x0312): DO NOT TOUCH

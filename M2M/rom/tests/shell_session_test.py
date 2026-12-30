@@ -13,11 +13,9 @@ help page and the file browser, mounts a disk image, and the core writes to it.
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
-import re
-
 from mkfat32 import Fat32
 from shell_emu import (CLOSE, DRIVE, HEADLINE, HELP, LINE, SELECTED, START, SUBMENU, Card, Core, Shell, User)
-from testbed import compare, report
+from testbed import compare, report, settings_path
 
 MENU = [
     ("Test Core", HEADLINE),
@@ -60,7 +58,7 @@ def this_core():
 def remembered_file(shell):
     """The example of the demo core: "Remember Drive X" is on, and the file is there or not."""
     switch, bits = shell.labels["OSM_REMEMBER_X"], shell.number("OPTM_SIZE") + shell.number("OPTM_FLAGS")
-    settings = re.search(r'^constant CFG_FILE\s*:\s*string\s*:=\s*"([^"]*)"', shell.read("config.vhd"), re.M).group(1)
+    settings = settings_path(shell.read("config.vhd"))
     defaults = shell.run(User().settings()).settings[0][:bits]
     defaults[switch] = 1
 
