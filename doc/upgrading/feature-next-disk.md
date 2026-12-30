@@ -39,7 +39,7 @@ If it finds nothing, you do not have it.
 ## How to take it over
 
 1. Take over `feature-browser-sort.md` and `feature-keyboard-shortcuts.md` first.
-2. Take all pieces of the firmware together. An old `selectfile.asm` with the new `dirbrowse.asm` mixes up files and folders. The firmware grows by about 290 words.
+2. Take all pieces of the firmware together. An old `selectfile.asm` with the new `dirbrowse.asm` mixes up files and folders. The firmware grows by about 290 words. Behind `_VDNX_READ`, `VD_NEXT_DISK` calls `RMB$NXT_DIR`, which belongs to `feature-remember-files.md`, a card that comes after this one. Until you take it, leave out the two lines `MOVE R7, R8` and `RSUB RMB$NXT_DIR, 1` there, and in `selectfile.asm` and `shell.asm` every call of `RMB$...`. Otherwise the firmware does not assemble.
 3. Call `VD_NEXT_DISK` only inside of `SC$SESSION`, as `shortcut_keys.asm` shows it. The name that it returns is only valid until the next file operation, so make the message in there.
 4. If your core has more than one drive, use one action per drive, and check whether the drive is switched on. `VD_NEXT_DISK` does not look at the other drives. If the next image is already mounted in another drive, for example side 2 of a game in the second drive, both drives have a copy of their own and write it back to the same file: the last one wins. The file browser allows this as well, but with one key it happens more easily.
 5. If `FILTER_FILES` or `PREP_LOAD_IMAGE` of your core look at the menu group: they get the one of the drive, as in the file browser. `VD_NEXT_DISK` calls `PREP_LOAD_IMAGE` for each file that comes into question, also for files that are not mounted afterwards. `LOAD_IMAGE` calls it again for the one that is mounted, with `fix-mount-reject.md` twice. So `PREP_LOAD_IMAGE` must not remember anything that is only true for a file that is loaded.
@@ -48,6 +48,12 @@ If it finds nothing, you do not have it.
 ## Test
 
 `python3 run_tests.py next-disk mounting shortcut-actions dirbrowse`
+
+`shortcut-actions` checks the keys of the demo core. Two of the others also need more cards. Without them they do not assemble, or they say FAIL although your change is right:
+
+- Both need the question at `_HM_MOUNTED` of `fix-load-wait.md`, which calls `VD_DIRTY`.
+- The suite of this card needs `fix-image-type.md`, because it looks at the type of each image.
+- `mounting` needs `fix-rom-string-sharing.md`, `fix-sdchange-r0.md`, `fix-mount-reject.md` and `feature-unload-crtrom.md`.
 
 ## Origin
 
