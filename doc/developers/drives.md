@@ -375,7 +375,7 @@ A long press of the reset button (1.5 seconds) still goes through, as an emergen
 
 ## More than one drive
 
-All drives share one instance of `vdrives.vhd`. Set `C_VDNUM`, list one buffer per drive in `C_VD_BUFFER`, and add one menu line per drive. Each drive also takes two buffers of `OPTM_DX + 2` words from the memory of the menu, one for the text of its line and one for the name behind `<Saving>`: `python3 run_tests.py menu-heap` says whether they fit ([The firmware](firmware.md#the-menu-heap)). Two more points need care.
+All drives share one instance of `vdrives.vhd`. Set `C_VDNUM`, list one buffer per drive in `C_VD_BUFFER`, and add one menu line per drive. Each drive also takes two buffers of `OPTM_DX + 2` words from the memory of the menu, one for the text of its line and one for the name behind `<Saving>`: `python3 M2M/tools/check_menu.py` says whether they fit ([The firmware](firmware.md#the-menu-heap)), and whether the menu has as many lines for drives as `C_VDNUM` says. Two more points need care.
 
 ### The order of SystemVerilog arrays
 
@@ -600,7 +600,7 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 
 ## Things that break easily
 
-- **`HANDLE_IO` has to keep running.** It is the only place where a drive gets an answer and where the write-back moves on. A callback or a loop in your firmware that takes long without calling it stops every drive, and the machine stops with them. The Shell itself does it in four places: while it shows `Error: Cannot mount SD card!` and waits for Return, for a third of a second when the user closes the menu, for one second when the file browser sees another card, and for up to two seconds before the first access to the card after the start.
+- **`HANDLE_IO` has to keep running.** It is the only place where a drive gets an answer and where the write-back moves on. A callback or a loop in your firmware that takes long without calling it stops every drive, and the machine stops with them. The Shell itself does it in three places: while it shows `Error: Cannot mount SD card!` and waits for Return, for one second when the file browser sees another card, and for up to two seconds before the first access to the card after the start.
 - **But no `HANDLE_IO` between the copy of an image and its mount strobe.** During this time the buffer holds the new image, and the drive still believes that it has the old one. A request that is served now reads or writes the wrong disk.
 - **`vdrives.vhd` and `sysdef.asm` describe the same registers.** No tool compares them. A register that moved on one side only makes the Shell read something else, without any message.
 - **A reset with a dirty drive destroys data.** Gate the reset of your machine with `cache_dirty_o`, and give `vdrives.vhd` the reset behind the gate. If it gets the reset in front of the gate, it forgets the unsaved data while the machine keeps running.
@@ -630,7 +630,8 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | `CRTROM_M_UNLD`, `CRTROM_G_ID` | `python3 run_tests.py crt-unload` | the unload, also with a device that never answers |
 | the wait before a cartridge or ROM is loaded | `python3 run_tests.py load-wait mounting` | the data of the drives is on the card before the reset, also if a drive writes or the SD card changes in the last moment; the user can leave the window |
 | `LOAD_IMAGE` | `python3 run_tests.py load-image` | an image arrives completely in the buffer, and its type at the drive; a file that the core refuses touches neither the file handle of the drive nor the ROM that is loaded |
-| `HANDLE_IO`, the order of the write-back | `python3 run_tests.py handle-io` | requests of several drives, one write-back at a time, the call of `HANDLE_CORE_IO` |
+| `HANDLE_IO`, the order of the write-back | `python3 run_tests.py handle-io menu-close` | requests of several drives, one write-back at a time, the call of `HANDLE_CORE_IO`; and in the complete firmware, a drive gets its blocks also while the menu closes |
+| `M2M$CHK_EXT`, with which `FILTER_FILES` looks at the end of a name | `python3 run_tests.py chk-ext` | extensions at the end and in the middle of a name, and names that are shorter than the extension |
 | `HANDLE_DRV_RD`, `HANDLE_DRV_WR` | `python3 run_tests.py drive-block` | a block on its way between image and drive, in both directions |
 | the check for unsaved data before the settings are saved | `python3 run_tests.py rosm-save` | every drive is asked |
 | `qnice_csr.vhd`, the constants for drives and ROMs in `globals.vhd` | `python3 run_tests.py qnice-devices` | the registers of the handshake, and the device through which the Shell reads your constants |
