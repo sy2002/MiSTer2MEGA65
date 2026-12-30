@@ -275,7 +275,7 @@ The size of the frame buffer is `VGA_DX` times `VGA_DY` times 3 bytes, rounded u
 | R3, R3A | HyperRAM, from address 0 | the core and QNICE |
 | R4, R5, R6 | SDRAM | nobody |
 
-On R3 a large picture can grow into the memory of the core, because the rounding can double the size. An assertion in `CORE/vhdl/mega65.vhd` stops the build then. [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) has the numbers.
+On R3 a large picture can grow into the memory of the core, because the rounding can double the size. An assertion in `CORE/vhdl/mega65.vhd` stops the build then, if Vivado runs with the option that switches assertions on, and the suite `framebuffer_budget` finds the mistake without Vivado. [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) has the option and the numbers.
 
 Four things about the scaler that a core has to know:
 
@@ -605,7 +605,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 - Sync and blanking are active high. The scaler takes everything outside of the blanking for the picture, and an inverted blanking signal gives it the border instead.
 - The HDMI mode has to fit the frame rate of the machine. Flicker-free can only reach rates between the two clocks of the core, and a 50 Hz machine in a 60 Hz mode has a tear line ten times per second. HDMI also has to need enough time for the picture, see "The bottom of the screen" in [Flicker-free](#flicker-free-the-machine-follows-hdmi).
 - `VGA_DX` and `VGA_DY` decide three things at once: the canvas of the menu, the largest menu window and the size of the frame buffer. After a change look at all three.
-- Leave the assertion for the size of the frame buffer in `mega65.vhd` in place, and change the constant that it compares with when you rename the regions of the memory. Without it a larger picture can overwrite the memory of the core on R3, and nothing warns you.
+- Leave the two assertions for the size of the frame buffer in `mega65.vhd` in place, and change the constant that the first one compares with when you rename the regions of the memory. Without them a larger picture can overwrite the memory of the core on R3, and nothing warns you.
 - The two small buffers of the scaler need their constraints. `i_dpram` and `o_dpram` in `ascal.vhd` are written with one clock and read with another. Two lines in `M2M/common.xdc` give Vivado a sensible limit for these paths, and the attribute `ram_style` keeps the buffers in LUTs, where the lines find them. If one half is missing, a build misses its timing by several nanoseconds without any visible reason.
 - Leave `ascal.vhd` and its single frame buffer as they are. [The scaler and its frame buffer](#the-scaler-and-its-frame-buffer) has the reasons and says what has to survive if you replace the file.
 - The names of the modes and the menu lines are not connected. `mega65.vhd` finds a menu line by its number (`C_MENU_...`). If you insert a line above, the wrong HDMI mode is selected and nothing complains.
@@ -629,7 +629,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `ascal_reset` | a reset in the middle of a write request of the scaler | under a minute |
 | `video_out_clock` | the HDMI pixel clock during a long press of the button | about 35 seconds |
 | `sdram` | the scaler with its frame buffer in the SDRAM, and the wiring of all four boards | about a minute |
-| `framebuffer_budget` | the build stops if the frame buffer is too large | seconds |
+| `framebuffer_budget` | the frame buffer of your picture fits in front of the memory of the core, and the assertions stop pictures that are too large | seconds |
 
 Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `polyphase`, a change of `video_fl_o` needs `interlace`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust` and `osm`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer.
 

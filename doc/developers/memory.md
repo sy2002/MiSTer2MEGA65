@@ -240,9 +240,11 @@ The scaler keeps one picture of the core in its frame buffer. The buffer starts 
 | C64 core, 720 x 540 | 1,166,400 | 2 MB |
 | more than 699,050 pixels, for example 1024 x 768 | 2,359,296 | 4 MB |
 
-Because of the rounding, a slightly larger picture can double the buffer. On R3 it lies in the HyperRAM, and if it grows into the region of the core, the scaler overwrites the core's data 50 times per second, without any message. So an assertion in `CORE/vhdl/mega65.vhd` compares the size with `C_HMAP_DEMO`, the start of the core's memory, and stops the build for R3 if they overlap. On all boards it stops a frame buffer of more than 8 MB, because the scaler cannot address more.
+Because of the rounding, a slightly larger picture can double the buffer. On R3 it lies in the HyperRAM, and if it grows into the region of the core, the scaler overwrites the core's data 50 times per second, without any message. So two assertions in `CORE/vhdl/mega65.vhd` stop the build. The first one compares the size with `C_HMAP_DEMO`, the start of the core's memory, and counts on R3 only. The second one stops a frame buffer of more than 8 MB on all boards, because the scaler cannot address more.
 
-One switch changes this calculation. With `qnice_ascal_triplebuf_o` at `'1'` the scaler uses three buffers one after the other, 6 MB for the demo core. The demo core and all three reference cores leave it at `'0'`. The assertion counts one buffer only, so the build does not stop if you switch it on and the three buffers reach into the memory of your core. On R3 the demo core has 4 MB in front of `C_HMAP_DEMO`, which is too little for its 6 MB.
+**Vivado looks at assertions only if `synth_design` runs with the option `-assert`.** Without it the build goes on as if they were not there. The suite `framebuffer_budget` checks the same two rules without Vivado in a few seconds, so run it after each change of the picture or of the map.
+
+One switch changes this calculation. With `qnice_ascal_triplebuf_o` at `'1'` the scaler uses three buffers one after the other, 6 MB for the demo core. The demo core and all three reference cores leave it at `'0'`. The assertions count one buffer only, so the build does not stop if you switch it on and the three buffers reach into the memory of your core. On R3 the demo core has 4 MB in front of `C_HMAP_DEMO`, which is too little for its 6 MB.
 
 On R4, R5 and R6 the first 4 MB of the HyperRAM stay empty, because the frame buffer is in the SDRAM. Do not use them if your core is built for R3 as well. If 4 MB are too little for you, look at the size of your frame buffer first: the C64 core starts its own memory at 3 MB, and with a buffer of 2 MB you can start at `x"0100"`.
 
@@ -485,7 +487,7 @@ If the real controller belongs into your bench, `M2M/vhdl/tests/hyperram/hyperra
 - Give each instance of `qnice2hyperram` the reset of the HyperRAM at `m_avm_rst_i`. The input has a default value, so nothing reports a missing line, and a press of the reset button can then give QNICE wrong data.
 - Hold address and burst count during a whole write burst. The controller looks at the count with every word.
 - Keep the guards in the map. The cache and the controller touch words behind the one that you asked for.
-- Keep the picture below the memory of the core. A larger `VGA_DX` or `VGA_DY` can double the frame buffer. The build checks this against `C_HMAP_DEMO`, so when you rename this constant, change the assertion in the same step. It does not check triple buffering, which needs three times the size.
+- Keep the picture below the memory of the core. A larger `VGA_DX` or `VGA_DY` can double the frame buffer. The assertion in `mega65.vhd` and the suite `framebuffer_budget` check this against `C_HMAP_DEMO`, so when you rename this constant, change the assertion and `REGION` at the beginning of the script of the suite in the same step. They do not check triple buffering, which needs three times the size.
 - `G_RD_DEPTH` of the FIFO behind a cache is at least twice `G_CACHE_SIZE`. A smaller FIFO loses words, and the reader waits forever.
 - Do not separate the reset of the HyperRAM from the reset of the core. The scaler, the arbiter and the controller each remember who is in the middle of a burst. If only one of them is reset, the others wait for the rest of it ([Clocks and resets](clocks-and-resets.md)).
 - A QNICE port works on the falling edge. Without `FALLING_B => true` the firmware reads the data of the address before.
@@ -509,7 +511,7 @@ All commands run in the root of the repository. Most of them need GHDL, a free V
 | `python3 run_tests.py qnice2hyperram-long` | the same for the bridge, with the start time of the real controller, the real watchdog and more random runs. For a change of `qnice2hyperram.vhd` | about 5 minutes |
 | `python3 run_tests.py hyperram-ctrl` | the controller writes and reads the right words in front of a model of the chip, and in a write burst each word has its own byte enables | about 15 seconds |
 | `python3 run_tests.py ascal_reset sdram` | the scaler and its frame buffer, in the HyperRAM and in the SDRAM, survive a reset in the middle of a burst. Needs the simulator nvc | one to two minutes |
-| `python3 run_tests.py framebuffer_budget` | the build stops when the frame buffer reaches the memory of the core. Needs nvc | a few seconds |
+| `python3 run_tests.py framebuffer_budget` | the assertions about the frame buffer, with your `globals.vhd` and with pictures and maps at the edge of what fits, for R3 and R6. Needs nvc | a few seconds |
 | `python3 run_tests.py core-vhdl board-tops vivado-projects` | your VHDL compiles, the memory ports are connected on all four boards, and the four Vivado projects list the same files | under a minute |
 | `python3 run_tests.py gate` | all quick suites together, before you hand work over | several minutes |
 
