@@ -24,18 +24,20 @@ M2M$CHK_EXT     INCRB
                 MOVE    R9, R1
                 MOVE    R10, R2
 
-                SYSCALL(strstr, 1)              ; search extension substring
-                CMP     0, R10                  ; R10: pointer to substring
-                RBRA    _M2M$CHK_EX_C0, Z       ; not found: C=0 and return
-
-                ; is the extension actually at the end of the string?
-                ; we add the length of the extension to the position where
-                ; we found the extension and check, if we reach the end of
-                ; the soruce string
-                MOVE    R9, R8
+                ; Compare the end of the filename with the extension. The
+                ; extension can also be there in the middle of the name.
+                MOVE    R1, R8
                 SYSCALL(strlen, 1)
-                ADD     R9, R10
-                CMP     0, @R10
+                MOVE    R9, R3                  ; R3: length of the extension
+                MOVE    R0, R8
+                SYSCALL(strlen, 1)              ; R9: length of the filename
+                CMP     R3, R9                  ; extension longer than name?
+                RBRA    _M2M$CHK_EX_C0, N       ; yes: C=0 and return
+                ADD     R9, R8
+                SUB     R3, R8                  ; R8: end of the filename
+                MOVE    R1, R9
+                SYSCALL(strcmp, 1)
+                CMP     0, R10
                 RBRA    _M2M$CHK_EX_C1, Z
 
 _M2M$CHK_EX_C0  AND     0xFFFB, SR              ; clear Carry

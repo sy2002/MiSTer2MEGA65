@@ -200,6 +200,14 @@
     "timeout": 180
   },
   {
+    "name": "chk-ext",
+    "about": "M2M$CHK_EXT looks at the end of a file name",
+    "groups": ["gate"],
+    "needs": ["cc", "qnice"],
+    "run": "python3 chk_ext_test.py",
+    "timeout": 60
+  },
+  {
     "name": "menu-action",
     "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
     "groups": ["gate"],
