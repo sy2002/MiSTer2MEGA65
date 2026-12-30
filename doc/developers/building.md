@@ -98,7 +98,7 @@ Shell ROM: 23136/28672 words.
 
 In this output the firmware of the demo core has 23,136 words, and there is room for 28,672. The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
 
-The script ends with status 0 if `m2m-rom.rom` is complete, and with status 1 after any problem: no assembler, a mistake in the assembler source, a missing table of an HDMI filter, too many words, code or text behind the label `END_OF_ROM`, which has to be the last thing in the ROM. After a problem there is no `m2m-rom.rom` at all, so nobody can build a bitstream with the firmware of yesterday by accident. If the assembler is missing, the message says what to do:
+The script ends with status 0 if `m2m-rom.rom` is complete, and with status 1 after any problem: no assembler, a mistake in the assembler source, a missing table of an HDMI filter, a text that the string ROM cannot hold, too many words, code or text behind the label `END_OF_ROM`, which has to be the last thing in the ROM. After a problem there is neither `m2m-rom.rom` nor `m2m-strings.rom`, so nobody can build a bitstream with the firmware of yesterday by accident. If the assembler is missing, the message says what to do:
 
 ```
 ERROR: QNICE assembler not found: ../../M2M/QNICE/assembler/qasm and qasm2rom.
@@ -146,7 +146,13 @@ The script reads the VHDL files line by line and does not understand VHDL. So wr
 
 The assembler leaves three more files, which help when you look for a mistake: `m2m-rom.lis` is the listing with the address of every line and a list of all labels at the end, `m2m-rom.def` has only the labels with their addresses, and `m2m-rom.out` is the program with its addresses, in the format of the emulator and of the Monitor. `m2m-rom.rom` is a text file as well, with one word of 16 binary digits per line.
 
-One more file goes into the bitstream: `video_filters.rom` in the same format, with the tables of the HDMI filters. They are in a block RAM of their own and not in the ROM of the firmware. `make_rom.sh` calls `M2M/tools/make_filter_rom.sh`, which collects the tables from `M2M/video_filters` and prints `HDMI filter tables: 5/8 slots.` The other three slots are for tables of your core: write their files into the list `CORE_FILTERS` in `make_rom.sh`, see [Video](video.md#the-filters). The build stops if a table is missing, if it does not have exactly 256 numbers, or if there are more than eight. Git ignores the file like `m2m-rom.rom`, and it is not in the Vivado projects: `M2M/vhdl/qnice_wrapper.vhd` names it.
+Two more files go into the bitstream, because the firmware keeps a part of its data in block RAMs of their own.
+
+`m2m-strings.rom` holds the messages of the firmware, one character per line, written as two hexadecimal digits. `make_rom.sh` calls `M2M/tools/asm_strrom.sh`, which takes the messages out of the sources and prints `String ROM: 8775/16384 characters in 182 strings.` The build stops if they are too many, or if one of them breaks the rules for such texts. `m2m-strings.lis` is the listing of these messages as they stand in the sources. [The firmware](firmware.md#the-string-rom) explains the string ROM.
+
+`video_filters.rom`, in the format of `m2m-rom.rom`, holds the tables of the HDMI filters. `make_rom.sh` calls `M2M/tools/make_filter_rom.sh`, which collects the tables from `M2M/video_filters` and prints `HDMI filter tables: 5/8 slots.` The other three slots are for tables of your core: write their files into the list `CORE_FILTERS` in `make_rom.sh`, see [Video](video.md#the-filters). The build stops if a table is missing, if it does not have exactly 256 numbers, or if there are more than eight.
+
+Git ignores both files like `m2m-rom.rom`, and they are not in the Vivado projects: `M2M/vhdl/qnice_wrapper.vhd` names them.
 
 ### Vivado builds the firmware again
 
@@ -514,7 +520,8 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |
 | a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board |
 | a Verilog file, or a file list | `project-verilog` | less than a second, needs `iverilog` | reads every Verilog file of the projects |
-| `CORE/m2m-rom/make_rom.sh` | `make-rom` | 10 to 15 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse |
+| `CORE/m2m-rom/make_rom.sh` | `make-rom` | 10 to 20 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse |
+| `M2M/tools/asm_strrom.sh` | `strrom-tool` | 15 seconds, needs the QNICE tools | gives the script many small programs, good ones and broken ones, and looks at the ROM files and the messages |
 | `M2M/tools/make_filter_rom.sh`, `M2M/video_filters/convert.py`, a filter table | `video-filters` | 2 seconds | makes the tables of the folder again and compares them, collects them for the block RAM, and tries wrong tables that both tools have to refuse |
 
 None of them starts Vivado. An option or a command that Vivado does not know, and a name in the gates that is different in the finished design, show only in a real build. So after a change of one of the Tcl scripts, ask for a build of one board before you rely on it.

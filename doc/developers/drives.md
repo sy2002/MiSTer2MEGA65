@@ -222,7 +222,7 @@ Always show folders. Otherwise the user cannot get to files that are not in the 
 
 ### `PREP_LOAD_IMAGE`: accept or refuse
 
-The extension of a file says nothing about its content. `PREP_LOAD_IMAGE` gets the open file (`R8`), the context (`R9`) and the menu group (`R10`), and looks at the size and, if necessary, at the first bytes. It returns 0 in `R8` and the image type in `R9`, or an error code in `R8` and in `R9` the address of a message (or 0 for none).
+The extension of a file says nothing about its content. `PREP_LOAD_IMAGE` gets the open file (`R8`), the context (`R9`) and the menu group (`R10`), and looks at the size and, if necessary, at the first bytes. It returns 0 in `R8` and the image type in `R9`, or an error code in `R8` and in `R9` the address of a message (or 0 for none). The message can be a text in [the string ROM](firmware.md#the-string-rom).
 
 The image type is a number from 0 to 3 that your core defines. It arrives at the drive as `img_type`. The C64 core decides by the size alone:
 

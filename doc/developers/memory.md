@@ -24,7 +24,7 @@ The large difference is in the row "First word of a read". The CPU of an old com
 
 ## How much block RAM is free
 
-The template itself needs about 60 of the 365 blocks: 32 for the ROM and the RAM of QNICE, the others for the text of the menu, its font, the tables of the HDMI filters and the buffers of the video path. So about 300 blocks, 1.2 MB, are free for your core. More is possible, but tight, as the Amiga core below shows. The exact number is in the report of a build. Build the demo core first, the small game that the template contains in the place of a real machine: it has no block RAM of its own, so this line of the report shows what the template takes:
+The template itself needs about 60 of the 365 blocks: 32 for the ROM, the string ROM and the RAM of QNICE, the others for the text of the menu, its font, the tables of the HDMI filters and the buffers of the video path. So about 300 blocks, 1.2 MB, are free for your core. More is possible, but tight, as the Amiga core below shows. The exact number is in the report of a build. Build the demo core first, the small game that the template contains in the place of a real machine: it has no block RAM of its own, so this line of the report shows what the template takes:
 
 ```
 grep "Block RAM Tile" CORE/CORE-R3.runs/impl_1/mega65_r3_utilization_placed.rpt

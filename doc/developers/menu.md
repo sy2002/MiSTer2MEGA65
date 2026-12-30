@@ -334,7 +334,7 @@ Sometimes a selection is wrong at this moment. The C64 core does not let the use
 - **Cancel it.** Return `OSM_SEL_CANCEL` in `R8`. The Shell takes the selection back, draws the menu again and does nothing else. In particular it does not call `OSM_SEL_POST`. The C64 core does this when it has shown a warning and the user goes back instead of confirming it.
 - **Put the old item back.** Select it with `M2M$FORCE_MENU` and return 0. The C64 core does this while the drive is busy. For the Shell this is a normal selection: it goes on and calls `OSM_SEL_POST`, and `R9` still names the item that the user has pressed, not the one that is selected now. An `OSM_SEL_POST` that resets the machine for "item 2 selected" would do so although the selection was refused. Let it read the bits with `M2M$GET_SETTING` instead.
 
-Every other value in `R8` is the address of an error message, and the Shell stops with it.
+Every other value in `R8` is the address of an error message, and the Shell stops with it. The message can be a text in [the string ROM](firmware.md#the-string-rom).
 
 The same callback can also change another group before the selection takes effect. When the user gives the internal floppy drive to drive 8 while drive 9 has it, the C64 core accepts this, but first it switches drive 9 to another mode with `M2M$FORCE_MENU`. So the hardware never sees two owners.
 
@@ -584,7 +584,7 @@ An action works in one of three ways:
 - **It changes a setting.** Read it with `M2M$GET_SETTING`, write it with `M2M$SET_SETTING` and call `SC$SAVE_LATER`, as [Reading and changing a setting in the firmware](#reading-and-changing-a-setting-in-the-firmware) shows. F11 does this. It works for a line in a submenu as well, but no callback runs. If a drive has data that is not on the SD card yet, `SC$SAVE_LATER` tries again every three seconds until the settings are saved.
 - **It runs a routine that needs the menu but has no line in it.** `SC$SESSION` gets the address of the routine in `R8` and a value for it in `R9`, and runs it while the menu is open but invisible. F10 does this: mounting works with the data of the menu, for example with the mark of the line "Drive X", and the Shell puts this data together when the menu opens.
 
-The user does not see the menu, so say what happened. `SC$TOAST` shows one line of text at the bottom of the screen for a second while the machine goes on, and `SC$TOAST2` puts two strings into this line, for example `HDMI zoom-in: ` and `on`. The line has room for `VGA_DX / 16 - 4` characters, 41 in the demo core, but never for more than 47. The Shell cuts off the rest.
+The user does not see the menu, so say what happened. `SC$TOAST` shows one line of text at the bottom of the screen for a second while the machine goes on, and `SC$TOAST2` puts two strings into this line, for example `HDMI zoom-in: ` and `on`. The line has room for `VGA_DX / 16 - 4` characters, 41 in the demo core, but never for more than 47. The Shell cuts off the rest. Both routines copy their texts, so these texts must not stand between the markers of [the string ROM](firmware.md#the-string-rom).
 
 `SC_KEY` returns with the carry flag at 0. With 1 the Shell runs the action again for as long as the user holds the key, first after half a second and then every 0.15 seconds. This is right for a volume and wrong for a switch.
 

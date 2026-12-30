@@ -214,7 +214,7 @@ QNICE is a complete small computer: a 16-bit CPU at 50 MHz, a ROM with the firmw
 
 The most important of its registers is `M2M$CSR` at `0xFFE0`. Its bits reset and pause the core, show the menu, and connect the keyboard and the joysticks with the core or take them away while the menu is open. After power-on the reset bit is set, so your machine stays in reset while the Shell reads the settings and loads the ROMs. When the Shell clears the bit is a setting of the core, `RESET_KEEP` in `CORE/vhdl/config.vhd`. With true, the default, the machine starts when the user has left the welcome screen and the routine `PREP_START` of the core has run. With false it starts as soon as the settings and the ROMs are loaded, and then it runs behind the welcome screen. [Clocks and resets](clocks-and-resets.md) lists every step from power-on to the first picture.
 
-The Shell is written in QNICE assembler. Its source is in `M2M/rom/` and is the same for every machine. The part of your core is `CORE/m2m-rom/m2m-rom.asm`. This file includes the Shell and contains the *callbacks*, short routines that the Shell calls at fixed places so that the core can have its say, for example to refuse a file that is no disk image. `CORE/m2m-rom/make_rom.sh` assembles everything into one ROM file, and Vivado builds this file into the FPGA. So a changed firmware reaches the MEGA65 with a new build. While you work on it there are two faster ways: the emulator of QNICE on your computer, and a firmware that runs in the RAM of QNICE.
+The Shell is written in QNICE assembler. Its source is in `M2M/rom/` and is the same for every machine. The part of your core is `CORE/m2m-rom/m2m-rom.asm`. This file includes the Shell and contains the *callbacks*, short routines that the Shell calls at fixed places so that the core can have its say, for example to refuse a file that is no disk image. `CORE/m2m-rom/make_rom.sh` assembles everything into one ROM file. The messages go into a second one, for a block RAM of their own ([The string ROM](firmware.md#the-string-rom)). Vivado builds both files into the FPGA. So a changed firmware reaches the MEGA65 with a new build. While you work on it there are two faster ways: the emulator of QNICE on your computer, and a firmware that runs in the RAM of QNICE.
 
 A core shapes the Shell in two ways: with data (the menu in `config.vhd`, the lists of drives and ROMs in `globals.vhd`) and, where data is not enough, with callbacks. [The firmware](firmware.md) explains the CPU, the way from power-on to the main loop, the callbacks and the limits.
 
@@ -270,7 +270,7 @@ The numbers are divided between the two sides. **Numbers below `0x0100` belong t
 | `0x0004` | `M2M$HYPERRAM` | the HyperRAM, word by word |
 | `0x0005` | `C_DEV_I2C` | the small chips of the board that speak I2C, a slow bus of two wires |
 | `0x0006` | `C_DEV_RTC` | the clock chip |
-| `0x0007` | `M2M$STRROM` | the string ROM with the messages of the Shell |
+| `0x0007` | `M2M$STRROM` | the string ROM with the messages of the firmware, only for reading |
 | `0x0008` | `M2M$VFILTERS` | the tables of the HDMI filters, only for reading |
 | `0x00FF` | `M2M$SYS_INFO` | facts about the design, only for reading: drives and ROMs from `globals.vhd`, size of the screen, video timing of the core, name of the board |
 | from `0x0100` | `C_DEV_...` in `CORE/vhdl/globals.vhd` | the devices of your core |
@@ -377,6 +377,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 | HyperRAM, SDRAM | the constants `C_HMAP_*` in `globals.vhd`, `M2M/vhdl/memory/`, `M2M/vhdl/qnice2hyperram.vhd`, `M2M/vhdl/framework.vhd` | [Memory](memory.md) |
 | Menu lines, settings, help pages | `CORE/vhdl/config.vhd`, the constants `C_MENU_*` in `mega65.vhd` | [The on-screen menu](menu.md) |
 | Behavior of the Shell, callbacks | `CORE/m2m-rom/m2m-rom.asm`, `M2M/rom/shell.asm` | [The firmware](firmware.md) |
+| Messages of the firmware | `M2M/rom/strings.asm`, `M2M/rom/strrom.asm`, `M2M/tools/asm_strrom.sh` | [The firmware](firmware.md#the-string-rom) |
 | Keyboard shortcuts F9 to F14 | `CORE/m2m-rom/shortcut_keys.asm`, `M2M/rom/shortcuts.asm` | [The on-screen menu](menu.md#keyboard-shortcuts) |
 | Registers and devices of QNICE | `M2M/rom/sysdef.asm`, `M2M/vhdl/QNICE/qnice.vhd`, `M2M/vhdl/qnice_wrapper.vhd` | this chapter, [The firmware](firmware.md) |
 | Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |

@@ -275,7 +275,7 @@ The Shell does not know which machine it serves. Everything that is special abou
 | `RMB_SLOT` | whenever it works with a file that the core remembers over a restart, see [the on-screen menu](menu.md) | `R8` number of the slot | `R8` 0 for a virtual drive, 1 for a ROM or cartridge; `R9` its number; `R10` the menu line of its switch; `R11` 1 if the device is there now; `R12` 1, 2 or 3: when its turn comes at the start |
 | `RMB_SLOT_TEXT` | when such a file cannot be mounted or loaded again | `R8` number of the slot; `R9` which text: 0 the title of the window, 1 the words for the file and for what the core does with it (`disk image and\n mounts`), 2 why `PREP_LOAD_IMAGE` refused it | none. Print the text with `SCR$PRINTSTR` |
 
-"Context" is one of two constants of `sysdef.asm`: `CTX_MOUNT_DISKIMG` while the user looks for a disk image, `CTX_LOAD_ROM` while he looks for a ROM or a cartridge. The *menu group* is the number that a menu line has in `OPTM_GROUPS` of `config.vhd`. A *message* is the address of a string.
+"Context" is one of two constants of `sysdef.asm`: `CTX_MOUNT_DISKIMG` while the user looks for a disk image, `CTX_LOAD_ROM` while he looks for a ROM or a cartridge. The *menu group* is the number that a menu line has in `OPTM_GROUPS` of `config.vhd`. A *message* is the address of a string. The label of a text in [the string ROM](#the-string-rom) is such an address, too.
 
 Four rules hold for all callbacks that return:
 
@@ -349,7 +349,7 @@ WRN_CRT_TOO_BIG .ASCII_P "\n\nThis .crt file is too large: it does not\n"
                 .ASCII_W "fit into the simulated cartridge memory.\n"
 ```
 
-`.ASCII_P` is a string without an end, `.ASCII_W` one with a zero word at its end, so the two lines are one text. [Drives and loading](drives.md) explains what has to be checked for a disk image and why this callback runs twice there.
+`.ASCII_P` is a string without an end, `.ASCII_W` one with a zero word at its end, so the two lines are one text. A text that is only printed, like this one, belongs between the markers of [the string ROM](#the-string-rom). [Drives and loading](drives.md) explains what has to be checked for a disk image and why this callback runs twice there.
 
 `CUSTOM_MSG` replaces texts of the Shell that are too general. There is one situation, `CMSG_BROWSENOTHING`: the folder has nothing to show after the filter. The C64 core says that it needs D64 or D81 files and where to put them. The Shell adds its line about Space here, too. End your text with `\n\n`.
 
@@ -389,7 +389,7 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 
 ## How the firmware is built
 
-`CORE/m2m-rom/m2m-rom.asm` is the top file. It includes `M2M/rom/main.asm`, which brings the Monitor, and `M2M/rom/shell.asm`, which brings the Shell. Then come your callbacks, your constants and texts, the label `END_OF_ROM`, and behind it the variables. `CORE/m2m-rom/make_rom.sh` turns this into `m2m-rom.rom`, which Vivado puts into the ROM of QNICE. The script takes a few seconds, and Vivado calls it before every synthesis. Run it yourself after each change, because it finds most mistakes long before Vivado does. [Building](building.md) has the commands, the files that it writes, and what stops it.
+`CORE/m2m-rom/m2m-rom.asm` is the top file. It includes `M2M/rom/main.asm`, which brings the Monitor, and `M2M/rom/shell.asm`, which brings the Shell. Then come your callbacks, your constants and texts, the label `END_OF_ROM`, and behind it the variables. `CORE/m2m-rom/make_rom.sh` turns this into two files: `m2m-rom.rom`, which Vivado puts into the ROM of QNICE, and `m2m-strings.rom`, the messages, which have [a block RAM of their own](#the-string-rom). The script takes a few seconds, and Vivado calls it before every synthesis. Run it yourself after each change, because it finds most mistakes long before Vivado does. [Building](building.md) has the commands, the files that it writes, and what stops it.
 
 **Numbers come from the VHDL.** Before it assembles anything, the script reads the constants of your core and writes them into files that the firmware includes. So the numbers exist in one place only:
 
@@ -414,7 +414,7 @@ The assembler is small and trusts you. Before it sees a source, the preprocessor
 
 ## The string ROM
 
-A character takes a whole word of the firmware ROM, and the messages of the Shell are long. So most of them are not in this ROM. They are in a block RAM of their own, the *string ROM*: device `M2M$STRROM`, 16,384 characters of 8 bits.
+A character takes a whole word of the firmware ROM, and the messages of the Shell are long. So most of them are not in this ROM. They are in a block RAM of their own, the *string ROM*: device `M2M$STRROM`, 16,384 characters of 8 bits. That makes four block RAMs of 4 KB each. In the ROM of QNICE the same characters would need eight, because every word there has 16 bits.
 
 In the source, two comment lines mark the strings that go there:
 
@@ -425,24 +425,37 @@ ERR_MOUNT_RET   .ASCII_W "\n\nPress Return to retry"
 ;STRROM_END
 ```
 
-During the build, `M2M/tools/asm_strrom.sh` takes the lines between the markers out of the firmware and places the strings in the string ROM. For each label it leaves one word in the firmware: the position of the string. These words form a table. In a build of the C64 core it looks like this:
+During the build, `make_rom.sh` calls `M2M/tools/asm_strrom.sh`. This script takes the lines between the markers out of the firmware and writes the strings into the file `m2m-strings.rom`, the content of the string ROM. For each label it leaves one word in the firmware: the position of the string. These words form a table. In a build of the demo core it looks like this:
 
 ```
  firmware ROM, the table                 string ROM, device 0x0007
  address  content                        position  characters
- 0x15C8   0x1C31   ERR_MOUNT      ---->  0x1C31    Error: Cannot mount SD card!...
- 0x15C9   0x1C5C   ERR_MOUNT_RET  ---->  0x1C5C    ...Press Return to retry
+ 0x15BE   0x1926   ERR_MOUNT      ---->  0x1926    Error: Cannot mount SD card!...
+ 0x15BF   0x1951   ERR_MOUNT_RET  ---->  0x1951    ...Press Return to retry
 ```
 
-So `MOVE ERR_MOUNT, R8` loads `0x15C8`. This is the address of a word that holds a number, and not the address of the text. Such a label is called a *handle*. `STRROM$OPEN` turns a handle into a pointer: it reads the position `0x1C31`, selects the string ROM with window 1, and returns `0x7C31`. `STRROM$CLOSE` selects again what was selected before. The two belong together, because the old selection waits on the stack.
+So `MOVE ERR_MOUNT, R8` loads `0x15BE`. This is the address of a word that holds a number, and not the address of the text. Such a label is called a *handle*. `STRROM$OPEN` turns a handle into a pointer: it reads the position `0x1926`, selects the string ROM with window 1, and returns `0x7926`. `STRROM$CLOSE` selects again what was selected before. The two belong together, because the old selection waits on the stack.
 
-These routines do this by themselves and take handles as well as ordinary addresses: `SYSCALL(puts, 1)`, `LOG_STR`, `SCR$PRINTSTR`, `SCR$PRINTSTRXY` and `FATAL`. A callback may return a handle as its message.
+These routines do this by themselves and take handles as well as ordinary addresses: `SYSCALL(puts, 1)`, `LOG_STR`, `SCR$PRINTSTR`, `SCR$PRINTSTRXY`, `FATAL` and `FATAL_IDX`. A callback may return a handle as its message.
 
-Everything else needs the real characters: `strlen`, `strcpy`, `strcmp` and the other string routines, `M2M$CHK_EXT`, `M2M$RPL_S`, `OPTM_LIVE_TEXT`, and every loop that reads a text with `@R8`. The rule is short: **a text that is only printed goes between the markers. A text that is compared, copied, measured or changed stays outside.** File extensions such as `.D64` stay outside.
+Everything else needs the real characters: `strlen`, `strcpy`, `strcmp` and the other string routines, `M2M$CHK_EXT`, `M2M$RPL_S`, `OPTM_LIVE_TEXT`, `SC$TOAST`, and every loop that reads a text with `@R8`. The rule is short: **a text that is only printed goes between the markers. A text that is compared, copied, measured or changed stays outside.** File extensions such as `.D64` stay outside, and so do the texts of [keyboard shortcuts](menu.md#keyboard-shortcuts) and the ones that replace the `%s` of a menu line.
 
-If you break the rule, the firmware assembles without a message and prints garbage or compares wrongly. The test `strrom_test.py` in `M2M/rom/tests/` follows every handle to the routine that gets it. Run it after each change of a text.
+If you break the rule, the firmware assembles without a message and prints garbage or compares wrongly. The suite `strrom` follows every handle to the routine that gets it. Run it after each change of a text:
 
-Between the markers only labels, `.ASCII_W`, `.ASCII_P`, comments and empty lines are allowed, the last string has to end with `.ASCII_W`, a line has at most 200 characters, and a backslash may not stand in front of another backslash or of a double quote. The build stops if one of these is broken. The string ROM exists only in a firmware that is built for the ROM. In a firmware that runs in RAM ([below](#firmware-in-ram)) and in the test programs, the markers are plain comments, and every string is an ordinary one.
+```
+python3 run_tests.py strrom
+python3 M2M/rom/tests/strrom_test.py --report
+```
+
+The second command also lists the strings that are still in the ROM of QNICE, the largest first, and says which of them could move.
+
+**The suite knows only the simple case by itself:** the label goes into R8, and the next call is one of the routines above. For every other way of a handle it needs an entry in the list `ALLOWLIST` in `M2M/rom/tests/strrom_test.py`. A message that a callback returns is such a case, so the suite fails when your core gets its first one. Follow the handle through the code to the routine that prints it, and write the entry. The comment above the list `HANDLE_AWARE` has one for a message of `PREP_LOAD_IMAGE`.
+
+Between the markers only labels, `.ASCII_W`, `.ASCII_P`, comments and empty lines are allowed, the last string has to end with `.ASCII_W`, a line has at most 200 characters, a string with its end at most 4,096, and a backslash may not stand in front of another backslash or of a double quote. The build stops if one of these is broken.
+
+It also stops when the string ROM is full. Then add 1 to the constant `C_STRROM_ADDR_WIDTH` in `M2M/vhdl/qnice_wrapper.vhd`, which doubles the string ROM. `make_rom.sh` reads the constant there, so keep it on one line.
+
+The string ROM exists only in a firmware that is built for the ROM. In a firmware that runs in RAM ([below](#firmware-in-ram)) and in the test programs, the markers are plain comments, and every string is an ordinary one.
 
 ## Memory: what can run full
 
@@ -467,7 +480,7 @@ The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. Th
 
 The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints the size after each build, for example `Shell ROM: 26457/28672 words.`
 
-When it gets tight, look for texts first. Move them between the markers of the string ROM. Large tables that the firmware only copies are the next candidates, because they can be in a block RAM that the firmware reads as a device. The tables of the HDMI filters, 256 words each, are in such a block RAM, the device `M2M$VFILTERS`. It has room for three tables of your core, so do not include them in the firmware ([Video](video.md#the-filters) shows how to add one).
+When it gets tight, look for texts first. Move them between the markers of the string ROM: `strrom_test.py --report` names the ones that can go there. Large tables that the firmware only copies are the next candidates, because they can be in a block RAM that the firmware reads as a device. The tables of the HDMI filters, 256 words each, are in such a block RAM, the device `M2M$VFILTERS`. It has room for three tables of your core, so do not include them in the firmware ([Video](video.md#the-filters) shows how to add one).
 
 ### The menu heap
 
@@ -611,17 +624,18 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 - After a call of `HANDLE_IO`, or of anything that prints, select your device again. The window shows what was selected last, and the read from the wrong device gives a value without any error.
 - R8 decides whether the machine lives. `PREP_START`, `OSM_SEL_PRE` and `OSM_SEL_POST` return 0 in R8 when all is well. Every other value is taken for a message or for a cancel.
 - Use `OR` and `AND` for `M2M$CSR`. The register holds the reset, the pause, the menu overlay, the connection of keyboard and joysticks, and the choice of the SD card. A `MOVE` into it changes all of them.
-- Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm` and `video_filters.rom` are overwritten by the next build.
+- Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`, `m2m-strings.rom` and `video_filters.rom` are overwritten by the next build.
 - `M2M/QNICE` is a submodule. A change in there is lost with the next clone unless you fork the repository. The template keeps its own versions of three files of the Monitor in `M2M/rom/monitor/` for this reason, and `M2M/vhdl/QNICE/` does the same for the VHDL.
 
 ## How to test a change
 
-Everything here runs without a MEGA65. The suites of the firmware take from less than a second to about ten seconds each, `make-rom` a little more, and `hdmi-filters` about half a minute.
+Everything here runs without a MEGA65. The suites of the firmware take from less than a second to about ten seconds each, `make-rom` and `strrom-tool` a little more, and `strrom`, `strrom-sim` and `hdmi-filters` about half a minute.
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
 | any `.asm` file | `( cd CORE/m2m-rom && ./make_rom.sh )`, then `python3 run_tests.py make-rom bank-depth firmware-carry` | it assembles and fits, the calls do not nest too deep, no carry is lost |
-| a text, or where it is used | `python3 M2M/rom/tests/strrom_test.py`, which builds the firmware first | every handle reaches a routine that understands it |
+| a text, or where it is used | `python3 run_tests.py strrom` | every text has arrived in the string ROM, and every handle reaches a routine that understands it |
+| `strrom.asm`, `M2M/tools/asm_strrom.sh` | `python3 run_tests.py strrom strrom-tool strrom-sim` | also what the script makes of good and of broken texts, and whether the real CPU prints texts from every window of the string ROM (`strrom-sim`, needs GHDL) |
 | a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 M2M/rom/tests/stack_room_test.py`, which reads the listing | the layout of the RAM, both stacks |
 | the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-heap` | the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
 | `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop |
