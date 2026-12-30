@@ -8,7 +8,7 @@ The agent sees neither the screen nor the window of Vivado. Its user sees both, 
 
 A *bitstream* is the file that configures the FPGA, the chip in the MEGA65 in which the core lives. Building one often takes an hour, and a bad one can cost an evening in front of the machine. Check these five points first. None of them needs a MEGA65.
 
-1. **The tests pass.** `python3 run_tests.py gate` runs all quick tests. It has to end with `0 failed`, and the number in front of `skipped` tells you what was not looked at. [Testing](testing.md) describes the tests.
+1. **The tests pass.** `python3 run_tests.py gate` runs all quick tests. This takes a quarter of an hour or more, so start it in the background as [Testing](testing.md#the-short-answer) shows. It has to end with `0 failed`, and the number in front of `skipped` tells you what was not looked at.
 2. **The firmware was built and fits.** The template contains a second small computer, QNICE, which runs the menu. Its program, the *firmware*, is a part of the bitstream. `grep "Shell ROM" CORE/build_all.out` prints a line like `Shell ROM: 17999/28672 words.` In a build with `build_all.sh`, no line means that no firmware was built.
 3. **The `RESULT` line of the board says `OK`.** The build script ends with one such line per board. Vivado also leaves a bitstream behind after `TIMING-FAILED` and `SIGNOFF-FAILED`. Such a file can show a first picture, and it is worth a look on the first day. But every fault that you see with it may come from the timing: it works on one day and not on the next. Do not search for the reason of a fault with such a build. [Building](building.md) explains every form of the line.
 4. **The log of Vivado has no surprise.** Vivado only warns when a Verilog source names a ROM file that is not there, or when a signal has no source. Both give a perfect bitstream with a dead machine in it. The section [What Vivado has written](#what-vivado-has-written) has the search commands.
@@ -34,7 +34,7 @@ Send your user this list as it is, and ask him to answer every point, also if th
 8. Does the untouched template work on the same machine with the same cable and monitor?
 ```
 
-**Why Space comes first.** The template and some cores begin with a *welcome screen*, a page of text that waits for Space (`WELCOME_ACTIVE` in `CORE/vhdl/config.vhd`). As long as it waits, the menu key does nothing, and the machine is in reset. If the video chip of the machine stands still in the reset, there is no signal on VGA, and the welcome screen is visible on HDMI only. So a user who has only a VGA monitor, or whose monitor needs some seconds to wake up, may never see it, and then "Help does nothing" is no sign of a fault. A core for such a machine sets `RESET_KEEP` in the same file to `false` or has no welcome screen. If your core has chosen another menu key than Help, write that one into question 4.
+**Why Space comes first.** The template and some cores begin with a *welcome screen*, a page of text that waits for Space or Run/Stop (`WELCOME_ACTIVE` in `CORE/vhdl/config.vhd`). As long as it waits, the menu key does nothing, and the machine is in reset. If the video chip of the machine stands still in the reset, there is no signal on VGA, and the welcome screen is visible on HDMI only. So a user who has only a VGA monitor, or whose monitor needs some seconds to wake up, may never see it, and then "Help does nothing" is no sign of a fault. A core for such a machine sets `RESET_KEEP` in the same file to `false` or has no welcome screen. If your core has chosen another menu key than Help, write that one into question 4.
 
 **What a healthy start looks like.** The power LED is green almost at once. While the reset button is held, it turns blue after 1.5 seconds. The machine itself stays in reset until the firmware has read the saved settings and loaded the ROMs. With `SAVE_SETTINGS` in `CORE/vhdl/config.vhd` at `true`, as in the template, or with a ROM that is loaded at the start, this takes more than two seconds, because the firmware first gives the SD card time to wake up. With a welcome screen it stays in reset until your user has left this screen with Space. Then the firmware calls `PREP_START`, a function that the core can fill in `CORE/m2m-rom/m2m-rom.asm`, and starts the machine. So before Space, a dead VGA output and a silent machine are normal. This is the default, `RESET_KEEP` in `CORE/vhdl/config.vhd` is `true`. With `false` the core starts as soon as the settings and the ROMs are loaded, and the machine runs behind the welcome screen. [Clocks and resets](clocks-and-resets.md#from-power-on-to-the-first-picture) lists every step of the start. The demo game is an exception: only its game is held in reset, and its checkerboard is visible from the beginning.
 
@@ -66,7 +66,7 @@ Five facts follow from it, and the decision tree below rests on them:
 
 - **HDMI has a signal without your machine.** The output side of the scaler makes its own sync from its own clock. If the core delivers nothing at all, an HDMI monitor still gets a correct signal with an empty picture, black or in one plain color, and the welcome screen and the menu still appear on it. If your machine has sent pictures and then stops, HDMI goes on showing the last one. So a menu on HDMI proves that the clock of the core, QNICE, the keyboard and the HDMI output work. It says nothing about the picture of your core.
 - **There is one exception: the clock of the core.** The scaler is held in reset by `video_rst_o` of the core. In the demo core this is the reset that `CORE/vhdl/clk.vhd` makes, and it ends when the clock of the core is stable. If the clock never becomes stable, the scaler never starts, and the HDMI monitor reports that it has no signal.
-- **VGA carries the sync of your machine.** "No signal" on VGA means that the core sends no usable sync. The menu on VGA is placed with the help of the sync and the blanking of the core. So a menu that opens at the right place on VGA proves that both arrive.
+- **VGA carries the sync of your machine.** "No signal" on VGA means that the core sends no usable sync. With the *scandoubler*, the block that sends every line twice for a PC monitor, it can also mean that the horizontal blanking never changes, see [E](#e-hdmi-is-black-vga-shows-the-machine). The menu on VGA is placed with the help of the sync and the blanking of the core. So a menu that opens at the right place on VGA proves that both arrive.
 - **The keyboard and the two LEDs run on the clock of the core.** Without this clock no key reaches the firmware, and no new color reaches the power LED.
 - **The firmware runs on a clock of its own.** The serial console answers even if the core is completely dead.
 
@@ -88,7 +88,7 @@ Without an adapter you still have the answers to the questions above, and fatal 
 
 ### What the firmware writes at the start
 
-This is the log of the demo core with an SD card that has no settings file:
+This is the log of the demo core with an SD card that has no settings file. A line of spaces comes before it:
 
 ```
 MiSTer2MEGA65 Firmware and Shell, done by sy2002 & MJoergen in 2022 & 2023
@@ -142,22 +142,23 @@ Each of the usual mistakes has its own pattern:
 
 | What the report shows | What is wrong |
 | --- | --- |
-| `M2M: DX=0  DY=0`, all lengths 0, and a frequency that is printed as `0.  0 kHz` | no sync, no blanking or no `video_ce_o` arrives. The core is in reset, it has no clock (see [B](#b-the-clock-of-the-core-is-missing)), or it has no clock enable |
-| `M2M: DX=0  DY=0` as well, but `Horizontal pulse` and `Horizontal frequency` are good | the horizontal blanking never changes |
+| `M2M: DX=0  DY=0`, all lengths 0, and a frequency that is printed as `0.  0 kHz` | neither sync nor blanking arrives, or `video_ce_o`, the clock enable that marks the pixels of your core, never becomes 1. The core is in reset, it has no clock (see [B](#b-the-clock-of-the-core-is-missing)), or it has no clock enable |
+| `M2M: DX=0  DY=0` as well, but `Horizontal pulse` and `Horizontal frequency` are good | the horizontal blanking never changes. With the scandoubler, VGA has no signal then, see [E](#e-hdmi-is-black-vga-shows-the-machine) |
 | a good `DX` and `DY=0` | the vertical blanking never changes |
+| a good `DX` and `DY` in the line `M2M`, but the horizontal pulse is 0 and the frequency is `0.  0 kHz`, or the vertical pulse is 0 and the vertical front porch is above 3000 | this sync signal never changes. HDMI does not need the horizontal sync, so it can show the picture while VGA has no signal, see [H](#h-hdmi-shows-the-machine-vga-does-not). Without the vertical sync, HDMI has no picture either |
 | a horizontal pulse a little below 4096, here 4032, and a pixel rate that is far too high or printed as `<n/a>` | the horizontal sync is inverted |
 | a vertical pulse a little below 4096, here 4091, and a frame rate that is far too low, here 6.6 Hz | the vertical sync is inverted |
 | `DX` and `DY` as small as the pauses, here 144 and 49, and front porches near 4096 | both blanking signals are inverted |
 | `Pixel rate` is a multiple or a fraction of the right one, and `DX` with it | `video_ce_o` comes too often or too rarely |
 | good numbers, except that `DX` or `DY` is a little too large or too small | the blanking begins or ends at the wrong pixel |
-| `Warning: ASCAL and M2M measurements diverge.` | the two sizes differ. This is normal while a zoom option of the core cuts the picture for the scaler. Otherwise the size changes from picture to picture |
+| `Warning: ASCAL and M2M measurements diverge.` | the two sizes differ. This is normal while a zoom option of the core cuts the picture for the scaler. It also comes with most of the patterns above in which a signal is missing. Without any picture, for example, the scaler says `DX=1  DY=1` where the counter says 0. If both sizes look right, the size changes from picture to picture |
 | good numbers everywhere | the timing is right. The colors are black, or the picture gets lost behind the core |
 
 The numbers near 4096 come from the counter. It has 12 bits and calculates the length of the pulse as its end minus its beginning. If the signal is upside down, the end comes first, the result is -64, and in 12 bits this is 4096 - 64 = 4032.
 
 ### The report about the memory
 
-When the menu opens for the first time after a start, the firmware writes how much memory it has left, in words of 16 bits. The lines `Free menu heap space:` and `Free OPTM heap space:` shrink when the menu grows. If one of them is close to zero, enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` before you add more lines. [The firmware](firmware.md) explains these memories.
+When the menu opens for the first time after a start, the firmware writes how much memory it has left, in words of 16 bits. The lines `Free menu heap space:` and `Free OPTM heap space:` shrink when the menu grows. If one of them is close to zero, enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` before you add more lines. The heap of the file browser, `HEAP_SIZE`, lies in the same RAM. So lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments. Otherwise the stack loses these words, and only the suite `menu-heap` notices it. [The firmware](firmware.md#the-menu-heap) explains these memories.
 
 ### Fatal errors
 
@@ -169,14 +170,14 @@ A fatal error is good news on the first day: the firmware runs and HDMI works. T
 | --- | --- |
 | begins with `config.vhd:` | the menu in `CORE/vhdl/config.vhd` contradicts itself. The text names the constant. In many cases the error code is the index of the wrong menu line, counted from 0 and written as a hexadecimal number. See [The on-screen menu](menu.md) |
 | begins with `menu.asm: OPTM_CHK_WIN:` or `menu.asm: OPTM_SHOW:` | the menu window is larger than the screen, or the menu has more lines than its window. The text names `OPTM_DX` or `OPTM_DY` |
-| begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong, or there are more entries than the firmware has room for |
+| begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong, or the firmware was built before you changed `C_CRTROMS_MAN_NUM` or `C_CRTROMS_AUTO_NUM`: run `make_rom.sh` in the folder `CORE/m2m-rom` and build again. The text `C_CRTROMS_MAN_NUM too large` can mean either of the two numbers, and `C_CRTROMS_AUT` in a text is the list `C_CRTROMS_AUTO` |
 | a file name, then `File not found or file read error.` | a ROM without which the machine cannot start is not on the SD card. The error code `EE20` means that the file or its folder is missing |
 | `This core needs to load one or more mandatory ROMs from SD card. But no SD card can be mounted.` | there is no card, or it is not formatted as FAT32 |
-| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory than it has. The error code is the number of missing words. Enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`. This error comes when the menu is opened for the first time, and not at the start. `python3 run_tests.py menu-heap` finds it without a MEGA65 |
+| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory than it has. The error code is the number of missing words. Enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, and lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments, see [The menu heap](firmware.md#the-menu-heap). This error comes when the menu is opened for the first time, and not at the start. `python3 run_tests.py menu-heap` finds it without a MEGA65 |
 | `Stack overflow: Hint: B_STACK_SIZE` | the file browser has used more stack than it has. See [The firmware](firmware.md) |
 | `Too many virtual drives: Hint: VDRIVES_MAX` or `Not enough buffers for virtual drives.` | `C_VDNUM` and `C_VD_BUFFER` in `CORE/vhdl/globals.vhd` do not fit together, or the firmware was built before you changed them, see [Drives and loading](drives.md) |
-| begins with `SD Card:`, or an error code beside `Cannot mount SD card!` | see the next table |
-| any other text | search for it in `M2M/rom/`, mostly in `strings.asm` and `menu.asm`. Then search the same folder for the label in front of it: the code that uses this label shows what has gone wrong |
+| begins with `SD Card:`, or an error code beside `Cannot mount SD card!` | see the next table. The second text stands in the file browser and does not stop the firmware: Return tries again |
+| any other text | search for a few words of its first line in `M2M/rom/`, mostly in `strings.asm` and `menu.asm`. Then search the same folder for the label in front of it: the code that uses this label shows what has gone wrong |
 
 Error codes of the SD card have four hexadecimal digits:
 
@@ -219,7 +220,7 @@ Memories and devices of the core are not visible all at once. QNICE sees one par
 
 These are the screen codes of `**** COMMODORE 64`. With such a dump you know that the CPU, the ROMs and the RAM work, even if the screen is dark.
 
-**What does the template measure now?** The report about the picture comes only once, but its numbers stay readable. Device `00FF` with the part `0030` holds them at the addresses `7000` to `700A`: width and height as the scaler sees them, width and height as the counter sees them, then the horizontal pulse, back porch and front porch, the vertical pulse, back porch and front porch, and the horizontal frequency in Hertz. The part `0011` has the pixel clock of HDMI in Hertz, with the lower half at `7003` and the upper half at `7004`: in the modes with 1280 x 720 pixels, 74.25 MHz, they are `F710` and `046C`, give or take a few digits at the end.
+**What does the template measure now?** The report about the picture comes only once, but its numbers stay readable. Device `00FF` with the part `0030` holds them at the addresses `7000` to `700A`: width and height as the scaler sees them, width and height as the counter sees them, then the horizontal pulse, back porch and front porch, the vertical pulse, back porch and front porch, and the horizontal frequency in Hertz. The part `0011` has the pixel clock of HDMI in Hertz, with the lower half at `7003` and the upper half at `7004`: in 720p with 50 or 60 Hz (74.25 MHz) they are `F710` and `046C`, and in 720p with 59.94 Hz (74.1667 MHz) `B18B` and `046B`, give or take a few digits at the end.
 
 ## The black screen: a decision tree
 
@@ -254,18 +255,18 @@ What does the user see?
 
 The FPGA does not run your core. Your sources are the last place to look.
 
-- **The wrong file.** Compare the name of the file with the board revision. A bitstream for R3 does nothing on an R6. If the core was flashed, ask for the number of the slot and whether this slot was started. If it was loaded over JTAG, ask for the last line that the loading program has printed.
+- **The wrong file.** Compare the name of the file with the board revision. A bitstream for R3 does nothing on an R6. If the core was written into the flash memory of the MEGA65, which has several places for cores, the *slots*, ask for the number of the slot and whether this slot was started. If it was loaded over JTAG, ask for the last line that the loading program has printed.
 - **An old or a failed build.** A build that fails leaves the bitstream of the build before in its folder. Ask for the date of the file and for the `RESULT` line.
 - **The HDMI cable on R3 and R3A.** These two boards have a hardware fault: a monitor that is already on feeds current through the HDMI cable into the MEGA65 while it is off. The machine then does not start, or it starts with SD card errors and crashes. Switch on the MEGA65 first and the monitor afterwards. If this changes anything, repeat all earlier tests in this order, because their results are worthless.
 
 ### B. The clock of the core is missing
 
-The power LED is blue while the hard reset is active. `CORE/vhdl/clk.vhd` holds this reset until the *MMCM*, the clock generator, reports with its output `LOCKED` that its clock is stable. If that never happens, everything that hangs on this clock is dead at once: the machine, the keyboard, the LEDs and the input side of the scaler. The scaler does not start, so HDMI has no signal. Only the serial console goes on. With a welcome screen its log ends before the report about the picture, because nobody can press Space. Without one the report comes and shows only zeros.
+The power LED is blue while the *hard reset* is active, the reset of power-on and of a press of 1.5 seconds or more. `CORE/vhdl/clk.vhd` holds this reset until the *MMCM*, the clock generator, reports with its output `LOCKED` that its clock is stable. If that never happens, everything that hangs on this clock is dead at once: the machine, the keyboard, the LEDs and the input side of the scaler. The scaler does not start, so HDMI has no signal. Only the serial console goes on. With a welcome screen its log ends before the report about the picture, because nobody can press Space. Without one the report comes and shows only zeros.
 
 - Ask for the serial log. If it is empty, the reset button may be stuck: a button that is always pressed gives a blue LED as well, but it holds QNICE in reset, too.
 - Check the three numbers of the MMCM in `clk.vhd`. The frequency before the last division has to be between 600 and 1440 MHz. [Clocks and resets](clocks-and-resets.md#the-clock-of-your-core) has the formula and a script that finds good numbers. `CLKIN1_PERIOD` is `10.0` for the 100 MHz of the board. If one MMCM feeds another, the second one gets the period of its own input.
 - With more than one MMCM, look at the line that combines their `LOCKED` outputs. One that is not connected keeps the reset forever.
-- Compare with the finished design: the sign-off gates check the period of `main_clk` after each build, and the `RESULT` line is `SIGNOFF-FAILED` if it does not fit to `CORE_CLK_SPEED`.
+- Compare the clock that the MMCM makes with `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. `python3 run_tests.py build-tcl` does this in seconds and without Vivado. The [sign-off gates](timing-closure.md#the-sign-off-gates), checks that `build_all.sh` makes in the finished design, compare the two as well, and the `RESULT` line is `SIGNOFF-FAILED` if they differ. But they run only if the build has met its timing: after `TIMING-FAILED` nothing was compared.
 
 A related case: the LED is green and the picture is there, but keys react wrongly or not at all. The keyboard calculates its own speed from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. Look whether the constant has the frequency that the MMCM really makes.
 
@@ -284,7 +285,7 @@ This is the most frequent case. The menu proves that QNICE, the keyboard, the cl
 
 **No sync arrives** (`DX=0`, all lengths 0). The video chip of your machine does not run.
 
-- The reset of the machine. The template delivers `reset_soft_i` and `reset_hard_i`, both 1 while the reset is active. Many MiSTer cores want a reset that is 0 while it is active. An inversion too many holds the machine in reset forever.
+- The reset of the machine. The template delivers two of them: `reset_hard_i`, the hard reset from leaf B, and `reset_soft_i`, the *soft reset*, which comes from a short press of the button and from the firmware. Both are 1 while the reset is active. Many MiSTer cores want a reset that is 0 while it is active. An inversion too many holds the machine in reset forever.
 - A condition of your own in the reset, such as "no cartridge is loaded" or "the ROM is not loaded yet". Is it ever fulfilled?
 - The clock enables. A counter that is held in reset by the same reset that it should end, or an enable that is connected to `'0'`, stops the video chip.
 - `video_ce_o`. If it never becomes 1, the template takes no pixel and measures no sync, even if the machine runs perfectly.
@@ -300,10 +301,10 @@ Then cut the problem in halves: put the picture of the demo core into the place 
 
 ### E. HDMI is black, VGA shows the machine
 
-VGA needs the sync, and HDMI needs the blanking. The scaler does not use the horizontal sync at all: every pixel at which both blanking signals are 0 belongs to the picture for it. Many MiSTer cores of old computers have sync signals only, so the blanking is often the part that a porter has invented.
+VGA needs the sync, and HDMI needs the blanking. The scaler does not use the horizontal sync at all: every pixel at which both blanking signals are 0 belongs to the picture for it. Many MiSTer cores of old computers have sync signals only, so the blanking is often the part that a porter has invented. With the scandoubler, VGA needs the horizontal blanking too, because the scandoubler begins its lines at the end of it. If this signal never changes in such a core, VGA has no signal, and you come to leaf D and not to this one.
 
 - The report shows `ASCAL: DX=1  DY=1`, or a size that does not fit: a blanking signal is missing. Some cores need a small generator for it, see [Recipes](recipes.md#a-blanking-generator-for-a-core-that-has-only-sync).
-- The report is right in both lines: the picture gets lost behind the input of the scaler, in the memory. On R3 the frame buffer is in the HyperRAM, and your core may use the same chip. Tie its request lines `hr_core_write_o` and `hr_core_read_o` in `mega65.vhd` to `'0'` for a test. If HDMI is back, your core blocks the memory: see [Memory](memory.md). On R4, R5 and R6 the frame buffer is in the SDRAM, which nobody else uses in the template.
+- The report is right in both lines: the picture gets lost behind the input of the scaler, in the memory. On R3 the frame buffer is in the HyperRAM, a memory chip next to the FPGA, and your core may use the same chip. Tie its request lines `hr_core_write_o` and `hr_core_read_o` in `mega65.vhd` to `'0'` for a test. If HDMI is back, your core blocks the memory: see [Memory](memory.md). On R4, R5 and R6 the frame buffer is in the SDRAM, a second memory chip on these boards, which nobody else uses in the template.
 
 ### F. A text on the screen
 
@@ -320,7 +321,10 @@ HDMI works, so the clock of the core runs. The firmware does not come as far as 
 ### H. HDMI shows the machine, VGA does not
 
 - **The frequency.** Machines for a television send about 15,600 lines per second. Most VGA monitors want 31,000 and more. The scandoubler doubles the lines: `qnice_scandoubler_o` has to be `'1'`, and `qnice_retro15kHz_o` and `qnice_csync_o` `'0'`. The demo core has the scandoubler off, because its picture has 31 kHz already.
-- **The second clock enable.** The last stage on the way to VGA passes picture and sync on only when `video_ce_ovl_o` is 1. If it never is, VGA has no signal, while HDMI does not care.
+- **The horizontal sync.** HDMI does not use it. If the report shows a horizontal pulse of 0, `video_hs_o` never changes.
+- **The second clock enable.** The stage that draws the menu on VGA passes picture and sync on only when `video_ce_ovl_o` is 1. If it never is, VGA has no signal, while HDMI does not care.
+- **The first clock enable.** The plain line doubler of the template measures the length of a pixel with `video_ce_o`, also in the vertical blanking. If your core stops the enable there or sends it irregularly, this length can be wrong, and with it the picture on VGA. Set `VGA_LINEDOUBLER` in `CORE/vhdl/globals.vhd` to `false` for a test, see [The scandoubler](video.md#the-scandoubler).
+- **The sync pulses.** Some PC monitors do not accept the short or long pulses of an old machine, although the line frequency is right. `VGA_STD_SYNC` in the same file gives them the width of a PC mode, see [the sync pulses](video.md#wrong-colors-on-a-pc-monitor-the-sync-pulses).
 - **The rest of the monitor.** Some monitors refuse 50 Hz. The report about the picture has both frequencies, and the manual of the monitor has its limits.
 
 ### I. A wrong picture
@@ -461,9 +465,9 @@ The machine runs, and something else is wrong. This table names the files to ope
 | Joystick port 2 does nothing on R5 and R6 | `cart_en_o` in `mega65.vhd` has to be `'1'`, also in a core without a cartridge port | [Inputs](inputs.md) |
 | The file browser shows an error, or no files | the error code, see [Fatal errors](#fatal-errors). For missing files: `FILTER_FILES` in `CORE/m2m-rom/m2m-rom.asm` | [Drives and loading](drives.md) |
 | A disk image does not mount, or a save is lost | the lines after `Selected file:` in the serial log, `M2M/vhdl/vdrives.vhd` and its connection in your core | [Drives and loading](drives.md#when-a-mount-or-a-save-fails) |
-| No sound, a rough sound, one side only | the format of the samples (`audio_left_o` and `audio_right_o` are signed, 16 bits), `qnice_audio_mute_o`, `qnice_dvi_o` | [Audio](audio.md#when-something-sounds-wrong) |
+| No sound, a rough sound, one side only | the volume, if your core has it in the menu (`volume_menu_i` of `i_audio_volume` in `mega65.vhd`), the format of the samples (`audio_left_o` and `audio_right_o` are signed, 16 bits), `qnice_audio_mute_o`, `qnice_dvi_o` | [Audio](audio.md#when-something-sounds-wrong) |
 | A tear line on HDMI | `hr_high_i` and `hr_low_i` in `mega65.vhd` and the clock that follows them, `M2M/vhdl/hdmi_flicker_free.vhd` | [Video](video.md#a-frame-rate-that-does-not-fit) |
-| A zoom option cuts off the wrong part | the borders of the zoom window belong to one machine and have to be set for yours | [Video](video.md) |
+| A zoom option cuts off the wrong part | `HDMI_ZOOM_WINDOWS` in `CORE/vhdl/globals.vhd`. The numbers of the template fit a C64 in PAL, so replace them by those of your machine | [Video](video.md#zoom-in-the-part-of-the-picture-that-is-shown) |
 | The machine runs too fast or too slow, or its clock drifts | the clock enables, and `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd` | [Clocks and resets](clocks-and-resets.md#the-same-number-in-globalsvhd) |
 | The core works on one board and not on another | the four files `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd` have to be changed together. On R3 the HDMI scaler shares the HyperRAM with your core | [Architecture](architecture.md), [Memory](memory.md) |
 | A part of the MiSTer core is right in the simulation and dead on the machine | `does not have driver` in the log of Vivado | [From Quartus to Vivado](quartus-to-vivado.md) |
@@ -487,11 +491,12 @@ Many first-day problems can be found without a machine. These suites cover what 
 | Suite | Which first-day problem it finds | Time |
 | --- | --- | --- |
 | `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries | a second |
+| `menu-heap` | a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
 | `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages | seconds |
 | `vivado-projects` | a source file that is missing in the project of one board | a second |
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |
 | `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a constraint with a wrong name | seconds |
-| `make-rom` | a firmware that does not fit or does not assemble | about 10 seconds |
+| `make-rom` | a firmware that does not fit or does not assemble | 10 to 20 seconds |
 
 None of them knows your machine. They do not see an inverted reset, a blanking that is a pixel too long, or a ROM with the wrong content. For the part that you have written yourself, a small simulation is quicker than a second build: [Testing](testing.md) shows how to write one.
 
