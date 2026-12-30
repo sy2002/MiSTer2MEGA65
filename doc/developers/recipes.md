@@ -375,6 +375,7 @@ The crop on HDMI gives the scaler a smaller rectangle of the picture, and the sc
 - The detection runs in the tightest loop of the firmware. The Amiga core runs it only in every 256th pass (`SCR_TICK_MASK`).
 - A CRT follows a moved picture exactly. Some flat screens with an analog input center the picture themselves and undo it. Say so in the documentation of your core.
 - On VGA the values have limits. To the side, the position stops before the sync pulse reaches the picture. A large value up or down cuts off lines of the picture. If the edges would hide more than half of the columns or of the lines, both edges of this direction stay where they are. Tell the user, so that he does not look for a defect.
+- In the mode `Standard`, move `EDGE_LEFT` by whole pixels, otherwise the whole picture can move by one pixel. If the position is not zero, the picture also jumps for a fraction of a second whenever this edge gets a new value. [Video](video.md#the-position-of-the-picture) has the reasons, and a limit for this edge at 15 kHz.
 
 ## The audio filters of the machine
 

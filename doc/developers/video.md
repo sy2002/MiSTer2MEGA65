@@ -218,21 +218,33 @@ On a tube the picture of a machine can sit too far to one side, or it can show m
 | Field | What it moves | Unit |
 | --- | --- | --- |
 | `POS_X`, `POS_Y` | the whole picture together with the menu, positive is right and down | two cycles of the video clock, one line of the core |
-| `EDGE_LEFT`, `EDGE_RIGHT`, `EDGE_TOP`, `EDGE_BOTTOM` | one edge of the visible part, positive is right and down. The picture stays where it is, and more or less of it is shown | one cycle of the video clock, one line |
+| `EDGE_LEFT`, `EDGE_RIGHT`, `EDGE_TOP`, `EDGE_BOTTOM` | one edge of the visible part, positive is right and down. More or less of the picture is shown. The picture itself stays where it is, or moves by one pixel at most | one cycle of the video clock, one line |
 
 The position works by moving the sync pulses against the picture (`analog_positioner.vhd`), the edges by making a new blanking in front of the scandoubler (`analog_overscan.vhd`). HDMI does not notice any of this. A flat monitor that finds the position of the picture by itself can cancel the movement again.
 
 Both blocks know their limits, so no value can make the screen black:
 
-- To the side, the position stops before the sync pulse reaches the picture, and after an eighth of a line at the latest.
+- To the side, the position stops when 8 cycles of black are left between the sync pulse and the picture, and after an eighth of a line at the latest.
 - Up and down, it stops after 64 lines. If the value is larger than the blanking next to the vertical sync, the pulse lies on the first or the last lines of the picture, and the monitor does not show these lines.
-- An edge that moves outwards stops before the sync pulses as well. If the edges would hide more than half of the columns, neither the left nor the right one moves, because then the user could not see the menu any more. The same holds for the lines and the other two edges.
+- An edge that moves outwards stops before the sync pulses as well, because a monitor takes its black level beside them: 8 cycles from the horizontal pulse, one line before the vertical one and two lines behind it, all counted in the raster of the core. The right edge stops earlier, because the picture can reach the connector later than the pulse: by three pixels and 9 cycles in `Standard`, by one pixel at 15 kHz. If the pixels of a line have different lengths, the longest one counts.
+- At 15 kHz the black behind the horizontal pulse can be shorter than these 8 cycles, because the pulse and the picture change there only when the next pixel comes. With the left edge at its limit it can lose almost the length of one pixel, and in a core with more than 8 cycles per pixel nothing may be left of it. No color gets into the pulse, but a tube can take a wrong black level. So let the values that your core offers for the left edge end one pixel before the limit.
+- If the edges would hide more than half of the columns, neither the left nor the right one moves, because then the user could not see the menu any more. The same holds for the lines and the other two edges.
 
 The picture of the machine has to be regular for this:
 
 - The new blanking is made from the measured values of the picture before, so every picture has the same number of lines. The two fields of an interlaced picture may differ, the field flag `video_fl_o` tells them apart.
-- A line has at most 4,000 cycles of the video clock. That is a clock of 62 MHz at 15.6 kHz. With a longer line the edges stay where they are, and so does the position at 15 kHz.
+- The edges need the horizontal blanking in every line, also between two pictures, and at most 4,094 cycles of the video clock from the end of one horizontal sync pulse to the start of the next. Otherwise they stay where they are.
+- The position needs lines of at most 4,000 cycles on the connector. At 15 kHz that is a video clock of 62 MHz. In `Standard` the lines on the connector are half as long. The Game Boy core has 4,256 cycles in a line, and 320 of them are the sync pulse. With such a line the edges work in all modes, and the position only in `Standard`.
 - In the mode `Standard`, the position also needs lines that all have the same, even number of cycles. Otherwise the picture stays where it is.
+- The pixels of a line may have different lengths. Only the plain line doubler needs a regular `video_ce_o`, with or without the edges, see [The scandoubler](#the-scandoubler).
+
+`EDGE_LEFT` needs some care in the mode `Standard`, because the scandoubler starts its lines at this edge and works in whole pixels:
+
+- Move it by whole pixels, for example by 4, 8 or -12 cycles in a core with four cycles per pixel. With other values the whole picture can move by one pixel.
+- A new value moves the horizontal sync once. This lasts about two lines and happens during the vertical sync, where nothing is visible. After a large step one of these pulses can be much longer than the others, and one can be missing.
+- If the position is not zero, the picture jumps with every new value. For about seven pictures, less than a fifth of a second, it is where it would be without the position. If it is moved up or down, two vertical pulses can also follow each other within a few lines at this moment. A user who moves the edge step by step sees the jump with every step.
+
+The other three edges do none of this, and at 15 kHz the left one does not either.
 
 Keep the order at the end of `analog_pipeline.vhd`: menu, position, sync reshaper. The block for the position needs sync pulses that are active high, and the reshaper can turn them around.
 
@@ -710,7 +722,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `scandoubler` | both scandoublers with 2, 3, 4 and 10 cycles per pixel: every pixel of every line arrives | 1 to 4 minutes |
 | `analog-adjust` | position and edges of the VGA picture, alone and together with the sync reshaper | about a minute |
 | `analog-overscan` | the edges of the VGA picture on the rasters of an interlaced Amiga, of a C64 and on random ones, clock by clock | under a minute |
-| `analog-pins` | the moved picture behind the real scandoubler, at the pins of the VGA connector | about a minute |
+| `analog-pins` | the moved picture at the pins of the VGA connector, behind the real scandoubler and at 15 kHz, also with pixels of different lengths | about a minute |
 | `osm` | the menu in several sizes, pixel by pixel, and on pictures that are smaller than the canvas. `osm-full` takes all nine sizes | about a minute |
 | `av-wiring` | the size of the menu, the field flag and the position of the VGA picture arrive in the two pipelines | seconds |
 | `menu-size` | the firmware stops if a menu window is larger than the screen or a menu is longer than its window. It uses menus of its own and does not look at yours | seconds |
