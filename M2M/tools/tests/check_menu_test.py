@@ -142,6 +142,9 @@ def more(count, group, item):
             (G, "256", "8032"), (F, ".EQU 520", ".EQU 8000"), (F, "1000 - 520", "8480 - 8000"), (M, MEGA65, "")]
 
 
+# The switches in the lines 6 and 7 share a number, and both depend on "Zoom"
+SHARED = [(C, "OPTM_G_Format + OPTM_G_SINGLESEL + OPTM_G_ACTION", "OPTM_G_Strong + OPTM_G_SINGLESEL + OPTM_DEP(OPTM_G_Zoom, 0)")]
+
 # "Filter" in line 16 shows %s, and it has two switches inside instead of a choice
 SUMMARY = [(C, '" Filter\\n"  ', '" Filter: %s\\n"  '), (C, "   OPTM_G_Filter + OPTM_G_STDSEL,\n   OPTM_G_Filter,\n", "   20 + OPTM_G_SINGLESEL,\n   21 + OPTM_G_SINGLESEL,\n"),
            (M, '"Filter" > "On"', '"On"'), (M, ' > "Filter" >', " >")]
@@ -200,9 +203,17 @@ CASES = [
     ("a drive is a default", [(C, "OPTM_G_MOUNT_DRV,", "OPTM_G_MOUNT_DRV + OPTM_G_STDSEL,")], 'line 3 "Drive:%s": OPTM_G_STDSEL is for settings'),
     ("a headline is a default", [(C, "OPTM_G_HEADLINE,                                      -- 21", "OPTM_G_HEADLINE + OPTM_G_STDSEL,")],
      'line 21 "Turbo": OPTM_G_STDSEL has no meaning here'),
-    ("two switches with one number", [(C, "OPTM_G_Strong  : integer := 5", "OPTM_G_Strong  : integer := 11"),
-                                      (C, "OPTM_G_SINGLESEL + OPTM_G_ACTION", "OPTM_G_SINGLESEL"), (C, "OPTM_G_Format  : integer := 6", "OPTM_G_Format  : integer := 11")],
-     "group 11 (OPTM_G_FORMAT, OPTM_G_STRONG): the lines 6, 7 need a number of their own"),
+    ("two switches with one number", [(C, "OPTM_G_Format + OPTM_G_SINGLESEL + OPTM_G_ACTION", "OPTM_G_Strong + OPTM_G_SINGLESEL")],
+     "group 5: all its lines have to depend on the same group"),
+    ("two switches with one number and the same mother", SHARED, None),
+    ("two names with one number", [(C, "OPTM_G_Strong  : integer := 5", "OPTM_G_Strong  : integer := 4"), (C, " + OPTM_DEP(OPTM_G_Zoom, 1)", "")],
+     "group 4 (OPTM_G_STRONG, OPTM_G_ZOOM): the lines 5, 6 are switches with the same number and different names"),
+    ("a line that depends on a shared number", SHARED + [(C, "OPTM_G_Turbo + OPTM_G_STDSEL,", "OPTM_G_Turbo + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_Strong, 1),"),
+                                                         (C, "   OPTM_G_Turbo,\n", "   OPTM_G_Turbo + OPTM_DEP(OPTM_G_Strong, 0),\n")],
+     "group 5 (OPTM_G_STRONG): the lines 6, 7 share this number, so no line can depend on it"),
+    ("two actions with one number", [(C, "   OPTM_G_Zoom + OPTM_G_SINGLESEL,", "   OPTM_G_Format + OPTM_G_SINGLESEL + OPTM_G_ACTION,"), (C, " + OPTM_DEP(OPTM_G_Zoom, 1)", "")],
+     "group 6 (OPTM_G_FORMAT): the lines 5, 7 need a number of their own"),
+    ("a drive and a switch with one number", [(C, "OPTM_G_Drive   : integer := 2", "OPTM_G_Drive   : integer := 5")], "are of different kinds: drive, switch"),
     # Actions
     ("an action without OPTM_G_SINGLESEL", [(C, "OPTM_G_SINGLESEL + OPTM_G_ACTION", "OPTM_G_ACTION")], "OPTM_G_ACTION needs OPTM_G_SINGLESEL"),
     ("an action that mounts", [(C, "OPTM_G_SINGLESEL + OPTM_G_ACTION", "OPTM_G_MOUNT_DRV + OPTM_G_ACTION")], "OPTM_G_ACTION needs OPTM_G_SINGLESEL and no other"),

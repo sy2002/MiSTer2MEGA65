@@ -200,6 +200,14 @@
     "timeout": 300
   },
   {
+    "name": "menu-shared",
+    "about": "Switches that share a menu group keep their own state, bit and byte",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 menu_shared_test.py",
+    "timeout": 180
+  },
+  {
     "name": "crt-unload",
     "about": "Unload a cartridge or ROM, and find the one of a menu group",
     "groups": ["gate"],

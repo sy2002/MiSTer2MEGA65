@@ -433,7 +433,18 @@ constant OPTM_ITEMS        : string :=
 -- make sure that your first group uses the value 1 (0 means "no menu item", such as text and line),
 -- and be aware that you can only have a maximum of 254 groups (255 means "Close Menu");
 -- also make sure that your group numbers are monotonic increasing (e.g. 1, 2, 3, 4, ...)
--- single-select items and therefore also drive mount items need to have unique identifiers
+--
+-- Each list of items from which the user selects one needs a number of its own. So does each line that mounts a drive,
+-- loads a ROM, opens a help page or starts an action, because the Shell takes the first line with this number.
+-- Several single-select items (switches) can share a number, for example a block of switches that belong together. Each
+-- keeps its own state, its own bit in the OSM control register and its own byte in the config file. Use one constant for all
+-- of them: M2M/tools/check_menu.py takes two constants with the same number for a mistake. The rules for them:
+--
+-- 1. OSM_SEL_PRE and OSM_SEL_POST (m2m-rom.asm) only get the number and on or off. To find out which of the switches the
+--    user has changed, read their bits with M2M$GET_SETTING. SC$PRESS always selects the first of them, and nothing if
+--    this line is hidden or in a submenu.
+-- 2. No other line can depend on such a number (OPTM_DEP, see below), because only the first switch would count.
+-- 3. If one of them is a dependent line, then all of them have to depend on the same group.
 constant OPTM_G_Demo_A     : integer := 1;
 constant OPTM_G_HDMI       : integer := 2;
 constant OPTM_G_Drive_X    : integer := 3;

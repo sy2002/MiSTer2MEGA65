@@ -457,8 +457,17 @@ class Check:
                 self.shared(where, numbers, lines)
 
     def shared(self, where, numbers, lines):
-        """Several lines with one number, which are no choice."""
-        self.error(where, "%s need a number of their own" % numbers)
+        """Several lines with one number, which are no choice. Switches can share a number, because
+        their state, their bit and their byte in the settings file belong to the line. Two names
+        with one number are a mistake: the core uses one name if it wants this."""
+        if lines[0].kind != "switch":
+            self.error(where, "%s need a number of their own, because the Shell takes the first line with it" % numbers)
+        elif len({name for line in lines for name in line.names}) > 1:
+            self.error(where, "%s are switches with the same number and different names. If they are to share it, use one"
+                       " constant for all of them" % numbers)
+        elif any(line.dependency and line.dependency.mother == lines[0].group for line in self.lines):
+            self.error(where, "%s share this number, so no line can depend on it: the Shell would only look at the first"
+                       " of them" % numbers)
 
     def default(self, group):
         """The number of the item that is selected in the default settings."""
