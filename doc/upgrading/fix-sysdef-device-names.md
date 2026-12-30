@@ -29,13 +29,15 @@ You have it if there are lines for `M2M$I2C` and `M2M$RTC` and none for `M2M$SDR
 
 ## How to take it over
 
-1. Take the list. It is in the order of the numbers now. If your core has devices of its own in this list, keep them.
+1. Take the list, which is in the order of the numbers. Leave out the names of devices that your `qnice_wrapper.vhd` does not have: `M2M$STRROM` belongs to `feature-string-rom.md` and `M2M$VFILTERS` to `feature-filter-rom-device.md`. If your core has devices of its own in this list, keep them.
 2. Search your firmware for `M2M$SDRAM` (`grep -rnF 'M2M$SDRAM' M2M/rom CORE/m2m-rom`). There is no SDRAM behind this number. The firmware reaches the memory of the core with the devices of your `mega65.vhd`.
 3. If your core has the suite `qnice-devices`, take the first Python part of its `run.sh`. It expects a constant `C_DEV_<name>` in `qnice_wrapper.vhd` for each `M2M$<name>`.
 
 ## Test
 
 `python3 run_tests.py qnice-devices`. It fails when a device has different numbers in the firmware and in the hardware, or a name in one of them only.
+
+This comparison is the first part of the suite. When the two lists are the same, it prints a line like `8 device ids, the same in the firmware`. The parts behind it select every device, so they need `fix-sim-stoppers.md`, `fix-csr-error-code.md`, `feature-string-rom.md` and `feature-filter-rom-device.md`. In a core without them the suite prints the line and then says FAIL, although this change is right.
 
 ## Origin
 
