@@ -125,7 +125,7 @@ The port list of this entity in `CORE/vhdl/mega65.vhd` is the complete list of w
 | Ports | Direction | What they are for |
 | --- | --- | --- |
 | `qnice_clk_i`, `qnice_rst_i` | in | clock and reset for everything that QNICE reads or writes in the core |
-| `qnice_osm_control_i` | in | the bits of the menu, one for each line, 512 in all |
+| `qnice_osm_control_i` | in | the bits of the menu, one for each line, and behind them those of the settings that have no line, 512 in all |
 | `qnice_gp_reg_i` | in | 256 bits that the firmware of your core can set as it likes. The Shell does not use them |
 | `qnice_dev_id_i`, `qnice_dev_addr_i`, `qnice_dev_data_i`, `qnice_dev_ce_i`, `qnice_dev_we_i` | in | the device bus: QNICE selects a memory of the core and an address in it, see [below](#devices-and-windows) |
 | `qnice_dev_data_o`, `qnice_dev_wait_o` | out | the answer of the device, and "wait, I am not ready" |
@@ -214,13 +214,13 @@ QNICE is a complete small computer: a 16-bit CPU at 50 MHz, a ROM with the firmw
 
 The most important of its registers is `M2M$CSR` at `0xFFE0`. Its bits reset and pause the core, show the menu, and connect the keyboard and the joysticks with the core or take them away while the menu is open. After power-on the reset bit is set, so your machine stays in reset while the Shell reads the settings and loads the ROMs. When the Shell clears the bit is a setting of the core, `RESET_KEEP` in `CORE/vhdl/config.vhd`. With true, the default, the machine starts when the user has left the welcome screen and the routine `PREP_START` of the core has run. With false it starts as soon as the settings and the ROMs are loaded, and then it runs behind the welcome screen. [Clocks and resets](clocks-and-resets.md) lists every step from power-on to the first picture.
 
-The Shell is written in QNICE assembler. Its source is in `M2M/rom/` and is the same for every machine. The part of your core is `CORE/m2m-rom/m2m-rom.asm`. This file includes the Shell and contains the *callbacks*, short routines that the Shell calls at fixed places so that the core can have its say, for example to refuse a file that is no disk image. `CORE/m2m-rom/make_rom.sh` assembles everything into one ROM file. The messages go into a second one, for a block RAM of their own ([The string ROM](firmware.md#the-string-rom)). Vivado builds both files into the FPGA. So a changed firmware reaches the MEGA65 with a new build. While you work on it there are two faster ways: the emulator of QNICE on your computer, and a firmware that runs in the RAM of QNICE.
+The Shell is written in QNICE assembler. Its source is in `M2M/rom/` and is the same for every machine. The part of your core is `CORE/m2m-rom/m2m-rom.asm` and three files next to it that it includes: `warning_windows.asm`, `remembered_files.asm` and `shortcut_keys.asm`. They contain the *callbacks*, short routines that the Shell calls at fixed places so that the core can have its say, for example to refuse a file that is no disk image. `m2m-rom.asm` includes the Shell as well, and `CORE/m2m-rom/make_rom.sh` assembles everything into one ROM file. The script writes two more, for block RAMs of their own: the messages ([The string ROM](firmware.md#the-string-rom)) and the tables of the HDMI filters ([Video](video.md#the-filters)). Vivado builds all three files into the FPGA. So a changed firmware reaches the MEGA65 with a new build. While you work on it there are two faster ways: the emulator of QNICE on your computer, and a firmware that runs in the RAM of QNICE.
 
 A core shapes the Shell in two ways: with data (the menu in `config.vhd`, the lists of drives and ROMs in `globals.vhd`) and, where data is not enough, with callbacks. [The firmware](firmware.md) explains the CPU, the way from power-on to the main loop, the callbacks and the limits.
 
 ### Two folders with the VHDL of QNICE
 
-QNICE is a project of its own and is included as the git submodule `M2M/QNICE`. The CPU, the serial port and the SD card controller come from there, and so do the assembler, the emulator and the *Monitor*, the small operating system of QNICE. The template does not use all of its VHDL. Two files are replaced by files in `M2M/vhdl/QNICE/`, because QNICE inside of a core needs other sizes and another start than the stand-alone computer:
+QNICE is a project of its own and is included as the git submodule `M2M/QNICE`. The CPU, the serial port and the SD card controller come from there, and so do the assembler and the emulator. The template does not use all of its VHDL. Two files are replaced by files in `M2M/vhdl/QNICE/`, because QNICE inside of a core needs other sizes and another start than the stand-alone computer:
 
 | File in the submodule | Replaced by | What it contains |
 | --- | --- | --- |
@@ -228,6 +228,8 @@ QNICE is a project of its own and is included as the git submodule `M2M/QNICE`. 
 | `M2M/QNICE/vhdl/mmio_mux.vhd` | `M2M/vhdl/QNICE/qnice_mmio.vhd` | the entity `mmio_mux`: which address belongs to which part of QNICE |
 
 Both files of a pair define the same name, and only the one of the template is in the Vivado projects. If you edit the other one, nothing happens, and no tool tells you.
+
+The firmware has the same trap. It contains the *Monitor*, the small operating system of QNICE, and three files of the Monitor have a changed version in `M2M/rom/monitor/`, for example so that QNICE starts the Shell after power-on and not the command line of the Monitor. `qmon_m2m.asm` takes the place of `qmon.asm`, `io_library_m2m.asm` that of `io_library.asm`, and `qmon_vars.asm` that of `variables.asm`. The libraries that have no version there come from `M2M/QNICE/monitor/`.
 
 ### QNICE works on the falling edge
 
@@ -275,7 +277,7 @@ The numbers are divided between the two sides. **Numbers below `0x0100` belong t
 | `0x00FF` | `M2M$SYS_INFO` | facts about the design, only for reading: drives and ROMs from `globals.vhd`, size of the screen, video timing of the core, name of the board |
 | from `0x0100` | `C_DEV_...` in `CORE/vhdl/globals.vhd` | the devices of your core |
 
-The names with `M2M$` are those of the firmware in `sysdef.asm`. The names with `C_DEV_` are constants in VHDL. The devices of `M2M/` have both: `M2M$I2C` is `C_DEV_I2C` in `qnice_wrapper.vhd`, and the suite `qnice-devices` compares the two lists.
+The names with `M2M$` are those of the firmware in `sysdef.asm`. The names with `C_DEV_` are constants in VHDL, and `make_rom.sh` gives those of the core to the firmware as `DEV_<name>`. The devices of `M2M/` have both: `M2M$I2C` is `C_DEV_I2C` in `qnice_wrapper.vhd`. Only the device `0x0002` has two different names, `M2M$CONFIG` and `C_DEV_OSM_CONFIG`. The *suite* `qnice-devices`, a small test program that needs no Vivado ([Testing](testing.md#what-a-suite-is)), compares the two lists.
 
 On the side of the core the process `core_specific_devices` in `mega65.vhd` does the same job. This is the only device of the demo core, the registers of its virtual drives with the number `0x0101`:
 
@@ -306,7 +308,7 @@ A device that nobody has connected answers `0xEEEE`. So do the windows of the de
 
 The FPGA is the same chip on every board (`xc7a200tfbg484-2`), and so is the size of the HyperRAM. The parts around them differ:
 
-| | R3, R3A | R4 | R5, R6 |
+| | R3, R3A | R4 | R5, R6, R6A |
 | --- | --- | --- | --- |
 | Reset button | read through the MAX10, a second small chip (`max10.vhdl`) | pin `reset_button_i` | pin `reset_button_i` |
 | Sound at the 3.5 mm jack | made in the FPGA, single bits on two pins (`pcm_to_pdm.vhdl`) | sound chip AK4432VT (`audio.vhd`) | sound chip AK4432VT (`audio.vhd`) |
@@ -336,7 +338,7 @@ The differences live in three places:
 | `audio.vhd` | R4, R5, R6 |
 | `sdram.vhd`, `axi_fifo_small.vhd` | R4, R5, R6 |
 
-These exceptions are written down in `CORE/tests/projects/boards.txt`, and `vivado-projects` compares the four lists with it. This is a *suite*, a small test program that needs no Vivado ([How to test a change](#how-to-test-a-change)). Without this check a forgotten file is found by the first person who builds that board.
+These exceptions are written down in `CORE/tests/projects/boards.txt`, and the suite `vivado-projects` compares the four lists with it ([How to test a change](#how-to-test-a-change)). Without this check a forgotten file is found by the first person who builds that board.
 
 ### `cart_en_o` looks useless and is not
 
@@ -353,8 +355,8 @@ On R5 and R6 the joystick in port 2 is dead while the expansion port is switched
 
 Sooner or later a core needs something that is not in the port list, for example a pin of the board that the template leaves unused. A signal between the core and `framework.vhd` passes through six files. A pin that the core uses directly passes through five, because step 2 falls away:
 
-1. **`CORE/vhdl/mega65.vhd`:** add the port to `MEGA65_Core`, in the group of its clock domain. The name begins with the prefix of the domain and ends with `_i` or `_o`. Drive a new output in the architecture. If most uses of the core should not care about it, give it a default value in the port list that means "off", as `qnice_hdmi_view_size_o` has.
-2. **`M2M/vhdl/framework.vhd`:** add the opposite port and connect it. Give a new input no default value, so that the build stops if a board top does not connect it. If the signal changes its clock domain, the crossing block goes in here, where all other crossings are. The core gets the signal in the domain that the name says.
+1. **`CORE/vhdl/mega65.vhd`:** add the port to `MEGA65_Core`, in the group of its clock domain. The name begins with the prefix of the domain and ends with `_i` or `_o`. Drive a new output in the architecture. If most cores do not need the signal, give the output a default value in the port list that means "off", as `qnice_hdmi_view_size_o` has. Then a core does not have to drive it, and the check below accepts that.
+2. **`M2M/vhdl/framework.vhd`:** add the opposite port and connect it. Give a new input no default value, so that the build stops if a board top does not connect it. If the signal changes its clock domain, it needs a crossing block. The blocks for signals of the machine, such as the resets, the menu bits and the paddles, are in this file. A setting for the picture or for the sound goes on to `M2M/vhdl/av_pipeline/av_pipeline.vhd`, which then needs the port as well. The setting stays in the domain of QNICE up to there and crosses next to the others. The core gets the signal in the domain that the name says.
 3. **The four board tops:** declare a signal, and name the port in both port maps, `i_framework` and `CORE`. On a board that does not have the pin, write `open` for an output and a constant for an input. A top gives each unused output pin a constant level. When the core takes such a pin over, remove that line, because a signal with two drivers is an error.
 4. **`M2M/TEMPLATE.md`:** in a core, add the row for this change, because you changed files in `M2M/`.
 
@@ -390,7 +392,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 | How the menu is drawn, its size and its font | `M2M/vhdl/av_pipeline/video_overlay.vhd`, `M2M/vhdl/av_pipeline/vga_osm.vhd`, `M2M/font/README.md` | [Video](video.md#the-size) |
 | Sound, volume, stereo mix | `M2M/vhdl/audio_volume.vhd`, `M2M/vhdl/av_pipeline/audio_out.v`, the constants `audio_*` in `globals.vhd` | [Audio](audio.md) |
 | Keyboard | `CORE/vhdl/keyboard.vhd`, `M2M/vhdl/m2m_keyb.vhd` | [Inputs](inputs.md) |
-| Joysticks, paddles, mice | `M2M/vhdl/debouncer.vhd`, `M2M/vhdl/controllers/M65/mouse_input.vhdl` | [Inputs](inputs.md) |
+| Joysticks, paddles, mice | `M2M/vhdl/debouncer.vhd` (the lines), `M2M/vhdl/controllers/M65/mouse_input.vhdl` (paddles and the 1351 mouse), `M2M/vhdl/amiga_mouse.vhd` (Amiga mice) | [Inputs](inputs.md) |
 | Pins and differences of the boards | `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd`, `M2M/MEGA65-R3.xdc` to `M2M/MEGA65-R6.xdc` | this chapter |
 | Building firmware and bitstreams, releases | `CORE/m2m-rom/make_rom.sh`, `CORE/build_all.sh`, `make_release.py`, `CORE/release.toml` | [Building](building.md) |
 | A build that misses its timing | `CORE/signoff_gates.tcl`, `M2M/common.xdc` | [Timing closure](timing-closure.md) |
@@ -404,9 +406,9 @@ It takes a second and finds ports that an instance does not name, signals withou
 - **Name every port in every instance.** VHDL allows an instance that leaves out an output, or an input with a default value, so the build goes on. The feature is then dead on one board, and nobody sees why.
 - **A new source file goes into all four Vivado projects, in the same commit.** Vivado does not look for files. The board that was left out stops with an error weeks later, on the computer of somebody else. A new file in `CORE/vhdl/` also gets a line in `CORE/vhdl/tests/static/files.txt`, and the quick check of the VHDL fails until it is there.
 - **Device numbers below `0x0100` belong to the template.** A device of a core at `0x0009` gets what the firmware writes, but every read answers `0xEEEE` and its wait signal is ignored, because `qnice_ramrom_devices` answers all low numbers itself.
-- **The number of a device of the template stands in three files,** in `M2M/rom/sysdef.asm` for the firmware, in `M2M/vhdl/qnice_wrapper.vhd` for the hardware, and in `M2M/vhdl/tests/qnice_devices/qnice_bus_test.vhd`, the bench of the suite `qnice-devices`. The suite compares the first two by their names, `M2M$<name>` with `C_DEV_<name>`, and fails if one of them has a device that the other one does not have. A new device in the wrapper needs its number and its data in the bench as well. If the wrapper gets a new port for it, the port also goes into the port map in `M2M/rom/tests/fullsystem/tb/qsys_tb.vhd`, the testbench of the [simulation of the whole Shell](testing.md#the-whole-shell-in-a-simulation).
+- **The number of a device of the template stands in three files,** in `M2M/rom/sysdef.asm` for the firmware, in `M2M/vhdl/qnice_wrapper.vhd` for the hardware, and in `M2M/vhdl/tests/qnice_devices/qnice_bus_test.vhd`, the test design (*bench*) of the suite `qnice-devices`. The suite compares the first two by their names, `M2M$<name>` with `C_DEV_<name>`, and fails if one of them has a device that the other one does not have. A new device in the wrapper needs its number and its data in the bench as well. If the wrapper gets a new port for it, the port also goes into the port map in `M2M/rom/tests/fullsystem/tb/qsys_tb.vhd`, the bench of the [simulation of the whole Shell](testing.md#the-whole-shell-in-a-simulation). If you change a number, look into `M2M/rom/tests/shell_emu.c` as well: this model of the devices for the tests of the firmware has some of the numbers once more.
 - **Do not rename the instances `CORE`, `i_framework` and `clk_gen` or those below them without a search in the constraint files.** Constraints find parts of the design by these names. One that finds nothing does nothing, and Vivado only writes a warning into a long log. The suite `build-tcl` compares the names in the constraints with the VHDL files, so run it after you have renamed something.
-- **Edit the QNICE files that are really used.** `mmio_mux.vhd` and `env1_globals.vhd` in the submodule are not in the projects.
+- **Edit the QNICE files that are really used.** `mmio_mux.vhd` and `env1_globals.vhd` in the submodule are not in the projects. The same holds for `qmon.asm`, `io_library.asm` and `variables.asm` in `M2M/QNICE/monitor/`: the firmware contains the versions in `M2M/rom/monitor/`.
 
 ## How to test a change
 
@@ -415,12 +417,14 @@ These suites check the structure. They need no Vivado and no MEGA65:
 | Command | What it checks | Time |
 | --- | --- | --- |
 | `python3 run_tests.py board-tops` | the wiring of the four board tops, `framework.vhd` and `MEGA65_Core`: every port named, every signal driven and read, types and widths, pins. Also every output of `main.vhd` has a driver | 15 seconds |
-| `python3 run_tests.py vivado-projects` | the four projects list the same files, all files exist, and no used file is missing | 1 second |
+| `python3 run_tests.py vivado-projects` | the four projects list the same files, all files exist, and no VHDL file that is used is missing | 1 second |
 | `python3 run_tests.py project-vhdl` | every VHDL file of the projects compiles, and the complete design of each board fits together, from the board top down | 5 seconds |
-| `python3 run_tests.py project-verilog` | Icarus Verilog reads every Verilog file of the projects | 1 second |
-| `python3 run_tests.py build-tcl` | every instance, register and port that a constraint or a sign-off gate names is there | 10 seconds |
+| `python3 run_tests.py project-verilog` | Icarus Verilog reads every Verilog file of the projects and finds one that is missing in them | 1 second |
+| `python3 run_tests.py build-tcl` | every instance, register and port that a constraint or a [sign-off gate](timing-closure.md#the-sign-off-gates) names is there | 10 seconds |
 | `python3 run_tests.py core-vhdl` | the VHDL of `CORE/` compiles, `OPTM_GROUPS` in `config.vhd` has as many entries as `OPTM_SIZE` says, and no assertion stops the build, for example because the picture is too large for its place in the HyperRAM. It does not count the lines of the menu text `OPTM_ITEMS` | 1 second |
-| `python3 run_tests.py menu-rules` | the parts of the menu fit together: texts, groups, the constants `C_MENU_*`, the numbers of drives and ROMs, the size of the window ([the menu checker](menu.md#the-menu-checker)) | less than a second |
+| `python3 run_tests.py menu-rules` | the parts of the menu fit together: texts, groups, the numbers of drives and ROMs, the size of the window. It checks a constant `C_MENU_*` only if the text of its menu line stands in a comment behind it ([the menu checker](menu.md#the-menu-checker)) | less than a second |
+
+Five of them need a tool that your computer may not have: `board-tops` needs GHDL, `project-vhdl` and `core-vhdl` need nvc, `project-verilog` needs Icarus Verilog, and `build-tcl` needs `tclsh`. A suite whose tool is missing is skipped, and the run still ends with status 0 if the others pass. So read the last line of the output, which counts the skipped ones. [Testing](testing.md#the-tools) lists the tools.
 
 None of them runs the design. A missing crossing block, a signal that is connected to the wrong partner of the same type (only the pins of the floppy drive are compared by name), or a path that is too slow passes all of them. The timing shows only in a build with Vivado, and the function shows in the suites of the single subjects or on the MEGA65. `python3 run_tests.py gate` runs every quick suite, and [Testing](testing.md) says which one belongs to which part.
 
