@@ -592,7 +592,7 @@ key_left_n <= key_pressed_n(m65_left_crsr) or not kb_capslock_n_i;
 
 ## How to test a change
 
-The suites in the table run without hardware and need only GHDL, a free simulator for VHDL. `python3 run_tests.py <name>` in the root of the repository runs one of them, and [Testing](testing.md) explains the runner. Those in the group `gate` take less than about a minute each.
+The suites in the table run without hardware and need only GHDL, a free simulator for VHDL, except `menu-key`, which also needs a C compiler and the [tools of QNICE](building.md#the-tools-of-qnice). `python3 run_tests.py <name>` in the root of the repository runs one of them, and [Testing](testing.md) explains the runner. Those in the group `gate` take less than about a minute each.
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
@@ -609,7 +609,7 @@ The suites in the table run without hardware and need only GHDL, a free simulato
 ( nohup python3 run_tests.py paddles-long > /tmp/paddles-long.log 2>&1 & )
 ```
 
-Your own `keyboard.vhd` has no suite, because it is different in every core. The suite `core-vhdl` compiles all VHDL files of the core, and so it finds errors in types and in the connections between the files. It needs nvc, another free simulator. Without nvc the runner prints `SKIP` and does not count it as a failure. Then run `core-vhdl-ghdl`, which does the same with GHDL but does not notice a wrong width in an assignment. For the behavior of your keyboard, copy the idea of `M2M/vhdl/tests/keyboard/`: its `keyboard_model.vhd` plays the MEGA65 keyboard, so a bench can press keys and look at what your machine would read.
+Your own `keyboard.vhd` has no suite, because it is different in every core. The suite `core-vhdl` compiles all VHDL files of the core, and so it finds errors in types and in the connections between the files. It needs nvc, another free simulator. Without nvc the runner prints `SKIP` and does not count it as a failure. Then run `core-vhdl-ghdl`, which does the same with GHDL but notices neither a wrong width in an assignment nor a false assertion. For the behavior of your keyboard, copy the idea of `M2M/vhdl/tests/keyboard/`: its `keyboard_model.vhd` plays the MEGA65 keyboard, so a bench can press keys and look at what your machine would read.
 
 What no suite can tell: how fast a released line really rises, whether a certain mouse or adapter keeps to the rules, and whether a layout feels right. The C64 core has three small BASIC programs for this part, in `C64MEGA65: tests/input-devices/`. One shows paddle values and joystick lines of both ports on the screen, one pulls lines low and counts echoes, and one holds a line low for a multimeter.
 
