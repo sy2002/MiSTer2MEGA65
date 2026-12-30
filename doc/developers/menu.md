@@ -233,7 +233,7 @@ The demo core has 720 by 576 pixels, which is 45 by 36 characters, so its menu c
 | Cursor up, Cursor down | go to the previous or next line that can be selected, and wrap around at the end |
 | Cursor left, Cursor right | jump to the first or last line that can be selected |
 | Return | selects the line, enters a submenu, or leaves it on the line "Back" |
-| Space | like Return. On the line of a drive with a disk image it takes the image out |
+| Space | like Return. On the line of a drive with a disk image it takes the image out, and on the line of a loaded file it unloads the file if the core [supports this](drives.md#unloading-with-space) |
 | Run/Stop | goes one level up. In the main menu it closes the menu |
 
 A core can choose another key than Help for opening and closing the menu, see [Inputs](inputs.md).

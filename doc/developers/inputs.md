@@ -208,7 +208,7 @@ The Shell must work in every core, also in one whose `keyboard.vhd` is still emp
 | Bit | Name | Key | What the Shell does with it |
 | --- | --- | --- | --- |
 | 0 to 3 | `M2M$KEY_UP`, `_DOWN`, `_LEFT`, `_RIGHT` | cursor keys | move in the menu, in the file browser and in help pages |
-| 4, 5 | `M2M$KEY_RETURN`, `M2M$KEY_SPACE` | Return, Space | select; on the line of a mounted drive Return replaces the disk and Space removes it |
+| 4, 5 | `M2M$KEY_RETURN`, `M2M$KEY_SPACE` | Return, Space | select; on the line of a mounted drive Return replaces the disk and Space removes it, and a core can do the same with a loaded cartridge |
 | 6 | `M2M$KEY_RUNSTOP` | Run/Stop | one level back, close |
 | 7 | `M2M$KEY_HELP` | the menu key, Help unless the core chooses another one | open and close the menu |
 | 8, 9 | `M2M$KEY_F1`, `M2M$KEY_F3` | F1, F3 | in the file browser: take the SD card in the bottom tray (F1) or the one at the back (F3) |

@@ -245,7 +245,7 @@ All files are in `M2M/rom/`. The first four are the ones that you will open most
 | `menu.asm`, `menu_struct.asm`, `optm_deps.asm` | the menu engine: drawing, moving, submenus, lines that depend on others |
 | `selectfile.asm`, `dirbrowse.asm`, `llist.asm` | the file browser: keys and drawing, reading a folder, the sorted list |
 | `vdrives.asm` | the registers of the virtual drives, and mounting the next image of a folder |
-| `crts-and-roms.asm` | loading ROMs and cartridges, at the start and from the menu |
+| `crts-and-roms.asm` | loading ROMs and cartridges, at the start and from the menu, and unloading them |
 | `shortcuts.asm` | the machinery behind the shortcut keys: menu actions without a visible menu, short messages |
 | `warnings.asm`, `remember.asm` | warning windows; the files that the core mounts again after a restart |
 | `whs.asm` | welcome screen and help pages |
@@ -371,6 +371,8 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `M2M$LOAD_POLYPHASE` | `R8`, `R9` two tables | loads a pair of filters into the HDMI scaler, see [Video](video.md) |
 | `FB_RE_INIT` | | the file browser forgets its list and starts again in the folder `DIR_START` |
 | `CRTROM_CSR_R`, `CRTROM_CSR_W` | `R8` device, `R9` register, `R10` value | read and write the status registers of a ROM device |
+| `CRTROM_M_UNLD` | `R8` number of the ROM | unloads a ROM or cartridge. Call it in [`UNLOAD_CRTROM`](drives.md#unloading-with-space) |
+| `CRTROM_G_ID` | `R8` menu group; returns the carry flag and `R8` | the number of the ROM that belongs to a menu group, if the carry flag is 1 |
 | `SC$PRESS` | `R8` menu group; returns `R8` 1 if it worked | selects a line of the main menu without showing the menu, with all callbacks |
 | `SC$SESSION` | `R8` address of a routine, `R9` its input; returns `R8` | runs a routine that needs the data of the menu while the menu is closed |
 | `VD_NEXT_DISK` | `R8` drive; returns `R8` 0 and `R9` the file name, or `R8` the reason why not | mounts the next disk image of the folder. Run it with `SC$SESSION`, see [Drives and loading](drives.md#next-disk-the-image-that-follows-with-one-key) |

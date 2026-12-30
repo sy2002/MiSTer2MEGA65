@@ -471,7 +471,19 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
 
 These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once. It may move the read pointer behind a header that your machine does not want.
 
-`PREP_LOAD_IMAGE` can do more than look at the size. The Game Boy core reads the header of the cartridge there: it refuses files of more than 1 MB, cartridges with a memory controller that the core does not have, and games for the Game Boy Color while the user has selected the old Game Boy. A file that is refused at this point changes nothing: the cartridge that is loaded keeps running.
+`PREP_LOAD_IMAGE` can do more than look at the size. The Game Boy core reads the header of the cartridge there: it refuses files of more than 1 MB, cartridges with a memory controller that the core does not have, and games for the Game Boy Color while the user has selected the old Game Boy. A file that is refused at this point does not touch the machine: the cartridge that is loaded keeps running, and its device hears nothing about the attempt.
+
+One thing does change. The Shell opens the new file with the file handle of the menu line (`HNDL_RM_FILES`) before it asks `PREP_LOAD_IMAGE`, so after a refusal this handle belongs to the refused file. A cartridge that is only read does not care. **A core that writes changes back through this handle** would write the data of the old file into the refused one. The Amiga core has such a write-back for its floppy images, and its own Shell writes state 1 of the next section before it asks `PREP_LOAD_IMAGE`. Code that you copy from there relies on this other order. There are two ways to avoid the mistake:
+
+- Keep the old file: make a copy of the handle when a file has been loaded, use only this copy for writing, and make no new one after a refusal.
+- Give the old file up: let `PREP_LOAD_IMAGE` write state 1 into the device before it does anything else, if its context is `CTX_LOAD_ROM`. A device that drops its data in this state is then empty after a refused file. These are the instructions. Save `R8` to `R10` around them:
+
+```
+                MOVE    <device id>, R8
+                MOVE    CRTROM_CSR_STATUS, R9
+                MOVE    CRTROM_CSR_ST_LDNG, R10
+                RSUB    CRTROM_CSR_W, 1
+```
 
 ### The handshake after the copy
 
@@ -488,7 +500,7 @@ The handshake uses window `0xFFFF` of your device, a window that no file ever re
 | `0x012`, `0x013` | device | position of the error in the file, low and high word |
 | `0x100` | device | error message, one character per address, ends with 0 |
 
-The order for a load is: the Shell writes state 1, copies the file, writes the size, writes state 3, and then reads the answer until it is 2 or 3. If it is 3, the user sees the error code and the message and picks another file. The error code must not be 0 in this case, because the Shell hands the code on as the result of the load, and there 0 means that all is well: the bad file would count as loaded.
+The order for a load is: the core accepts the file in `PREP_LOAD_IMAGE`, the Shell writes state 1, copies the file, writes the size, writes state 3, and then reads the answer until it is 2 or 3. If it is 3, the user sees the error code and the message and picks another file. The error code must not be 0 in this case, because the Shell hands the code on as the result of the load, and there 0 means that all is well: the bad file would count as loaded.
 
 The Shell looks at the answer right after it has written state 3. If the answer to the previous file is still there, it counts for the new one. So your device has to go back to the answer 0 as soon as the state is no longer 3.
 
@@ -524,7 +536,7 @@ Between this check and the reset no drive can become dirty: a drive gets unsaved
 
 ### Unloading with Space
 
-Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), Space opens the file browser like Return. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again.
+Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`: the first line with `OPTM_G_LOAD_ROM` is 0. `CRTROM_G_ID` in `M2M/rom/crts-and-roms.asm` finds this number for a menu group. While nothing is loaded, Space opens the file browser like Return, and the callback is not asked. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), as in the demo core, Space opens the file browser as well. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again.
 
 Your device has to understand state 0 as "no cartridge" and give the answer 0. `CRTROM_M_UNLD` waits for this answer and gives up after 65,536 reads. The C64 core holds the C64 in reset while the cartridge disappears and starts it again without it. This is again a reset that must not start while a drive holds unsaved data: the callback of the C64 core unloads only if no dirty flag is set, and ignores Space otherwise.
 
@@ -622,7 +634,7 @@ How to write a suite of your own is in [Testing](testing.md).
 | `M2M/vhdl/vdrives.vhd` | the comment at the top: register map and MiSTer protocol. Then the processes `handle_drive_mounted` and `write_qnice_registers` |
 | `M2M/rom/shell.asm` | `HANDLE_MOUNTING`, `LOAD_IMAGE`, `HANDLE_IO`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE` |
 | `M2M/rom/vdrives.asm` | `VD_INIT`, `VD_STROBE_IM`, the routines that read and write the registers, and `VD_NEXT_DISK` |
-| `M2M/rom/crts-and-roms.asm` | `CRTROM_INIT`, `CRTROM_AUTOLOAD`, `HANDLE_CRTROM_M` |
+| `M2M/rom/crts-and-roms.asm` | `CRTROM_INIT`, `CRTROM_AUTOLOAD`, `HANDLE_CRTROM_M`, `CRTROM_M_UNLD` |
 | `M2M/rom/sysdef.asm` | the registers `VD_*` and `CRTROM_*` |
 | `M2M/vhdl/qnice_csr.vhd` | the handshake of a loaded ROM |
 | `CORE/vhdl/globals.vhd` | the lists of drives, buffers and ROMs |
