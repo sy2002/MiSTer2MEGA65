@@ -7,10 +7,13 @@
 -- 2. Random reads and writes of single bytes, compared with a copy of the image.
 -- 3. Random reads, and a reset of the HyperRAM in the middle of them, again and again.
 -- 4. The same with resets that last longer than the watchdog of qnice2hyperram.vhd, like a
---    press of the button. Every other time QNICE also writes. The only write that may be
---    missing after a reset is the last command that left the queue of avm_fifo before it,
---    and a reset makes QNICE send at most one read again. Every other copy of a read would
---    bring an answer that belongs to nobody.
+--    press of the button. Every other time QNICE also writes. No write may be missing, and a
+--    reset makes the buffer send at most two commands again: the last write that the HyperRAM
+--    has taken before it, and one read that got lost. Every other copy of a read would bring
+--    an answer that belongs to nobody.
+--
+-- The memory of this bench does a write at once. tb_mount_buffer_resets.vhd uses the real
+-- controller, which a reset can hit in the middle of a write.
 --
 -- It checks the data, that the other byte of a word and the words around the region stay as
 -- they are, that each command goes to the right address of the HyperRAM, and that the
@@ -68,7 +71,6 @@ architecture simulation of tb_hyperram_mount_buffer is
    signal resets        : natural := 0;
    signal bus_errors    : natural := 0;         -- commands to a wrong address
    signal commands      : natural := 0;
-   signal endangered    : integer := -1;        -- the byte that the last reset may have cost
 
 begin
 
@@ -128,23 +130,14 @@ begin
 
    address_proc : process (hr_clk)
       constant C_LAST   : natural   := (G_IMAGE_BYTES - 1) / 2;
-      variable last     : integer   := -1;      -- the byte of the last command, if it is a write
-      variable hr_rst_d : std_logic := '1';
    begin
       if rising_edge(hr_clk) then
          if hr_waitrequest = '0' and (hr_write = '1' or hr_read = '1') then
             commands <= commands + 1;
-            last     := -1;
             if unsigned(hr_address) < unsigned(C_BASE) or unsigned(hr_address) > unsigned(C_BASE) + C_LAST then
                bus_errors <= bus_errors + 1;
-            elsif hr_write = '1' then
-               last := 2 * to_integer(unsigned(hr_address) - unsigned(C_BASE)) + to_integer(unsigned(hr_byteenable)) / 2;
             end if;
          end if;
-         if hr_rst = '1' and hr_rst_d = '0' then
-            endangered <= last;
-         end if;
-         hr_rst_d := hr_rst;
       end if;
    end process address_proc;
 
@@ -182,7 +175,6 @@ begin
       variable errors    : natural := 0;
       variable accesses  : natural := 0;
       variable count     : natural := 0;
-      variable lost      : natural := 0;
       variable repeated  : integer := 0;
 
       procedure access_end is
@@ -302,16 +294,10 @@ begin
          end if;
          random(seed1, seed2, 0, G_IMAGE_BYTES - count, index);
          for j in index to index + count - 1 loop
-            write_byte(j, not image(j));
+            image(j) := not image(j);
+            write_byte(j, image(j));
          end loop;
          for j in index to index + count - 1 loop
-            read_byte(j);
-            if qnice_rdata = X"00" & image(j) and j = endangered then
-               lost     := lost + 1;
-            else
-               image(j) := not image(j);
-            end if;
-            pause;
             check_byte(j, image(j));
          end loop;
          while resets < G_RESETS + i loop
@@ -319,7 +305,7 @@ begin
             check_byte(index, image(index));
          end loop;
          repeated := commands - accesses - repeated;
-         if repeated /= 0 and repeated /= 1 then
+         if repeated < 0 or repeated > 1 + (i + 1) mod 2 then
             errors := errors + 1;
             report "The HyperRAM got " & to_string(repeated) & " commands more than QNICE has sent" severity warning;
          end if;
@@ -327,7 +313,6 @@ begin
       for i in image'range loop
          check_byte(i, image(i));
       end loop;
-      report "COUNTERS lost=" & to_string(lost);
       report_end("long resets");
       report "tb_hyperram_mount_buffer: ok";
       std.env.finish;

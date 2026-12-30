@@ -29,7 +29,10 @@ use ieee.numeric_std_unsigned.all;
 --
 --    A write that waits in the queue is done after the reset. Only the last command that
 --    left the queue before the reset can be lost, because the memory was working on it. If
---    this is a write, nobody repeats it.
+--    this is a write, this module does not know about it. hyperram_mount_buffer.vhd repeats
+--    this write, because a wrong byte in a disk image would go back to the SD card. The bridge
+--    in framework.vhd (device M2M$HYPERRAM) does not: a ROM that was being loaded during a
+--    reset can have one wrong byte.
 --
 -- Rules for using it
 --

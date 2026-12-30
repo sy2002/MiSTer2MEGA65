@@ -52,10 +52,21 @@
 --    user of the HyperRAM in the core, all of them go to an avm_arbit_general (three or
 --    four users) or an avm_arbit (two users) first.
 --
--- 5. Add this file to all four Vivado projects CORE/CORE-R*.xpr (VHDL 2008).
+-- 5. Add this file to all four Vivado projects CORE/CORE-R*.xpr (VHDL 2008). The check of your
+--    VHDL files (suite core-vhdl) needs it as well: add these four lines to
+--    CORE/vhdl/tests/static/files.txt, in this order.
+--
+--       M2M/vhdl/memory/axi_fifo.vhd
+--       M2M/vhdl/memory/avm_fifo.vhd
+--       M2M/vhdl/qnice2hyperram.vhd
+--       M2M/vhdl/hyperram_mount_buffer.vhd
 --
 -- The reset button resets the HyperRAM but not QNICE. qnice2hyperram.vhd says what happens to
--- reads and writes of QNICE then.
+-- reads and writes of QNICE then. It cannot help the last write that the HyperRAM has taken
+-- before the reset: the HyperRAM may have been in the middle of it. A disk image with one wrong
+-- byte would go back to the SD card with the next save. So this entity remembers the last write
+-- and repeats it after the reset, before anything else. It does no harm to do a write twice,
+-- because nobody else writes into this region.
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen since 2021 and licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -115,6 +126,22 @@ architecture synthesis of hyperram_mount_buffer is
    signal qnice_avm_readdata      : std_logic_vector(15 downto 0);
    signal qnice_avm_readdatavalid : std_logic;
    signal qnice_avm_waitrequest   : std_logic;
+
+   -- Avalon master in the HyperRAM clock domain, out of avm_fifo
+   signal fifo_write              : std_logic;
+   signal fifo_read               : std_logic;
+   signal fifo_address            : std_logic_vector(31 downto 0);
+   signal fifo_writedata          : std_logic_vector(15 downto 0);
+   signal fifo_byteenable         : std_logic_vector( 1 downto 0);
+   signal fifo_burstcount         : std_logic_vector( 7 downto 0);
+   signal fifo_waitrequest        : std_logic;
+
+   -- The last command, if it was a write. No reset clears it.
+   signal last_is_write           : std_logic := '0';
+   signal last_address            : std_logic_vector(31 downto 0) := (others => '0');
+   signal last_writedata          : std_logic_vector(15 downto 0) := (others => '0');
+   signal last_byteenable         : std_logic_vector( 1 downto 0) := (others => '0');
+   signal repeat                  : std_logic := '0';
 
 begin
 
@@ -194,15 +221,48 @@ begin
          s_avm_readdatavalid_o => qnice_avm_readdatavalid,
          m_clk_i               => hr_clk_i,
          m_rst_i               => hr_rst_i,
-         m_avm_waitrequest_i   => hr_waitrequest_i,
-         m_avm_write_o         => hr_write_o,
-         m_avm_read_o          => hr_read_o,
-         m_avm_address_o       => hr_address_o,
-         m_avm_writedata_o     => hr_writedata_o,
-         m_avm_byteenable_o    => hr_byteenable_o,
-         m_avm_burstcount_o    => hr_burstcount_o,
+         m_avm_waitrequest_i   => fifo_waitrequest,
+         m_avm_write_o         => fifo_write,
+         m_avm_read_o          => fifo_read,
+         m_avm_address_o       => fifo_address,
+         m_avm_writedata_o     => fifo_writedata,
+         m_avm_byteenable_o    => fifo_byteenable,
+         m_avm_burstcount_o    => fifo_burstcount,
          m_avm_readdata_i      => hr_readdata_i,
          m_avm_readdatavalid_i => hr_readdatavalid_i
       ); -- i_avm_fifo
+
+   fifo_waitrequest <= hr_waitrequest_i or repeat;
+   hr_write_o       <= fifo_write or repeat;
+   hr_read_o        <= fifo_read and not repeat;
+   hr_address_o     <= last_address    when repeat = '1' else fifo_address;
+   hr_writedata_o   <= last_writedata  when repeat = '1' else fifo_writedata;
+   hr_byteenable_o  <= last_byteenable when repeat = '1' else fifo_byteenable;
+   hr_burstcount_o  <= X"01"           when repeat = '1' else fifo_burstcount;
+
+   p_repeat : process (hr_clk_i)
+      variable is_write : std_logic;
+   begin
+      if rising_edge(hr_clk_i) then
+         is_write := last_is_write;
+
+         -- avm_fifo gives a command away in this cycle, also if it is the first one of the reset
+         if fifo_waitrequest = '0' and (fifo_write = '1' or fifo_read = '1') then
+            is_write := fifo_write;
+            if fifo_write = '1' then
+               last_address    <= fifo_address;
+               last_writedata  <= fifo_writedata;
+               last_byteenable <= fifo_byteenable;
+            end if;
+         end if;
+         last_is_write <= is_write;
+
+         if hr_rst_i = '1' then
+            repeat <= is_write;
+         elsif hr_waitrequest_i = '0' then
+            repeat <= '0';
+         end if;
+      end if;
+   end process p_repeat;
 
 end architecture synthesis;
