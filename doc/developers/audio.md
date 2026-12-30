@@ -233,7 +233,7 @@ The cable has no audio clock. The display rebuilds it from the pixel clock with 
 
 N is always 6144, and CTS is the pixel clock in kHz, the field `CLK_KHZ` of the video mode. This gives 48,000 in every mode with a pixel clock of whole kHz.
 
-If the pixel clock is not a whole number of kHz, CTS is rounded, and the rate is off by a few millionths. In the template this happens in one mode, 720p with 59.94 Hz (`C_VIDEO_HDMI_16_9_5994`). Its pixel clock is 74,166.67 kHz, and CTS is 74167. The display plays 47,999.78 samples per second then, but it gets 48,000. So about every five seconds it has one sample too many, and if it drops this sample, you can hear a short click. [HDMI at the frame rate of the machine](recipes.md#hdmi-at-the-frame-rate-of-the-machine) shows how the C64 core avoids the rounding in modes of its own.
+CTS has to be exact on average. The mode 720p with 59.94 Hz (`C_VIDEO_HDMI_16_9_5994`) has a pixel clock of 74,166 2/3 kHz, and CTS can only be a whole number. With 74167 the display would play 47,999.78 samples per second, but it gets 48,000. About every five seconds it would have one sample too many, and if it drops this sample, you can hear a short click. So a video mode also has the rest as a fraction, in the fields `CTS_FRAC_N` and `CTS_FRAC_D`: 2 and 3 in this mode, 0 and 1 in all others. The process `p_pcm_acr` in `digital_pipeline.vhd` sends 74166 once and 74167 twice, in turns, and this is exact on average. A mode that you add needs the right fraction too, see [Adding a mode](video.md#adding-a-mode).
 
 In DVI mode (`qnice_dvi_o` is `'1'`) the HDMI output sends only the picture. There is no sound on HDMI then, and this is correct: the mode is for displays that cannot handle anything but a picture.
 
@@ -276,7 +276,7 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 | dull, bright instruments are too soft | with "Audio improvements" on: `sample_rate` of `i_audio_out`, and the constants in `globals.vhd`. With it off: a filter in the core |
 | soft whistling tones that do not belong to the music, on HDMI or on R4 to R6 | false tones. They have to become quieter with "Audio improvements" on |
 | a click with every step of the volume | a decoder that falls back to 100% |
-| a short click every few seconds, on HDMI only | the mode 720p with 59.94 Hz and its rounded CTS, see the section above. If this is the cause, the click is gone in 720p with 60 Hz |
+| a short click every few seconds, on HDMI only | a video mode that you added, with a pixel clock that is not a whole number of kHz: `CLK_KHZ`, `CTS_FRAC_N` and `CTS_FRAC_D` do not give the clock that the FPGA makes, see the section above. If this is the cause, the click is gone in 720p with 60 Hz |
 | one click when "Audio improvements" is switched | the offset of the raw sound. This is normal |
 | the right tune in the wrong pitch or at the wrong speed | not the audio path, which never changes the pitch. Look at the clock and the clock enables of the sound chip, see [Clocks and resets](clocks-and-resets.md) |
 
@@ -298,6 +298,7 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 | --- | --- | --- |
 | `audio_out.v`, `iir_filter.v`, the instance `i_audio_out`, `G_AUDIO_CLOCK_RATE`, the `audio_*` constants | `python3 run_tests.py audio_out` | the real stage with the values from your sources: 48,000 new samples per second, the levels of 1, 11 and 15 kHz in the table above, no mirrored tones, the DC blocker, the silent start. It does not read the clock generator in `clk_m2m.vhd`. Icarus Verilog, one to three minutes |
 | the same, at the end of a bigger change | `python3 run_tests.py audio_out_mutants` | whether the bench above finds 20 errors that are built in on purpose. About 45 minutes with one job |
+| a video mode, `p_pcm_acr` | `python3 run_tests.py hdmi-audio-clock` | in every HDMI mode, and after each change of the mode, the average of CTS is exactly the pixel clock that the registers of the clock generator make. It needs nvc and takes seconds |
 | `main.vhd`, `mega65.vhd` | `python3 run_tests.py core-vhdl board-tops` | types and port maps of the core side, and that `mega65.vhd` drives each of its outputs. They do not see an output of `main.vhd` that nothing drives, for example a forgotten `audio_right_o`, and not how it sounds. Less than a minute each |
 
 If your core has its own `audio_*` constants, the levels of the first suite change and its check `response` fails, while the check `formula` has to pass. Enter your levels in `RESPONSE_DB` in `M2M/vhdl/tests/audio_out/stage.py`. The bench prints them.

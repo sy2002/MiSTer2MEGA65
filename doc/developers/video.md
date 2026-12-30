@@ -404,11 +404,11 @@ The frame rate is the pixel clock divided by the size of the whole raster, the b
 
 ### Adding a mode
 
-1. Write a record of the type `video_modes_t` with the timing: the visible size, the lengths of the pauses and pulses, the polarity of the sync signals, and the number that the standard CTA-861 gives to the mode (`CEA_CTA_VIC`). `CLK_KHZ` is the pixel clock that the FPGA really makes, not the one of the standard, because the display makes its audio clock from this number.
-2. Add a name at the end of `video_mode_type`, and a row for it in `C_VIDEO_MODES` with the record and the display. A name without a row does not compile.
+1. Write a record of the type `video_modes_t` with the timing: the visible size, the lengths of the pauses and pulses, the polarity of the sync signals, and the number that the standard CTA-861 gives to the mode (`CEA_CTA_VIC`). `CLK_KHZ` is the pixel clock that the FPGA really makes, not the one of the standard, because the display makes its audio clock from this number. Round it down to whole kHz and write the rest as a fraction into `CTS_FRAC_N` and `CTS_FRAC_D`: 2 and 3 for a clock of 74,166 2/3 kHz, 0 and 1 for a whole number. [Audio](audio.md#hdmi-and-the-35-mm-jack) says what happens without the fraction.
+2. Add a name at the end of `video_mode_type`, and a row for it at the end of `C_VIDEO_MODES` with the name (`MODE`), the record (`TIMING`) and the display (`DISPLAY`). The rows have the order of the names. A name without a row does not compile, and the suite `hdmi-modes` finds a row at the wrong place. There is room for 16 modes.
 3. If the mode needs a pixel clock that is not there, make a table for the clock generator with `M2M/tools/mmcm_tables.py`: `find` shows what the FPGA can make, `gen` writes the table for `video_out_clock.vhd`, `check` tests all tables in the file. All eight places are in use, so a new clock replaces one or needs a wider selector, see the card [`tool-mmcm-tables.md`](../upgrading/tool-mmcm-tables.md). A clock faster than 74.25 MHz needs two more changes. Vivado checks the timing with the setting that stands in the `generic map` of the clock generator (`MMCM`) at the end of `video_out_clock.vhd`, so the fastest clock has to stand there. And the limit of 13.4 ns in `M2M/common.xdc`, which belongs to the second buffer of the scaler, has to become as short as a cycle of the new clock. If you forget this, the build ends without an error, but nobody has checked the faster clock.
 4. Add a line to the menu and a line to the assignment of `qnice_video_mode_o` in `CORE/vhdl/mega65.vhd`.
-5. Add the display and the frame rate of the mode to the list `MODES` in `M2M/vhdl/tests/hdmi/test_modes.py` and run the suite `hdmi-modes`. It checks the frame rate, the audio clock and the shape of the picture. It also compares each mode with two lists next to the script, `modes_default.txt` and `modes_aspect.txt`, and fails as long as the new mode is not in them. For each list it prints the missing line after the word `now:`. Look at the numbers, copy the two lines into the lists, and run the suite again.
+5. Add the display and the frame rate of the mode to the list `MODES` in `M2M/vhdl/tests/hdmi/test_modes.py` and run the suite `hdmi-modes`. It checks the frame rate, `CLK_KHZ` and the shape of the picture. It also compares each mode with two lists next to the script, `modes_default.txt` and `modes_aspect.txt`, and fails as long as the new mode is not in them. For each list it prints the missing line after the word `now:`. Look at the numbers, copy the two lines into the lists, and run the suite again. Then run `hdmi-audio-clock`, which checks the fraction, and `mmcm-tables` if you made a table for the clock.
 
 Everything else follows from the row: the pixel clock, the timing of the scaler, the rectangle of the picture, the audio clock and the place of the menu.
 
@@ -610,7 +610,8 @@ First look at both connectors and at the menu. The menu is added late in both pa
 
 | Suite | What it checks | Time |
 | --- | --- | --- |
-| `hdmi-modes` | selects every HDMI mode and compares clock, timing, rectangle and place of the menu with a list. It also calculates the frame rate, the audio clock and the shape of the picture on the display | seconds |
+| `hdmi-modes` | selects every HDMI mode and compares clock, timing, rectangle and place of the menu with a list. It also calculates the frame rate and the shape of the picture on the display | seconds |
+| `hdmi-audio-clock` | the number from which the display makes its audio clock is exact on average, in every HDMI mode and after each change of the mode | seconds |
 | `mmcm-tables` | the tables of the pixel clocks | seconds |
 | `zoom-window` | which pixels reach the scaler with your numbers in `HDMI_ZOOM_WINDOWS` | seconds |
 | `polyphase` | the firmware copies a pair of filter tables into the scaler | seconds |
@@ -624,7 +625,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `sdram` | the scaler with its frame buffer in the SDRAM, and the wiring of all four boards | about a minute |
 | `framebuffer_budget` | the build stops if the frame buffer is too large | seconds |
 
-Which suite for which change: a new HDMI mode needs `hdmi-modes` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `polyphase`, a change of `video_fl_o` needs `interlace`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust` and `osm`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer.
+Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `polyphase`, a change of `video_fl_o` needs `interlace`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust` and `osm`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer.
 
 What no suite covers: the picture behind a filter, the loop of flicker-free with the clocks of a core, and how a real display reacts. On the hardware look at these:
 
