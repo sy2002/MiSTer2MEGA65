@@ -296,6 +296,22 @@
     "timeout": 180
   },
   {
+    "name": "remember",
+    "about": "Disk images and ROMs come back when the core starts again",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 remember_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "remember-full",
+    "about": "The same with files that are gone, refused or unreadable, long paths and another SD card",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 remember_test.py full",
+    "timeout": 600
+  },
+  {
     "name": "help-titles",
     "about": "The title line of a help page has a color of its own",
     "groups": ["gate"],

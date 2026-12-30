@@ -260,8 +260,11 @@ TB_FWRITE       INCRB
 TB_FFLUSH       XOR     R9, R9
                 RET
 
-VD_ACTIVE       AND     0xFFFB, SR              ; there are no virtual drives
-                RET
+RMB$DIRTY                                       ; there are no remembered files
+VD_ACTIVE       AND     0xFFFB, SR              ; and no virtual drives
+RMB$WRITE
+RMB$SAVED
+SC$SAVE_LATER
 VD_DRV_READ     RET
 
 ; the routines under test need FATAL and their strings

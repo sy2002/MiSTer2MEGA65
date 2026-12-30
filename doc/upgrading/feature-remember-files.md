@@ -1,0 +1,70 @@
+# The core remembers its disk images, cartridges and ROMs
+
+- Kind: feature
+- Area: drives
+- Size: XL
+
+## What you get
+
+As on a real machine, a disk stays in the drive and a cartridge stays in the slot until somebody takes it out. The user switches this on in the menu, for each drive and for each cartridge or ROM. When the core starts again, the Shell mounts and loads the same files.
+
+- The settings file keeps the complete path, for example `/m2m/games/disk1.d64`, with up to 255 characters.
+- A new image replaces the old one, also when it comes with "Next disk". Space on the menu line forgets the file.
+- If a file cannot be opened any more, a window shows its path and offers four answers: try again, select another file, not now, forget it.
+- Run/Stop, held down while the core starts, skips everything. So a file that crashes the machine cannot lock the user out.
+
+In the demo core, "Remember Drive X" is such a switch.
+
+## Who needs it
+
+Every core with virtual drives, cartridges or ROMs that the user loads.
+
+## Does your core have it?
+
+Run this in the root of your core:
+
+```
+ls M2M/rom/remember.asm
+```
+
+If the file is not there, you do not have it.
+
+## Files
+
+- `M2M/rom/remember.asm`, `M2M/rom/remember_vars.asm`: the machinery
+- `M2M/rom/shell.asm`: `RMB$INIT` and `RMB$RESTORE` in `START_SHELL`, the hooks in `HANDLE_MOUNTING`, two `#include` lines
+- `M2M/rom/options.asm`: the records in the settings file
+- `M2M/rom/selectfile.asm`, `M2M/rom/vdrives.asm`: they tell `remember.asm` in which folder they are
+- `M2M/rom/warnings.asm`: no warning during the restore
+- `M2M/rom/shell_vars.asm`: includes `remember_vars.asm`
+- `CORE/m2m-rom/remembered_files.asm`: the callbacks `RMB_SLOT` and `RMB_SLOT_TEXT`, and `RMB_POST` for `OSM_SEL_POST`
+- `CORE/m2m-rom/make_rom.sh`, `M2M/tools/make_config.sh`, `.gitignore` (`shell_switches.asm`)
+- `CORE/vhdl/config.vhd`: `RMB_FILES`, `RMB_PATH_SIZE` and the menu line of the switch, `CORE/vhdl/mega65.vhd`: its number
+- `M2M/rom/tests/remember_test.py`, the entry `_RMB_SESSION` in `bankdepth_test.py`, the scenario `remembered` of the full-system simulation (`tool-fullsystem-sim.md`)
+
+## How to take it over
+
+1. Take over these cards first: `feature-next-disk.md`, `feature-unload-crtrom.md`, `fix-mount-reject.md`, `feature-warning-windows.md` and everything that they need.
+2. Take all hooks. They are the calls of `RMB$...` in the five files of the Shell and `_HM_FORGET` in `shell.asm`. A missing one fails silently: without `RMB$CD_PATH`, for example, the path in the settings file is wrong. Two more lines of `options.asm` belong to them, although a search for `RMB$` does not find them:
+   - `ADD RMB_CFG_BYTES, R2` in the size check behind `_HLP_CA_5`. Without it the Shell takes the longer settings file for a wrong one. It uses the default settings and saves nothing.
+   - `RSUB SC$SAVE_LATER, C` behind `RMB$DIRTY` at `_ROSMS_NOWR`. Without it the core forgets a new file if another drive is still saving when the menu closes.
+
+   The call of `RMB$NOTE` belongs in front of `RSUB _HM_NAME, 1` at `_HM_SDMOUNTED6A`; behind the jump that follows there, it would never run. It does not belong into `_HM_NAME`, because a file that the parser of a cartridge or ROM device refuses is not remembered.
+3. **The place of `RMB$RESTORE` matters.** It has to come behind `START_CONNECT`, when the core has left its reset: `vdrives.vhd` ignores a mount while the core is in reset. This holds for both values of `RESET_KEEP` in `config.vhd`:
+   - `true`: the machine has just started when the first file is mounted. If your core makes its reset longer than the Shell does, for example with a counter of its own, the mount is lost, and the window says that the file could not be used. Then wait for the end of your reset in `RMB_SLOT`, or do not feed the longer reset into `vdrives.vhd`.
+   - `false`: the machine has been running since `RP_SYSTEM_START`, also behind the welcome screen. It sees the disk appear later.
+   In both cases a machine that looks for a disk only once when it starts can be faster than the Shell. If it matters, reset the machine again after the restore.
+4. In `config.vhd`, set `RMB_FILES` to the number of drives, cartridges and ROMs that can be remembered. Give each one a single-select menu line as its switch. With 0 the firmware contains none of this, and you do not need the callbacks.
+5. Write `RMB_SLOT` and `RMB_SLOT_TEXT` in `remembered_files.asm`, and call `RMB$SWITCH` in `OSM_SEL_POST` when the user uses a switch. The menu line that mounts the drive or loads the cartridge or ROM has to be in the main menu: the restore does not open a submenu. If the line is in one, the path is saved, but at every start a window says that the file could not be used.
+6. **The order at the start** is `R12` of `RMB_SLOT`. If loading a cartridge or ROM resets the machine, the reset unmounts the drives. So give the cartridge a smaller number than the drives.
+7. The settings file grows by `RMB_FILES` x 256 bytes. Make a new one with `M2M/tools/make_config.sh`, and give it a new name with each version of your core.
+8. The feature needs about 1,650 words of ROM, and 264 words of RAM plus 257 for each file. Take them from `HEAP_SIZE` in `m2m-rom.asm` (the second one, behind `#else`): then the file browser shows a few files less of a very large folder. The hardware does not say when the RAM is too small. The stack then runs into the list of the files, and the Shell stops or crashes in a large folder. So take the check at the end of `make_rom.sh`, too: it stops with the number of words that are missing.
+9. Opening a file at the start needs up to 933 words of the general stack. See `fix-shell-stack-sizes.md`.
+
+## Test
+
+`python3 run_tests.py remember remember-full settings-file next-disk mounting make-rom bank-depth strrom`, and `sim-remembered` if you have the full-system simulation
+
+## Origin
+
+C64MEGA65, issue #32, commits `1def1637` to `8bb50960` by sy2002, 2026-12-20, and issue #67 of the template. New in the template: `RMB_FILES` can be 0, and a shorter test that runs the complete firmware.

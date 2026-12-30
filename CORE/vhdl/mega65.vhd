@@ -317,6 +317,7 @@ constant C_MENU_SVGA_800_60    : natural := 18;
 constant C_MENU_CRT_EMULATION  : natural := 30;
 constant C_MENU_HDMI_ZOOM      : natural := 31;
 constant C_MENU_IMPROVE_AUDIO  : natural := 32;
+constant C_MENU_REMEMBER_X     : natural := 33;    -- only the firmware uses this one (remembered_files.asm)
 
 -- QNICE clock domain
 signal qnice_demo_vd_data_o   : std_logic_vector(15 downto 0);

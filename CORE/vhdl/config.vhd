@@ -245,8 +245,9 @@ constant ASCAL_USAGE       : natural := 2;
 constant ASCAL_MODE        : natural := 0;   -- see ascal.vhd for the meaning of this value
 
 -- Save on-screen-display settings if the file specified by CFG_FILE exists and if it has
--- the length of OPTM_SIZE + OPTM_FLAGS bytes. If the first byte of the file has the value 0xFF
--- then it is considered as "default", i.e. the menu items specified by OPTM_G_STDSEL are selected.
+-- the length of OPTM_SIZE + OPTM_FLAGS + RMB_FILES x RMB_PATH_SIZE bytes. If the first byte of the
+-- file has the value 0xFF then it is considered as "default", i.e. the menu items specified by
+-- OPTM_G_STDSEL are selected.
 -- If the file does not exists, then settings are not saved and OPTM_G_STDSEL always denotes the standard settings.
 constant SAVE_SETTINGS     : boolean := true;
 
@@ -349,7 +350,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 35;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 36;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -364,7 +365,7 @@ constant OPTM_SIZE         : natural := 35;  -- amount of items including empty 
 -- level (main menu or submenu) contains more visible lines than OPTM_DY. The firmware checks both and shows a fatal
 -- error if the menu does not fit.
 constant OPTM_DX           : natural := 23;
-constant OPTM_DY           : natural := 24;
+constant OPTM_DY           : natural := 25;
 
 constant OPTM_ITEMS        : string :=
 
@@ -403,6 +404,7 @@ constant OPTM_ITEMS        : string :=
    " HDMI: CRT emulation\n" &
    " HDMI: Zoom-in\n"       &
    " Audio improvements\n"  &
+   " Remember Drive X\n"    &    -- mount the disk image of drive X again when the core starts, see RMB_FILES
    "\n"                     &
    " Close Menu\n";
 
@@ -419,6 +421,7 @@ constant OPTM_G_Drive_Z    : integer := 5;
 constant OPTM_G_CRT        : integer := 6;
 constant OPTM_G_Zoom       : integer := 7;
 constant OPTM_G_Audio      : integer := 8;
+constant OPTM_G_Remember_X : integer := 9;
 
 -- Dependent lines: a line can be visible only while a certain item of another group is selected. This other group is the
 -- "mother" of the line. Example: the menu item that selects PAL or NTSC is the mother of two lists of HDMI modes, and the
@@ -499,6 +502,7 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
                                              OPTM_G_CRT     + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
                                              OPTM_G_Zoom    + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
                                              OPTM_G_Audio   + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
+                                             OPTM_G_Remember_X + OPTM_G_SINGLESEL,     -- On/Off toggle ("Single Select")
                                              OPTM_G_LINE,                              -- Line
                                              OPTM_G_CLOSE                              -- Close Menu
                                            );
@@ -510,15 +514,34 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
 -- this warning again". 0 means off, which is the factory default, and 1 means on.
 --
 -- The flags follow the menu lines: Flag n is bit OPTM_SIZE + n of the OSM control register and byte OPTM_SIZE + n of the
--- config file, so the file has OPTM_SIZE + OPTM_FLAGS bytes. The firmware reads and writes a flag like a menu line, with
--- M2M$GET_SETTING and M2M$SET_SETTING. make_rom.sh passes OPTM_FLAGS and all constants OPTM_FLAG_* on to the firmware.
--- Give each flag a constant and number them from 0 on.
+-- config file. The remembered files (see below) come behind them. The firmware reads and writes a flag like a menu line,
+-- with M2M$GET_SETTING and M2M$SET_SETTING. make_rom.sh passes OPTM_FLAGS and all constants OPTM_FLAG_* on to the
+-- firmware. Give each flag a constant and number them from 0 on.
 --
 -- OPTM_SIZE + OPTM_FLAGS can be 512 at most. If the number changes, then make a new config file (M2M/tools/make_config.sh).
 --------------------------------------------------------------------------------------------------------------------
 
 constant OPTM_FLAGS        : natural := 1;   -- amount of flags; 0 if there are none, but do not delete the line
 constant OPTM_FLAG_WARN_A4 : natural := 0;   -- "do not show again" of the warning window of "Item A.4" (warning_windows.asm)
+
+--------------------------------------------------------------------------------------------------------------------
+-- Remembered files
+--
+-- The core can remember disk images, cartridges and ROMs that the user has mounted or loaded, and bring them back when it
+-- starts. Behind the flags, the config file has one record of RMB_PATH_SIZE bytes per file: the path of the file on the
+-- SD card, for example /m2m/games/disk1.d64, and then zero bytes. An empty record starts with a zero byte.
+--
+-- CORE/m2m-rom/remembered_files.asm says which file belongs to which drive or menu line, and which menu line switches it
+-- on. RMB_FILES = 0: the core remembers nothing. Then the firmware does not contain this feature, but do not delete the
+-- lines. If one of the two constants changes, then make a new config file (M2M/tools/make_config.sh).
+--
+-- Each file costs 257 words of RAM, and almost nothing is free. So for each file more, lower the second HEAP_SIZE in
+-- CORE/m2m-rom/m2m-rom.asm by 257 (a very large folder then shows a few files less), and add the file to RMB_SLOT.
+-- make_rom.sh stops with an error if the RAM is too small, and says how many words are missing.
+--------------------------------------------------------------------------------------------------------------------
+
+constant RMB_FILES         : natural := 1;   -- amount of files that can be remembered; the demo core: drive X
+constant RMB_PATH_SIZE     : natural := 256; -- characters per path plus one zero byte: do not change it
 
 --------------------------------------------------------------------------------------------------------------------
 -- !!! CAUTION: M2M FRAMEWORK CODE !!! DO NOT TOUCH ANYTHING BELOW THIS LINE !!!

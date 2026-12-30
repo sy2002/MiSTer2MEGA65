@@ -2,7 +2,8 @@
 
 if [ $# -ne 2 ]; then
   echo "MiSTer2MEGA65 - Create empty config file. Usage: make_config.sh <filename> <size|auto>"
-  echo "The size is OPTM_SIZE + OPTM_FLAGS (see config.vhd): one byte per menu item and one per invisible setting."
+  echo "The size is OPTM_SIZE + OPTM_FLAGS + RMB_FILES * RMB_PATH_SIZE (see config.vhd): one byte per menu item, one"
+  echo "per setting without a menu line, and the records of the remembered files."
   exit
 fi
 
@@ -14,11 +15,15 @@ config_constant() {
 if [ "$2" = "auto" ]; then
   OPTM_SIZE=$(config_constant OPTM_SIZE)
   OPTM_FLAGS=$(config_constant OPTM_FLAGS)
-  if [[ ! "$OPTM_SIZE" =~ ^[0-9]+$ ]] || [[ ! "$OPTM_FLAGS" =~ ^[0-9]+$ ]]; then
-    echo "Error: Could not find OPTM_SIZE and OPTM_FLAGS in ../../CORE/vhdl/config.vhd"
-    exit 1
-  fi
-  SIZE=$((OPTM_SIZE + OPTM_FLAGS))
+  RMB_FILES=$(config_constant RMB_FILES)
+  RMB_PATH_SIZE=$(config_constant RMB_PATH_SIZE)
+  for number in "$OPTM_SIZE" "$OPTM_FLAGS" "$RMB_FILES" "$RMB_PATH_SIZE"; do
+    if [[ ! "$number" =~ ^[0-9]+$ ]]; then
+      echo "Error: Could not find OPTM_SIZE, OPTM_FLAGS, RMB_FILES and RMB_PATH_SIZE in ../../CORE/vhdl/config.vhd"
+      exit 1
+    fi
+  done
+  SIZE=$((OPTM_SIZE + OPTM_FLAGS + RMB_FILES * RMB_PATH_SIZE))
 elif [[ "$2" =~ ^[0-9]+$ ]] && [[ $2 -ge 1 ]]; then
   SIZE=$2
 else

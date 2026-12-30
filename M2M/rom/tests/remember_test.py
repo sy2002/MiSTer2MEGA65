@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""Test of the remembered files (../remember.asm).
+
+The complete firmware runs in the emulator (shell_emu.py) with a core that has
+two drives and one ROM. Each of them has a switch in the menu. A user mounts and
+loads files, the core starts again with the same SD card, and the test looks what
+is mounted, in which order, what the menu shows, and what is in the settings
+file. Then the files are missing, wrong, or their paths are too long. Drive B
+has a warning window, which must not come at the start.
+
+If config.vhd has the switch RESET_KEEP, the restore runs with both values: the
+machine starts behind the welcome screen, or it has been running for a while.
+
+    python3 remember_test.py            the start with three files, and a file that
+                                        is saved later
+    python3 remember_test.py full       everything
+
+done by sy2002 in 2026 and licensed under GPL v3
+"""
+
+import sys
+
+from mkfat32 import Fat32
+from shell_emu import CLOSE, DRIVE, ROM, ROM_DEVICES, SINGLE, START, Card, Core, Shell, User
+from testbed import compare, report
+
+SIZE = 256                          # RMB_PATH_SIZE
+MENU = [
+    (" A:%s", DRIVE | START | 1),
+    (" B:%s", DRIVE | 2),
+    (" ROM:%s", ROM | 3),
+    (" Keep A", SINGLE | 4, "KEEP_A"),
+    (" Keep B", SINGLE | 5, "KEEP_B"),
+    (" Keep ROM", SINGLE | 6, "KEEP_ROM"),
+    (" Close Menu", CLOSE),
+]
+ON = [0, 0, 0, 1, 1, 1, 0, 0]       # the settings file with all switches on; the last byte is the flag
+
+CALLBACKS = {
+    # the first byte of a file is its image type. "X": the core refuses it. "R":
+    # the machine is in reset from now on, so vdrives.vhd ignores the mount
+    "PREP_LOAD_IMAGE": """ SYSCALL(f32_fread, 1)                   ; R9: byte
+                CMP     'X', R9
+                RBRA    TB_PLI_BAD, Z
+                CMP     'R', R9
+                RBRA    TB_PLI_OK, !Z
+                MOVE    M2M$CSR, R8
+                OR      M2M$CSR_RESET, @R8
+TB_PLI_OK       XOR     R8, R8
+                AND     0x0003, R9
+                RET
+TB_PLI_BAD      MOVE    1, R8
+                XOR     R9, R9
+                RET""",
+    "OSM_SEL_PRE": """ SYSCALL(enter, 1)
+                CMP     2, R8                           ; drive B
+                RBRA    TB_PRE_GO, !Z
+                MOVE    TB_T_WARN, R8
+                MOVE    OPTM_FLAG_WARN, R9
+                XOR     R10, R10
+                RSUB    WARN$CONFIRM, 1
+                RBRA    TB_PRE_GO, !C
+                SYSCALL(leave, 1)
+                MOVE    OSM_SEL_CANCEL, R8
+                XOR     R9, R9
+                RET
+TB_PRE_GO       SYSCALL(leave, 1)
+                XOR     R8, R8
+                XOR     R9, R9
+                RET""",
+    "UNLOAD_CRTROM": """ RSUB    CRTROM_M_UNLD, 1
+                OR      0x0004, SR
+                RET""",
+    "OSM_SEL_POST": """ INCRB
+                MOVE    R8, R0
+                SUB     4, R8                   ; the groups 4 to 6 are the switches
+                CMP     3, R8
+                RBRA    TB_POST_RET, !N
+                RSUB    RMB$SWITCH, 1
+TB_POST_RET     XOR     R8, R8
+                XOR     R9, R9
+                DECRB
+                RET""",
+    # F9: the browser of drive A, F11: the next disk of drive A
+    "SC_KEY": """ SYSCALL(enter, 1)
+                CMP     0, R8
+                RBRA    TB_KEY_NEXT, !Z
+                MOVE    1, R8
+                RSUB    SC$PRESS, 1
+                RBRA    TB_KEY_RET, 1
+TB_KEY_NEXT     MOVE    VD_NEXT_DISK, R8
+                XOR     R9, R9
+                RSUB    SC$SESSION, 1
+TB_KEY_RET      AND     0xFFFB, SR
+                SYSCALL(leave, 1)
+                RET""",
+}
+CODE = """
+; mode, number, switch, step. The order at the start is B, ROM, A
+TB_SLOTS        .DW     0, 0, OSM_KEEP_A, 3
+                .DW     0, 1, OSM_KEEP_B, 1
+                .DW     1, 0, OSM_KEEP_ROM, 2
+RMB_SLOT        INCRB
+                MOVE    TB_SLOTS, R0
+                ADD     R8, R0
+                ADD     R8, R0
+                ADD     R8, R0
+                ADD     R8, R0
+                MOVE    @R0++, R8
+                MOVE    @R0++, R9
+                MOVE    @R0++, R10
+                MOVE    1, R11
+                MOVE    @R0, R12
+                DECRB
+                RET
+
+TB_TEXTS        .DW     TB_T_A, TB_T_B, TB_T_ROM, TB_T_0, TB_T_1, TB_T_2
+RMB_SLOT_TEXT   SYSCALL(enter, 1)
+                CMP     0, R9
+                RBRA    TB_TXT_OTHER, !Z
+                MOVE    TB_TEXTS, R0
+                ADD     R8, R0
+                MOVE    TB_T_0, R8
+                RSUB    SCR$PRINTSTR, 1
+                MOVE    @R0, R8
+                RSUB    SCR$PRINTSTR, 1
+                RBRA    TB_TXT_RET, 1
+TB_TXT_OTHER    MOVE    TB_TEXTS, R0
+                ADD     3, R0
+                ADD     R9, R0
+                MOVE    @R0, R8
+                RSUB    SCR$PRINTSTR, 1
+TB_TXT_RET      SYSCALL(leave, 1)
+                RET
+TB_T_A          .ASCII_W "A"
+TB_T_B          .ASCII_W "B"
+TB_T_ROM        .ASCII_W "ROM"
+TB_T_WARN       .ASCII_W "\\n Drive B is slow"
+TB_T_0          .ASCII_W "\\n Trouble with "
+TB_T_1          .ASCII_W "file and\\n opens"
+TB_T_2          .ASCII_W " It is not valid."
+"""
+
+ONE, TWO, GAME = "/games/disks/one.d64", "/games/disks/two.d64", "/roms/game.crt"
+NAME = "a very long name " * 14                         # 238 characters
+LONGEST = "/deep/" + NAME + "zz12345.d64"               # 255 characters
+TOO_LONG = "/deep/" + NAME + "zz123456.d64"             # 256 characters
+
+
+def record(path=""):
+    return list(path.encode()) + [0] * (SIZE - len(path))
+
+
+def card_with(settings):
+    fat = Fat32()
+    for i, name in enumerate((ONE, TWO, GAME, "/games/disks/xbad.d64", "/root.d64", LONGEST, TOO_LONG, "/games/disks/zreset.d64")):
+        fat.add_file(name, (b"X" if "xbad" in name else b"R" if "reset" in name else b"%d" % (i + 1)) * 1024)
+    fat.add_file("/settings", bytes(settings))
+    return Card(fat)
+
+
+def window(slot, reason, path):
+    """The text of the window, from line 1 on."""
+    lines = ["", " Trouble with " + slot, "", " The core remembers this file and", " opens it when it starts, but this time",
+             " it did not work:", "", " " + reason, ""]
+    lines += [" " + path[i:i + 41] for i in range(0, len(path), 41)]
+    lines += [""] * (18 - len(lines))
+    return lines + [" Try again", " Select another file", " Not now (ask again at the next start)", " Forget this file", "",
+                    " Cursor up/down and Return: choose", " Run/Stop: Not now"]
+
+
+class Test:
+    def __init__(self, shell):
+        self.shell, self.results = shell, []
+
+    def check(self, what, *pairs):
+        self.results.append(compare(what, [a for a, _ in pairs], [b for _, b in pairs]))
+
+    def run(self, user, card, back=None):
+        trace = self.shell.run(user, card=card, back=back, roms=[ROM_DEVICES], size=(45, 36))
+        self.check("the end of the script", ("END", trace.end))
+        return trace
+
+    def saved(self, card):
+        content = list(card.read("/settings"))
+        return content[:len(ON)], [content[len(ON) + i * SIZE:][:SIZE] for i in range(3)]
+
+    def life(self):
+        """Mount and load, start again, change disks, take everything out."""
+        card = card_with([0xFF] * (len(ON) + 3 * SIZE))
+        user = User().press("HELP", "DOWN", "DOWN", "DOWN", "RETURN", "DOWN", "DOWN", "RETURN")       # Keep A, Keep ROM
+        user.press("UP", "UP", "UP", "UP", "UP", "RETURN").screen()                         # the browser of drive A
+        user.press("DOWN", "RETURN", "DOWN", "RETURN", "DOWN", "RETURN")                    # games, disks, one.d64
+        user.press("DOWN", "DOWN", "RETURN", "DOWN", "DOWN", "RETURN", "DOWN", "RETURN").screen()     # ROM: roms, game.crt
+        user.press("HELP")
+        trace = self.run(user, card)
+        bits, records = self.saved(card)
+        self.check("mount and load", (["MOUNT DRIVE 0 SIZE 1024 TYPE 1", "ROM 0120 LOADING", "ROM 0120 LOADED"], trace.of("MOUNT", "ROM")),
+                   (["=A:one.d64", " B:<Mount Drive>", "=ROM:game.crt"], trace.screens[1].lines[:3]))
+        self.check("the settings file has two paths", ([0, 0, 0, 1, 0, 1, 0, 0], bits), ([record(ONE), record(), record(GAME)], records))
+
+        # The next start: first the ROM, then the drive. The next disk is remembered as well.
+        trace = self.run(User().press("HELP").screen().press("HELP", "F11").wait(5000), card)
+        self.check("the next start", (["ROM 0120 LOADING", "ROM 0120 LOADED", "MOUNT DRIVE 0 SIZE 1024 TYPE 1", "MOUNT DRIVE 0 SIZE 1024 TYPE 2"],
+                                      trace.of("MOUNT", "UNMOUNT", "ROM")),
+                   (["=A:one.d64", " B:<Mount Drive>", "=ROM:game.crt"], trace.screens[0].lines[:3]))
+        self.check("the next disk is in the settings file", ([record(TWO), record(), record(GAME)], self.saved(card)[1]))
+
+        # A switch that is off and on again keeps the path. Space takes a disk or a ROM out for ever.
+        user = User().press("HELP", "DOWN", "DOWN", "DOWN", "RETURN", "HELP")
+        self.run(user, card)
+        self.check("the switch of a drive is off", ([record(), record(), record(GAME)], self.saved(card)[1]))
+        trace = self.run(User().press("HELP").screen(), card)
+        self.check("then only the ROM comes back", (["ROM 0120 LOADING", "ROM 0120 LOADED"], trace.of("MOUNT", "ROM")))
+        trace = self.run(User().press("HELP", "DOWN", "DOWN", "SPACE").screen().press("HELP"), card)
+        self.check("Space unloads and forgets it", ("ROM 0120 UNLOADED", trace.of("ROM")[-1]), ([record()] * 3, self.saved(card)[1]))
+        trace = self.run(User().press("HELP"), card)
+        self.check("nothing comes back", ([], trace.of("MOUNT", "ROM")))
+
+    def order(self):
+        """All three, and Run/Stop, which skips the restore."""
+        card = card_with(ON + record(ONE) + record("/root.d64") + record(GAME))
+        trace = self.run(User().press("HELP").screen().press("DOWN", "RETURN").screen(), card)
+        self.check("the order at the start: B, ROM, A", (["MOUNT DRIVE 1", "ROM 0120", "ROM 0120", "MOUNT DRIVE 0"],
+                                                         [" ".join(event.split()[:3 if event[0] == "M" else 2]) for event in trace.of("MOUNT", "ROM")]),
+                   (["=A:one.d64", "=B:root.d64", "=ROM:game.crt"], trace.screens[0].lines[:3]))
+        self.check("the user gets the warning of drive B, the start does not", (True, trace.screens[1] and " Drive B is slow" in trace.screens[1]))
+        self.check("the machine runs before", (True, trace.events.index("RUN") < trace.events.index(trace.of("MOUNT")[0])))
+        trace = self.run(User().hold("RUNSTOP", 6000).press("HELP").screen(), card)
+        self.check("Run/Stop skips the restore", ([], trace.of("MOUNT", "ROM")), (True, "Run/Stop held" in trace.console))
+        self.check("and forgets nothing", ([record(ONE), record("/root.d64"), record(GAME)], self.saved(card)[1]))
+
+    def missing(self):
+        """The file is gone: the window and its answers."""
+        gone = "/games/disks/none.d64"
+        start = ON + record(gone) + record() + record()
+        expected = window("A", "The file was not found.", gone)
+
+        card = card_with(start)
+        user = User().screen().press("RETURN").screen().press("DOWN", "UP", "UP", "DOWN").screen().press("RUNSTOP").screen()
+        trace = self.run(user.press("HELP").screen(), card)
+        first, again, moved, closed, menu = trace.screens
+        self.check("the window", (expected, first.lines[:len(expected)]), ("Try again", first.selected), (["#"], [c for c in first.colors if c == "#"]))
+        self.check("Try again: the window comes back", (first.full, again.full))
+        self.check("the cursor stops at the first answer", ("Select another file", moved.selected))
+        self.check("Run/Stop: not now", (None, closed), (" A:<Mount Drive>", menu.lines[0]), (start, list(card.read("/settings"))))
+
+        card = card_with(start)
+        self.run(User().press("DOWN", "DOWN", "DOWN", "DOWN", "RETURN").press("HELP", "HELP").wait(5000), card)
+        self.check("Forget this file", (record(), self.saved(card)[1][0]))
+
+        card = card_with(start)
+        user = User().press("DOWN", "RETURN").screen().press("RUNSTOP").screen()            # the browser, and back to the window
+        user.press("DOWN", "RETURN", "DOWN", "DOWN", "DOWN", "RETURN").screen().wait(5000)  # root.d64
+        trace = self.run(user, card)
+        self.check("Select another file: the browser", ("<deep>", trace.screens[0].selected), (first.full, trace.screens[1].full), (None, trace.screens[2]))
+        self.check("the other file is remembered", (record("/root.d64"), self.saved(card)[1][0]), (1, len(trace.of("MOUNT"))))
+
+        for what, slot, path, reason in (
+                ("no such folder", "B", "/nowhere/one.d64", "The file was not found."),
+                ("a file that the core refuses", "A", "/games/disks/xbad.d64", "It is not valid."),
+                ("a drive that does not take the disk", "A", "/games/disks/zreset.d64", "The file was found but could not be used."),
+                ("a ROM that is gone", "ROM", "/roms/none.crt", "The file was not found.")):
+            records = {"A": (path, "", ""), "B": ("", path, ""), "ROM": ("", "", path)}[slot]
+            trace = self.run(User().screen().press("RUNSTOP"), card_with(ON + sum(map(record, records), [])))
+            expected = window(slot, reason, path)
+            self.check(what, (expected, trace.screens[0].lines[:len(expected)] if trace.screens[0] else None))
+
+        # The device has a ROM that its own parser refuses, so the menu line shows it, but it is not remembered
+        card = card_with(ON + [0] * 3 * SIZE)
+        user = User().do("refuse", 1).press("HELP", "DOWN", "DOWN", "RETURN", "DOWN", "DOWN", "RETURN", "DOWN", "RETURN").screen()
+        trace = self.run(user.press("SPACE", "RUNSTOP").screen().press("HELP").wait(5000), card)
+        self.check("a ROM that its device refuses", (True, trace.screens[0] and " 0042" in "".join(trace.screens[0].lines)),
+                   ("=ROM:game.crt", trace.screens[1] and trace.screens[1].lines[2]), (record(), self.saved(card)[1][2]))
+
+        # A key that is held since before the window opened is no answer
+        for key in ("RETURN", "SPACE", "DOWN"):
+            trace = self.run(User().hold(key, 6000).screen(), card_with(start))
+            self.check("%s is held when the window opens" % key, (first.full, trace.screens[0] and trace.screens[0].full),
+                       ("Try again", trace.screens[0] and trace.screens[0].selected))
+
+        # Wrong records are no records
+        records = record("games/one.d64") + record("/games/") + [ord("/")] * SIZE
+        trace = self.run(User().press("HELP").screen(), card_with(ON + records))
+        self.check("wrong records", (" A:<Mount Drive>", trace.screens[0].lines[0]), ([], trace.of("MOUNT", "ROM")))
+
+    def unreadable(self):
+        """The first sector of a file cannot be read. After such an error the SD
+        card controller ignores all commands until it gets a reset."""
+        def card(a, b):
+            fat = Fat32()
+            fat.add_file("/good.d64", b"1" * 1024)
+            fat.add_file("/bad.d64", b"2" * 1024, high=True)                            # behind the end of the short card
+            fat.add_file("/settings", bytes(ON + record(a) + record(b) + record()))
+            card = Card(fat)
+            with open(card.path, "r+b") as f:
+                f.truncate(100000 * 512)
+            return card
+
+        expected = window("B", "The SD card cannot be read (error 2704).", "/bad.d64")
+        trace = self.run(User().screen().press("RETURN").screen().press("RUNSTOP", "HELP").screen(), card("/good.d64", "/bad.d64"))
+        self.check("a file that cannot be read", (expected, trace.screens[0].lines[:len(expected)]), (trace.screens[0].full, trace.screens[1].full))
+        self.check("the good file of the other drive is mounted", (["MOUNT DRIVE 0 SIZE 1024 TYPE 1"], trace.of("MOUNT")),
+                   (["=A:good.d64", " B:<Mount Drive>"], trace.screens[2].lines[:2]))
+        after = card("/bad.d64", "")
+        user = User().press("DOWN", "RETURN").screen().press("RUNSTOP", "DOWN", "DOWN", "DOWN", "RETURN").screen().wait(5000)
+        trace = self.run(user, after)
+        self.check("Select another file: the browser reads the card", (["bad.d64", "good.d64", "settings"], trace.screens[0].lines[:3]))
+        self.check("Forget this file: the settings are saved", (None, trace.screens[1]), (record(), self.saved(after)[1][0]))
+
+    def busy(self):
+        """A disk is mounted while the other drive still saves, and the menu closes at
+        once. The settings cannot be saved at this moment, so it has to come later."""
+        card = card_with(ON + record() + record("/root.d64") + record())
+        user = User().press("HELP", "RETURN", "DOWN", "RETURN", "DOWN", "RETURN", "DOWN").do("write", 1, 0x41).press("RETURN").screen()
+        trace = self.run(user.press("HELP").wait(5000), card)
+        self.check("a new file while another drive saves", (["=A:one.d64", "=B:<Saving>"], trace.screens[0].lines[:2]),
+                   ([record(ONE), record("/root.d64"), record()], self.saved(card)[1]))
+
+    def other_card(self):
+        """The settings file is on the card of the start. With another card nothing is saved."""
+        card, back = card_with(ON + [0] * 3 * SIZE), card_with(ON + [0] * 3 * SIZE)
+        user = User().do("card", 1).press("HELP", "RETURN", "DOWN", "DOWN", "DOWN", "RETURN").screen().press("SPACE").screen()
+        user.press("RETURN", "RETURN").screen().press("HELP").wait(5000)
+        trace = self.run(user, card, back)
+        self.check("another card: a window says that nothing is remembered",
+                   (True, trace.screens[0] and " card was changed after the core started." in trace.screens[0]),
+                   ("=A:root.d64", trace.screens[1] and trace.screens[1].lines[0]), (2, len(trace.of("MOUNT"))))
+        self.check("the window comes only once", (("=A:root.d64", 32), (trace.screens[2].lines[0], trace.screens[2].width)))
+        for each in (card, back):
+            self.check("both settings files stay as they are", (ON + [0] * 3 * SIZE, list(each.read("/settings"))))
+
+    def long_paths(self):
+        """A path has at most 255 characters."""
+        assert len(LONGEST) == SIZE - 1 and len(TOO_LONG) == SIZE
+        card = card_with(ON + [0] * 3 * SIZE)
+        user = User().press("F9", "RETURN", "DOWN", "RETURN").screen().wait(5000).screen()
+        self.run(user, card)
+        self.check("255 characters are remembered", (record(LONGEST), self.saved(card)[1][0]))
+        trace = self.run(User().press("HELP").screen(), card)
+        self.check("and mounted again", (1, len(trace.of("MOUNT"))), ("=A:a very long name", trace.screens[0].lines[0][:19]))
+        user = User().press("F9", "RETURN", "DOWN", "DOWN", "RETURN").screen().press("SPACE").screen()
+        trace = self.run(user.press("F9", "RUNSTOP").screen().wait(5000), card)
+        self.check("256 characters: a window says so", (True, trace.screens[0] and " This file cannot be remembered: the core" in trace.screens[0]),
+                   (None, trace.screens[1]), (2, len(trace.of("MOUNT"))), (record(), self.saved(card)[1][0]))
+        self.check("it does not come again when the user leaves the browser", (None, trace.screens[2]))
+
+
+def test(full):
+    settings = {"RMB_FILES": 3}
+    core = lambda more: Core(MENU, flags=["WARN"], drives=2, roms=1, callbacks=CALLBACKS, code=CODE, settings=dict(settings, **more))
+    with Shell(core({})) as shell:
+        t = Test(shell)
+        t.order()
+        t.busy()
+        if not full:
+            return t.results
+        t.life()
+        t.missing()
+        t.unreadable()
+        t.other_card()
+        t.long_paths()
+        results = t.results
+        has_switch = "constant RESET_KEEP" in shell.read("config.vhd")
+    for value in ("true", "false") if has_switch else ():
+        with Shell(core({"RESET_KEEP": value, "WELCOME_ACTIVE": "true"})) as shell:
+            t = Test(shell)
+            card = card_with(ON + record(ONE) + record() + record(GAME))
+            trace = t.run(User().wait(1000).press("SPACE").press("HELP").screen(), card)
+            wanted = ["RUN", "KEY 0020"] if value == "false" else ["KEY 0020", "RUN"]
+            t.check("RESET_KEEP is %s: the files come after the welcome screen and after the reset" % value,
+                    (wanted + ["ROM 0120 LOADING", "ROM 0120 LOADED", "MOUNT DRIVE 0 SIZE 1024 TYPE 1"], trace.of("RUN", "KEY", "ROM", "MOUNT", "RESET", "LOST")[:5]),
+                    (["=A:one.d64", " B:<Mount Drive>", "=ROM:game.crt"], trace.screens[0].lines[:3]))
+            results += t.results
+    return results
+
+
+if __name__ == "__main__":
+    report(lambda: test(sys.argv[1:] == ["full"]))

@@ -24,6 +24,8 @@
 **
 **    key <mask> <ms>       press the keys of this mask (M2M$KEY_...) for this
 **                          time, or as short as possible if it is 0
+**    hold <mask> <ms>      only as the first command: these keys are held down
+**                          for this time from the power-on on
 **    screen                print the screen, as far as the menu is switched on
 **    settings              print the bits of the menu
 **    wait <ms>             let time go by
@@ -330,7 +332,7 @@ static int execute_command(const char *line) {
   unsigned a = 0, b = 0;
   int i;
   sscanf(line, "%19s %x %x", name, &a, &b);
-  if (!strcmp(name, "key")) {
+  if (!strcmp(name, "key") || !strcmp(name, "hold")) {
     say("@KEY %04X", a);
     keys_down = a;
     key_down = now;
@@ -362,6 +364,13 @@ static int execute_command(const char *line) {
 static int next_command(FILE *script) {
   char line[200];
   return fgets(line, sizeof line, script) && execute_command(line);
+}
+
+static int begins_with_hold(FILE *script) {
+  char first[5] = "";
+  int found = fread(first, 1, 4, script) == 4 && !strcmp(first, "hold");
+  rewind(script);
+  return found;
 }
 
 static void read_devices(const char *file_name) {
@@ -405,6 +414,7 @@ int main(int argc, char **argv) {
   reset_drives();
   write_register(PC, 0);
   m2m_active = 1;
+  if (begins_with_hold(script)) next_command(script);
 
   while (!stopped) {
     unsigned sp;

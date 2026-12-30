@@ -14,6 +14,7 @@ OSM_SVGA_800_60                 .EQU 18
 OSM_CRT_EMULATION               .EQU 30
 OSM_HDMI_ZOOM                   .EQU 31
 OSM_IMPROVE_AUDIO               .EQU 32
+OSM_REMEMBER_X                  .EQU 33
 
 ; menu groups: OPTM_G_... in ../vhdl/config.vhd
 
@@ -25,6 +26,7 @@ OPTM_G_Drive_Z                  .EQU 5
 OPTM_G_CRT                      .EQU 6
 OPTM_G_Zoom                     .EQU 7
 OPTM_G_Audio                    .EQU 8
+OPTM_G_Remember_X               .EQU 9
 
 ; flags: OPTM_FLAG_... in ../vhdl/config.vhd
 

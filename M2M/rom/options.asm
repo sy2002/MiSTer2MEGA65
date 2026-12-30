@@ -382,10 +382,11 @@ _HLP_START      MOVE    OPTM_START, R8
                 ;
                 ; a) In config.vhd: If SAVE_SETTINGS is true and the file
                 ;    specified by CFG_FILE exists and is exactly OPTM_SIZE
-                ;    plus OPTM_FLAGS bytes in size and the first byte of this
-                ;    file is not 0xFF, then this file is read and each byte of
-                ;    this file that is 1 represents a set bit (byte 0 = bit 0):
-                ;    first the menu items, then the invisible settings.
+                ;    plus OPTM_FLAGS plus RMB_CFG_BYTES bytes in size and the
+                ;    first byte of this file is not 0xFF, then this file is
+                ;    read and each byte that is 1 represents a set bit (byte 0
+                ;    = bit 0): first the menu items, then the invisible
+                ;    settings. The records of the remembered files follow.
                 ;
                 ; b) If the conditions of (a) are not met, then M2M$CFM_DATA
                 ;    is initialized using the standard selectors specified by
@@ -462,7 +463,8 @@ _HLP_CA_5       MOVE    R9, R8                  ; R9: file handle
                 MOVE    R9, R8
                 ADD     FAT32$FDH_SIZE_LO, R8
                 MOVE    R7, R2                  ; filesize = menu size plus..
-                ADD     OPTM_FLAGS, R2          ; ..invisible settings?
+                ADD     OPTM_FLAGS, R2          ; ..invisible settings..
+                ADD     RMB_CFG_BYTES, R2       ; ..plus remembered files?
                 CMP     R2, @R8
                 RBRA    _HLP_CA_CCF, !Z         ; no: corrupt config file
                 RBRA    _HLP_CA_6, 1            ; yes
@@ -545,7 +547,8 @@ _HLP_CA_14      SUB     1, R3                   ; done reading config file?
                 CMP     M2M$CFM_BANKS, R2
                 RBRA    _HLP_CA_9, !Z
 
-_HLP_CA_15      RBRA    _HLP_S3, 1              ; Case (a) successful
+_HLP_CA_15      RSUB    RMB$READ, 1             ; the remembered files
+                RBRA    _HLP_S3, 1              ; Case (a) successful
 
                 ; ------------------------------------------------------------
                 ; Case (b): Use standard selectors from config.vhd
@@ -895,7 +898,8 @@ _ROSMC_RET      SYSCALL(leave, 1)
 
 ; Save the current state of M2M$CFG_DATA to the SD card
 ; Byte 0 in the file represents bit 0 in the register, byte 1 = bit1, ...
-; The invisible settings (OPTM_FLAG_* in config.vhd) follow the menu items
+; The invisible settings (OPTM_FLAG_* in config.vhd) follow the menu items, and
+; then the records of the remembered files (RMB$WRITE in remember.asm)
 ROSM_SAVE       SYSCALL(enter, 1)
 
                 ; If CONFIG_FILE is null: We are not remembering the settings
@@ -925,6 +929,8 @@ _ROSMS_0        MOVE    R1, R8                  ; VD_DRV_READ destroys R8, so
 
 _ROSMS_NOWR     MOVE    LOG_STR_CFG_NO, R8
                 SYSCALL(puts, 1)
+                RSUB    RMB$DIRTY, 1            ; a changed remembered file..
+                RSUB    SC$SAVE_LATER, C        ; ..is saved later
                 MOVE    ROSM_FORCE, R8          ; a forced save of a keyboard
                 CMP     0, @R8                  ; shortcut tries again later
                 RBRA    _ROSMS_RET, Z
@@ -939,6 +945,8 @@ _ROSMS_1        ; We only save if there are changes. ROSM_CHANGES compares
                 CMP     0, @R8
                 RBRA    _ROSMS_1F, !Z
                 RSUB    ROSM_CHANGES, 1
+                RBRA    _ROSMS_1F, C
+                RSUB    RMB$DIRTY, 1            ; or a remembered file?
                 RBRA    _ROSMS_RET, !C
 
                 ; Start at the beginning of the config file
@@ -1028,14 +1036,16 @@ _ROSMS_6        ADD     1, R3                   ; all menu items written?
 
                 ; Flush SD card write buffer (R8: file handle) to write
                 ; the file to the actual hardware.
-_ROSMS_7        SYSCALL(f32_fflush, 1)          ; flush SD write buffer
+_ROSMS_7        RSUB    RMB$WRITE, 1            ; the remembered files
+                SYSCALL(f32_fflush, 1)          ; flush SD write buffer
                 CMP     0, R9                   ; error?
                 RBRA    _ROSMS_8, Z             ; no: proceed
                 MOVE    ERR_FATAL_ROSMF, R8     ; yes: fatal; R9: error code
                 RBRA    FATAL, 1
 
                 ; Log success message
-_ROSMS_8        MOVE    LOG_STR_CFG_REM, R8
+_ROSMS_8        RSUB    RMB$SAVED, 1            ; records saved
+                MOVE    LOG_STR_CFG_REM, R8
                 SYSCALL(puts, 1)
 
 _ROSMS_RET      SYSCALL(leave, 1)

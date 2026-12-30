@@ -97,8 +97,10 @@ ROSM_CHANGES    INCRB
                 MOVE    SAVES, R0
                 MOVE    1, @R0
                 DECRB
-                AND     0xFFFB, SR              ; clear Carry
-                RET
+RMB$DIRTY       AND     0xFFFB, SR              ; clear Carry
+RMB$WRITE
+RMB$SAVED
+SC$SAVE_LATER   RET
 
 ; The first access to the config file. It fails, so that the test ends here
 TB_SEEK         INCRB

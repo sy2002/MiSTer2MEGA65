@@ -173,6 +173,33 @@ def filters_test(tree):
         f.write(script)
 
 
+def ram_test(tree, out):
+    """Variables, heaps and stacks have to fit into the RAM. out is the output of a good build."""
+    free = re.search(r"Shell RAM: (\d+) words are free\.", out)
+    check("make_rom.sh says how many words of RAM are free", free is not None, out)
+
+    # As many remembered files as it takes to fill the RAM
+    config = os.path.join(tree.rom_dir, "..", "vhdl", "config.vhd")
+    with open(config, encoding="latin-1") as f:
+        text = f.read()
+    files = int(re.search(r"^constant RMB_FILES\s*:\s*natural\s*:=\s*(\d+);", text, re.M).group(1))
+    if files and free:
+        more = int(free.group(1)) // 257 + 1
+        with open(config, "w", encoding="latin-1") as f:
+            f.write(re.sub(r"^(constant RMB_FILES\s*:\s*natural\s*:=\s*)\d+", r"\g<1>%d" % (files + more), text, flags=re.M))
+        status, out = tree.build()
+        missing = more * 257 - int(free.group(1))
+        check("RMB_FILES = %d is an error" % (files + more),
+              status == 1 and "the RAM is too small" in out and "need %d words more" % missing in out and tree.no_result(), out)
+        with open(config, "w", encoding="latin-1") as f:
+            f.write(text)
+
+    sizes = "HEAP .EQU 0x9000\nMENU_HEAP_SIZE .EQU 0x0800\nHEAP_SIZE .EQU 0x%04X\nSTACK_SIZE .EQU 0x0600\nVAR$STACK_START .EQU 0xFEE0\n"
+    status, out = tree.build_stand_in(code=sizes % 0x60DE)
+    check("a firmware that fills the RAM builds", status == 0 and "Shell RAM: 0 words are free." in out, out)
+    tree.expect_error("one word of RAM more is an error", "need 1 words more", code=sizes % 0x60DF)
+
+
 def run(folder):
     tree = Tree(folder)
 
@@ -199,6 +226,7 @@ def run(folder):
           used and 0 < int(used.group(1)) <= int(used.group(2)) == len(strings) == characters
           and b"FATAL ERROR" in bytes(int(word[0], 16) for word in strings), out)
 
+    ram_test(tree, out)
     names_test(tree)
     filters_test(tree)
 

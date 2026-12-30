@@ -461,7 +461,8 @@ everything core-specific enters through `config.vhd`/`globals.vhd` data and thro
 **Build & entry.** The ROM is assembled from the *core* side: `CORE/m2m-rom/m2m-rom.asm` is the top
 file; it `#include`s the framework's `main.asm` then `shell.asm`, and jumps `START_FIRMWARE →
 START_SHELL`. `shell.asm` is the trunk and `#include`s the outsourced units (`options selectfile
-dirbrowse vdrives crts-and-roms filters gencfg whs menu screen shortcuts keyboard tools coreinfo strings`;
+dirbrowse vdrives crts-and-roms filters gencfg whs warnings remember menu screen shortcuts keyboard tools
+coreinfo strings`;
 `llist.asm` is pulled in transitively by `dirbrowse.asm`, not by `shell.asm` directly).
 `make_rom.sh` **auto-generates** `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm` from the
 VDRIVES/CRTROM counts in `CORE/vhdl/globals.vhd` (they say "DO NOT MANUALLY EDIT"). It also generates
@@ -469,6 +470,7 @@ VDRIVES/CRTROM counts in `CORE/vhdl/globals.vhd` (they say "DO NOT MANUALLY EDIT
 (`C_MENU_<name>` in `mega65.vhd`), `OPTM_G_<name>` for the menu groups (`config.vhd`) and `DEV_<name>` for
 the devices (`C_DEV_<name>` in `globals.vhd`). Each of these constants has to stand on a line of its own
 with a plain number; otherwise the build stops. The flags of `config.vhd` (values above `16#FF#`) get no name.
+`shell_switches.asm`, also generated, has the switches for the preprocessor.
 
 **The string ROM.** The firmware ROM ends at `0x7000` (28,672 words), and a character costs one word. So
 `make_rom.sh` (with `M2M/tools/asm_strrom.sh`) moves all strings between the comment lines `;STRROM_BEGIN`
@@ -494,15 +496,17 @@ discipline; `R8=0` conventionally means "default/OK"):
 | `OSM_SEL_POST` | hook after a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
 | `HANDLE_CORE_IO` | time slice for background tasks of the core, for example write-back caches | `shell.asm` (`HANDLE_IO`) |
 | `SC_KEY` | what the keyboard shortcuts F9 to F14 do; in `shortcut_keys.asm` | `shortcuts.asm` (`SC$MAIN`) |
+| `RMB_SLOT`, `RMB_SLOT_TEXT` | which files the core remembers over a restart, and the texts of their window; in `remembered_files.asm`, only if `RMB_FILES` is not 0 | `remember.asm` |
 | `CUSTOM_MSG` | supply a custom message string for a browser situation | `selectfile.asm` |
 
 > Note: `START_FIRMWARE` (`m2m-rom.asm:43`) is the hook a core could use to replace the Shell entirely,
 > and the place to initialize variables that `HANDLE_CORE_IO` needs.
 
 **Behavior worth knowing.** Startup inits libraries in a strict order (`SCR$INIT`, `FRAME_FULLSCR`,
-`VD_INIT`, `CRTROM_INIT`, `KEYB$INIT`, `SC$INIT`, `HELP_MENU_INIT`, `CRTROM_AUTOLOAD`); `RP_SYSTEM_START` must run
+`VD_INIT`, `CRTROM_INIT`, `KEYB$INIT`, `SC$INIT`, `RMB$INIT`, `HELP_MENU_INIT`, `CRTROM_AUTOLOAD`); `RP_SYSTEM_START` must run
 *after* `HELP_MENU_INIT` (menu defaults must already populate `M2M$CFM_DATA`). Settings load if
-`config.vhd`'s `SAVE_SETTINGS` is true and the on-SD file exists and matches `OPTM_SIZE`; otherwise
+`config.vhd`'s `SAVE_SETTINGS` is true and the on-SD file exists and has the right size (`OPTM_SIZE` +
+`OPTM_FLAGS` + `RMB_FILES` x `RMB_PATH_SIZE` bytes); otherwise
 factory defaults from `OPTM_G_STDSEL`. Write-back (`FLUSH_CACHE`) is deliberately lazy/iterated
 (`VD_ITERATION_SIZE` bytes per call) to avoid timing out strict cores. **Debug backdoor:** hold
 **Run/Stop + Cursor-Up, then press Help** to drop into the QNICE Monitor over UART.
@@ -532,7 +536,7 @@ The editable sections:
   `OPTM_G_LINE`, `OPTM_G_START`, `OPTM_G_HEADLINE`, `OPTM_G_HELP`, `OPTM_G_SUBMENU`, `OPTM_G_SINGLESEL`,
   `OPTM_G_MOUNT_DRV`, `OPTM_G_LOAD_ROM`, …).
 - **`OPTM_SIZE`** — **must equal** the number of lines in `OPTM_ITEMS` **and** the number of entries in
-  `OPTM_GROUPS` (all three are 35 in the template). It also sets the size of the on-SD settings file
+  `OPTM_GROUPS` (all three are 36 in the template). It also sets the size of the on-SD settings file
   (regenerate it with `M2M/tools/make_config.sh` when it changes).
 - **General settings** (`RESET_COUNTER`, `RESET_KEEP`, `OPTM_PAUSE`, `WELCOME_ACTIVE`/`_AT_RESET`, keyboard/joystick
   enable during reset/OSM, `ASCAL_USAGE`/`ASCAL_MODE`, `SAVE_SETTINGS`, `VD_ANTI_THRASHING_DELAY`,
@@ -644,8 +648,8 @@ has none — use a Python `subprocess(..., timeout=...)`); in the interactive `Q
   - QNICE has 64 register banks (`SHADOW_REGFILE_SIZE` in `M2M/vhdl/QNICE/qnice_globals.vhd`). `INCRB` takes one,
     `SYSCALL(enter,1)` two. A call chain that needs more silently overwrites registers on the hardware, and
     the emulator does not show it. The suite `bank-depth` computes the deepest chain.
-  - Generated `*.asm` files (`globals.asm`, `osm_const.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`),
-    `m2m-rom.rom` and `m2m-strings.rom` are build products — never hand-edit; re-run `make_rom.sh`.
+  - Generated `*.asm` files (`globals.asm`, `osm_const.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`,
+    `shell_switches.asm`), `m2m-rom.rom` and `m2m-strings.rom` are build products — never hand-edit; re-run `make_rom.sh`.
 - **Append-only, newest-on-top READMEs** (e.g. `M2M/video_filters/README.md`): add a new dated section
   at the top for new work; never rewrite historical sections.
 - **Timing-constrained CDC:** `cdc_stable.vhd` (and friends) require a `set_max_delay ... -datapath_only`

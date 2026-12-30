@@ -196,6 +196,7 @@ PREP_START      INCRB
 ;   R8: 0=OK, else pointer to string with error message
 ;   R9: 0=OK, else error code
 OSM_SEL_POST    INCRB
+                RSUB    RMB_POST, 1             ; switch of a remembered file?
                 XOR     R8, R8
                 XOR     R9, R9
                 DECRB
@@ -261,6 +262,13 @@ _OSM_PRE_GO     XOR     R8, R8
 ;
 ; Input/Output: none; all registers are preserved
 HANDLE_CORE_IO  RET
+
+; ----------------------------------------------------------------------------
+; Core specific callback functions: Remembered files
+; ----------------------------------------------------------------------------
+
+; The callback functions RMB_SLOT and RMB_SLOT_TEXT
+#include "remembered_files.asm"
 
 ; ----------------------------------------------------------------------------
 ; Core specific callback functions: Keyboard shortcuts

@@ -174,6 +174,7 @@ CUSTOM_MSG
 WAIT1SEC        HALT                            ; no folder is read here
 WAIT_FOR_SD
 HANDLE_IO
+RMB$CD_PATH
 KEYB$SCAN_ACC   RET
 
 STR_WAIT        .ASCII_W "="

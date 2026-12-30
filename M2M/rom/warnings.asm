@@ -64,9 +64,10 @@ WARN_BOX_ON     .DW     251, 0                  ; check mark of the font
 ; ----------------------------------------------------------------------------
 ; WARN$CONFIRM: Ask the user before a selection in the menu takes effect
 ;
-; Call it from OSM_SEL_PRE. Nothing happens if the user has ticked the box
-; "Do not show this warning again" before. The settings do not change before
-; the user has confirmed.
+; Call it from OSM_SEL_PRE. There is no warning if the user has ticked the box
+; "Do not show this warning again" before, or if the Shell loads a remembered
+; file at the start (remember.asm). The settings do not change before the user
+; has confirmed.
 ;
 ; If the selection makes the core reset the machine, set R10 to 1: then the user
 ; also has to wait until all virtual drives have saved their data, with or
@@ -95,6 +96,8 @@ WARN$CONFIRM    SYSCALL(enter, 1)
                 XOR     R3, R3                  ; R3: 1=there was a window
                 XOR     R4, R4                  ; R4: 1=do not show again
 
+                RSUB    RMB$IS_AUTO, 1          ; a remembered file?
+                RBRA    _WARNC_WAIT, C
                 MOVE    R1, R8
                 RSUB    M2M$GET_SETTING, 1
                 CMP     1, R9                   ; box ticked before?

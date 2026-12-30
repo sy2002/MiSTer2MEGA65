@@ -48,6 +48,14 @@
     "timeout": 1800
   },
   {
+    "name": "sim-remembered",
+    "about": "Simulated Shell: the image of a drive comes back at the next start",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run remembered",
+    "timeout": 1800
+  },
+  {
     "name": "sim-unmount",
     "about": "Simulated Shell: unmount drives with Space and by a reset of the core",
     "groups": ["long"],

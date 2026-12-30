@@ -131,6 +131,10 @@ class User:
             self.do("key", sum(KEYS[name] for name in names.split("+")), hold)
         return self
 
+    def hold(self, name, ms):
+        """Hold a key down from the power-on on. This has to be the first command."""
+        return self.do("hold", KEYS[name], ms)
+
     def at(self, address, command, *numbers):
         """Do something when the firmware comes to this address the next time:
         at(shell.labels["OPTM_SHOW"], "write", 0, 0x41)"""
@@ -251,6 +255,7 @@ class Core:
         self.names = {"OSM_" + name: i for i, (_, _, name) in enumerate(self.menu) if name}
         self.names.update({"OPTM_FLAG_" + name: i for i, name in enumerate(flags)})
         self.settings = {"OPTM_SIZE": len(menu), "OPTM_DX": width, "OPTM_DY": min(30, len(menu)), "OPTM_FLAGS": len(flags),
+                         "RMB_FILES": 0,
                          "WELCOME_ACTIVE": "false", "DIR_START": '"/"', "CFG_FILE": '"/settings"',
                          "SAVE_SETTINGS": "true", "VD_ANTI_THRASHING_DELAY": 2000, "VD_ITERATION_SIZE": 100,
                          "OPTM_S_MOUNT": '"<Mount Drive>"', "OPTM_S_CRTROM": '"<Load>"', "OPTM_S_SAVING": '"<Saving>"',
@@ -335,6 +340,7 @@ class Shell:
         firmware = self.read("m2m-rom.asm")
         sizes = {name: int(re.findall(r"^%s\s+\.EQU\s+(\d+)" % name, firmware, re.M)[-1])
                  for name in ("MENU_HEAP_SIZE", "HEAP_SIZE", "STACK_SIZE", "B_STACK_SIZE")}
+        sizes["HEAP_SIZE"] -= 257 * core.settings["RMB_FILES"]      # the RAM of the remembered files
         with open(self.path("m2m-rom.asm"), "w") as f:
             f.write(core.firmware(sizes))
 

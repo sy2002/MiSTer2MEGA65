@@ -344,6 +344,12 @@ KEYB$SCAN       RET
 SAVE_DEVSEL     RET
 RESTORE_DEVSEL  RET
 
+                ; remembered files: remember_test.py looks at them
+RMB$ROOT
+RMB$NOTE
+RMB$FORGET
+RMB$TELL_DUE    RET
+
                 ; another key first, then Space
 KEYB$GETKEY     INCRB
                 MOVE    TB_SPACE, R0

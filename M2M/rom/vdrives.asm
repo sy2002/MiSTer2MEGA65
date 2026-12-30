@@ -592,7 +592,9 @@ VD_DRV_WRITE    INCRB
 ;
 ; Needs to run in an invisible options menu session (SC$SESSION), because
 ; HANDLE_MOUNTING uses OPTM_SET. The full-screen window shows the progress bar
-; while loading. HANDLE_IO is not called meanwhile.
+; while loading. HANDLE_IO is not called meanwhile, except by the window that
+; says that the new image cannot be remembered (RMB$TELL_DUE), and that comes
+; after the mount.
 ;
 ; Input:
 ;   R8: Virtual drive number
@@ -662,6 +664,8 @@ VD_NEXT_DISK    INCRB
 
 _VDNX_READ      MOVE    R3, @R1                 ; change to the folder
                 MOVE    R2, @--R1
+                MOVE    R7, R8                  ; its path
+                RSUB    RMB$NXT_DIR, 1
                 MOVE    SF_CONTEXT, R8          ; file filter context
                 MOVE    CTX_MOUNT_DISKIMG, @R8
                 MOVE    HANDLE_DEV, R8

@@ -326,7 +326,8 @@ SUBMENU_SUMMARY XOR     R8, R8
 ; There are no keyboard shortcuts
 SC$IN_SESSION   HALT
 
-; No help lines and no ROMs: Carry = 0
+; No help lines, no ROMs and no remembered files: Carry = 0
+RMB$DIRTY
 HANDLE_HELP
 CRTROM_ACTIVE
 CRTROM_MLST_GET
@@ -335,6 +336,10 @@ CRTROM_M_GI
 CRTROM_CHK_NO   AND     0xFFFB, SR
                 RET
 
+RMB$READ
+RMB$WRITE
+RMB$SAVED
+SC$SAVE_LATER
 KEYB$SCAN
 LOG_HEAP1
 LOG_HEAP2
@@ -381,6 +386,7 @@ TB_HEIGHT       .EQU    25
 TB_CHARS        .EQU    0x6000                  ; 0x0800 words each
 TB_COLORS       .EQU    0x6800
 OPTM_FLAGS      .EQU    0                       ; no settings without a line
+RMB_CFG_BYTES   .EQU    0                       ; no remembered files
 
 ; ----------------------------------------------------------------------------
 ; Code under test, the generated menus and the variables

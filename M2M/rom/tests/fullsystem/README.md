@@ -40,6 +40,7 @@ These scenarios come with the template. They use the menu of the demo core, so t
 | `save-delay` | a virtual drive waits as long as `config.vhd` says before it saves |
 | `unmount` | Space unmounts one drive, a reset of the core all of them, and the open menu follows |
 | `settings` | closing the menu saves the settings, and the next start finds them. One of them has a warning window |
+| `remembered` | the image of a drive with "Remember Drive X" comes back at the next start |
 | `together` | settings and two drives use the SD card in turns |
 | `long-names` | names of 255 characters, the deepest points of the stacks |
 | `no-card` | the SD card is missing at first |

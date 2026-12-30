@@ -3,13 +3,17 @@
 
 First with the core in CORE/: it has to start, the menu has to open and close.
 This finds a menu that does not fit into its memory, a wrong OPTM_SIZE and
-everything else that the Shell answers with a fatal error.
+everything else that the Shell answers with a fatal error. If it still has the
+example of a remembered file (CORE/m2m-rom/remembered_files.asm), this file has to
+come back.
 
 Then with a small core of the test, in which a user walks through a submenu, a
 help page and the file browser, mounts a disk image, and the core writes to it.
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
+
+import re
 
 from mkfat32 import Fat32
 from shell_emu import (CLOSE, DRIVE, HEADLINE, HELP, LINE, SELECTED, START, SUBMENU, Card, Core, Shell, User)
@@ -37,6 +41,7 @@ def this_core():
         menu = trace.screens[2]
         size = shell.number("OPTM_DX") + 2, shell.number("OPTM_DY") + 2
         lines = shell.read("config.vhd")
+        remembered = remembered_file(shell) if "OSM_REMEMBER_X" in shell.labels else []
     if trace.end != "END":
         print(trace.console[-600:])
     title = [line.strip() for line in menu.lines if line.strip()][0] if menu else "nothing"
@@ -49,7 +54,41 @@ def this_core():
     print("     %d words of the general stack are free, %d of the one of the file browser, register bank %d is the highest"
           % (trace.stack - shell.labels["HEAP"] - shell.labels["MENU_HEAP_SIZE"] - shell.labels["HEAP_SIZE"],
              trace.browser_stack - shell.browser_stack, trace.banks))
-    return results
+    return results + remembered
+
+
+def remembered_file(shell):
+    """The example of the demo core: "Remember Drive X" is on, and the file is there or not."""
+    switch, bits = shell.labels["OSM_REMEMBER_X"], shell.number("OPTM_SIZE") + shell.number("OPTM_FLAGS")
+    settings = re.search(r'^constant CFG_FILE\s*:\s*string\s*:=\s*"([^"]*)"', shell.read("config.vhd"), re.M).group(1)
+    defaults = shell.run(User().settings()).settings[0][:bits]
+    defaults[switch] = 1
+
+    def card(path):
+        fat = Fat32()
+        fat.add_file("/m2m/one.d64", b"1" * 1024)
+        fat.add_file(settings, bytes(defaults) + path.encode().ljust(256 * shell.number("RMB_FILES"), b"\0"))
+        return Card(fat)
+
+    # The file is there. Then look for the switch in the menu, from the last line on upwards
+    user = User().press("SPACE", "HELP").screen().press("RIGHT")
+    for _ in range(20):
+        user.screen().press("UP")
+    there = shell.run(user, card=card("/m2m/one.d64"))
+    found = [i for i, screen in enumerate(there.screens[1:]) if screen and "Remember Drive X" in screen.selected]
+    # It is gone: a window. "Not now", and then the switch of the empty drive is switched off
+    after = card("/m2m/gone.d64")
+    user = User().press("SPACE").screen().press("RUNSTOP", "HELP", "RIGHT", *["UP"] * (found or [0])[0]).press("RETURN", "HELP")
+    gone = shell.run(user.wait(4000), card=after)
+    window, saved = gone.screens[0], after.read(settings)
+    return [
+        compare("drive X gets its disk image again", ["MOUNT DRIVE 0", True], [event[:13] for event in there.of("MOUNT")] +
+                [bool(there.screens[0]) and "one.d64" in str(there.screens[0])]),
+        compare("the image is gone: a window with a title, the reason and the path", [True] * 3,
+                [bool(window) and bool(window.lines[1]), bool(window) and " The file was not found." in window,
+                 bool(window) and " /m2m/gone.d64" in window]),
+        compare("the switch forgets the file of an empty drive", [True, 0, 0], [bool(found), saved[switch], saved[bits]]),
+    ]
 
 
 def small_core():

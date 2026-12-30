@@ -101,10 +101,11 @@ INDIRECT = {
                 'OPTM_FP_*/OPTM_CLBK_*; GETKEY patched to _SC_GETKEY by '
                 'SC$PRESS_IN (shortcuts.asm)'},
     # shortcuts.asm SC$IN_SESSION: the routine that the caller of SC$SESSION hands
-    # over: SC$PRESS_IN (SC$PRESS) or SC_NEXT_IN (shortcut_keys.asm). Add the
-    # routines of your core.
+    # over: SC$PRESS_IN (SC$PRESS), SC_NEXT_IN (shortcut_keys.asm) or _RMB_SESSION
+    # (RMB$RESTORE in remember.asm, if the core remembers files). Add the routines
+    # of your core.
     ('SC$IN_SESSION', 'ASUB', 'R0'): {
-        'kind': 'targets', 'targets': ['SC$PRESS_IN', 'SC_NEXT_IN'],
+        'kind': 'targets', 'targets': ['SC$PRESS_IN', 'SC_NEXT_IN', '_RMB_SESSION'],
         'note': 'routine in R8 of SC$SESSION'},
     # shortcut_keys.asm SC_KEY: one routine per function key
     ('SC_KEY', 'ABRA', 'R0'): {
@@ -231,9 +232,12 @@ MNEM_BRANCH = {'ABRA', 'ASUB', 'RBRA', 'RSUB'}
 DIRECTIVES = {'.ORG', '.ASCII_W', '.ASCII_P', '.EQU', '.BLOCK', '.DW'}
 ALL_MNEM = MNEM_NORMAL | MNEM_CTRL | MNEM_BRANCH | DIRECTIVES
 
+# Targets of INDIRECT that a core without remembered files does not have
+OPTIONAL = {'_RMB_SESSION'}
+
 LEVEL_CAP = 256                 # the bank number has eight bits
 GENERATED = ['osm_const.asm', 'globals.asm', 'shell_fhandles.asm',
-             'shell_fh_ptrs.asm']
+             'shell_fh_ptrs.asm', 'shell_switches.asm']
 REG_RE = re.compile(r'^(@?)(--)?R(\d+)(\+\+)?$', re.I)
 
 
@@ -259,6 +263,17 @@ class TestError(Exception):
 # Preprocessing and parsing
 # ---------------------------------------------------------------------------
 
+def switches(root):
+    """what make_rom.sh writes into shell_switches.asm"""
+    try:
+        with open(os.path.join(root, 'CORE', 'vhdl', 'config.vhd')) as f:
+            found = re.search(r'^\s*constant\s+RMB_FILES\s*:.*?:=\s*(\d+)',
+                              f.read(), re.M | re.I)
+    except OSError:
+        found = None
+    return ['-DREMEMBER_FILES='] if found and int(found.group(1)) else []
+
+
 def preprocess(root):
     """run the C preprocessor like M2M/QNICE/assembler/asm, but keep the
     line markers; the files that make_rom.sh generates hold only data, so
@@ -276,8 +291,8 @@ def preprocess(root):
             for g in GENERATED:
                 open(os.path.join(d, g), 'w').close()
         try:
-            proc = subprocess.run(['cc', '-xc', '-E', '-w', '-I', incdir,
-                                   os.path.basename(path)],
+            proc = subprocess.run(['cc', '-xc', '-E', '-w', '-I', incdir] +
+                                  switches(root) + [os.path.basename(path)],
                                   cwd=os.path.dirname(path),
                                   capture_output=True, text=True,
                                   errors='replace')
@@ -515,7 +530,8 @@ class Analyzer:
 
     def table_targets(self, ent):
         if ent['kind'] == 'targets':
-            return list(ent['targets'])
+            return [n for n in ent['targets']
+                    if n in self.labels or n not in OPTIONAL]
         if ent['kind'] == 'table':
             w = dw_words(self.items, self.labels, ent['table'])
             return [x for x in (w or []) if self.code_label(x)]
@@ -1129,7 +1145,8 @@ def check(res, banks):
             continue
         names = []
         if ent['kind'] == 'targets':
-            names = ent['targets']
+            names = [n for n in ent['targets']
+                     if n in labels or n not in OPTIONAL]
         elif ent['kind'] == 'table':
             if not an.table_targets(ent):
                 fail('INDIRECT entry %s: table %s not found or empty' %

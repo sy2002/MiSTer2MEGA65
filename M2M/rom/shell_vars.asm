@@ -73,8 +73,9 @@ HANDLE_DEV      .BLOCK  FAT32$DEV_STRUCT_SIZE
 ; * File-handle for config file (saving/loading OSM settings) is valid (i.e.
 ;   not null) when SAVE_SETTINGS (config.vhd) is true and when the file
 ;   specified by CFG_FILE (config.vhd) exists and has exactly the size of
-;   OPTM_SIZE + OPTM_FLAGS (config.vhd). The convention "checking CONFIG_FILE
-;   for not null" can be used as a trigger for various actions in the shell.
+;   OPTM_SIZE + OPTM_FLAGS + RMB_CFG_BYTES (config.vhd). The convention
+;   "checking CONFIG_FILE for not null" can be used as a trigger for various
+;   actions in the shell.
 ; * OLD_SETTINGS is used to determine changes in the 512-bit (32-word)
 ;   M2M$CFM_DATA register so that we can implement a smart saving mechanism:
 ;   When pressing "Help" to close the on-screen-menu, we only save the
@@ -224,3 +225,9 @@ CRTROM_AUT_4KS  .BLOCK CRTROM_AUT_MAX           ; 4K start address within dev.
 CRTROM_AUT_MOD  .BLOCK CRTROM_AUT_MAX           ; mode: mandatory or optional
 CRTROM_AUT_NAM  .BLOCK CRTROM_AUT_MAX           ; startpos of filenames
 CRTROM_AUT_FILE .BLOCK FAT32$FDH_STRUCT_SIZE    ; file handle to autoload ROMs
+
+; Remembered files, see remember.asm. Their buffers need RMB_PATH_SIZE words per
+; file plus RMB_PATH_SIZE words
+#if defined(RELEASE) && defined(REMEMBER_FILES)
+#include "remember_vars.asm"
+#endif
