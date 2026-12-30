@@ -1406,12 +1406,13 @@ def find_after(lines, start, pattern):
                     (pattern, start))
 
 
-def mutate_around_select_file(pp, before, after):
-    """insert lines before/after the call of SELECT_FILE in HANDLE_MOUNTING;
-    a label on the call line moves to the first inserted line"""
+def mutate_around_session(pp, before, after):
+    """insert lines before/after the call of SC$IN_SESSION in HELP_MENU, which
+    all of the deepest chains pass; a label on the call line moves to the first
+    inserted line"""
     lines = pp.split('\n')
-    i = find_after(lines, find_label_line(lines, 'HANDLE_MOUNTING'),
-                   r'^\S*\s+RSUB\s+SELECT_FILE\s*,\s*1$')
+    i = find_after(lines, find_label_line(lines, 'HELP_MENU'),
+                   r'^\S*\s+RSUB\s+SC\$IN_SESSION\s*,\s*1$')
     m = re.match(r'^(\S*)(\s+)(.*)$', lines[i])
     label, body = m.group(1), m.group(3)
     new = []
@@ -1447,10 +1448,10 @@ def selftest(pp, banks):
                     (forced, 'reported' if ok else 'NOT reported')))
 
     # (b) an extra INCRB/DECRB frame around a call on the deepest chain
-    rb, _ = analyze(mutate_around_select_file(pp, ['INCRB'], ['DECRB']))
+    rb, _ = analyze(mutate_around_session(pp, ['INCRB'], ['DECRB']))
     ok = rb.static_max == base.static_max + 1
-    results.append((ok, '(b) INCRB/DECRB around the SELECT_FILE call in '
-                        'HANDLE_MOUNTING: static maximum %d -> %d' %
+    results.append((ok, '(b) INCRB/DECRB around the SC$IN_SESSION call in '
+                        'HELP_MENU: static maximum %d -> %d' %
                     (base.static_max, rb.static_max)))
 
     # (c) a routine that loses its DECRB returns one level too high
@@ -1462,11 +1463,11 @@ def selftest(pp, banks):
                     (routine, 'reported' if ok else 'NOT reported')))
 
     # (d) a new indirect call on a reachable path
-    rd, fd = analyze(mutate_around_select_file(pp, ['ASUB    R5, 1'], []))
+    rd, fd = analyze(mutate_around_session(pp, ['ASUB    R5, 1'], []))
     ok = any(f.short.startswith('new indirect call site') and 'R5' in f.short
              for f in fd) and \
         any(k[2] == 'R5' for k in rd.an.indirect_seen)
-    results.append((ok, '(d) ASUB R5, 1 before the SELECT_FILE call: new '
+    results.append((ok, '(d) ASUB R5, 1 before the SC$IN_SESSION call: new '
                         'indirect site %s' %
                     ('reported' if ok else 'NOT reported')))
 

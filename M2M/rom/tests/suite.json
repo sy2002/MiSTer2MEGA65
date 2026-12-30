@@ -288,6 +288,14 @@
     "timeout": 180
   },
   {
+    "name": "warnings",
+    "about": "Warning windows: their picture, their keys, waiting for the drives, and the screen of this core",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 warnings_test.py",
+    "timeout": 180
+  },
+  {
     "name": "settings-file",
     "about": "The settings on the SD card, with settings that have no menu line",
     "groups": ["gate"],

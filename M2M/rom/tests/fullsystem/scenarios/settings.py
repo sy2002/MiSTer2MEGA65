@@ -1,4 +1,6 @@
-"""Closing the menu saves the settings to the SD card, and the next start finds them."""
+"""Closing the menu saves the settings to the SD card, and the next start finds them.
+
+One of the settings has a warning window: nothing changes before the user has pressed its four keys."""
 
 from cards import Card, settings_path
 from results import menu_line
@@ -14,6 +16,15 @@ press HELP
 screen defaults
 goto Item A.4
 press RETURN
+screen warning
+press LEFT
+press RIGHT
+press UP
+press DOWN
+# the window stays for 0.3 seconds after the last key
+wait_ms 5
+ready 100
+screen confirmed
 goto HDMI:
 press RETURN
 goto 720p 60 Hz 16:9
@@ -45,6 +56,10 @@ def check(run):
     first, second = run.sessions
     sd = card()
     numbers = sd.numbers(settings_path())
+    warning = first.screen("warning")
+    run.expect("Do not show this warning again" in warning and first.menu_bits("warning") == first.menu_bits("defaults"),
+               "a window warns before Item A.4 is selected, and nothing has changed")
+    run.expect("Item A.4" in first.screen("confirmed").selected(), "after the four keys the menu shows Item A.4")
     run.expect(first.writes() and all(number in numbers for number, _ in first.writes()),
                "the firmware writes the file with the settings, and nothing else on the card")
     data = sd.read_file(first.blocks_after(), settings_path())

@@ -197,8 +197,9 @@ VD_NXT_INFO     .BLOCK  VDRIVES_MAX             ; 4 x VDRIVES_MAX words
 
 ; HM_KEYREAD:       Non-zero: HANDLE_MOUNTING waited for a key of the user
 ;                   (file browser, error window), or WHS_SHOW_PAGES did (help
-;                   page). SC$SESSION clears it before the invisible menu
-;                   session of a keyboard shortcut. At the
+;                   page), or a warning window did (warnings.asm). SC$SESSION
+;                   clears it before the invisible menu session of a keyboard
+;                   shortcut. At the
 ;                   end of such a session HELP_MENU waits before it reconnects
 ;                   the keyboard to the core only if it is set, so that the
 ;                   last key of the user does not reach the core. Not

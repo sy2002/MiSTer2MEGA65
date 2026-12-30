@@ -16,7 +16,8 @@
 ;
 ; If RELEASE is not defined, then it is assumed that we are in the develop and
 ; debug mode so that the firmware runs in RAM and can be changed/loaded using
-; the standard QNICE Monitor mechanisms such as "M/L" or QTransfer.
+; the standard QNICE Monitor mechanisms such as "M/L" or QTransfer. All strings
+; are a part of the firmware then, and there is no room for the warning windows.
 
 #define RELEASE
 
@@ -212,10 +213,23 @@ OSM_SEL_POST    INCRB
 ; core has not seen the new setting. "Close Menu" cannot be refused: the menu
 ; closes whatever you return.
 OSM_SEL_PRE     INCRB
-                XOR     R8, R8
+
+                ; The warning windows come first: nothing is allowed to change
+                ; if the user leaves the window
+                RSUB    WARN_PRE, 1
+                RBRA    _OSM_PRE_GO, !C
+                MOVE    OSM_SEL_CANCEL, R8
                 XOR     R9, R9
                 DECRB
                 RET
+
+_OSM_PRE_GO     XOR     R8, R8
+                XOR     R9, R9
+                DECRB
+                RET
+
+; WARN_PRE and the texts of the warning windows
+#include "warning_windows.asm"
 
 ; ----------------------------------------------------------------------------
 ; Core specific callback functions: Background tasks

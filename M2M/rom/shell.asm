@@ -1697,6 +1697,12 @@ FRAME_FULLSCR   SYSCALL(enter, 1)
 #include "vdrives.asm"
 #include "whs.asm"
 
+; only in a release build: there is no room for the warning windows and their
+; texts if the firmware runs in RAM
+#ifdef RELEASE
+#include "warnings.asm"
+#endif
+
 ; framework libraries
 #include "dirbrowse.asm"
 #include "keyboard.asm"

@@ -510,12 +510,13 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
 -- The flags follow the menu lines: Flag n is bit OPTM_SIZE + n of the OSM control register and byte OPTM_SIZE + n of the
 -- config file, so the file has OPTM_SIZE + OPTM_FLAGS bytes. The firmware reads and writes a flag like a menu line, with
 -- M2M$GET_SETTING and M2M$SET_SETTING. make_rom.sh passes OPTM_FLAGS and all constants OPTM_FLAG_* on to the firmware.
--- Give each flag a constant, for example OPTM_FLAG_WARN_X, and number them from 0 on.
+-- Give each flag a constant and number them from 0 on.
 --
 -- OPTM_SIZE + OPTM_FLAGS can be 512 at most. If the number changes, then make a new config file (M2M/tools/make_config.sh).
 --------------------------------------------------------------------------------------------------------------------
 
-constant OPTM_FLAGS        : natural := 0;   -- amount of flags; 0 if there are none, but do not delete the line
+constant OPTM_FLAGS        : natural := 1;   -- amount of flags; 0 if there are none, but do not delete the line
+constant OPTM_FLAG_WARN_A4 : natural := 0;   -- "do not show again" of the warning window of "Item A.4" (warning_windows.asm)
 
 --------------------------------------------------------------------------------------------------------------------
 -- !!! CAUTION: M2M FRAMEWORK CODE !!! DO NOT TOUCH ANYTHING BELOW THIS LINE !!!

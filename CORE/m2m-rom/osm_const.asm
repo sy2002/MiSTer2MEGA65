@@ -28,7 +28,7 @@ OPTM_G_Audio                    .EQU 8
 
 ; flags: OPTM_FLAG_... in ../vhdl/config.vhd
 
-
+OPTM_FLAG_WARN_A4               .EQU 0
 
 ; devices: C_DEV_... in ../vhdl/globals.vhd
 
