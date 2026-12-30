@@ -304,7 +304,7 @@ On R3 a large picture can grow into the memory of the core, because the rounding
 Four things about the scaler that a core has to know:
 
 - It only enlarges. The part for shrinking is not built (`DOWNSCALE => false`), so columns and lines that do not fit get lost: lines are left out all over the picture, and columns are cut off at the right edge. The picture of the machine must not have more columns or lines than the rectangle in which HDMI shows it. A machine with 576 lines does not fit into the modes with 480 lines.
-- A line has at most 1,322 visible pixels, see [Blanking](#blanking). The comment at `IHRES` in `digital_pipeline.vhd` speaks of 1,024, but this constant only sizes a buffer of the part that is not built.
+- A line has at most 1,322 visible pixels, see [Blanking](#blanking). `IHRES` in `digital_pipeline.vhd` is 1,024 and no limit for this: it only sizes a buffer of the part that is not built.
 - `qnice_ascal_triplebuf_o` stays at `'0'`. With three frame buffers the reading side would always take the last complete frame. This costs one to two frames of delay and three times the memory, and the measurement for flicker-free, which expects one frame buffer, would give wrong results.
 - Do not change `ascal.vhd` without need. It is a file of about 2,900 lines from another project, and its settings come from the outside, from the instance `i_ascal` in `digital_pipeline.vhd`. If you replace it with a newer version from MiSTer, two repairs have to survive: the reset of the write request (see [Resets and the picture](#resets-and-the-picture)) and the attributes `ram_style` that keep the two buffers `i_dpram` and `o_dpram` in LUTs.
 
@@ -363,7 +363,7 @@ The new filter is visible at once, and the machine keeps running. To offer the e
 
 1. Set `ASCAL_USAGE` to 1. In `mega65.vhd` set `qnice_ascal_mode_o` to `"00"` and `qnice_ascal_polyphase_o` to `'0'`, and remove the line "HDMI: CRT emulation" with its constant.
 2. Add a submenu to `config.vhd` with one line for each filter. With `" HDMI Filter: %s\n"` as the line that opens it, the main menu shows the selected one. All eight lines are one group, for example `OPTM_G_FILTER`, and the line of Lanczos gets `OPTM_G_STDSEL`. You can leave filters out. The menu needs about 240 more words of memory for the eight lines and the submenu around them, see `MENU_HEAP_SIZE` in [The on-screen menu](menu.md#things-that-break-easily).
-3. Give each line a constant `C_MENU_FLT_...` with its number in `mega65.vhd`. No VHDL uses them. `make_rom.sh` hands them to the firmware under the names `OSM_FLT_...`.
+3. Give each line a constant `C_MENU_FLT_...` with its number in `mega65.vhd`, and write the text of the line behind it for [the menu checker](menu.md#the-menu-checker). No VHDL uses them. `make_rom.sh` hands them to the firmware under the names `OSM_FLT_...`.
 4. Write the list into `CORE/m2m-rom/m2m-rom.asm`, in front of `END_OF_ROM`. It says which line is which filter:
 
    ```
@@ -768,7 +768,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 - Leave the two assertions for the size of the frame buffer in `mega65.vhd` in place, and change the constant that the first one compares with when you rename the regions of the memory. Without them a larger picture can overwrite the memory of the core on R3, and nothing warns you.
 - The two small buffers of the scaler need their constraints. `i_dpram` and `o_dpram` in `ascal.vhd` are written with one clock and read with another. Two lines in `M2M/common.xdc` give Vivado a sensible limit for these paths, and the attribute `ram_style` keeps the buffers in LUTs, where the lines find them. If one half is missing, a build misses its timing by several nanoseconds without any visible reason.
 - Leave `ascal.vhd` and its single frame buffer as they are. [The scaler and its frame buffer](#the-scaler-and-its-frame-buffer) has the reasons and says what has to survive if you replace the file.
-- The names of the modes and the menu lines are not connected. `mega65.vhd` finds a menu line by its number (`C_MENU_...`). If you insert a line above, the wrong HDMI mode is selected and nothing complains.
+- The names of the modes and the menu lines are not connected. `mega65.vhd` finds a menu line by its number (`C_MENU_...`). If you insert a line above, the wrong HDMI mode is selected. Only [the menu checker](menu.md#the-menu-checker) sees this, if the text of the line stands behind the constant.
 
 ## How to test a change
 

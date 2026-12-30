@@ -379,7 +379,7 @@ The crop on HDMI gives the scaler a smaller rectangle of the picture, and the sc
 **Traps**
 
 - `Reload Screen Config` mounts the SD card again (through `CONFIG_DEVH`, the handle of the settings file), because the user may have changed the card. If your firmware also writes to the card, nothing unsaved may be in the sector buffer at this moment, see the [recipe about writing to the SD card](#writing-data-of-the-core-back-to-the-sd-card).
-- `Reload Screen Config` is an action and not a setting. After the reload the firmware switches the line off again with `M2M$FORCE_MENU`, so that it does not look like a selected option.
+- `Reload Screen Config` is an action and not a setting. In your core give the line the flag `OPTM_G_ACTION`, see [Lines that start an action](menu.md#lines-that-start-an-action). The Amiga core does not have this flag and switches the line off again itself, with `M2M$FORCE_MENU`. Leave this part out when you copy its code.
 - The detection runs in the tightest loop of the firmware. The Amiga core runs it only in every 256th pass (`SCR_TICK_MASK`).
 - A CRT follows a moved picture exactly. Some flat screens with an analog input center the picture themselves and undo it. Say so in the documentation of your core.
 - On VGA the values have limits. To the side, the position stops before the sync pulse reaches the picture. A large value up or down cuts off lines of the picture. If the edges would hide more than half of the columns or of the lines, both edges of this direction stay where they are. Tell the user, so that he does not look for a defect.
@@ -484,7 +484,7 @@ From bit 0 upwards the vector has one byte each for seconds, minutes, hours (0 t
 
 1. Connect `main_rtc_i` to the core.
 2. Look into the MiSTer core for the place where it uses bit 64. If its clock counts minutes and hours by itself, you are done.
-3. If it does not, copy `RTC_INIT`, `RTC_STEP`, the constants `RTC_...` and `AEXP_DEV_RTC` (the device ID `0x0006`), and the variable `RTC_LAST_MIN` from the Amiga core. Call `RTC_INIT` from `START_FIRMWARE` and `RTC_STEP` from `HANDLE_CORE_IO`. `RTC_STEP` selects the RTC device and does not go back, so code behind it has to select its own device again.
+3. If it does not, copy `RTC_INIT`, `RTC_STEP`, the constants `RTC_...` and the variable `RTC_LAST_MIN` from the Amiga core. In `RTC_STEP`, write `M2M$RTC` in the place of `AEXP_DEV_RTC`: this is the name of the clock chip, the device `0x0006`, in the template. Call `RTC_INIT` from `START_FIRMWARE` and `RTC_STEP` from `HANDLE_CORE_IO`. `RTC_STEP` selects the RTC device and does not go back, so code behind it has to select its own device again.
 
 **Traps**
 
