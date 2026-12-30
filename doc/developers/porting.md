@@ -1,6 +1,6 @@
 # Porting a MiSTer core: the walkthrough
 
-This chapter is for you if the decisions of [Starting a new core](../starting-a-core.md) are taken and the work on the files begins. That guide says what to decide, in which order to reach the milestones, and what proves each one. This chapter explains how each piece of the work is done: what a MiSTer core consists of, what takes the place of each part of it on the MEGA65, and then the phases of a port one after the other, each with its files, its order, the check that ends it, and, where a real port made one, the mistakes.
+This chapter is for you if the decisions of [Starting a new core](../starting-a-core.md) are taken and the work on the files begins. That guide says what to decide, in which order to reach the milestones, and what proves each one. This chapter explains how each piece of the work is done: what a MiSTer core consists of, what takes the place of each part of it on the MEGA65, and then the phases of a port one after the other, each with its files, its order, the check that ends it, and the mistakes that real ports made there, if there were any.
 
 The examples come from three finished ports: the C64 core, the Amiga core (an Amiga 500) and the Game Boy core. Paths that begin with `C64MEGA65:`, `AExp:` or `gbc4mega65:` are in the repositories of these cores ([C64MEGA65](https://github.com/MJoergen/C64MEGA65), [AExp](https://github.com/sy2002/AExp), [gbc4mega65](https://github.com/sy2002/gbc4mega65)). Read them at the commits that [Recipes](recipes.md#how-to-use-a-recipe) names, because the default branch of the C64 core is older and does not have all of the examples. All other paths are in your copy of the template.
 
@@ -739,7 +739,7 @@ Step 6 of [Starting a new core](../starting-a-core.md), "make the repository you
 
 ## Things that break easily
 
-The mistakes of a single phase are in that phase, where a real port made one. Three come back in every phase:
+The mistakes that belong to a single phase are described in that phase. Three come back in every phase:
 
 - Never guess the level of an unused input. Look it up in `emu`, because a low active input at 0 is pressed forever.
 - Move a menu line and its constants `C_MENU_*` in one commit. A line is a bit, and the machine obeys the bit. The menu checker finds a constant that you have forgotten, if the text of its line stands behind it.
