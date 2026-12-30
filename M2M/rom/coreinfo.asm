@@ -97,7 +97,14 @@ _LOG_CRENFO_S   MOVE    1, @R0                  ; remember that log was shown
                 RSUB    _LOG_DECIMAL_R, 1
                 SYSCALL(crlf, 1)
 
-                ; Warning in case ASCAL and M2M contradict
+                ; Warning in case ASCAL and M2M contradict. Without a picture
+                ; the counters of M2M show 0 x 0 and ASCAL shows 1 x 1, because
+                ; av_pipeline.vhd adds 1 to its last column and line
+                MOVE    M2M$SYS_CORE_H_PXLS, R0
+                MOVE    @R0, R1
+                MOVE    M2M$SYS_CORE_V_PXLS, R0
+                OR      @R0, R1
+                RBRA    _LOG_CRENFO_2, Z
                 MOVE    M2M$SYS_CORE_X, R0
                 MOVE    M2M$SYS_CORE_H_PXLS, R1
                 CMP     @R0, @R1

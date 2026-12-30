@@ -9,9 +9,13 @@ come back.
 
 Then with a small core of the test, in which a user walks through a submenu, a
 help page and the file browser, mounts a disk image, and the core writes to it.
+This core sends no picture: the Shell reports this without a warning. The suite
+core-info has the other cases of this report.
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
+
+import re
 
 from mkfat32 import Fat32
 from shell_emu import (CLOSE, DRIVE, HEADLINE, HELP, LINE, SELECTED, START, SUBMENU, Card, Core, Shell, User)
@@ -96,6 +100,7 @@ def small_core():
     fat.add_file("/Games/three.d64", b"3" * 1024)
     card = Card(fat)
     with Shell(Core(MENU, drives=1, pages=[["Welcome"], ["Page 1\\n"]])) as shell:
+        shell.devices.append("M FF 30 0 1 1 0 0")                       # the sizes without a picture, see core_info_test.py
         user = User().press("HELP").screen()                            # 0: the menu
         user.press("UP", "RETURN").screen()                             # 1: the submenu
         user.press("DOWN", "RETURN", "RUNSTOP").screen().settings()     # 2: back, with NTSC
@@ -106,6 +111,7 @@ def small_core():
         user.do("write", 0, 0x41).wait(1000).do("write", 0, 0x42).press("HELP").screen()        # 7: unsaved data
         user.wait(4000).screen()                                        # 8: saved
         user.press("SPACE").screen()                                    # 9: unmounted
+        user.press("HELP").wait(1000)                                   # the main loop writes the report about the picture
         trace = shell.run(user, card=card)
         pal, ntsc, drive = shell.line("PAL"), shell.line("NTSC"), shell.line("DRIVE")
     s = trace.screens
@@ -123,6 +129,8 @@ def small_core():
         compare("events of the drive", ["MOUNT DRIVE 0 SIZE 2048 TYPE 0", "SAVED DRIVE 0", "UNMOUNT DRIVE 0 SIZE 0 TYPE 0"],
                 trace.of("MOUNT", "SAVED", "LOST", "UNMOUNT")),
         compare("the file on the card", b"B" * 512 + b"1" * 1536, card.read("/one.d64")),
+        compare("the report about the picture: there is none, and no warning", [("1", "1"), ("0", "0"), False],
+                re.findall(r"DX= *(\d+) +DY= *(\d+)", trace.console) + ["Warning: ASCAL" in trace.console]),
         compare("the end of the script", "END", trace.end),
     ]
 

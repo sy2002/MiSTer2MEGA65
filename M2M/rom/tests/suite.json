@@ -232,6 +232,14 @@
     "timeout": 180
   },
   {
+    "name": "core-info",
+    "about": "The report about the picture on the serial console warns only when two measurements differ",
+    "groups": ["long"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 core_info_test.py",
+    "timeout": 180
+  },
+  {
     "name": "menu-action",
     "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
     "groups": ["gate"],
