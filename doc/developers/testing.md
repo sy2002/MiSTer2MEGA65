@@ -13,16 +13,16 @@ python3 run_tests.py gate
 A *suite* is a test program that ends with one result. The *gate* is the group of suites that every change should pass. The command runs them one after the other and prints one line for each:
 
 ```
-make-rom        PASS   11.0 s
-menu-size       PASS    0.4 s
-llist           PASS    1.7 s
+make-rom              PASS   18.0 s
+bank-depth            PASS    8.2 s
+strrom                PASS   33.7 s
 ...
-vivado-projects PASS    0.7 s
-core-vhdl       PASS    0.8 s
-21 passed, 0 failed, 0 skipped
+framebuffer_budget    PASS    3.2 s
+core-vhdl             PASS    0.4 s
+82 passed, 0 failed, 0 skipped
 ```
 
-This takes several minutes, and on a slow or busy computer more than ten. Many tools that run commands for an agent stop a command after ten minutes. With such a tool, start the gate in the background and look at the log later:
+This takes a quarter of an hour or more. Many tools that run commands for an agent stop a command after ten minutes. So start the gate in the background and look at the log later:
 
 ```
 ( nohup python3 run_tests.py gate > /tmp/gate.log 2>&1 & )
@@ -574,7 +574,7 @@ This section is about the test tools themselves. For a change of anything else, 
 | `check_sources.py` or `check_vhdl.py` in `M2M/tools/` | `python3 run_tests.py check-sources check-sources-verilog check-sources-ghdl project-vhdl project-vhdl-ghdl project-verilog check-vhdl check-vhdl-ghdl core-vhdl core-vhdl-ghdl` | 1 min |
 | `CORE/tests/build_scripts/design_names.py` | `python3 run_tests.py build-tcl` | 10 s |
 | `vhdl_reader.py` or `cut_entity.py` in `M2M/tools/` | all suites above, `build-tcl` and `qnice-devices` | 2 min |
-| a stub in `M2M/vhdl/tests/stubs/` | the complete gate, because other suites compile the stubs as well | several minutes |
+| a stub in `M2M/vhdl/tests/stubs/` | the complete gate, because other suites compile the stubs as well | a quarter of an hour or more |
 
 ## Where to read next
 

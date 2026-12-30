@@ -37,7 +37,7 @@ A bitstream of one board does not run on another one, because the boards differ 
 | | For everything except the bitstream | For the bitstream |
 | --- | --- | --- |
 | Computer | Linux, macOS, or Windows with WSL 2, the Linux inside Windows | Linux or Windows. There is no Vivado for the Mac, so a Mac needs a virtual machine with Linux |
-| Programs | `bash`, `git`, a C compiler (`cc` or `gcc`), Perl, Python 3.9 or newer. For all quick tests also the VHDL simulators GHDL and nvc, and `tclsh` | the same without the programs for the tests, and Vivado 2022.2 or newer |
+| Programs | `bash`, `git`, a C compiler (`cc` or `gcc`), Perl, Python 3.9 or newer. For all quick tests also the VHDL simulators GHDL and nvc, Icarus Verilog, and `tclsh` | the same without the programs for the tests, and Vivado 2022.2 or newer |
 | Time | seconds for the firmware, minutes for the tests | hours: four boards take a night |
 | What you get | the firmware, the settings file, the results of the tests | `mega65_r3.bit` to `mega65_r6.bit` |
 
@@ -287,7 +287,7 @@ The usual case: an agent works on a computer without Vivado, and its user starts
 
 ### Before you ask for a build
 
-1. Run the quick tests: `python3 run_tests.py gate`. They find, without Vivado, a VHDL file that does not compile, a source file that is missing in a project, and a forgotten port in one of the four *board tops*, the VHDL files `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd` that connect the core with the pins of a board. Read the last line of the output, `<n> passed, 0 failed, <m> skipped`, and not only the exit status: a suite whose tool is missing on your computer is skipped, and that is no failure.
+1. Run the quick tests: `python3 run_tests.py gate`. This takes a quarter of an hour or more, so start it in the background ([Testing](testing.md#the-short-answer)). The tests find, without Vivado, a VHDL or Verilog file with a mistake that a simulator notices, a source file that is missing in a project, and a forgotten port in one of the four *board tops*, the VHDL files `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd` that connect the core with the pins of a board. Read the last line of the output, `<n> passed, 0 failed, <m> skipped`, and not only the exit status: a suite whose tool is missing on your computer is skipped, and that is no failure.
 2. Build the firmware with `make_rom.sh` and write down the number of words. You compare it later.
 3. Commit everything. `git status --short` has to print nothing, because a file that is not in git does not exist on the other machine.
 4. Push the commit, if your user has allowed it, or hand it over in another way that suits both of you. If you changed a submodule, its commit has to be pushed as well, and before yours. Otherwise the other machine finds the number of a commit that it cannot load.
