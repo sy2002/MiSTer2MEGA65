@@ -6,7 +6,7 @@
 
 ## What goes wrong without it
 
-The Shell saves a changed disk image in small steps. In between, up to 511 bytes wait in the sector buffer of the FAT32 library, which all files share. When the SD card is mounted again in this moment, the library drops them. The Shell mounts the card again when it could not open a remembered file at the start, and when it has seen another slot become active. `FLUSH_CACHE` did not notice it. It went on behind the lost bytes and reported that everything is saved, so a part of a sector on the card kept its old content.
+The Shell saves a changed disk image in small steps. In between, up to 512 bytes wait in the sector buffer of the FAT32 library, which all files share. When the SD card is mounted again in this moment, the library drops them. The Shell mounts the card again when it could not open a remembered file at the start, and when it has seen another slot become active. `FLUSH_CACHE` did not notice it. It went on behind the lost bytes and reported that everything is saved, so a part of a sector on the card kept its old content.
 
 Now `FLUSH_CACHE` notices it and saves the image again from the beginning. Nothing is lost, because the complete image is still in the RAM. This also works if that mount fails because the card needs longer than the library waits (1.5 seconds). If the card does not take the data the second time, the core stops with a fatal error ("Write disk: ..."), as after every other failed write.
 
