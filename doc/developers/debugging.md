@@ -353,7 +353,7 @@ The picture shows the start of the machine, and then nothing happens any more. C
 
 The core works after switching it on, and the picture or the menu is gone after a press of the reset button, perhaps only after every tenth press. Two parts talk to each other, and only one of them was reset. The table in [What is reset together, and why](clocks-and-resets.md#what-is-reset-together-and-why) names the five places where this can happen, with the symptom of each. Ask how many short and how many long presses it took, whether VGA is still fine, and whether the menu opens. A long press also restarts the firmware, so the welcome screen can come again, and the machine then waits in its reset for Space.
 
-If a short press does nothing at all, look at `main_prevent_reset_o` in `mega65.vhd` before you search for a fault. The core uses it to block the button while a disk image has data that is not saved yet. A long press always works.
+If a short press does nothing at all, look at `main_prevent_reset_o` in `mega65.vhd` before you search for a fault. The core uses it to block the button while a disk image has data that is not saved yet. After a fatal error the firmware saves nothing any more, so this state can last until the user holds the button for 1.5 seconds. A long press always works.
 
 ## What Vivado has written
 

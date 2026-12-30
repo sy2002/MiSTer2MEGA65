@@ -308,11 +308,11 @@ On R4, R5 and R6 the button is connected to the FPGA. On R3 it is connected to a
 
 `M2M/vhdl/reset_manager.vhd` runs on the 100 MHz of the board, because this clock runs always. A button *bounces*: its contact opens and closes several times within a few milliseconds. So the reset manager believes a new state only when it has been the same for 20 ms. Then these rules hold, with the times in the constants `M2M_RST_TRIGGER` and `RST_DURATION`:
 
-- A press pulls the line `reset_core_n` low at once. There is one exception: while the core reports unsaved data, a short press does nothing (see "A short press waits for unsaved data").
+- A press pulls the line `reset_core_n` low at once. There is one exception: if the core reports unsaved data when the press begins, the line stays high until the press has lasted 1.5 seconds. So a short press does nothing then (see "A short press waits for unsaved data").
 - A press of 1.5 seconds or more also pulls `reset_m2m_n` low.
 - What is low stays low for another 50 ms after the release.
 
-So a long press begins as a short one, and during a long press the core sees both resets. While the hard reset is active, `mega65.vhd` turns the power LED from green to blue, so the user sees when the press was long enough.
+So a long press normally begins as a short one, and from 1.5 seconds on the core sees both resets. While the hard reset is active, `mega65.vhd` turns the power LED from green to blue, so the user sees when the press was long enough.
 
 ### The reset bit of the firmware
 
@@ -436,7 +436,7 @@ The signal crosses from `main_clk` to the 100 MHz of the reset manager in `frame
 
 - Nothing is dirty: the press works, also if a drive becomes dirty while the button is down.
 - A drive is dirty: the press does nothing, also if the drive gets clean while the button is down. The user has to press again.
-- A long press always works. It is the emergency exit, and it loses the data that is not saved yet. If the signal were stuck at 1 by a mistake, the user could still get out.
+- A long press always works. It is the emergency exit, and it loses the data that is not saved yet. The user needs it when the Shell stops with a fatal error while it saves, for example because the SD card does not take the data. The drive stays dirty then, and every short press is ignored.
 
 Every core with write access to disk images drives `main_prevent_reset_o`. A core without it sets the output to `'0'`. Show the state to the user as well, because otherwise the button seems to be broken: the C64 core lights the drive LED yellow as long as something is not saved.
 
