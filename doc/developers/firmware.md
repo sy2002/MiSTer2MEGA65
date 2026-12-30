@@ -356,7 +356,7 @@ WRN_CRT_TOO_BIG .ASCII_P "\n\nThis .crt file is too large: it does not\n"
 
 Space on the line of a loaded cartridge means "pull it out". Only your core knows what this does to the machine, so the Shell asks `UNLOAD_CRTROM`. The demo core clears the carry flag, which means that Space opens the file browser like Return. [Drives and loading](drives.md#unloading-with-space) shows what a core does that can unload.
 
-`SC_KEY` gets the keys F9 to F14 while the menu is closed. It is in a file of its own, `CORE/m2m-rom/shortcut_keys.asm`, with a table that has one entry per key. In the demo core F9 opens the file browser for "Drive X", F10 mounts the next disk image of the same folder, and F11 switches "HDMI: Zoom-in" and shows a short message. The file is the smallest complete example of code that reads a setting, changes it, saves it and talks to the user. Your machine sees these keys, too: [Inputs](inputs.md) shows how to hide them.
+`SC_KEY` gets the keys F9 to F14 while the menu is closed, and lives in a file of its own, `CORE/m2m-rom/shortcut_keys.asm`. [Keyboard shortcuts](menu.md#keyboard-shortcuts) explains this file, what the keys do in the demo core, and how to write an action.
 
 ### What the Shell offers to your core
 

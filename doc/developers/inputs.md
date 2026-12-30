@@ -284,7 +284,7 @@ How to choose:
 
 - Take a key that your machine can do without, because the machine sees it as well.
 - Do not take the cursor keys, Return, Space, Run/Stop, F1 or F3 as key A. They have a meaning in the Shell already, and one press would count twice. As key B of a pair they are fine.
-- If your core uses the keyboard shortcuts, do not offer F9, F11 or F13 as the menu key.
+- If your core uses the keyboard shortcuts, do not offer F9, F11 or F13 as the menu key, or give the chosen key no action in `SC_KEY_ACTIONS`. Otherwise one press can do both.
 
 ### The key combination for debugging
 

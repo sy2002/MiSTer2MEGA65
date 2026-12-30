@@ -579,7 +579,7 @@ F9 opens the file browser for "Drive X". F10 mounts the [next disk image](drives
 
 An action works in one of three ways:
 
-- **It selects a menu line.** `SC$PRESS` gets a group number in `R8` and selects the first line of this group with the real menu engine, but invisibly. So the callbacks, the file browser and the saving work as if the user had pressed Return in the menu. The line has to be in the main menu. If it is in a submenu, or hidden at this moment, nothing happens and `R8` comes back as 0 instead of 1. In a choice the first line is always the same item, so for a choice the second way is the better one.
+- **It selects a menu line.** `SC$PRESS` gets a group number in `R8` and selects the first line of this group with the real menu engine, but invisibly. So the callbacks, the file browser, a help page and the saving work as if the user had pressed Return in the menu. The line has to be in the main menu. If it is in a submenu, or hidden at this moment, nothing happens and `R8` comes back as 0 instead of 1. In a choice the first line is always the same item, so for a choice the second way is the better one.
 - **It changes a setting.** Read it with `M2M$GET_SETTING`, write it with `M2M$SET_SETTING` and call `SC$SAVE_LATER`, as [Reading and changing a setting in the firmware](#reading-and-changing-a-setting-in-the-firmware) shows. F11 does this. It works for a line in a submenu as well, but no callback runs. If a drive has data that is not on the SD card yet, `SC$SAVE_LATER` tries again every three seconds until the settings are saved.
 - **It runs a routine that needs the menu but has no line in it.** `SC$SESSION` gets the address of the routine in `R8` and a value for it in `R9`, and runs it while the menu is open but invisible. F10 does this: mounting works with the data of the menu, for example with the mark of the line "Drive X", and the Shell puts this data together when the menu opens.
 
@@ -587,7 +587,7 @@ The user does not see the menu, so say what happened. `SC$TOAST` shows one line 
 
 `SC_KEY` returns with the carry flag at 0. With 1 the Shell runs the action again for as long as the user holds the key, first after half a second and then every 0.15 seconds. This is right for a volume and wrong for a switch.
 
-Your machine sees these keys too. If its software uses them, or if Shift does something there, hide them in `CORE/vhdl/keyboard.vhd`: [Inputs](inputs.md#the-keys-that-the-shell-uses) shows how.
+If your core lets the user open the menu with F9, F11 or F13, give this key no action, because one press could do both. And your machine sees these keys too. If its software uses them, or if Shift does something there, hide them in `CORE/vhdl/keyboard.vhd`: [Inputs](inputs.md#the-keys-that-the-shell-uses) shows how.
 
 ## Adding a line, step by step
 
