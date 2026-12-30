@@ -79,7 +79,7 @@ If your core is outside of a range, write a timing record of its own into the ro
 
 - **576p and 480p:** add or remove a line of the vertical blanking. One line is 864 or 858 pixel clocks. Often this fits exactly, because a line of these modes is half as long as a line of a machine with 15 kHz.
 - **720p:** take a pixel clock a little above `H total x V total x frame rate of the core`. `M2M/tools/mmcm_tables.py find <MHz>` shows what the clock generator can do, and `gen` writes the table. The selectors `1011` to `1111` are free. Write the exact clock into `CLK_KHZ`, `CTS_FRAC_N` and `CTS_FRAC_D`, otherwise the sound clicks.
-- The vertical back porch needs at least 20 lines. The suite `hdmi-modes` checks it, and so does an assertion in `digital_pipeline.vhd` in every simulation. Do not rely on Vivado here: it can skip assertions.
+- The vertical back porch needs at least 20 lines. The suite `hdmi-modes` checks it, and so does an assertion in `digital_pipeline.vhd`. Every simulation evaluates it. Vivado evaluates it and stops the build only if your projects have the option `-assert`, see `tool-synth-assertions.md`.
 - Keep the clock at 74.444 MHz or below. Vivado times the design at 74.25 MHz, and the clock uncertainty covers no more than this.
 
 An example, the C64 in PAL: 50.124 frames per second. In 576p, 864 x 624 pixel clocks at 27.0238 MHz (selector `1001`) are exactly one frame of the C64. In 720p, 1980 x 750 pixel clocks need 74.4346 MHz, which the clock generator cannot make. The next clock above is 74.4444 MHz (selector `1000`), and the genlock adds 197 pixel clocks per frame. In NTSC (59.826 Hz) the numbers are 858 x 526 at 27 MHz, and 1650 x 750 at 74.0625 MHz (selector `1010`) with 463 pixel clocks per frame.
