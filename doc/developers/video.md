@@ -705,11 +705,11 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `video-filters` | `convert.py` makes the tables of the folder again, and both tools refuse wrong tables | seconds |
 | `polyphase` | the firmware copies a pair of filter tables from its own memory into the scaler | seconds |
 | `interlace` | the scaler puts two fields together, and progressive pictures stay as they are | under a minute |
-| `scandoubler` | both scandoublers with 2, 3, 4 and 10 cycles per pixel: every pixel of every line arrives | 1 to 2 minutes |
-| `analog-adjust` | position and edges of the VGA picture, alone and together with the sync reshaper | under a minute |
+| `scandoubler` | both scandoublers with 2, 3, 4 and 10 cycles per pixel: every pixel of every line arrives | 1 to 4 minutes |
+| `analog-adjust` | position and edges of the VGA picture, alone and together with the sync reshaper | about a minute |
 | `analog-overscan` | the edges of the VGA picture on the rasters of an interlaced Amiga, of a C64 and on random ones, clock by clock | under a minute |
 | `analog-pins` | the moved picture behind the real scandoubler, at the pins of the VGA connector | about a minute |
-| `osm` | the menu in several sizes, pixel by pixel, and on pictures that are smaller than the canvas. `osm-full` takes all nine sizes | under a minute |
+| `osm` | the menu in several sizes, pixel by pixel, and on pictures that are smaller than the canvas. `osm-full` takes all nine sizes | about a minute |
 | `av-wiring` | the size of the menu, the field flag and the position of the VGA picture arrive in the two pipelines | seconds |
 | `menu-size` | the firmware stops if a menu window is larger than the screen or a menu is longer than its window. It uses menus of its own and does not look at yours | seconds |
 | `ascal_reset` | a reset in the middle of a write or read request of the scaler, with the HyperRAM | under a minute |
@@ -717,9 +717,9 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `sdram` | the scaler with its frame buffer in the SDRAM and a small picture, also after resets, and who gets which memory on all four boards | about a minute |
 | `framebuffer_budget` | the frame buffer of your picture fits in front of the memory of the core, and the assertions stop pictures that are too large | seconds |
 
-Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `hdmi-filters` and `polyphase`, a new table or a change of the tools for the tables needs `video-filters`, `hdmi-filters` and `make-rom`, a change of `video_fl_o` needs `interlace` and `av-wiring`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust`, `analog-overscan`, `analog-pins` and `osm`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer.
+Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `hdmi-filters` and `polyphase`, a new table or a change of the tools for the tables needs `video-filters`, `hdmi-filters` and `make-rom`, a change of `video_fl_o` needs `interlace` and `av-wiring`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust`, `analog-overscan`, `analog-pins` and `osm`, the renderer of the menu (`video_overlay.vhd`, `vga_osm.vhd`) and its font need `osm`, a setting on its way through `av_pipeline.vhd` needs `av-wiring`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer. The other suites with `-full` in their names have more sizes, rasters and pixel rates than the short ones.
 
-What no suite covers: the picture behind a filter, the loop of flicker-free with the clocks of a core, and how a real display reacts. On the hardware look at these:
+What no suite covers: the picture behind a filter, the composite sync of the 15 kHz mode (`csync.sv`, the benches have a simple model of it), the loop of flicker-free with the clocks of a core, and how a real display reacts. On the hardware look at these:
 
 - every HDMI mode that the menu offers, on more than one display,
 - a picture that scrolls sideways for a few minutes with flicker-free on. A tear line or a jump shows at once,
