@@ -173,6 +173,8 @@ The four projects tell Vivado to run `CORE/m2m-rom/synth_pre.tcl` before every s
 - A firmware that does not build stops the synthesis. It is quicker to find that out before, so run `make_rom.sh` after every change of an `.asm` file or of one of the constants above, and before you ask somebody for a build.
 - The computer with Vivado needs an assembler for its own operating system. With an assembler of the Mac in a shared folder, the build ends with `cannot execute binary file` and `ERROR: assembling m2m-rom.asm failed.`
 
+The same script hides four groups of harmless warnings, because Vivado prints each message number only about 100 times and is silent afterwards. [From Quartus to Vivado](quartus-to-vivado.md#the-rule-that-saves-the-most-time) has the four and shows how to add a rule for the sources of your machine.
+
 [The chapter on the firmware](firmware.md) explains the Shell itself, and how to try a new firmware on the MEGA65 without a new bitstream.
 
 ## The bitstreams of all boards with one command

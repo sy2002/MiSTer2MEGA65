@@ -31,7 +31,18 @@ grep -nE 'does not have driver|multi-driven|readmem|8-7186|8-5835|8-295[^0-9]|8-
 
 After a build in the window of Vivado, search two files instead: `CORE/CORE-R6.runs/synth_1/runme.log` for the synthesis and `CORE/CORE-R6.runs/impl_1/runme.log` for the implementation. The messages about constraints are in the second one.
 
-**Vivado prints each message number only about 100 times per run.** After that it is silent, and a new warning with the same number does not appear. The C64 core reached this limit with `Synth 8-6901` and `Synth 8-7129` from sources that are all right. When this happens to you, hide the harmless messages, so that the others get printed. `CORE/m2m-rom/synth_pre.tcl` is the script that Vivado runs before each synthesis, and the C64 core has lines like these in it:
+**Vivado prints each message number only about 100 times per run.** After that it is silent, and a new warning with the same number does not appear. The C64 core reached this limit with `Synth 8-6901` and `Synth 8-7129` from sources that are all right. So the harmless ones have to be hidden, and then the others get printed. `CORE/m2m-rom/synth_pre.tcl`, the script that Vivado runs before each synthesis, does this for four groups of messages that come from the files of the template:
+
+| Message | Only if it contains | Where it comes from |
+| --- | --- | --- |
+| `Synth 8-7129` | `xpm_memory_base` | a FIFO of Xilinx, which leaves ports open that it does not use |
+| `Synth 8-6014` | `av_pipeline` | the stages that draw the menu copy whole records, and the synthesis removes the fields that nobody reads |
+| `Constraints 18-4570` | `i_hyperram` | 11 registers of the HyperRAM have two rules for their place, and the right one wins |
+| `Designutils 20-1567` | `common.xdc` | the synthesis leaves out a rule about hold times, and the implementation applies it |
+
+These messages were read in the logs of the C64 core. Their causes are in the files of the template as well, but no log of the template was made with these rules.
+
+The sources of a MiSTer core bring harmless messages of their own. Add rules for them at the end of the script. The C64 core has these:
 
 ```
 foreach id {{Synth 8-6901} {Synth 8-10180} {Synth 8-8895} {Synth 8-9661} {Synth 8-9400} {Synth 8-4747}} {
@@ -39,7 +50,7 @@ foreach id {{Synth 8-6901} {Synth 8-10180} {Synth 8-8895} {Synth 8-9661} {Synth 
 }
 ```
 
-`-string` limits the rule to messages that contain this text, here the folder of the MiSTer core. Never hide `Synth 8-3848`, and look at each message that you hide once.
+`-string` limits the rule to messages that contain this text, here the folder of the MiSTer core. The same number still appears for all other files, and a rule changes only the log and not the circuit. Never hide `Synth 8-3848`, and look at each message that you hide once. If you want to see everything, take the rules out for one build.
 
 ## How to use the catalog
 
@@ -665,7 +676,7 @@ Every line that you change in the MiSTer sources is work at the next merge. Thes
 - **A register whose bits are written by several `always` blocks.** Verilog allows it for plain `always` blocks, and Vivado builds it as long as no bit has two writers. In the C64 core, each of the five bits of `icr` in `C64MEGA65: CORE/C64_MiSTerMEGA65/rtl/mos6526.v` is written by another block. The Amiga core has split such registers, for example `motor_on` in `paula_floppy.v`. You do not have to copy that.
 - **Attributes and comments for Quartus**, like `// altera message_off 10306`, as long as no contents of a ROM depend on them.
 
-These messages are harmless too. Look at each of them once, then hide them as shown at the beginning of this chapter if there are many:
+These messages are harmless too. Look at each of them once, then hide them as shown at the [beginning of this chapter](#the-rule-that-saves-the-most-time) if there are many. For `Synth 8-6014` and `Synth 8-7129` the template already hides those that come from its own files:
 
 | Message | What it says |
 | --- | --- |

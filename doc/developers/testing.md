@@ -575,7 +575,7 @@ Find your change on the left. The third column is as important as the second: it
 | a constraint file (`.xdc`) | `board-tops` (pins), `build-tcl` (clocks, instances, registers) | whether Vivado keeps the registers, and timing. The test does not look into Verilog modules |
 | the name of an instance or a register | `build-tcl` | names inside of Verilog modules, and a constraint with a wildcard that still finds something else, but not your object |
 | a file that uses a new part of `unisim` or `xpm` | add the part to the stubs, then `vhdl-stubs` and `vhdl-stubs-ghdl` | whether Vivado accepts its settings |
-| `CORE/build_all.sh`, `CORE/m2m-rom/make_rom.sh`, `M2M/tools/make_config.sh` or a `.tcl` file in `CORE/` | `build-all`, `make-rom`, `settings-file`, `build-tcl` | whether Vivado accepts the commands. `CORE/make_qasm.sh` and `CORE/m2m-rom/synth_pre.tcl` have no test |
+| `CORE/build_all.sh`, `CORE/m2m-rom/make_rom.sh`, `M2M/tools/make_config.sh`, or a `.tcl` file in `CORE/` or `CORE/m2m-rom/` | `build-all`, `make-rom`, `settings-file`, `build-tcl` | whether Vivado accepts the commands, and which messages it really hides. `CORE/make_qasm.sh` has no test |
 | `run_tests.py`, a checker or a bench | its own test (table above), and a mutant | whether the rule in the checker is the right one |
 
 The table names kinds of changes, and your core has files of its own. This command prints the test files that mention a file, here `vdrives.vhd`:
