@@ -328,6 +328,8 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
 - **Audio**: signed 16-bit PCM at 12.288 MHz → optional MiSTer biquad filter (`audio_out.v`,
   coefficients are **core-owned constants** in `globals.vhd:168`, copied from the MiSTer core's
   `sys/sys_top.v`) → both the analog jack and HDMI.
+- **Volume and Stereo Mix**: `M2M/vhdl/audio_volume.vhd`, instantiated in `mega65.vhd` behind the core. Its
+  inputs are the bits of the menu lines; the demo core has no such lines and ties them to 100% and Full Stereo.
 
 **CE (clock-enable) conventions a core MUST follow** (both in the `video_clk` domain,
 contract at `CORE/vhdl/main.vhd:109-118`):

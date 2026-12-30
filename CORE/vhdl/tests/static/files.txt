@@ -12,6 +12,7 @@ CORE/vhdl/globals.vhd
 
 # What the core uses of M2M
 M2M/vhdl/vdrives.vhd
+M2M/vhdl/audio_volume.vhd
 
 # The demo core: delete these lines together with the instance of democore in main.vhd
 M2M/vhdl/democore/vga_controller.vhd

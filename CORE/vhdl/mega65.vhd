@@ -289,6 +289,10 @@ architecture synthesis of MEGA65_Core is
 signal main_clk               : std_logic;               -- Core main clock
 signal main_rst               : std_logic;
 
+-- Sound of the core, in front of the volume control
+signal main_core_audio_left   : signed(15 downto 0);
+signal main_core_audio_right  : signed(15 downto 0);
+
 ---------------------------------------------------------------------------------------------
 -- main_clk (MiSTer core's clock)
 ---------------------------------------------------------------------------------------------
@@ -471,8 +475,8 @@ begin
          video_vblank_o       => video_vblank_o,
 
          -- audio output (pcm format, signed values)
-         audio_left_o         => main_audio_left_o,
-         audio_right_o        => main_audio_right_o,
+         audio_left_o         => main_core_audio_left,
+         audio_right_o        => main_core_audio_right,
 
          -- M2M Keyboard interface
          kb_key_num_i         => main_kb_key_num_i,
@@ -496,6 +500,19 @@ begin
          pot2_x_i             => main_pot2_x_i,
          pot2_y_i             => main_pot2_y_i
       ); -- i_main
+
+   -- Volume and Stereo Mix. The demo core has no menu lines for them, so the volume is always 100% and the
+   -- stereo is always full. To add them, connect the bits of the menu lines: see audio_volume.vhd.
+   i_audio_volume : entity work.audio_volume
+      port map (
+         clk_i                => main_clk,
+         volume_menu_i        => (0 => '1', others => '0'),
+         stereo_menu_i        => (0 => '1', others => '0'),
+         audio_left_i         => main_core_audio_left,
+         audio_right_i        => main_core_audio_right,
+         audio_left_o         => main_audio_left_o,
+         audio_right_o        => main_audio_right_o
+      ); -- i_audio_volume
 
    ---------------------------------------------------------------------------------------------
    -- Audio and video settings (QNICE clock domain)

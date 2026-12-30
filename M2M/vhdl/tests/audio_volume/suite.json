@@ -1,0 +1,8 @@
+{
+  "name": "audio-volume",
+  "about": "Volume and Stereo Mix, and no loud sample while the user moves the volume",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "python3 test_audio_volume.py",
+  "timeout": 120
+}
