@@ -177,12 +177,14 @@ QNICE starts at address 0, where the jump table of the Monitor begins. Its first
    |  HELP_MENU_INIT             check the menu, read the settings file,
    |                             write the menu bits
    |  CRTROM_AUTOLOAD            load the ROMs that the machine needs
-   |  RP_SYSTEM_START            set up the scaler. If RESET_KEEP is false,
-   |                             the reset ends here
+   |  RP_SYSTEM_START            set up the scaler. If RESET_KEEP is false, the
+   |                             reset ends here, and an input whose *_AT_RESET
+   |                             is false is disconnected
    |  SHOW_WELCOME               the welcome screen, until Space or Run/Stop
    |  PREP_START                 callback: last preparations of your core
-   |  START_CONNECT              wait 333 ms, end the reset if RESET_KEEP is
-   |                             true, connect keyboard and joysticks
+   |  START_CONNECT              wait 333 ms. If RESET_KEEP is true, the reset
+   |                             ends here. If it is false, connect the inputs
+   |                             that are still missing
    |  RMB$RESTORE                mount and load the remembered files
    v
  MAIN_LOOP  <-------------------------------------------------------+
@@ -204,7 +206,7 @@ QNICE starts at address 0, where the jump table of the Monitor begins. Its first
 | `true`, as in the demo core | in `START_CONNECT`, when the user has left the welcome screen and `PREP_START` has run | the machine is still in reset, so the callback can prepare what the machine looks at when it starts |
 | `false` | in `RP_SYSTEM_START`, after `RESET_COUNTER` rounds of a short loop | the machine is already running behind the welcome screen. What it reads only at its start comes too late here |
 
-`RESET_COUNTER` in the same file is the length of that loop, and it decides something only when `RESET_KEEP` is false. With `true` the machine waits for the user and for `START_CONNECT`, whatever the counter says. The C64 core and the Amiga core have no welcome screen, and their machines start in `RP_SYSTEM_START`. In the C64 core, `PREP_START` loads the filter for HDMI, which may change at any time. [Clocks and resets](clocks-and-resets.md) follows the reset line itself.
+`RESET_COUNTER` in the same file is the length of that loop, and it decides something only when `RESET_KEEP` is false. With `true` the machine waits for the user and for `START_CONNECT`, whatever the counter says. The same holds for `KEYBOARD_AT_RESET`, `JOY_1_AT_RESET` and `JOY_2_AT_RESET`: with `true` the keyboard and the joysticks stay connected all the time, and with `false` these three constants decide which of them the machine sees before `START_CONNECT` ([Inputs](inputs.md#while-the-menu-is-open-and-after-the-start)). The C64 core and the Amiga core have no welcome screen, and their machines start in `RP_SYSTEM_START`. In the C64 core, `PREP_START` loads the filter for HDMI, which may change at any time. [Clocks and resets](clocks-and-resets.md) follows the reset line itself.
 
 **There are no interrupts.** Whenever the Shell waits for a key, it calls `HANDLE_IO` again and again: in the main loop, in the menu, in the file browser, on a help page, in a window with a warning. `HANDLE_IO` is the heartbeat of the firmware. In each call it
 
@@ -259,7 +261,7 @@ The Shell does not know which machine it serves. Everything that is special abou
 | Callback | The Shell calls it | Input | Output |
 | --- | --- | --- | --- |
 | `START_FIRMWARE` | once, right after the start of QNICE | | jumps to `START_SHELL` |
-| `PREP_START` | once, before keyboard and joysticks reach the machine | | `R8` 0, or a message; `R9` an error code |
+| `PREP_START` | once, after the welcome screen: right before the machine starts, or while it runs already (`RESET_KEEP`) | | `R8` 0, or a message; `R9` an error code |
 | `HANDLE_CORE_IO` | in every call of `HANDLE_IO`, all the time | | |
 | `OSM_SEL_PRE` | when the user selects a menu line, before the Shell acts | `R8` menu group, `R9` item, `R10` key | `R8` 0, `OSM_SEL_CANCEL`, or a message; `R9` an error code |
 | `OSM_SEL_POST` | the same, after the Shell has acted | the same | `R8` 0, or a message; `R9` an error code |

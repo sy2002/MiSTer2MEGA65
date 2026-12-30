@@ -523,10 +523,10 @@ This is what happens in the demo core after the FPGA has been configured:
 3. **QNICE starts**, with bit 0 of `M2M$CSR` set. The core stays in reset. The Shell begins at `START_SHELL` in `M2M/rom/shell.asm` and prepares its libraries.
 4. **The Shell reads the saved settings.** If `SAVE_SETTINGS` in `CORE/vhdl/config.vhd` is true, `HELP_MENU_INIT` first waits until two seconds have passed since the start of the Shell. Many SD cards need this time before they answer. Then it reads the settings file and writes the state of the menu. Everything that depends on the menu changes now, for example the HDMI mode.
 5. **`CRTROM_AUTOLOAD` loads the ROMs** that `CORE/vhdl/globals.vhd` lists for the start. The demo core has none.
-6. **`RP_SYSTEM_START`** in `M2M/rom/gencfg.asm` takes the keyboard and the joysticks away from the core, unless `KEYBOARD_AT_RESET`, `JOY_1_AT_RESET` and `JOY_2_AT_RESET` in `config.vhd` are true. It then waits for `RESET_COUNTER` rounds of a loop. If `RESET_KEEP` is false, it clears bit 0 now, and the core starts here.
+6. **`RP_SYSTEM_START`** in `M2M/rom/gencfg.asm` looks at `RESET_KEEP`. If it is true, as in the demo core, the core stays in reset, and the keyboard and the joysticks stay connected to it. If it is false, the core starts here: the routine takes away each input device whose constant `KEYBOARD_AT_RESET`, `JOY_1_AT_RESET` or `JOY_2_AT_RESET` in `config.vhd` is false, waits for `RESET_COUNTER` rounds of a loop, and clears bit 0.
 7. **The welcome screen** appears, if `config.vhd` switches it on, and the Shell waits for a key.
 8. **`PREP_START`**, a function that the core can fill in `CORE/m2m-rom/m2m-rom.asm`, is called.
-9. **The core starts.** A third of a second later, at `START_CONNECT` in `shell.asm`, the Shell clears bit 0 and connects the keyboard and the joysticks to the core. The wait keeps the key that closed the welcome screen away from the machine. A moment later the core draws its first picture, and the Shell enters its main loop.
+9. **The core starts.** A third of a second later, at `START_CONNECT` in `shell.asm`, the Shell clears bit 0. The wait keeps the key that closed the welcome screen away from the machine. (With `RESET_KEEP` at false the core has been running since step 6, and at this moment it gets back the input devices that step 6 has taken away.) A moment later the core draws its first picture, and the Shell enters its main loop.
 
 So a machine that shows nothing for more than two seconds is normal, and with a welcome screen it waits for the user. `RESET_KEEP` also decides how late a core may prepare its machine. With true, `PREP_START` runs before the first clock of the machine and may still load a ROM or change a setting. With false the machine is already running then, and everything that it needs at its first clock has to be there in step 5.
 
@@ -555,6 +555,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `clk.vhd`, `CORE_CLK_SPEED`, `CORE.xdc`, a constraint, a gate | `build-tcl` | 3 s | the MMCM, the constant and the constraints fit together, and the gates find what they name |
 | `cdc_stable.vhd` | `cdc-stable` | seconds | no torn word gets through, with another delay for each bit |
 | `reset_manager.vhd` and its wires in `framework.vhd` | `reset-manager`, `input-path` | seconds | short and long presses, unsaved data, power-on; a press in front of the real `framework.vhd` |
+| `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu` | 1 s, 3 s | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches |
 | the reset lines in the board tops | `reset-tops`, `board-tops` | 1 s, 15 s | the firmware reaches only the soft reset on all four boards; all ports are connected |
 | `ascal.vhd`, the arbiter, the HyperRAM controller | `ascal_reset` | half a minute | 128 resets, one at each clock from the start of a write request on: memory, QNICE and picture survive |
 | the reset lines in `clk_m2m.vhd` | none | | check by reading: `hr_rst` has to contain `core_rstn_i` |
