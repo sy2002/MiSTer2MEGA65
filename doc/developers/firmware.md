@@ -116,7 +116,7 @@ The numbers below `0x0100` belong to `M2M/`:
 
 **The numbers from `0x0100` on are yours.** Define a constant `C_DEV_<name>` in `CORE/vhdl/globals.vhd` and connect the device in the process `core_specific_devices` of `CORE/vhdl/mega65.vhd`. The firmware gets the number under the name `DEV_<name>`, because `make_rom.sh` reads the constants ([How the firmware is built](#how-the-firmware-is-built)). A device that does not exist answers `0xEEEE`.
 
-The list of the numbers exists twice: for the firmware in `M2M/rom/sysdef.asm`, for the hardware in `M2M/vhdl/qnice_wrapper.vhd` (the devices) and `M2M/vhdl/QNICE/qnice.vhd` (the registers from `0xFFE0` on). Nothing compares the two. If you change a number on one side, change it on the other side as well.
+The list of the numbers exists twice: for the firmware in `M2M/rom/sysdef.asm`, for the hardware in `M2M/vhdl/qnice_wrapper.vhd` (the devices) and `M2M/vhdl/QNICE/qnice.vhd` (the registers from `0xFFE0` on). Nothing compares the two lists. If you change a number on one side, change it on the other side as well. The suite `qnice-devices` knows the numbers of `qnice_wrapper.vhd` and fails when one of them changes there, so that nobody changes it by accident.
 
 **A read.** These lines of the Shell print the name of the core on the serial port. The name is the constant `CORENAME` in `config.vhd`:
 

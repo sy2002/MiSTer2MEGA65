@@ -101,7 +101,7 @@ A *bench*, short for test bench, is a program around a piece of a hardware desig
 | Python 3 | the test runner and all checkers; the standard library is enough | 3.9 | none, it is always needed |
 | [GHDL](https://github.com/ghdl/ghdl) | simulator for VHDL, runs most benches | 5.1.1 | `ghdl` |
 | [nvc](https://github.com/nickg/nvc) | a second simulator for VHDL, faster and in some points stricter | 1.21.0 | `nvc` |
-| [Icarus Verilog](https://github.com/steveicarus/iverilog) (`iverilog` and `vvp`) | simulator for Verilog, the other hardware language, which many MiSTer cores use. The suites `project-verilog` and `audio_out` need it, and so do the benches that you write for the Verilog files of your core | 14.0 (devel) | `iverilog` |
+| [Icarus Verilog](https://github.com/steveicarus/iverilog) (`iverilog` and `vvp`) | simulator for Verilog, the other hardware language, which many MiSTer cores use. The suites `project-verilog`, `check-sources-verilog` and `audio_out` need it, and so do the benches that you write for the Verilog files of your core | 14.0 (devel) | `iverilog` |
 | QNICE assembler and emulator | tests of the firmware | the ones in `M2M/QNICE` | `qnice` |
 | a C compiler, `cc` or `gcc` | builds the QNICE tools; its preprocessor also handles the `#include` lines of the firmware | any | `cc` |
 | `tclsh` | runs the build scripts of Vivado without Vivado | 8.5 | `tclsh` |
@@ -266,7 +266,7 @@ The suite `board-tops` finds it for all four boards. In this example the line `m
 port maps, drivers and readers
    top_mega65-r4.vhd: CORE does not connect main_drive_led_o of mega65_core (write "=> open" if that is right)
    top_mega65-r4.vhd: nothing drives the signal main_drive_led
-   162 ports of framework, 141 ports of MEGA65_Core
+   183 ports of framework, 164 ports of MEGA65_Core
 ...
 RESULT: FAIL 2 errors, the first one: top_mega65-r4.vhd: CORE does not connect main_drive_led_o of mega65_core (write "=> open" if that is right)
 ```
@@ -280,7 +280,7 @@ python3 M2M/vhdl/tests/board_tops/check.py --without-ghdl
 python3 M2M/vhdl/tests/board_tops/check.py
 ```
 
-[Its README](../../M2M/vhdl/tests/board_tops/README.md) lists all rules and what the check cannot see. Two gaps matter most: two swapped ports of the same type look correct, and the check does not look at the connections below `framework.vhd`, for example inside of the video pipeline.
+[Its README](../../M2M/vhdl/tests/board_tops/README.md) lists all rules and what the check cannot see. The check also finds a single bit of a vector that nothing drives, and a signal that only one branch of an `if ... generate` drives, for example the one for R6: on the other boards this signal is dead. Two gaps matter most: two swapped ports of the same type look correct, and the check does not look at the connections below `framework.vhd`, for example inside of the video pipeline. There the suite `project-vhdl` finds at least the wrong names, types and widths.
 
 ### A firmware test in the emulator
 

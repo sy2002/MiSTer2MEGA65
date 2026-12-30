@@ -603,7 +603,7 @@ Run these suites from the root of the repository. All of them belong to the grou
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
-| `vdrives.vhd` | `python3 run_tests.py vdrives` | mount toggle, unmount after a reset at every moment around the strobe, block counts for all block sizes (simulated with GHDL, and with nvc if it is installed) |
+| `vdrives.vhd` | `python3 run_tests.py vdrives` | mount toggle, unmount after a reset at every moment around the strobe, block counts for all block sizes, two drives that read and write blocks, when the cache is dirty and when the write-back may start. The bench plays the firmware. It runs with nvc, and `vdrives-ghdl` in the group `long` is the same with GHDL |
 | `hyperram_mount_buffer.vhd` | `python3 run_tests.py hyperram-mount-buffer` | loads an image byte by byte as the Shell does, reads it back, and reads and writes single bytes in random order. Resets of the HyperRAM come in between, and the words around the region have to stay as they are |
 | `HANDLE_MOUNTING` | `python3 run_tests.py mounting` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file and the name in the menu line after it, an empty folder, a new SD card, loading a ROM, and Space on a loaded one |
 | `OPTM_CB_SHOW` in `options.asm`, which writes the text of a mount line | `python3 run_tests.py drive-lines` | three drives save in every order, with short and long names, and each line gets its own name back |
