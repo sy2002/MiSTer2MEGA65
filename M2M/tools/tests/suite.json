@@ -62,5 +62,13 @@
     "needs": [],
     "run": "python3 check_menu_test.py",
     "timeout": 60
+  },
+  {
+    "name": "make-config",
+    "about": "make_config.sh makes a config file of the right size, or ends with an error",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 make_config_test.py",
+    "timeout": 60
   }
 ]

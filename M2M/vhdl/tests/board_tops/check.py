@@ -13,8 +13,8 @@ has a default value. This script looks at all four boards within seconds:
    In the tops, framework and MEGA65_Core the name of a port ends with its direction:
    _i, _o or _io. The floppy ports f_* of the core go to the pins of the same name.
 2. In the tops and in framework.vhd every signal has a driver and a reader, and
-   framework.vhd reads all its inputs. The tops, framework.vhd and mega65.vhd drive all
-   their outputs. A vector needs a driver for every bit, and a signal that only one branch
+   framework.vhd reads all its inputs. The tops, framework.vhd, mega65.vhd and main.vhd
+   drive all their outputs. A vector needs a driver for every bit, and a signal that only one branch
    of an "if generate" drives needs one in the other branches too, but bits that only one
    branch drives are not found. Nothing in these files has two drivers.
 3. Every bit of every port of a top has one pin and an I/O standard in the constraint
@@ -240,9 +240,12 @@ def check_drivers(sources, path, usage):
 
 def check_core_outputs(sources):
     """MEGA65_Core drives each of its outputs. Many of them are low active, and a floppy drive or a
-    cartridge must not see the level that synthesis chooses for an output without a driver."""
-    path = sources.files["mega65_core"]
-    check_drivers(sources, path, sources.usage(path)[1])
+    cartridge must not see the level that synthesis chooses for an output without a driver. The entity
+    main (CORE/vhdl/main.vhd) is the machine inside of it, and mega65.vhd only passes its outputs on."""
+    for entity in ("mega65_core", "main"):
+        if entity in sources.files:
+            path = sources.files[entity]
+            check_drivers(sources, path, sources.usage(path)[1])
 
 
 def check_framework_inputs(sources, path):

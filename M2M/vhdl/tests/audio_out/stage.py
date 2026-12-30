@@ -3,11 +3,11 @@
 
     stage.py --repo <repository> --build <folder>
 
-Reads how av_pipeline.vhd instantiates audio_out.v (generic, sample_rate, coefficients) and how fast
-HDMI and the DAC take samples, writes tb_audio_out_params.vh, runs tb_audio_out.v with Icarus Verilog
-and judges samples.txt and changes.txt. The judge knows the stage from a formula of its own
-(stage_gain), not from the Verilog code. Ends with "RESULT: PASS" (exit status 0) or
-"RESULT: FAIL ..." (exit status 1).
+Reads how av_pipeline.vhd instantiates audio_out.v (generic, sample_rate, coefficients), how fast the
+audio clock is and how fast HDMI and the DAC take samples, writes tb_audio_out_params.vh, runs
+tb_audio_out.v with Icarus Verilog and judges samples.txt and changes.txt. The judge knows the stage
+from a formula of its own (stage_gain), not from the Verilog code. Ends with "RESULT: PASS" (exit
+status 0) or "RESULT: FAIL ..." (exit status 1).
 
 Environment: IVERILOG and VVP (default: iverilog and vvp from the PATH).
 Details: README.md in this folder.
@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+from fractions import Fraction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -134,6 +135,16 @@ def read_sources(repo):
     fw = "\n".join(strip_comment(l) for l in read(repo, "M2M/vhdl/framework.vhd").splitlines())
     p["clk_rate"] = int(one(r"\bG_AUDIO_CLOCK_RATE\s*=>\s*([\d_]+)\s*(?:,|\)|$)", fw,
                             "framework.vhd: G_AUDIO_CLOCK_RATE => <number>").replace("_", ""))
+
+    # The number in framework.vhd has to be the frequency of the real clock: i_clk_audio in clk_m2m.vhd
+    clk = "\n".join(strip_comment(l) for l in read(repo, "M2M/vhdl/clk_m2m.vhd").splitlines())
+    mmcm = one(r"\bi_clk_audio\s*:.*?\bport\s+map\b", clk, "clk_m2m.vhd: the instance i_clk_audio", re.S | re.I)
+    n = {name: Fraction(one(rf"\b{name}\s*=>\s*([\d.]+)", mmcm, f"clk_m2m.vhd: i_clk_audio: {name}", re.I))
+         for name in ("CLKIN1_PERIOD", "CLKFBOUT_MULT_F", "DIVCLK_DIVIDE", "CLKOUT0_DIVIDE_F")}
+    clock = 10 ** 9 / n["CLKIN1_PERIOD"] * n["CLKFBOUT_MULT_F"] / n["DIVCLK_DIVIDE"] / n["CLKOUT0_DIVIDE_F"]
+    if clock != p["clk_rate"]:
+        raise Fail(f"i_clk_audio in clk_m2m.vhd makes a clock of {float(clock):.0f} Hz, but G_AUDIO_CLOCK_RATE in "
+                   f"framework.vhd is {p['clk_rate']}")
 
     p["sample_rate"] = bit(a, "sample_rate")
     p["is_signed"] = bit(a, "is_signed")

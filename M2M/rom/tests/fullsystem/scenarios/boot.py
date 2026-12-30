@@ -3,14 +3,15 @@
 First start: RESET_KEEP = true. The core stays in reset until Space has closed the welcome screen. Keyboard and
 joysticks are connected all the time, so that it knows which keys are down when it leaves the reset.
 Second start: RESET_KEEP = false. The core runs behind the welcome screen, and the three switches ..._AT_RESET = false
-keep keyboard and joysticks away from it until the welcome screen is closed."""
+keep keyboard and joysticks away from it until the welcome screen is closed.
+Both switch the welcome screen on (WELCOME_ACTIVE), also in a core that shows none."""
 
 SPEEDUP = 1024                          # most of a start is the wait for the SD card, and nothing here depends on times
 
 
 def settings(keep):
     return {"CORE/vhdl/config.vhd": [(r"(constant %s\s*:\s*boolean\s*:=\s*)\w+;" % name, r"\g<1>%s;" % value) for name, value in
-                                     (("RESET_KEEP", keep), ("KEYBOARD_AT_RESET", "false"),
+                                     (("WELCOME_ACTIVE", "true"), ("RESET_KEEP", keep), ("KEYBOARD_AT_RESET", "false"),
                                       ("JOY_1_AT_RESET", "false"), ("JOY_2_AT_RESET", "false"))]}
 
 

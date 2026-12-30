@@ -86,6 +86,22 @@ begin
 end architecture synthesis;
 """
 
+MAIN = """library ieee;
+use ieee.std_logic_1164.all;
+
+entity main is
+port (
+   data_i        : in  std_logic_vector(7 downto 0);
+   audio_o       : out std_logic_vector(7 downto 0)
+);
+end entity main;
+
+architecture synthesis of main is
+begin
+   audio_o <= data_i;
+end architecture synthesis;
+"""
+
 CORE = """library ieee;
 use ieee.std_logic_1164.all;
 
@@ -312,6 +328,7 @@ set_false_path -to [get_ports leds_o]
 
 R3, R4, R5, R6 = ("M2M/vhdl/top_mega65-r{0}.vhd".format(i) for i in (3, 4, 5, 6))
 FW, IN, CO = "M2M/vhdl/framework.vhd", "M2M/vhdl/inner.vhd", "CORE/vhdl/mega65.vhd"
+MA = "CORE/vhdl/main.vhd"
 XDC = "M2M/MEGA65-R5.xdc"
 
 # (name, file, old text, new text, what the message contains)
@@ -332,6 +349,8 @@ STATIC = (
     ("inout became out", R4, "sda_io        : inout", "sda_io        : out  ", "sda_io has the direction out"),
     ("inout became out in the framework", FW, "sda_io        : inout", "sda_io        : out  ", "sda_io has the direction out"),
     ("name without a direction", CO, "main_led_o    :", "main_led      :", "main_led has the direction out"),
+    ("output of main without a driver", MA, "   audio_o <= data_i;\n", "", "main.vhd: nothing drives the output audio_o"),
+    ("bit of an output of main without a driver", MA, "audio_o <= data_i", "audio_o(6 downto 0) <= data_i(6 downto 0)", "main.vhd: nothing drives bit 7 of the output audio_o"),
     ("output of the core without a driver", CO, "   main_led_o <= main_data_i(0);\n", "", "mega65.vhd: nothing drives the output main_led_o"),
     ("output of the framework without a driver", FW, "   main_data_o <= data;\n", "", "nothing drives the output main_data_o"),
     ("output of a top without a driver", R3, "   spare_o       : out   std_logic := '0'", "   spare_o       : out   std_logic", "nothing drives the output spare_o"),
@@ -376,7 +395,7 @@ WITH_GHDL = (
 
 
 def write_design(root):
-    files = {FW: FRAMEWORK, IN: INNER, CO: CORE, "M2M/common.xdc": COMMON, "CORE/CORE.xdc": "# empty\n"}
+    files = {FW: FRAMEWORK, IN: INNER, CO: CORE, MA: MAIN, "M2M/common.xdc": COMMON, "CORE/CORE.xdc": "# empty\n"}
     for board in "3456":
         files["M2M/vhdl/top_mega65-r{0}.vhd".format(board)] = \
             TOP.replace("mega65_r3", "mega65_r" + board).replace("MEGA65_R3", "MEGA65_R" + board)

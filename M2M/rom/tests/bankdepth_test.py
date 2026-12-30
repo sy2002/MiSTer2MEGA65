@@ -103,7 +103,8 @@ INDIRECT = {
     # shortcuts.asm SC$IN_SESSION: the routine that the caller of SC$SESSION hands
     # over: SC$PRESS_IN (SC$PRESS), SC_NEXT_IN (shortcut_keys.asm) or _RMB_SESSION
     # (RMB$RESTORE in remember.asm, if the core remembers files). Add the routines
-    # of your core.
+    # of your core: the test fails if one is missing here. A name that your core
+    # does not have can stay.
     ('SC$IN_SESSION', 'ASUB', 'R0'): {
         'kind': 'targets', 'targets': ['SC$PRESS_IN', 'SC_NEXT_IN', '_RMB_SESSION'],
         'note': 'routine in R8 of SC$SESSION'},
@@ -211,6 +212,7 @@ BR_DEBUG_KEYS = ('CHECK_DEBUG', 'RBRA', 'START_MONITOR', 'Z')
 SC_TABLE = 'SC_KEY_ACTIONS'
 SC_TABLE_SITE = ('SC_KEY', 'ABRA', 'R0')
 SC_SESSION_SITE = ('SC$IN_SESSION', 'ASUB', 'R0')
+SC_SESSION = 'SC$SESSION'
 SC_ENTRY = 'SC$MAIN'
 # The routine of the session: actions with NEXT in their label mount the next disk
 SC_PRESS_ROUTINE = 'SC$PRESS_IN'
@@ -232,8 +234,9 @@ MNEM_BRANCH = {'ABRA', 'ASUB', 'RBRA', 'RSUB'}
 DIRECTIVES = {'.ORG', '.ASCII_W', '.ASCII_P', '.EQU', '.BLOCK', '.DW'}
 ALL_MNEM = MNEM_NORMAL | MNEM_CTRL | MNEM_BRANCH | DIRECTIVES
 
-# Targets of INDIRECT that a core without remembered files does not have
-OPTIONAL = {'_RMB_SESSION'}
+# Targets of INDIRECT that only some cores have: remembered files, and the shortcut
+# "next disk" of the demo core
+OPTIONAL = {'_RMB_SESSION', 'SC_NEXT_IN'}
 
 LEVEL_CAP = 256                 # the bank number has eight bits
 GENERATED = ['osm_const.asm', 'globals.asm', 'shell_fhandles.asm',
@@ -1101,7 +1104,7 @@ class Result:
         lv_sc = B + level_at_call(an, MAIN_LOOP, SC_ENTRY)
         for lab in dict.fromkeys(dw_words(items, labels, SC_TABLE) or []):
             routine = SC_NEXT_ROUTINE if 'NEXT' in lab.upper() \
-                else SC_PRESS_ROUTINE
+                and SC_NEXT_ROUTINE in labels else SC_PRESS_ROUTINE
             scen('shortcut %s' % lab, SC_ENTRY, lv_sc, {
                 'indirect': {
                     SC_TABLE_SITE: {'kind': 'targets', 'targets': [lab]},
@@ -1177,7 +1180,7 @@ def check(res, banks):
                  'remove the entry in this file')
     needed = [MAIN_LOOP, MONITOR_CALLER, 'HELP_MENU', SC_ENTRY, SC_TABLE,
               GETKEY_MENU, GETKEY_SESSION,
-              SC_PRESS_ROUTINE, SC_NEXT_ROUTINE] + ROOTS + EXTRA_ROOTS
+              SC_PRESS_ROUTINE] + ROOTS + EXTRA_ROOTS
     for n in needed:
         if n not in labels:
             fail('label %s used by the scenarios does not exist any more' % n,
@@ -1192,6 +1195,21 @@ def check(res, banks):
         if k not in INDIRECT:
             fail('scenario site %s is not in INDIRECT' % (k,),
                  'update the scenario constants in this file')
+
+    # every routine that the code hands over to SC$SESSION: the last constant
+    # in R8 in front of the call
+    known = INDIRECT.get(SC_SESSION_SITE, {}).get('targets', [])
+    for i, it in enumerate(items):
+        if it.mnem != 'RSUB' or it.ops[0].strip() != SC_SESSION:
+            continue
+        for before in reversed(items[max(0, i - 10):i]):
+            if before.mnem == 'MOVE' and before.ops[1].strip().upper() == 'R8':
+                name = before.ops[0].strip()
+                if an.code_label(name) and name not in known:
+                    fail('%s: %s gets the routine %s, which INDIRECT does not '
+                         'name' % (it.where(), SC_SESSION, name),
+                         'add it to the entry SC$IN_SESSION in this file')
+                break
 
     # paths that were not followed
     cuts = defaultdict(set)
@@ -1487,6 +1505,18 @@ def selftest(pp, banks):
     results.append((ok, '(d) ASUB R5, 1 before the SC$IN_SESSION call: new '
                         'indirect site %s' %
                     ('reported' if ok else 'NOT reported')))
+
+    # (e), (f) a core without the shortcut "next disk", and one with a routine of
+    # its own for a session
+    if SC_NEXT_ROUTINE in base.labels:
+        name = r'(?<![\w$])%s(?![\w$])' % re.escape(SC_NEXT_ROUTINE)
+        _, fe = analyze(re.sub(r'(?m)(MOVE\s+)' + name, lambda m: m.group(1) + SC_PRESS_ROUTINE,
+                               re.sub('(?m)^' + name, 'SC_UNUSED', pp)))
+        ok = len(fe) == len(base_fails)
+        results.append((ok, '(e) no routine %s: %s' % (SC_NEXT_ROUTINE, 'no complaint' if ok else fe[0].short)))
+        _, ff = analyze(re.sub(name, 'SC_MY_ROUTINE', pp))
+        ok = any('gets the routine SC_MY_ROUTINE' in f.short for f in ff)
+        results.append((ok, '(f) an unknown routine for %s: %s' % (SC_SESSION, 'reported' if ok else 'NOT reported')))
 
     for ok, text in results:
         print('%s %s' % ('PASS' if ok else 'FAIL', text))

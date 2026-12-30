@@ -13,11 +13,11 @@ M2M/vhdl/tests/audio_out/mutants.py [--keep] [<mutant> ...]
 
 Both need Icarus Verilog (`iverilog` and `vvp` in the `PATH`, or `$IVERILOG` and `$VVP`) and Python 3. `run.sh` takes one to three minutes. `--keep` keeps the build folder with the samples, the logs and the parameters that were read from the sources.
 
-`mutants.py` proves that the bench can fail: it changes copies of the sources in 20 ways, and the bench has to find each change. That is one simulation for each change; `JOBS` sets how many of them run at the same time (default 1).
+`mutants.py` proves that the bench can fail: it changes copies of the sources in 21 ways, and the bench has to find each change. That is one simulation for each change; `JOBS` sets how many of them run at the same time (default 1).
 
 ## What is real and what is a model
 
-- Real: `audio_out.v` and `M2M/vhdl/controllers/MiSTer/iir_filter.v`. `stage.py` reads the generic and the inputs of the instance `i_audio_out` from the sources before every run: `sample_rate`, `is_signed` and the wiring from `av_pipeline.vhd`, `G_AUDIO_CLOCK_RATE` from `framework.vhd` and the `audio_*` coefficients from `CORE/vhdl/globals.vhd`.
+- Real: `audio_out.v` and `M2M/vhdl/controllers/MiSTer/iir_filter.v`. `stage.py` reads the generic and the inputs of the instance `i_audio_out` from the sources before every run: `sample_rate`, `is_signed` and the wiring from `av_pipeline.vhd`, `G_AUDIO_CLOCK_RATE` from `framework.vhd`, which has to be the frequency that `i_clk_audio` in `clk_m2m.vhd` makes, and the `audio_*` coefficients from `CORE/vhdl/globals.vhd`.
 - Model of the sound source: a chip that puts out a new value 985,248 times per second. On the left two tones of 1 kHz and 11 kHz on an offset of 7680, on the right one tone of 15 kHz on an offset of -7680. After the tones both offsets make a step, in opposite directions.
 - Model of the consumers: one sample every 256 clocks. `stage.py` computes the 256 from `HDMI_PCM_SAMPLING` in `digital_pipeline.vhd` and the audio clock, and compares it with the DAC driver `M2M/vhdl/controllers/M65/audio.vhd` of R4 to R6.
 - The bench starts the registers of the stage at 0, as the FPGA does. A simulator would start some of them at X.

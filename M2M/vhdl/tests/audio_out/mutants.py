@@ -3,7 +3,7 @@
 
     mutants.py [--keep] [<mutant> ...]
 
-Each mutant is a copy of the seven source files that the bench reads or compiles, with one change.
+Each mutant is a copy of the eight source files that the bench reads or compiles, with one change.
 stage.py has to reject it with the checks that the mutant names. The unchanged copy runs first as the
 control and has to pass. Nothing in the repository is changed.
 
@@ -31,7 +31,8 @@ FW = "M2M/vhdl/framework.vhd"
 IIR = "M2M/vhdl/controllers/MiSTer/iir_filter.v"
 DAC = "M2M/vhdl/controllers/M65/audio.vhd"
 GLOBALS = "CORE/vhdl/globals.vhd"
-FILES = (AV, DP, STAGE, FW, IIR, DAC, GLOBALS)
+CLK = "M2M/vhdl/clk_m2m.vhd"
+FILES = (AV, DP, STAGE, FW, IIR, DAC, GLOBALS, CLK)
 
 # name: (what it is, the checks that have to reject it, [(file, old text, new text), ...])
 # Each old text has to occur exactly once in its file.
@@ -41,7 +42,11 @@ MUTANTS = {
                    [(AV, "sample_rate => '1',", "sample_rate => '0',")]),
     "clock_24576": ("the audio clock of MiSTer with our sample_rate: the stage makes 96,000 samples",
                     ("consumers", "rate"),
-                    [(FW, "G_AUDIO_CLOCK_RATE      => 12_288_000,", "G_AUDIO_CLOCK_RATE      => 24_576_000,")]),
+                    [(FW, "G_AUDIO_CLOCK_RATE      => 12_288_000,", "G_AUDIO_CLOCK_RATE      => 24_576_000,"),
+                     (CLK, "CLKFBOUT_MULT_F      => 48.000,", "CLKFBOUT_MULT_F      => 96.000,")]),
+    "clock_unlike": ("the clock generator makes another clock than framework.vhd says",
+                     ("setup",),
+                     [(CLK, "CLKOUT0_DIVIDE_F     => 78.125,", "CLKOUT0_DIVIDE_F     => 78.250,")]),
     "hdmi_96k": ("HDMI takes 96,000 samples per second",
                  ("consumers", "rate"),
                  [(DP, "HDMI_PCM_SAMPLING    : natural := 48_000;", "HDMI_PCM_SAMPLING    : natural := 96_000;")]),

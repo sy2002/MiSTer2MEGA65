@@ -21,6 +21,9 @@ CORE/m2m-rom/shell_fhandles.asm
 CORE/m2m-rom/shell_fh_ptrs.asm
 CORE/m2m-rom/shell_switches.asm
 CORE/load_bitstream.sh
+# config files of the menu, see M2M/tools/make_config.sh. Only here: other tools have *.cfg files that belong into git
+/*.cfg
+/M2M/tools/*.cfg
 M2M/rom/*.lis
 M2M/rom/*.out
 M2M/rom/*.rom

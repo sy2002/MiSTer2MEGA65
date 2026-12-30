@@ -9,7 +9,7 @@
   },
   {
     "name": "audio_out_mutants",
-    "about": "The bench audio_out finds 20 wrong versions of the filter stage and its wiring",
+    "about": "The bench audio_out finds 21 wrong versions of the filter stage, its wiring and its clock",
     "groups": ["long"],
     "needs": ["iverilog"],
     "run": "./mutants.py",

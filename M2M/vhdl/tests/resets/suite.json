@@ -1,7 +1,7 @@
 [
   {
     "name": "reset-tops",
-    "about": "A reset by the firmware is a soft reset of the core on all boards",
+    "about": "A reset by the firmware is a soft reset of the core on all boards, and the HyperRAM follows the button",
     "groups": ["gate"],
     "needs": [],
     "run": "python3 tops_test.py",
