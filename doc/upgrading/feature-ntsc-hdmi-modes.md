@@ -2,7 +2,7 @@
 
 - Kind: feature
 - Area: video
-- Size: S
+- Size: M
 
 ## What you get
 
@@ -46,6 +46,8 @@ C64MEGA65 has a mode `C_VIDEO_HDMI_4_3_5994`. It is the same as `C_VIDEO_HDMI_72
 ## Test
 
 `python3 run_tests.py hdmi-modes hdmi-audio-clock mmcm-tables` (nvc, seconds). The first one checks frame rate and picture shape of every mode, the second one that the average of CTS is exactly right in every mode, the third one the registers of the pixel clocks.
+
+The first two expect all fifteen modes of the template, so they pass only when your core also has the raw modes with the field `GENLOCK` and the function `video_mode_raw`, see step 7 of `feature-hdmi-mode-table.md`. The section "Test" of that card says what else `hdmi-modes` needs. In a core with fewer modes both say FAIL although your change is right.
 
 ## Origin
 
