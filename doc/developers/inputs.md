@@ -595,7 +595,7 @@ All suites here run without hardware and need only GHDL. `python3 run_tests.py <
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
-| `m2m_keyb.vhd`, the menu key, Caps Lock, the MEGA key | `python3 run_tests.py keyboard shortcut-keys` | the real chain behind the keyboard with a model of the keyboard and of the Shell |
+| `m2m_keyb.vhd`, the menu key, Caps Lock, the MEGA key | `python3 run_tests.py keyboard shortcut-keys` | the real chain behind the keyboard with a model of the keyboard and of the Shell, and the bits of F9, F11, F13 and Shift |
 | `debouncer.vhd`, `JOY_FILTER`, the guard time | `python3 run_tests.py joyports input-path` | both sockets in both directions, compared with a model in every clock cycle |
 | `mouse_input.vhdl` | `python3 run_tests.py paddles` | paddles and a 1351 on a model of the circuit of the board |
 | `amiga_mouse.vhd` | `python3 run_tests.py amiga-mouse joyports` | the counting, the limit of the speed, the buttons |

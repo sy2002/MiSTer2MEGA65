@@ -485,7 +485,7 @@ The chains are longer than one expects. This is the deepest one that the test fi
    > FAT32$CD > ... > MTH$MULU                           bank 41 of 63
 ```
 
-The suite `bank-depth` calculates this from the sources in about a second:
+The suite `bank-depth` calculates this from the sources in a few seconds:
 
 ```
 python3 run_tests.py bank-depth
@@ -599,19 +599,19 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 
 ## How to test a change
 
-Everything here runs without a MEGA65. The suites of the firmware take from less than a second to some seconds each.
+Everything here runs without a MEGA65. The suites of the firmware take from less than a second to about ten seconds each, and `make-rom` a little more.
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
 | any `.asm` file | `( cd CORE/m2m-rom && ./make_rom.sh )`, then `python3 run_tests.py make-rom bank-depth firmware-carry` | it assembles and fits, the calls do not nest too deep, no carry is lost |
 | a text, or where it is used | `python3 M2M/rom/tests/strrom_test.py`, which builds the firmware first | every handle reaches a routine that understands it |
 | a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 M2M/rom/tests/stack_room_test.py`, which reads the listing | the layout of the RAM, both stacks |
-| `START_SHELL`, `gencfg.asm` | `python3 run_tests.py system-start menu-start` | the reset, keyboard and joysticks at the start, the checks of the menu |
+| `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop |
 | `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io` | the SD card, the call of the core, the requests of several drives |
-| `PREP_LOAD_IMAGE`, mounting, loading | `python3 run_tests.py load-image mounting next-disk` | the file, the image type, all errors on the way, the next disk of a folder |
+| `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting next-disk crt-unload` | the file, the image type, all errors on the way, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own |
 | `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
-| the file browser | `python3 run_tests.py llist dirbrowse` | reading and sorting |
+| the file browser | `python3 run_tests.py llist dirbrowse next-disk` | reading and sorting, and where the cursor is after a mount |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
 | the menu engine | see [the on-screen menu](menu.md) | |
 | anything, before you hand work over | `python3 run_tests.py gate` | all suites that every change should pass |

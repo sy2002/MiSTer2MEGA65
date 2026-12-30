@@ -602,8 +602,10 @@ Run these suites from the root of the repository. All of them belong to the grou
 | You changed | Command | What it checks |
 | --- | --- | --- |
 | `vdrives.vhd` | `python3 run_tests.py vdrives` | mount toggle, unmount after a reset at every moment around the strobe, block counts for all block sizes (simulated with GHDL, and with nvc if it is installed) |
-| `HANDLE_MOUNTING` | `python3 run_tests.py mounting` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file, an empty folder, a new SD card, loading a ROM |
-| `LOAD_IMAGE` | `python3 run_tests.py load-image` | an image arrives completely in the buffer, and its type at the drive |
+| `HANDLE_MOUNTING` | `python3 run_tests.py mounting` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file, an empty folder, a new SD card, loading a ROM, and Space on a loaded one |
+| `VD_NEXT_DISK`, the file browser | `python3 run_tests.py next-disk` | a user mounts images from an SD card and asks for the next one, with the real file browser, loader and FAT32 library |
+| `CRTROM_M_UNLD`, `CRTROM_G_ID` | `python3 run_tests.py crt-unload` | the unload, also with a device that never answers |
+| `LOAD_IMAGE` | `python3 run_tests.py load-image` | an image arrives completely in the buffer, and its type at the drive; a ROM that the core refuses does not touch the one that is loaded |
 | `HANDLE_IO`, the order of the write-back | `python3 run_tests.py handle-io` | requests of several drives, one write-back at a time, the call of `HANDLE_CORE_IO` |
 | `HANDLE_DRV_RD`, `HANDLE_DRV_WR` | `python3 run_tests.py drive-block` | a block on its way between image and drive, in both directions |
 | the check for unsaved data before the settings are saved | `python3 run_tests.py rosm-save` | every drive is asked |

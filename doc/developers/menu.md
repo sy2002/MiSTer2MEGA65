@@ -677,7 +677,7 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 
 ## How to test a change
 
-Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `make-rom` about ten, and `menu-bits` half a minute.
+Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `make-rom`, `menu-start` and `optm-deps` about ten, and `menu-bits` up to a minute, because it runs on a simulated QNICE.
 
 | You changed | Run |
 | --- | --- |
@@ -686,6 +686,7 @@ Run the menu checker first. Then run the suites that fit your change, from the r
 | the lower part of `config.vhd` | `python3 run_tests.py config-menu` |
 | `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start help-menu optm-deps optm-live shortcuts` |
 | `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits rosm-save shortcuts` |
+| `M2M/rom/shortcuts.asm`, or `HANDLE_HELP` in `M2M/rom/whs.asm` | `python3 run_tests.py shortcuts main-loop` |
 | the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys |
 | `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits` |
 | `M2M$FORCE_MENU` in `M2M/rom/tools.asm` | `python3 run_tests.py help-menu` |
