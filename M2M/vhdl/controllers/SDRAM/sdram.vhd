@@ -431,8 +431,10 @@ begin
                   sdram_we_n    <= C_AUTO_REFRESH(0);
                   state         <= REFRESH_ST;
                elsif avm_read_i = '1' or avm_write_i = '1' then
+                  -- synthesis translate_off
                   assert avm_read_i = '0' or avm_write_i = '0'
                      report "Simultaneous READ and WRITE not allowed";
+                  -- synthesis translate_on
                   avm_read       <= avm_read_i;
                   avm_write      <= avm_write_i;
                   avm_address    <= avm_address_i;

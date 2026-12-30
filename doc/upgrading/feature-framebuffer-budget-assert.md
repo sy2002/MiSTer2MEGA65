@@ -8,7 +8,7 @@
 
 The HDMI scaler keeps the picture of the core in a frame buffer. It needs `VGA_DX` times `VGA_DY` times 3 bytes, rounded up to a power of two: 2 MB for 720 x 576 pixels, but 4 MB already for 1024 x 768. On R3 the frame buffer is at the start of the HyperRAM, and the data of the core follows. If you make the picture a little bigger, or move your data down, the scaler overwrites the data of the core. Nothing tells you, and what you see is a crashing cartridge or a broken disk image, on R3 only.
 
-With this change the build stops with a message that names the constant to change. **Vivado only does this with the option `-assert` of `synth_design`:** without it the synthesis ignores every assertion in VHDL and goes on (step 5).
+With this change the build stops with a message that names the constant to change. **Vivado only does this with the option `-assert` of `synth_design`:** without it the synthesis ignores every assertion in VHDL and goes on, see `tool-synth-assertions.md`.
 
 ## Who needs it
 
@@ -34,8 +34,7 @@ No output: your core does not have it. C64MEGA65 has it with its own region `C_H
 2. Write the first HyperRAM region of your core into the first assertion in the place of `C_HMAP_DEMO`. It counts in windows of 8 kB.
 3. If the frame buffer of your core is in the HyperRAM on all boards, remove the part `G_BOARD /= "MEGA65_R3" or`.
 4. The size is that of one frame buffer. Triple buffering (`qnice_ascal_triplebuf_o`) needs three of them. The template has it switched off; if your core uses it, multiply the size by 3.
-5. Switch on the option `-assert` of `synth_design` in all your projects and in your build script. In a project it is a property of the synthesis run: `set_property STEPS.SYNTH_DESIGN.ARGS.ASSERT true [get_runs synth_1]`. Vivado then evaluates all assertions of your design, so the first build may stop at another one: read its message before you switch the option off again. This step follows the documentation of Vivado, nobody has tried it with the template yet.
-6. So try it once: set `VGA_DX` to 1400 and `VGA_DY` to 1050. The synthesis for R3 has to stop with the message.
+5. Take over the option `-assert` for your projects and your build script, see `tool-synth-assertions.md`. Then try it once: set `VGA_DX` to 1400 and `VGA_DY` to 1050. The synthesis for R3 has to stop with the message.
 
 The HDMI mode does not matter. The size of the frame buffer comes from `VGA_DX` and `VGA_DY` alone, the scaler never writes beyond it, and all modes, those with 59.94 Hz included, read from the same buffer. For an interlaced picture `VGA_DY` counts the lines of both fields (`feature-interlace.md`).
 

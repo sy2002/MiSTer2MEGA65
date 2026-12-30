@@ -605,6 +605,118 @@ def case_projects_write_the_checkpoints(name, box):
         check(name, f"the strategy {strategy} of CORE-{board}.xpr does it", steps == ["1"])
 
 
+def case_build_assertions(name, box):
+    """Vivado evaluates the assertions of the VHDL only with the option -assert."""
+    prop = "STEPS.SYNTH_DESIGN.ARGS.ASSERT"
+    line = "ASSERT R3: the option -assert of synth_design was off in CORE-R3.xpr, so it is switched on"
+    for value in ("0", "false", ""):
+        box.run("build_bitstream.tcl", "R3", scenario=f'set prop(run:synth_1,{prop}) "{value}"')
+        calls = [c for c in box.calls if c.startswith(("open_project", "set_property", "launch_runs"))]
+        check(name, f"off ('{value}'): switched on between the project and the synthesis",
+              calls[:3] == ["open_project CORE-R3.xpr", f"set_property {prop} true run:synth_1",
+                            "launch_runs synth_1 -jobs 4"] and box.status == 0, "\n".join(box.calls))
+        check(name, f"off ('{value}'): one line about it", box.lines.count(line) == 1, box.out)
+    # A changed property goes into the project file at once, also without a change.
+    for value in ("1", "true"):
+        box.run("build_bitstream.tcl", "R3", scenario=f'set prop(run:synth_1,{prop}) "{value}"')
+        check(name, f"on ('{value}'): the project is not written", box.status == 0
+              and not any(c.startswith("set_property") for c in box.calls)
+              and "ASSERT" not in box.out, box.out)
+
+
+def case_projects_evaluate_assertions(name, box):
+    for board in BOARDS:
+        root = ElementTree.parse(str(CORE / f"CORE-{board}.xpr")).getroot()
+        run = [r for r in root.iter("Run") if r.get("Id") == "synth_1"][0]
+        step = [s for s in run.iter("Step") if s.get("Id") == "synth_design"][0]
+        check(name, f"CORE-{board}.xpr has the option Assert in the step synth_design",
+              [o.text for o in step.findall("Option") if o.get("Id") == "Assert"] == ["1"])
+
+
+# Files with an assertion over signals that cannot be hidden, for example because they
+# belong to a submodule. Look at each of them before you add its path here: the
+# synthesis must not stop at it.
+REVIEWED_ASSERTIONS = ()
+
+
+def assertions_over_signals(text):
+    """The lines of a VHDL file with an assertion that depends on the running design. The
+    synthesis can only evaluate a constant one. A "report" counts if it is in a process
+    and not only a note: then a signal decides whether the design gets there. A signal that
+    reaches the assertion as the parameter of a function or as an alias is not found."""
+    text = text.lower()
+    text = re.sub(r"--\s*(?:synthesis|synopsys|pragma)\s+translate_off.*?--\s*\w+\s+translate_on",
+                  lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    text = re.sub(r"--[^\n]*", "", text)
+    text = re.sub(r'"[^"\n]*"', '""', text)
+    lists = re.findall(r"\bsignal\s+([\w\s,]+?):", text)
+    lists += re.findall(r"\b(\w+(?:\s*,\s*\w+)*)\s*:\s*(?:in|out|inout|buffer)\b", text)
+    for start in re.finditer(r"\bport\s*\(", text):              # a port without a mode is an input
+        depth, end = 1, start.end()
+        while depth and end < len(text):
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            end += 1
+        lists += re.findall(r"\b(\w+(?:\s*,\s*\w+)*)\s*:", text[start.end():end])
+    signals = {n.strip() for names in lists for n in names.split(",")}
+    processes = [(m.start(), m.end()) for m in
+                 re.finditer(r"\bprocess\b(?:(?!\bend\s+process\b).)*\bend\s+process\b", text, re.S)]
+    result = []
+    for statement in re.finditer(r"\b(assert|report)\b([^;]*);", text):
+        inside = [text[a:b] for a, b in processes if a <= statement.start() < b]
+        condition = re.split(r"\b(?:report|severity)\b", statement.group(2))[0]
+        if statement.group(1) == "report":
+            bad = inside and re.search(r"\bseverity\s+(?:error|failure)\b", statement.group(2))
+        else:
+            # The length of a signal is constant, and so are its other bounds.
+            condition = re.sub(r"\w+'(?:length|range|high|low|left|right)\b", "", condition)
+            names = set(re.findall(r"(?<![.'\w])[a-z]\w*", condition))
+            for process in inside:
+                signals |= {n.strip() for found in re.findall(r"\bvariable\s+([\w\s,]+?):", process)
+                            for n in found.split(",")}
+            bad = names & signals or inside and names == {"false"}
+        if bad:
+            result.append(text.count("\n", 0, statement.start()) + 1)
+    return result
+
+
+def case_assertions_over_signals(name, box):
+    """A check for the simulator must not stop a build, so it is hidden from the synthesis."""
+    sources = set()
+    for board in BOARDS:
+        for item in ElementTree.parse(str(CORE / f"CORE-{board}.xpr")).getroot().iter("File"):
+            path = (CORE / item.get("Path").replace("$PPRDIR/", "")).resolve()
+            if path.suffix.lower() in (".vhd", ".vhdl"):
+                sources.add(path)
+    check(name, "the projects have VHDL files", len(sources) > 50, str(len(sources)))
+    for path in sorted(sources):
+        short = path.relative_to(ROOT.resolve()).as_posix()
+        if short not in REVIEWED_ASSERTIONS:
+            lines = assertions_over_signals(path.read_text(encoding="latin-1"))
+            check(name, f"{short}: hide the assertion over signals in line"
+                  f" {', '.join(map(str, lines))} with \"-- synthesis translate_off\"", not lines)
+
+    # The check itself finds the hidden ones of the template, and no constant one
+    memory = ROOT / "M2M" / "vhdl" / "memory"
+    for path, number in ((memory / "avm_arbit.vhd", 2), (memory / "avm_decrease.vhd", 1),
+                         (ROOT / "M2M" / "vhdl" / "controllers" / "SDRAM" / "sdram.vhd", 1)):
+        text = path.read_text(encoding="latin-1")
+        shown = assertions_over_signals(re.sub(r"-- synthesis translate_o\w+", "", text))
+        check(name, f"{path.name} has {number} of them", len(shown) == number, str(shown))
+    process = "architecture a of e is signal s : bit; begin process (s) variable v : bit; begin\n%s\nend process;"
+    for line, bad in (("assert s = '1';", True), ("assert v = '1' severity note;", True),
+                      ("assert false report s;", True), ("report x severity failure;", True),
+                      ('report "Init completed";', False), ("assert s'length = 1;", False),
+                      ("assert C_SIZE > 0 report \"s = v;\" severity failure;", False),
+                      ("assert record.s > 0;", False),
+                      ("-- synthesis translate_off\nassert s = '1';\n-- synthesis translate_on", False)):
+        check(name, f"{line!r}: {'over signals' if bad else 'fine'}",
+              bool(assertions_over_signals(process % line)) == bad)
+    entity = "entity e is generic (G_X : natural);\nport (%s : bit_vector(0 to 1); q_o : out bit);\nend;\n"
+    for port in ("r_i", "r_i, s_i", "r_i : in bit; t_i"):
+        check(name, f"the port {port!r}, with and without a mode", assertions_over_signals(
+            entity % port + "architecture a of e is begin\nassert G_X > 0;\nassert r_i = \"00\";\nend;") == [6])
+
+
 def main():
     if not shutil.which("tclsh"):
         print("RESULT: FAIL tclsh is not installed")

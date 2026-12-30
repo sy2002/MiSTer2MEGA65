@@ -242,9 +242,11 @@ begin
             -- inside WRITING_ST for why that is safe.
             when IDLE_ST =>
                if (s_avm_write_i = '1' or s_avm_read_i = '1') and s_avm_waitrequest_o = '0' then
+                  -- synthesis translate_off
                   assert unsigned(s_avm_burstcount_i) /= 0 or rst_i = '1'
                      report "Avalon-MM: burstcount must be >= 1"
                      severity failure;
+                  -- synthesis translate_on
 
                   -- Latch the new transaction. Note: s_avm_writedata, s_avm_byteenable,
                   -- s_avm_address

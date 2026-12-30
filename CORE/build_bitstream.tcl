@@ -40,6 +40,15 @@ open_project CORE-${board}.xpr
 # ---------------------------------------------------------------------------
 # Synthesis (project run -> uses the .xpr file list, part and synth strategy)
 # ---------------------------------------------------------------------------
+# Some mistakes are found only by an assertion in the VHDL, for example a frame
+# buffer that grows into the memory of the core. Vivado ignores assertions unless
+# the run has the option -assert. The projects of the template have it. Do not set
+# it again: Vivado writes a changed property into the project file at once.
+if {![string is true -strict [get_property STEPS.SYNTH_DESIGN.ARGS.ASSERT [get_runs synth_1]]]} {
+    puts "ASSERT $board: the option -assert of synth_design was off in CORE-${board}.xpr, so it is switched on"
+    set_property STEPS.SYNTH_DESIGN.ARGS.ASSERT true [get_runs synth_1]
+}
+
 reset_run synth_1                       ;# force a clean rebuild; invalidates impl_1
 launch_runs synth_1 -jobs $jobs
 wait_on_run synth_1

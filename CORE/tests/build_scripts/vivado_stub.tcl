@@ -28,6 +28,7 @@ proc note {args} {
 array set prop {
     run:synth_1,PROGRESS    100%
     run:synth_1,STATUS      "synth_design Complete!"
+    run:synth_1,STEPS.SYNTH_DESIGN.ARGS.ASSERT      1
     run:impl_1,STATUS       "write_bitstream Complete!"
     run:impl_1,STATS.WNS    0.312
     run:impl_1,STATS.WHS    0.036
@@ -126,6 +127,13 @@ proc get_property {name object} {
         error "stub: no property $name of '$object'"
     }
     return $::prop($object,$name)
+}
+
+# A property that the stub does not know is an error in both directions.
+proc set_property {name value object} {
+    get_property $name $object
+    note set_property $name $value $object
+    set ::prop($object,$name) $value
 }
 
 tcl_source $scenario
