@@ -282,7 +282,7 @@ Look for these before you promise a feature to anybody:
 | [4. Wire `main.vhd`](#phase-4-wire-mainvhd) | `main.vhd`, `keyboard.vhd`, for the picture also `globals.vhd` and `mega65.vhd` | `core-vhdl`, and a review against your table of the ports | 3, the machine is connected |
 | [5. The memories](#phase-5-the-memories) | `mega65.vhd`, `globals.vhd` | `core-vhdl`, and the sum of the block RAM | 3, the machine is connected |
 | [6. Replace the services](#phase-6-replace-the-services-one-by-one) | `mega65.vhd`, `globals.vhd`, `config.vhd`, `m2m-rom.asm` | the gate after each service | 3, later 7 to 11, from the keyboard to saving |
-| [7. The four Vivado projects](#phase-7-the-four-vivado-projects) | `CORE-R3.xpr` to `CORE-R6.xpr` | the suites `vivado-projects`, `project-vhdl` and `project-verilog` | 2, files and projects |
+| [7. The four Vivado projects](#phase-7-the-four-vivado-projects) | `CORE-R3.xpr` to `CORE-R6.xpr` | the suites `vivado-projects`, `project-vhdl` and `project-verilog`. For milestone 2 it is enough that the errors of `vivado-projects` name only blocks of Quartus: these suites pass when phase 2 has replaced the last one | 2, files and projects |
 | [8. The first build](#phase-8-the-first-build-and-what-its-log-tells) | | a `RESULT` line, and a log that you have read | 4, first build |
 | [9. Timing](#phase-9-timing) | `CORE.xdc`, `signoff_gates.tcl` | `RESULT ... OK` | 6, timing |
 | [10. The first run](#phase-10-the-first-run-on-the-machine) | | the agreed picture, seen by the porter | 5, first picture, then 7 to 11 |
