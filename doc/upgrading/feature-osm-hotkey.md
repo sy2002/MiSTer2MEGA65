@@ -2,7 +2,7 @@
 
 - Kind: feature
 - Area: inputs
-- Size: S
+- Size: M
 
 ## What you get
 
