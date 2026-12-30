@@ -147,6 +147,9 @@ for i in "${!boards[@]}"; do
     rerolled[$i]=1
 done
 
+# The result of a board is the last RESULT line in the log of its re-roll, or in
+# the log of its build if there was no re-roll. make_release.py uses the same rule
+# (_result_of_log). Keep the two in step.
 echo
 echo "=== Summary $(date) ==="
 failed=0

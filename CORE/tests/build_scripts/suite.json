@@ -14,5 +14,13 @@
     "needs": ["tclsh"],
     "run": "python3 test_build_tcl.py",
     "timeout": 120
+  },
+  {
+    "name": "make-release",
+    "about": "make_release.py: a normal release, and which results of a build stop it",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 test_make_release.py",
+    "timeout": 120
   }
 ]

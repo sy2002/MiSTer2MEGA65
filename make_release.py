@@ -8,6 +8,10 @@ CORE/release_hooks.py. The script still assumes the standard M2M repository
 layout: CORE/vhdl/config.vhd, M2M/tools/make_config.sh, and per-board Vivado
 outputs below CORE/CORE-R*.runs/impl_1/.
 
+The script packages only builds without a problem: it reads the result of each
+board from the logs of CORE/build_all.sh. It warns if it does not find a result
+for a bitstream, for example after a build in the Vivado IDE.
+
 By default the script prints only the final release summary; pass --verbatim
 to print the full step-by-step log.
 """
@@ -104,11 +108,12 @@ def ok(msg: str) -> None:
         print(f"{_c('32', '[ OK ]')} {msg}")
 
 
-_WARNINGS: list[str] = []
+_WARNINGS: list[tuple[str, bool]] = []
 
 
-def warn(msg: str) -> None:
-    _WARNINGS.append(msg)
+def warn(msg: str, full: bool = False) -> None:
+    """full: the summary shows the whole text and not only its beginning."""
+    _WARNINGS.append((msg, full))
     if _VERBATIM:
         print(f"{_c('33', '[WARN]')} {msg}")
 
@@ -915,6 +920,226 @@ def _force_quote(arg: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Result of the build
+#
+# Vivado writes the bitstream before build_bitstream.tcl looks at the timing and
+# at the sign-off gates, and after a failed build the bitstream of an older one
+# can still be there. So the file does not say whether the build was good. The
+# last line "RESULT <board> .." in the log of the build does, if the log belongs
+# to the bitstream.
+#
+# Two things tell whether it does: the times of the files, which a copy of the
+# folder can lose, and the times inside of them. Vivado writes the start and the
+# end of its session into the log, and the time of the bitstream into the header
+# of the .bit file. A good result counts only if both agree.
+# ---------------------------------------------------------------------------
+
+GOOD = "good"
+BAD = "bad"
+UNKNOWN = "unknown"
+
+VIVADO_TIME = "%a %b %d %H:%M:%S %Y"        # Tue Sep 10 22:06:49 2024
+
+
+@dataclass(frozen=True)
+class BuildResult:
+    rev: str
+    verdict: str                            # GOOD, BAD or UNKNOWN
+    lines: tuple[str, ...]                  # what the user has to read
+
+
+def _parse_time(text: str, form: str) -> Optional[_dt.datetime]:
+    try:
+        return _dt.datetime.strptime(text, form)
+    except ValueError:
+        return None
+
+
+def bitstream_time(bit: Path) -> Optional[_dt.datetime]:
+    """The time in the header of a .bit file, None if there is no such header.
+
+    The header is a block of fixed bytes and then the fields "a" (design), "b"
+    (part), "c" (date) and "d" (time): a letter, a length of two bytes, a text
+    that ends with a zero byte."""
+    with bit.open("rb") as f:
+        data = f.read(1024)
+    pos = 2 + int.from_bytes(data[:2], "big") + 2
+    fields = {}
+    for name in (b"a", b"b", b"c", b"d"):
+        if data[pos:pos + 1] != name:
+            return None
+        end = pos + 3 + int.from_bytes(data[pos + 1:pos + 3], "big")
+        if end > len(data):
+            return None
+        fields[name] = data[pos + 3:end].rstrip(b"\0").decode("ascii", "replace")
+        pos = end
+    return _parse_time(f"{fields[b'c']} {fields[b'd']}", "%Y/%m/%d %H:%M:%S")
+
+
+def _bitstream_against_log(when: Optional[_dt.datetime],
+                           text: str) -> Optional[int]:
+    """0 if the bitstream was written in the Vivado session of this log, -1 if
+    before it, 1 if after it, None if nobody can tell."""
+    start = re.search(r"^# Start of session at: (.+?)\s*$", text, re.M)
+    # The processes that Vivado starts for the synthesis and the implementation
+    # write the same line into this log when they end. Only the last line of the
+    # log is the end of the session. A Vivado that was killed does not write it.
+    end = re.search(r"Exiting Vivado at (.+?)\.*\s*\Z", text)
+    first = _parse_time(start.group(1), VIVADO_TIME) if start else None
+    last = _parse_time(end.group(1), VIVADO_TIME) if end else None
+    if when is None or first is None:
+        return None
+    if when < first:
+        return -1
+    if last is None:
+        return None
+    return 1 if when > last else 0
+
+
+def _is_newer(a: Path, b: Path, seconds: int = 0) -> bool:
+    """seconds: by more than this"""
+    return a.stat().st_mtime > b.stat().st_mtime + seconds
+
+
+def _result_of_log(repo: Path, rev: str, bit: Path,
+                   when: Optional[_dt.datetime]) -> tuple[str, tuple[str, ...]]:
+    """What the logs of build_all.sh say about this bitstream."""
+    # Which log counts and what a log without a result means: this is the rule
+    # of the summary in CORE/build_all.sh. Keep the two in step.
+    log = repo / "CORE" / f"build_{rev}_reroll.log"
+    failed = "REROLL-FAILED"
+    if not log.is_file():
+        log = repo / "CORE" / f"build_{rev}.log"
+        failed = "FAILED"
+    if not log.is_file():
+        return UNKNOWN, (f"There is no log CORE/{log.name}.",)
+
+    text = log.read_text(encoding="utf-8", errors="replace")
+    lines = [line.rstrip() for line in text.split("\n")]
+    results = [line for line in lines if line.startswith(f"RESULT {rev} ")]
+    result = results[-1] if results else f"RESULT {rev} {failed} - see {log.name}"
+    order = _bitstream_against_log(when, text)
+    newer = _is_newer(bit, log)
+
+    if not result.startswith(f"RESULT {rev} OK "):
+        # The times inside of the files count more. In doubt it is a failure: a
+        # build that was killed can have written its bitstream some seconds after
+        # the last line of the log. A new build needs more than five minutes.
+        if order == 1 or (order is None and _is_newer(bit, log, 300)):
+            return UNKNOWN, (f"The bitstream is newer than CORE/{log.name}, "
+                             f"which says:", f"  {result}")
+        found = [result] + [f"    {line}" for line in lines
+                            if line.startswith(f"GATE {rev}:")]
+        if order == -1:
+            found.append(f"    {bit.name} is still the one of an earlier build.")
+        return BAD, tuple(found)
+
+    if order == 0 and not newer:
+        return GOOD, (result,)
+    if order is None and not newer:
+        return UNKNOWN, (f"CORE/{log.name} says OK, but the time at its end or "
+                         f"in the", "bitstream cannot be read.")
+    return UNKNOWN, (f"CORE/{log.name} belongs to another bitstream, or a copy",
+                     "of the folder has lost the file times.")
+
+
+def _result_of_reroll_note(rev: str, bit: Path, when: Optional[_dt.datetime]
+                           ) -> Optional[tuple[str, tuple[str, ...]]]:
+    """A re-roll that was started by hand leaves no build_<board>_reroll.log, but
+    the text file next to the bitstream. reroll_bitstream.tcl writes it only for
+    a bitstream that has met timing and passed the gates. Return None if the
+    file describes another bitstream."""
+    note = bit.with_name(f"{bit.stem}_reroll.txt")
+    if not note.is_file():
+        return None
+    text = note.read_text(encoding="utf-8", errors="replace")
+    fits = None
+    # Tcl writes the name of the time zone in front of the year.
+    m = re.search(r" re-roll on (\w+ \w+ +\d+ [\d:]+) (?:.* )?(\d{4})\.", text)
+    written = _parse_time(f"{m.group(1)} {m.group(2)}", VIVADO_TIME) if m else None
+    if when is not None and written is not None:
+        # The script writes the note right after the bitstream.
+        fits = _dt.timedelta(0) <= written - when <= _dt.timedelta(minutes=10)
+    newer = _is_newer(bit, note)
+    if fits is False or (fits is None and newer):
+        return None
+    if fits and not newer:
+        m = re.search(r"^Result: (WNS=\S+ WHS=[-+.\w]+?)\.?(?:\s|$)", text, re.M)
+        return GOOD, (f"{rev} OK after a re-roll by hand"
+                      + (f", {m.group(1)}" if m else "") + f", see {note.name}",)
+    return UNKNOWN, (f"{note.name} describes a re-roll, but its time does",
+                     "not fit for sure to the time of the bitstream.")
+
+
+def _result_of_timing_report(bit: Path) -> tuple[str, tuple[str, ...]]:
+    """The timing report of Vivado, for a bitstream without a RESULT line. It
+    says nothing about the sign-off gates, so it can only prove a bad build."""
+    # The second report is the last one if the strategy of the project does not
+    # optimize after the routing.
+    for step in ("postroute_physopted", "routed"):
+        report = bit.with_name(f"{bit.stem}_timing_summary_{step}.rpt")
+        if report.is_file():
+            break
+    else:
+        return UNKNOWN, ("There is no timing report of Vivado either.",)
+    text = report.read_text(encoding="utf-8", errors="replace")
+    violated = re.search(r"^Slack \(VIOLATED\).*$", text, re.M)
+    if violated or re.search(r"^Timing constraints are not met\.", text, re.M):
+        return BAD, (f"{report.name} in {bit.parent.parent.name}/{bit.parent.name}:",
+                     "    " + (violated.group(0).strip() if violated
+                               else "Timing constraints are not met."))
+    if _is_newer(report, bit):
+        return UNKNOWN, ("The timing report of Vivado is newer than the bitstream.",)
+    if re.search(r"^All user specified timing constraints are met\.", text, re.M):
+        return UNKNOWN, ("The timing report of Vivado says that the timing is met, but",
+                         "nobody has checked the sign-off gates.")
+    return UNKNOWN, (f"No result found in {report.name}.",)
+
+
+def build_result(repo: Path, rev: str) -> BuildResult:
+    """Find out whether the bitstream of a board comes from a good build."""
+    bit = source_bit_path(repo, rev)
+    when = bitstream_time(bit)
+    verdict, lines = _result_of_log(repo, rev, bit, when)
+    if verdict == UNKNOWN:
+        # After a re-roll, the timing report still describes the failed first
+        # pass, so it only counts if the bitstream does not come from a re-roll.
+        second = _result_of_reroll_note(rev, bit, when) or _result_of_timing_report(bit)
+        verdict = second[0]
+        lines = second[1] if verdict != UNKNOWN else lines + second[1]
+    return BuildResult(rev, verdict, lines)
+
+
+def check_builds(repo: Path, targets: tuple[str, ...], allow_failed: bool) -> None:
+    """Stop if the build of a board failed, warn if nobody knows its result."""
+    results = [build_result(repo, rev) for rev in targets]
+    bad = [r for r in results if r.verdict == BAD]
+    if bad and not allow_failed:
+        # Name the other boards that need a new build, too: a build takes hours.
+        lines = [line for r in bad for line in r.lines]
+        for r in results:
+            if r.verdict == UNKNOWN:
+                lines += [f"{r.rev}: nobody knows whether this bitstream is good.", *r.lines]
+        die(f"Failed build: {', '.join(r.rev for r in bad)}. Nothing was written.\n  "
+            + "\n  ".join(lines) + "\n"
+            "  Repair the problem and build the board again with CORE/build_all.sh,\n"
+            "  or name only the other boards on the command line. For a test build\n"
+            "  that is worth packaging nevertheless there is --allow-failed-build.")
+    for r in results:
+        if r.verdict == GOOD:
+            ok(f"[{r.rev}] {r.lines[0]}")
+        elif r.verdict == BAD:
+            warn(f"{r.rev}: A FAILED BUILD, packaged with --allow-failed-build:\n  "
+                 + "\n  ".join(r.lines), full=True)
+        else:
+            warn(f"{r.rev}: nobody knows whether this bitstream is good.\n  "
+                 + "\n  ".join(r.lines) + "\n"
+                 "  Build the board with CORE/build_all.sh. Or check the timing and\n"
+                 "  the sign-off gates in the Vivado IDE, see the section \"After a\n"
+                 "  build in the IDE\" of doc/developers/timing-closure.md.", full=True)
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -946,6 +1171,11 @@ def build_parser(cfg: ReleaseConfig) -> argparse.ArgumentParser:
             f"({', '.join(cfg.boards)}).\n"
             "  Otherwise pass a comma-separated list, e.g. 'R3,R6' or 'R4,R5'.\n"
             "  Other accepted separators: + / ; whitespace. Case-insensitive.\n\n"
+            "Result of the build:\n"
+            "  A board is packaged only if its build was good: timing met and\n"
+            "  sign-off gates passed, as the RESULT line in the log of\n"
+            "  CORE/build_all.sh says. The script warns if a bitstream has no\n"
+            "  result, for example after a build in the Vivado IDE.\n\n"
             "Output layout:\n"
             "  The second argument is a parent folder. The script creates\n"
             f"  a subfolder named {release_folder} in it and places the\n"
@@ -987,6 +1217,11 @@ def build_parser(cfg: ReleaseConfig) -> argparse.ArgumentParser:
                              "skip the alpha/beta-release row check. The version "
                              "string is still checked against the configured "
                              "version source unless version.check is 'none'.")
+    parser.add_argument("--allow-failed-build", action="store_true",
+                        help="Package a board although its build missed timing "
+                             "or failed a sign-off gate, for example as a test "
+                             "build for one person. The summary contains a "
+                             "warning.")
     parser.add_argument("-v", "--verbatim", action="store_true",
                         help="Print the full step-by-step output, including "
                              "external tool commands and captured tool output. "
@@ -1056,6 +1291,9 @@ def main() -> None:
         die("Missing bitstream(s): " + ", ".join(
             str(source_bit_path(repo, r).relative_to(repo)) for r in missing
         ) + ". Run synthesis and implementation in Vivado for each board first.")
+
+    # 6b) A bitstream is also there after a failed build. Look at the result.
+    check_builds(repo, targets, args.allow_failed_build)
 
     # 7) Prepare the output folder. The second CLI argument is a parent
     #    folder; we create a release subfolder named <file_base>-<version>
@@ -1192,7 +1430,10 @@ def print_summary(version: str, kind: str, targets: tuple[str, ...],
     if _WARNINGS:
         print()
         print(f" {warn_mark} {len(_WARNINGS)} warning(s) emitted during the run:")
-        for w in _WARNINGS:
+        for w, full in _WARNINGS:
+            if full:
+                print("      - " + w.replace("\n", "\n        "))
+                continue
             # Keep summary lines short - show first line only of multi-line
             # warnings.
             first = w.splitlines()[0]

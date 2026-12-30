@@ -15,7 +15,7 @@ python3 make_release.py WIP-V1-A6 ~/releases R3,R6
 
 The first command makes the folder `~/releases/<name of the core>-V1.1` with the files for all boards. The second one packs an alpha version for two boards.
 
-The script stops when the version on the command line is not the one in the source of the core, when a bitstream is missing, or when the folder already has files in it. If you pack all boards, it also warns about bitstreams that were not built today.
+The script stops when the version on the command line is not the one in the source of the core, when a bitstream is missing, when the build of a board failed, or when the folder already has files in it. It reads the results of the builds from the logs of `CORE/build_all.sh`, see `fix-release-build-result.md`, and warns if there is no result for a bitstream. If you pack all boards, it also warns about bitstreams that were not built today.
 
 ## Who needs it
 
@@ -35,10 +35,11 @@ You have it if both files exist. A `make_release.py` without `CORE/release.toml`
 
 - `make_release.py`
 - `CORE/release.toml`, the settings of your core
+- `CORE/tests/build_scripts/test_make_release.py`, its test
 
 ## How to take it over
 
-1. Copy both files. Do not change `make_release.py`: everything about your core belongs into `CORE/release.toml`, and you can replace the script with a newer one at any time.
+1. Copy `make_release.py` and `CORE/release.toml`. Do not change `make_release.py`: everything about your core belongs into `CORE/release.toml`, and you can replace the script with a newer one at any time.
 2. In the section `[core]`, set `file_base` (the beginning of all file names), `display_name` (the name of the core inside the `.cor` file) and `boards`.
 3. Define the version once, as a constant in `CORE/vhdl/config.vhd`, and use it in the other strings. In the section `[version]`, set `check` to `core_version_constant`, `file` to `CORE/vhdl/config.vhd` and `constant` to the name of the constant. This is how the Game Boy core does it:
 
@@ -58,7 +59,9 @@ Versions are named `V1`, `V1.1`, `WIP-V1-A6` (alpha) or `WIP-V1-B1` (beta). The 
 
 ## Test
 
-There is no automatic test. `python3 make_release.py --help` reads your `release.toml` and shows the name of your core. Then pack a build and look at the summary that the script prints.
+`python3 run_tests.py make-release` packs a release in a temporary folder, with small files as bitstreams and a fake `coretool`, and tries the builds that the script has to refuse. It uses your `release.toml` and your `config.vhd`, but not your `release_hooks.py`.
+
+`python3 make_release.py --help` reads your `release.toml` as well and shows the name of your core. Then pack a real build and look at the summary that the script prints.
 
 ## Origin
 
