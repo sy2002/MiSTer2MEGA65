@@ -599,10 +599,10 @@ All suites here run without hardware and need only GHDL. `python3 run_tests.py <
 | `debouncer.vhd`, `JOY_FILTER`, the guard time | `python3 run_tests.py joyports input-path` | both sockets in both directions, compared with a model in every clock cycle |
 | `mouse_input.vhdl` | `python3 run_tests.py paddles` | paddles and a 1351 on a model of the circuit of the board |
 | `amiga_mouse.vhd` | `python3 run_tests.py amiga-mouse joyports` | the counting, the limit of the speed, the buttons |
-| the wiring in `framework.vhd` or `qnice_wrapper.vhd` | `python3 run_tests.py input-path` | every line on its way through the real `framework.vhd` with two unrelated clocks: nothing exchanged, nothing torn |
-| the port list of `MEGA65_Core`, or a board top | `python3 run_tests.py board-tops` | all four boards connect every port, and every output has a driver |
+| the wiring in `framework.vhd` or `qnice_wrapper.vhd` | `python3 run_tests.py input-path` | the paddle values, the joystick lines in both directions and an Amiga mouse on their way through the real `framework.vhd` with two unrelated clocks: nothing exchanged, nothing torn. The keyboard is a stand-in there: that its wires are connected is all that `board-tops` checks |
+| the port list of `MEGA65_Core`, or a board top | `python3 run_tests.py board-tops` | all four boards connect every port, every output has a driver, and each signal of the floppy drive goes to the pin of the same name. Two joystick lines that are swapped in a board top pass |
 
-`joyports-long`, `paddles-long` and `amiga-mouse-long` are the same benches with many more cases. Run them once at the end of a change in the file that they test. `joyports-long` takes about 5 minutes and `paddles-long` about 20. A tool that stops its commands after 10 minutes stops such a run in the middle, so start it detached and look at the log later. Start `amiga-mouse-long` the same way, its time is not measured:
+`joyports-long`, `paddles-long` and `amiga-mouse-long` are the same benches with many more cases. Run them once at the end of a change in the file that they test. `joyports-long` takes about 5 minutes, `amiga-mouse-long` 6 to 7 and `paddles-long` 7 to 8, and all three take longer on a busy computer. A tool that stops its commands after 10 minutes can stop such a run in the middle, so start it detached and look at the log later:
 
 ```
 ( nohup python3 run_tests.py paddles-long > /tmp/paddles-long.log 2>&1 & )

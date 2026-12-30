@@ -553,14 +553,14 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | You changed | Suite | Time | What it checks |
 | --- | --- | --- | --- |
 | `clk.vhd`, `CORE_CLK_SPEED`, `CORE.xdc`, a constraint, a gate | `build-tcl` | 3 s | the MMCM, the constant and the constraints fit together, and the gates find what they name |
-| `cdc_stable.vhd` | `cdc-stable` | seconds | no torn word gets through, with another delay for each bit |
-| `reset_manager.vhd` and its wires in `framework.vhd` | `reset-manager`, `input-path` | seconds | short and long presses, unsaved data, power-on; a press in front of the real `framework.vhd` |
+| `cdc_stable.vhd` | `cdc-stable` | 10 s | no torn word gets through, with another delay for each bit |
+| `reset_manager.vhd` and its wires in `framework.vhd` | `reset-manager`, `input-path` | 10 s, 35 s | short and long presses, unsaved data, power-on; a press in front of the real `framework.vhd` |
 | `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu` | 1 s, 3 s | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches |
 | the reset lines in the board tops | `reset-tops`, `board-tops` | 1 s, 15 s | the firmware reaches only the soft reset on all four boards; all ports are connected |
 | `ascal.vhd`, the arbiter, the HyperRAM controller | `ascal_reset` | half a minute | 128 resets, one at each clock from the start of a write request on: memory, QNICE and picture survive |
 | the reset lines in `clk_m2m.vhd` | none | | check by reading: `hr_rst` has to contain `core_rstn_i` |
 | `qnice2hyperram.vhd` | `qnice2hyperram` | seconds | a reset at every moment of a read and of a write |
-| `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables` | half a minute, 1 s | the pixel clock never pauses; the numbers for each HDMI mode are right |
+| `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables` | half a minute, 3 s | the pixel clock never pauses; the numbers for each HDMI mode are right |
 | `vdrives.vhd` | `vdrives` | 3 s | a reset unmounts the disks and tells the drives |
 | any VHDL file of the core | `core-vhdl` | 1 s | all files compile |
 
