@@ -312,9 +312,9 @@ Most of the behavior that is special about a core is here. The Shell calls `OSM_
 
 `OSM_SEL_POST` is the place for actions that need the new setting. The C64 core resets the machine here after a change of the Kernal. A core with a menu of HDMI filters calls `M2M$SET_FLT_MENU` here, too. Your routine compares R8 with `OPTM_G_<name>` for each group that it cares about and leaves the others alone.
 
-`OSM_SEL_PRE` is the place for everything that has to happen before, and for a "no", as described in [Refusing a selection](menu.md#refusing-a-selection). The C64 core refuses with `OSM_SEL_CANCEL` when the user leaves a warning window. When the user loads a cartridge while the real expansion port is selected, it switches to "Simulate cartridge" first, with `M2M$FORCE_MENU`.
+`OSM_SEL_PRE` is the place for everything that has to happen before, and for a "no", as described in [Refusing a selection](menu.md#refusing-a-selection). To refuse, return `OSM_SEL_CANCEL` in R8 and 0 in R9: the Shell restores the old selection and does nothing else. The demo core does this when the user leaves a [warning window](menu.md#warning-windows). When the user of the C64 core loads a cartridge while the real expansion port is selected, the core switches to "Simulate cartridge" first, with `M2M$FORCE_MENU`.
 
-Any other value than 0 in R8 is the address of a message, and the Shell stops with a fatal error. So clear R8 and R9 on every normal exit. A forgotten group number in R8 stops the Shell and prints whatever is in memory at this address.
+Any other value in R8 is the address of a message, and the Shell stops with a fatal error. So clear R8 and R9 on every normal exit. A forgotten group number in R8 stops the Shell and prints whatever is in memory at this address.
 
 [Clocks and resets](clocks-and-resets.md#how-long-a-reset-has-to-be) has the routine that resets the machine from the firmware.
 
@@ -627,7 +627,7 @@ The *full-system simulation* closes a large part of this gap. It runs the comple
 The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the-core), the rules for texts in [The string ROM](#the-string-rom), and the rules for variables in [Traps of the assembler](#traps-of-the-assembler) and [The layout of the RAM](#the-layout-of-the-ram). These come on top:
 
 - After a call of `HANDLE_IO`, or of anything that prints, select your device again. The window shows what was selected last, and the read from the wrong device gives a value without any error.
-- R8 decides whether the machine lives. `PREP_START`, `OSM_SEL_PRE` and `OSM_SEL_POST` return 0 in R8 when all is well. Every other value is taken for a message or for a cancel.
+- R8 decides whether the machine lives. `PREP_START`, `OSM_SEL_PRE` and `OSM_SEL_POST` return 0 in R8 when all is well. `OSM_SEL_PRE` can also return `OSM_SEL_CANCEL`. Every other value is taken for a message.
 - Use `OR` and `AND` for `M2M$CSR`. The register holds the reset, the pause, the menu overlay, the connection of keyboard and joysticks, and the choice of the SD card. A `MOVE` into it changes all of them.
 - Do not edit the files that `make_rom.sh` writes. `osm_const.asm`, `globals.asm`, `shell_fhandles.asm`, `shell_fh_ptrs.asm`, `m2m-strings.rom` and `video_filters.rom` are overwritten by the next build.
 - `M2M/QNICE` is a submodule. A change in there is lost with the next clone unless you fork the repository. The template keeps its own versions of three files of the Monitor in `M2M/rom/monitor/` for this reason, and `M2M/vhdl/QNICE/` does the same for the VHDL.

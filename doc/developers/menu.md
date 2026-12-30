@@ -331,8 +331,10 @@ Switches may share a group number. Each keeps its own mark, bit and byte, becaus
 Sometimes a selection is wrong at this moment. The C64 core does not let the user change the mode of a drive while that drive is writing. The place to say no is the callback `OSM_SEL_PRE`, which the Shell calls before the core sees the new selection. There are two ways:
 
 <!-- RECHECK B -->
-- **Cancel it.** Return `OSM_SEL_CANCEL` in `R8`. The Shell takes the selection back, draws the menu again and does nothing else. In particular it does not call `OSM_SEL_POST`. The C64 core does this when it has shown a warning and the user goes back instead of confirming it.
+- **Cancel it.** Return `OSM_SEL_CANCEL` in `R8` and 0 in `R9`. The Shell takes the selection back, draws the menu again and does nothing else: no file browser opens, the hardware does not see the new setting, and `OSM_SEL_POST` is not called. The demo core does this when the user leaves a [warning window](#warning-windows).
 - **Put the old item back.** Select it with `M2M$FORCE_MENU` and return 0. The C64 core does this while the drive is busy. For the Shell this is a normal selection: it goes on and calls `OSM_SEL_POST`, and `R9` still names the item that the user has pressed, not the one that is selected now. An `OSM_SEL_POST` that resets the machine for "item 2 selected" would do so although the selection was refused. Let it read the bits with `M2M$GET_SETTING` instead.
+
+Decide this at the beginning of `OSM_SEL_PRE`, before the callback changes anything itself: the Shell takes back only the selection of the user. A [keyboard shortcut](#keyboard-shortcuts) that selects a refused line gets the answer 0 from `SC$PRESS`. The only line that cannot be refused is "Close Menu": the menu closes whatever the callback returns.
 
 Every other value in `R8` is the address of an error message, and the Shell stops with it. The message can be a text in [the string ROM](firmware.md#the-string-rom).
 
@@ -452,6 +454,8 @@ Two callbacks in `CORE/m2m-rom/m2m-rom.asm` run for each selection:
           v
  OSM_SEL_PRE          the hardware still has the old state
           |
+          +---- OSM_SEL_CANCEL ----> the menu takes the old state back,
+          |                          and nothing else happens
           v
  the file browser or a help page, if the line has one
           |
@@ -465,7 +469,7 @@ Two callbacks in `CORE/m2m-rom/m2m-rom.asm` run for each selection:
  the menu waits for the next key
 ```
 
-`OSM_SEL_PRE` gets three values: `R8` is the group number, `R9` the selected item of the choice, counted from 0, and for a switch 1 for "on" and 0 for "off". `R10` says whether it was Return (`OPTM_KEY_SELECT`) or Space (`OPTM_KEY_SELALT`). `OSM_SEL_POST` gets the same three, except for a line that mounts a drive or loads a file. Both callbacks return 0 in `R8` when all is well.
+`OSM_SEL_PRE` gets three values: `R8` is the group number, `R9` the selected item of the choice, counted from 0, and for a switch 1 for "on" and 0 for "off". `R10` says whether it was Return (`OPTM_KEY_SELECT`) or Space (`OPTM_KEY_SELALT`). `OSM_SEL_POST` gets the same three, except for a line that mounts a drive or loads a file. Both callbacks return 0 in `R8` when all is well, and `OSM_SEL_PRE` can also [refuse the selection](#refusing-a-selection).
 
 **For a line that mounts or loads, `OSM_SEL_POST` can rely only on `R8`.** `R10` does not hold the key there, because the Shell has used the register for the file browser. `R9` was set before the file browser opened: it is 1 after Return on an empty drive, even if the user has left the browser without a file, and 0 after Return on a drive with an image, although the drive has one afterwards too. So read the bit of the line with `M2M$GET_SETTING`: it is 1 when the drive has an image or the file is loaded. If you need the key, look at it in `OSM_SEL_PRE` and store it in a variable of your own.
 
@@ -602,7 +606,7 @@ F9 opens the file browser for "Drive X". F10 mounts the [next disk image](drives
 
 An action works in one of three ways:
 
-- **It selects a menu line.** `SC$PRESS` gets a group number in `R8` and selects the first line of this group with the real menu engine, but invisibly. So the callbacks, the file browser, a help page and the saving work as if the user had pressed Return in the menu. The line has to be in the main menu. If it is in a submenu, or hidden at this moment, nothing happens and `R8` comes back as 0 instead of 1. In a choice the first line is always the same item, so for a choice the second way is the better one.
+- **It selects a menu line.** `SC$PRESS` gets a group number in `R8` and selects the first line of this group with the real menu engine, but invisibly. So the callbacks, the file browser, a help page and the saving work as if the user had pressed Return in the menu. The line has to be in the main menu. If it is in a submenu, or hidden at this moment, nothing happens and `R8` comes back as 0 instead of 1. The same answer comes when the core refuses the selection. In a choice the first line is always the same item, so for a choice the second way is the better one.
 - **It changes a setting.** Read it with `M2M$GET_SETTING`, write it with `M2M$SET_SETTING` and call `SC$SAVE_LATER`, as [Reading and changing a setting in the firmware](#reading-and-changing-a-setting-in-the-firmware) shows. F11 does this. It works for a line in a submenu as well, but no callback runs. If a drive has data that is not on the SD card yet, `SC$SAVE_LATER` tries again every three seconds until the settings are saved.
 - **It runs a routine that needs the menu but has no line in it.** `SC$SESSION` gets the address of the routine in `R8` and a value for it in `R9`, and runs it while the menu is open but invisible. F10 does this: mounting works with the data of the menu, for example with the mark of the line "Drive X", and the Shell puts this data together when the menu opens.
 
