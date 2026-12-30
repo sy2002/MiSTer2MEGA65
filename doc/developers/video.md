@@ -161,7 +161,7 @@ On VGA nobody puts the fields together. In the 15 kHz modes the tube does it. In
 
 ### What the template measures
 
-The template measures the picture that it gets and writes the result to the serial console, 2.5 seconds after the firmware has entered its main loop. If the core shows a welcome screen, as the demo core does, this is 2.5 seconds after the user has pressed Space. This is the fastest way to find out whether the signals above are right. The text begins with `Core's visible area in pixels:` and has the size as the scaler sees it (`ASCAL:`) and as separate counters see it (`M2M:`), then the lengths of the sync pulses and of the pauses before and after them, the line rate, the frame rate and the pixel rate.
+The template measures the picture that it gets and writes the result to the serial console, about 2.5 seconds after the machine has started. If the core shows a welcome screen, as the demo core does, this is about 2.5 seconds after the user has pressed Space. If the core first mounts a [remembered file](menu.md#files-that-the-core-remembers), the report can come later. This is the fastest way to find out whether the signals above are right. The text begins with `Core's visible area in pixels:` and has the size as the scaler sees it (`ASCAL:`) and as separate counters see it (`M2M:`), then the lengths of the sync pulses and of the pauses before and after them, the line rate, the frame rate and the pixel rate.
 
 Compare the numbers with what you expect from the machine. The frame rate is the line rate, which is counted at the horizontal sync, divided by the number of lines from the end of one vertical blanking to the end of the next. So half the frame rate that you expect means that every second vertical blanking is missing. If the line rate is half as high as well, every second horizontal sync is missing. Twice the pixel rate means that `video_ce_o` is too fast. The line `Warning: ASCAL and M2M measurements diverge.` means that the two measurements are not equal, for example because ["Zoom-in"](#zoom-in-the-part-of-the-picture-that-is-shown) is switched on (the scaler sees the part that is left) or because the size changes from frame to frame. [Debugging](debugging.md) says how to connect the console.
 
@@ -389,7 +389,7 @@ The new filter is visible at once, and the machine keeps running. To offer the e
                    RSUB    M2M$SET_FLT_MENU, 1
    ```
 
-   The second moment is the callback `OSM_SEL_POST`, when the user has selected another line. Here the callback of the template already has a line, the call of `RMB_POST`. It belongs to the [files that the core remembers](menu.md#files-that-the-core-remembers) and has to stay as long as your core uses them. Without it the firmware does not forget the file of an empty drive when the user switches "Remember Drive X", and it does not tell him when a file cannot be remembered. The new lines stand behind this call:
+   The second moment is the callback `OSM_SEL_POST`, when the user has selected another line. Here the callback of the template already has a line, the call of `RMB_POST`. It belongs to the [files that the core remembers](menu.md#files-that-the-core-remembers) and has to stay as long as your core uses them. Without it, two things are missing when the user switches "Remember Drive X": the firmware does not forget the file of an empty drive, and it does not tell him that the file in the drive cannot be remembered. The new lines stand behind this call:
 
    ```
    OSM_SEL_POST    INCRB
