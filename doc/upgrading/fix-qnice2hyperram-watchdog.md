@@ -32,7 +32,7 @@ Do not stop here. The watchdog repeats a read that got no answer, but it does no
 
 ## Test
 
-`cd M2M/vhdl/tests/qnice2hyperram && ./run.sh` (GHDL, less than a minute).
+`cd M2M/vhdl/tests/qnice2hyperram && ./run.sh` (GHDL, about a minute).
 
 ## Origin
 

@@ -29,7 +29,7 @@ No output: your core has none. `mount_buf_wrapper.vhd` is the older one of the C
 ## How to take it over
 
 1. Take `fix-qnice2hyperram-watchdog.md` and `fix-qnice2hyperram-exactly-once.md` first. This buffer reads the HyperRAM all the time, so it meets a reset more often than anything else.
-2. Copy the file and add it to all four `CORE/CORE-R*.xpr` with the file type VHDL 2008. It is in none of the projects of the template: the demo core has no disk images and does not use it.
+2. Copy the file and add it to all four `CORE/CORE-R*.xpr` with the file type VHDL 2008. It is in none of the projects of the template: the demo core has no disk images and does not use it. If you check your VHDL with `M2M/tools/check_vhdl.py`, add it to `CORE/vhdl/tests/static/files.txt` as well, together with the files that it uses and in this order: `M2M/vhdl/memory/axi_fifo.vhd`, `M2M/vhdl/memory/avm_fifo.vhd`, `M2M/vhdl/qnice2hyperram.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`. Otherwise the check does not find the entity.
 3. The header of the file shows the four places in your core: the region and the device number in `globals.vhd`, the instance and the device in `mega65.vhd`, and the way to the `hr_core_*` ports.
 4. Choose the region for the largest image that the drive takes. The buffer does not check the size, so your `PREP_LOAD_IMAGE` in `m2m-rom.asm` has to refuse larger files.
 
@@ -37,7 +37,7 @@ If your core has `mount_buf_wrapper.vhd`: the ports and the generic have the sam
 
 ## Test
 
-`cd M2M/vhdl/tests/hyperram_mount_buffer && ./run.sh` (GHDL, a few seconds).
+`cd M2M/vhdl/tests/hyperram_mount_buffer && ./run.sh` (GHDL, 10 to 20 seconds).
 
 ## Origin
 
