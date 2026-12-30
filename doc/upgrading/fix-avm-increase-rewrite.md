@@ -36,7 +36,7 @@ grep -rn "work.avm_increase" CORE M2M --include="*.vhd"
 ## How to take it over
 
 1. Copy the file. The ports have the same names as before, but `s_avm_waitrequest_o` and `m_avm_waitrequest_i` moved to the top of their groups. An instance that lists its ports by position has to be adapted. New is the generic `G_BURST_SIZE` with the default 8.
-2. The file and `axi_fifo_small.vhd` are in none of the template's Vivado projects. If your core uses the block, add both to all four `CORE/CORE-R*.xpr` with the file type VHDL 2008.
+2. If your core uses the block, all four `CORE/CORE-R*.xpr` need both files, with the file type VHDL 2008. In the template `avm_increase.vhd` is in none of them, and `axi_fifo_small.vhd` is in those of R4, R5 and R6, because the SDRAM controller uses it (`feature-sdram-framebuffer.md`). So look first, and add what is missing. When `axi_fifo_small.vhd` is in all four projects, remove its line from `CORE/tests/projects/boards.txt`, if your core has this list (`tool-xpr-sync-check.md`).
 3. The block now has two FIFOs of 256 words instead of one. If you only send short bursts, make `G_BURST_SIZE` smaller: the depth is two to the power of it.
 4. The block cannot see that a master died when the next request is a write: it takes the words for the rest of the old burst. So reset both sides of the block together.
 
