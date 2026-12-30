@@ -173,6 +173,7 @@ This table has one row for each service of the MiSTer. Go through the instance o
 | `joystick_*`, `paddle_*`, `ps2_mouse` | the two joystick ports | wires in `CORE/vhdl/main.vhd` |
 | `video_mixer`, `video_freak`, `ascal`, `scandoubler` | the video path of `M2M/`, for HDMI and VGA at the same time | color, sync, blanking and two clock enables in `main.vhd` |
 | `AUDIO_L`, `AUDIO_R`, the filter in `sys_top.v` | HDMI and the audio jack, with the same filter | two signed samples in `main.vhd`, the numbers of the filter in `globals.vhd` |
+| `AUDIO_MIX` | `M2M/vhdl/audio_volume.vhd`, a stereo mix with the same four steps, and a volume | the bits of the menu lines at the instance `i_audio_volume` in `mega65.vhd` |
 | `pll`, `pll_cfg` | the clock generator of Xilinx, called MMCM | `CORE/vhdl/clk.vhd` |
 | `sys_top.sdc`, `<core>.sdc` | `M2M/common.xdc` and `M2M/MEGA65-R3.xdc` to `MEGA65-R6.xdc` | `CORE/CORE.xdc` |
 | `SDRAM_*`, `DDRAM_*` | block RAM, which is inside the FPGA, and HyperRAM, a chip of 8 MB next to it | instances in `mega65.vhd`, a map in `globals.vhd` |
@@ -246,7 +247,7 @@ Three differences touch your code. The template wants the two blanking signals s
 
 ### The sound
 
-`audio_left_o` and `audio_right_o` are signed numbers with 16 bits, on the clock of the machine. If `AUDIO_S` in `emu` is 0, the core has unsigned samples and you convert them. The filter that MiSTer applies in `sys_top.v` exists in the template, and its numbers are in `globals.vhd` (`audio_flt_rate`, `audio_cx` and the lines after them). They are MiSTer's defaults. If the `sys_top.v` of your core has other ones, take those. [Audio](audio.md) explains the conversion and the filter.
+`audio_left_o` and `audio_right_o` are signed numbers with 16 bits, on the clock of the machine. If `AUDIO_S` in `emu` is 0, the core has unsigned samples and you convert them. The filter that MiSTer applies in `sys_top.v` exists in the template, and its numbers are in `globals.vhd` (`audio_flt_rate`, `audio_cx` and the lines after them). They are MiSTer's defaults. If the `sys_top.v` of your core has other ones, take those. `AUDIO_MIX` is no port of `main.vhd`: the stereo mix comes behind it, in `mega65.vhd`, together with a volume. [Audio](audio.md) explains the conversion, the filter and the mix.
 
 ### The clock
 
@@ -536,7 +537,7 @@ Then take the services in this order. Each one is small, and each has a first pr
 | 1 | The ROM that the machine needs | an entry in `C_CRTROMS_AUTO`, a device number, the RAM, three lines in `core_specific_devices` | with the file, the machine starts. Without it, the Shell shows the name of the missing file |
 | 2 | Settings | each bit of `status` gets a constant: the value that you wrote down in the walk | the machine starts |
 | 3 | Keyboard and joystick | `keyboard.vhd` | a diagnostic program of the machine, or its first screen, reacts |
-| 4 | The menu | one constant after the other becomes a group of lines. The settings of the picture belong here, too: HDMI modes and filters, the VGA modes, flicker-free | each setting has the effect that it has on MiSTer |
+| 4 | The menu | one constant after the other becomes a group of lines. The settings of the picture and of the sound belong here, too: HDMI modes and filters, the VGA modes, flicker-free, the volume and the stereo mix | each setting has the effect that it has on MiSTer |
 | 5 | Files from the menu | an entry in `C_CRTROMS_MAN`, the handshake of the device, `FILTER_FILES`, `PREP_LOAD_IMAGE` | a program starts |
 | 6 | Disks | `vdrives.vhd` next to the drive, the buffer, the menu line | the directory of a disk, then a program |
 | 7 | Writing to disks | the reset that waits for unsaved data, the color of the drive LED | the file is right on another computer |

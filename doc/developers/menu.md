@@ -383,19 +383,20 @@ In the menu, exactly one item of a choice is selected. In the hardware that is n
            no bit is set                         both bits are set
 ```
 
-A decoder has to be built so that both moments do no harm. The volume shows what can go wrong. It is a choice of 21 lines from 100% to 0% in the C64 core and in the Amiga core. Imagine a decoder that says "100%, unless one of the other bits is set". The user goes from 10% to 5%: the bit of 10% is cleared, then the bit of 5% is set, and in between the machine plays at full volume. The C64 core uses a register that changes only when it sees a bit:
+A decoder has to be built so that both moments do no harm. The volume shows what can go wrong. It is a choice of 21 lines from 100% to 0%. Imagine a decoder that says "100%, unless one of the other bits is set". The user goes from 10% to 5%: the bit of 10% is cleared, then the bit of 5% is set, and in between the machine plays at full volume. The entity of the template for the volume, `M2M/vhdl/audio_volume.vhd`, uses a register that changes only when it sees a bit:
 
 ```vhdl
-if rising_edge(main_clk_o) then
-   for b in C_MENU_VOLUME'low to C_MENU_VOLUME'high loop
-      if main_osm_control_i(b) = '1' then
-         main_volume <= C_MENU_VOLUME'high - b;           -- bit 142 -> 20 (100%) .. bit 162 -> 0 (0%)
+if rising_edge(clk_i) then
+   for i in volume_menu_i'low to volume_menu_i'high loop
+      if volume_menu_i(i) = '1' then
+         volume <= 20 - i;
       end if;
    end loop;
+   -- a second loop does the same for the stereo mix
 end if;
 ```
 
-While no bit is set, `main_volume` keeps its value. While two bits are set, one is the old and one the new value, and both are harmless. [Audio](audio.md) shows what the core does with the number.
+`volume_menu_i` has the bits of the 21 lines, and bit 0 is the line of 100%. So `volume` is a number from 20 (100%) to 0. While no bit is set, it keeps its value. While two bits are set, one is the old and one the new value, and both are harmless. [Audio](audio.md#the-menu-lines) shows how a core connects its menu lines and what becomes of the number.
 
 So ask for every choice: what does my logic do for a short time without any bit, and with two? A default is fine where a wrong value for a moment does not matter, as with the HDMI mode, where the display has to find the new picture anyway. Where it matters, use a register like the one above. Never build logic that needs exactly one bit, for example a `case` over the bits whose `others` branch resets something.
 

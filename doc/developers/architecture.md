@@ -31,6 +31,7 @@ M2M/vhdl/top_mega65-r3.vhd to -r6.vhd    the board top: the pins of one board
       |
       +-- clk                            the clock of the machine
       +-- vdrives                        M2M/vhdl/vdrives.vhd: virtual disk drives
+      +-- audio_volume                   M2M/vhdl/audio_volume.vhd: volume, stereo mix
       +-- main                           CORE/vhdl/main.vhd: all that runs on this clock
            |
            +-- keyboard                  MEGA65 keys to the keyboard of the machine
@@ -293,7 +294,7 @@ A device that nobody has connected answers `0xEEEE`. So do the windows of the de
 
 **Picture.** The core delivers one picture, and it goes to two outputs at the same time. VGA gets the lines of the machine as they come, on request doubled, so that a PC monitor can show them. HDMI needs exact standard timings that no old machine has. So the scaler (`ascal.vhd`) writes each picture into a memory and reads it out again in the size and at the speed of the HDMI mode. The menu is drawn into both outputs, behind the core, which never sees it. [Video](video.md) has the modes, the filters, the shape of the picture and the cure for tears in it.
 
-**Sound.** The core delivers signed samples of 16 bits, left and right. They cross into the clock of the sound, go through a filter that the user can switch on, and leave the MEGA65 through HDMI and through the 3.5 mm jack. [Audio](audio.md) follows them and shows how a core adds volume and a stereo mix.
+**Sound.** The core delivers signed samples of 16 bits, left and right. In `mega65.vhd` they pass the volume and the stereo mix, which a core can connect to lines of its menu. Then they cross into the clock of the sound, go through a filter that the user can switch on, and leave the MEGA65 through HDMI and through the 3.5 mm jack. [Audio](audio.md) follows them.
 
 **Inputs.** The keyboard scanner runs through the numbers of all keys and says for each whether it is pressed. The file `CORE/vhdl/keyboard.vhd` turns this into what your machine expects: a matrix for a C64, key codes for an Amiga, buttons for a Game Boy. The joystick lines arrive filtered or raw, as `JOY_FILTER` in `CORE/vhdl/globals.vhd` says, and on R4 to R6 a core can also pull them low. Paddles, mice, Caps Lock, the key that opens the menu and the internal floppy drive are in [Inputs](inputs.md) as well.
 
@@ -383,7 +384,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 | HDMI modes, scaler, filters | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `M2M/rom/filters.asm`, `M2M/video_filters/` | [Video](video.md) |
 | VGA | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` | [Video](video.md) |
 | How the menu is drawn | `M2M/vhdl/av_pipeline/video_overlay.vhd`, `M2M/vhdl/av_pipeline/vga_osm.vhd` | [Video](video.md) |
-| Sound | `M2M/vhdl/av_pipeline/audio_out.v`, the constants `audio_*` in `globals.vhd` | [Audio](audio.md) |
+| Sound, volume, stereo mix | `M2M/vhdl/audio_volume.vhd`, `M2M/vhdl/av_pipeline/audio_out.v`, the constants `audio_*` in `globals.vhd` | [Audio](audio.md) |
 | Keyboard | `CORE/vhdl/keyboard.vhd`, `M2M/vhdl/m2m_keyb.vhd` | [Inputs](inputs.md) |
 | Joysticks, paddles, mice | `M2M/vhdl/debouncer.vhd`, `M2M/vhdl/controllers/M65/mouse_input.vhdl` | [Inputs](inputs.md) |
 | Pins and differences of the boards | `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd`, `M2M/MEGA65-R3.xdc` to `M2M/MEGA65-R6.xdc` | this chapter |

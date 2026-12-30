@@ -21,9 +21,12 @@ Read this chapter when you connect the sound of your machine, or when the sound 
 ```
  CORE/vhdl/main.vhd        the sound chip of the machine
                            conversion to signed samples of 16 bits
-                           Stereo Mix, then volume
         |
         |                  audio_left_o, audio_right_o        clock: main_clk of the core
+        v
+ CORE/vhdl/mega65.vhd      i_audio_volume: Stereo Mix, then volume
+        |
+        |                  main_audio_left_o, main_audio_right_o
         v
  M2M/vhdl/framework.vhd    i_main2audio takes the samples over
         |                                                     clock: audio_clk, 12.288 MHz
@@ -37,7 +40,7 @@ Read this chapter when you connect the sound of your machine, or when the sound 
                            board top of R4 to R6:  audio.vhd, the DAC chip AK4432VT
 ```
 
-`mega65.vhd` hands the two outputs of `main.vhd` through to `M2M/` under the names `main_audio_left_o` and `main_audio_right_o`. The way forks at its very end. HDMI and the jack get the same samples, so everything that a core or the filter stage does to the sound acts on both. If the sound is wrong in the same way on both, look at the core side. If it is wrong on one of them only, look behind the fork.
+`mega65.vhd` sends the two outputs of `main.vhd` through the volume control, and the result goes to `M2M/` under the names `main_audio_left_o` and `main_audio_right_o`. The way forks at its very end. HDMI and the jack get the same samples, so everything that a core or the filter stage does to the sound acts on both. If the sound is wrong in the same way on both, look at the core side. If it is wrong on one of them only, look behind the fork.
 
 ## What the core delivers
 
@@ -75,7 +78,7 @@ The other limit is the overflow. If a sum does not fit into 16 bits, its sign fl
 
 ### Machines with one channel
 
-A mono machine drives both outputs with the same samples. An output that stays at 0 is a silent loudspeaker. Some machines have two channels that are strictly separate. The Amiga plays two of its four voices on the left side and two on the right side, and nothing in between. This is right for the machine and tiring with headphones. The menu line "Stereo", described below, helps here.
+A mono machine drives both outputs with the same samples. An output that stays at 0 is a silent loudspeaker. Some machines have two channels that are strictly separate. The Amiga plays two of its four voices on the left side and two on the right side, and nothing in between. This is right for the machine and tiring with headphones. The Stereo Mix, described below, helps here.
 
 ## Into the audio clock
 
@@ -167,57 +170,101 @@ Whether the line is on by default is a choice of the core. The C64 core has it o
 
 ## Stereo Mix and volume
 
-The MEGA65 has no volume knob, and machines with strictly separate channels are tiring with headphones. So the menu has two submenus, "Volume" and "Stereo". Both act in the clock domain of the core, behind the sound chip and in front of `audio_left_o` and `audio_right_o`. There, one place serves HDMI and the jack, and nothing depends on "Audio improvements". The volume comes last. It is the knob of the amplifier and not a part of the machine: the sound chip and its own volume registers do not know about it.
+The MEGA65 has no volume knob, and machines with strictly separate channels are tiring with headphones. The entity `audio_volume` in `M2M/vhdl/audio_volume.vhd` is the answer to both. Its instance `i_audio_volume` stands in `mega65.vhd`, between the outputs of `main.vhd` and the ports `main_audio_left_o` and `main_audio_right_o`, and it runs on the clock of the core. There, one place serves HDMI and the jack, and nothing depends on "Audio improvements". The volume comes last. It is the knob of the amplifier and not a part of the machine: the sound chip and its own volume registers do not know about it.
+
+The entity takes the bits of the menu lines as they are, one bit for each line:
+
+```vhdl
+      volume_menu_i : in  std_logic_vector(20 downto 0) := (0 => '1', others => '0');
+      stereo_menu_i : in  std_logic_vector( 3 downto 0) := (0 => '1', others => '0');
+```
+
+Bit 0 of `volume_menu_i` is the line of 100% and bit 20 the line of 0%. Bit 0 of `stereo_menu_i` is "Full Stereo" and bit 3 is "Mono". So the default values mean 100% and Full Stereo, and with them a sample comes out exactly as it went in, two clocks later. The demo core has no lines for the two settings and gives both inputs these values as constants. A mono machine does the same with `stereo_menu_i` and leaves the submenu for the Stereo Mix out.
 
 ### Stereo Mix
 
 A part of each channel is mixed into the other one:
 
-| Menu line | `audio_stereo_mix_i` | Own side | Other side |
+| Menu line | Bit of `stereo_menu_i` | Own side | Other side |
 | --- | --- | --- | --- |
-| Full Stereo (default) | `"00"` | 100% | 0% |
-| Wide Stereo | `"01"` | 87.5% | 12.5% |
-| Narrow Stereo | `"10"` | 75% | 25% |
-| Mono | `"11"` | 50% | 50% |
+| Full Stereo (default) | 0 | 100% | 0% |
+| Wide Stereo | 1 | 87.5% | 12.5% |
+| Narrow Stereo | 2 | 75% | 25% |
+| Mono | 3 | 50% | 50% |
 
-These are the four steps of MiSTer's `AUDIO_MIX` (there "None", "25%", "50%" and "100%"). The two parts of each line add up to 100%, so the result always fits into 16 bits. With a mono machine all four lines sound the same, and the core can leave the submenu out.
+These are the four steps of MiSTer's `AUDIO_MIX` (there "None", "25%", "50%" and "100%"), and `stereo_mix_proc` calculates them as MiSTer does. The two parts of each line add up to 100%, so the result always fits into 16 bits. With a mono machine all four lines sound the same.
 
 ### Volume
 
-The submenu "Volume" has 21 lines from 100% down to 0%, in steps of 5%. The steps follow the ear and not the numbers: 50% sounds half as loud as 100%, and for this the samples have to be multiplied by 0.32 and not by 0.5. The factor of a step with p percent is `(p / 100) ^ (log2(10) / 2)`. The exponent, about 1.661, is the one with which half of the percentage is exactly -10 dB. The table `C_VOL_LUT` holds the factors of all 21 steps. `x"8000"` stands for 1.0. The line of 50% has `x"287A"`, which is 0.32 or -10 dB, and the line of 25% has `x"0CCD"`, which is 0.10 or -20 dB. The line of 0% is silent.
+The volume has 21 steps from 100% down to 0%, 5% apart. The steps follow the ear and not the numbers: 50% sounds half as loud as 100%, and for this the samples have to be multiplied by 0.32 and not by 0.5. The factor of a step with p percent is `(p / 100) ^ (log2(10) / 2)`. The exponent, about 1.661, is the one with which half of the percentage is exactly -10 dB. The table `C_VOL_LUT` in `audio_volume.vhd` holds the factors of all 21 steps. `x"8000"` stands for 1.0. The step of 50% has `x"287A"`, which is 0.32 or -10 dB, and the step of 25% has `x"0CCD"`, which is 0.10 or -20 dB. The step of 0% is silent.
 
-`audio_volume_proc` multiplies every sample with the factor. At 100% the samples come out exactly as they went in. No factor is above 1.0, so the volume cannot overflow. The process is clocked, so that Vivado can put each multiplication into a DSP slice, a multiplier that is built into the FPGA.
+`volume_proc` multiplies every sample with the factor. At 100% the samples come out exactly as they went in. No factor is above 1.0, so the volume cannot overflow. The process is clocked, so that Vivado can put each multiplication into a DSP slice, a multiplier that is built into the FPGA.
 
 ### The menu lines
 
-Each submenu is one *choice*: a group of lines of which exactly one is selected. In `OPTM_GROUPS` all lines of the group have the same group number, and the default line has `OPTM_G_STDSEL` in addition. The line that opens the submenu contains a `%s`, for example `" Volume: %s\n"`, and the Shell puts the selected line there: "Volume: 80%". This needs no code in the firmware.
+Each setting is one *choice*: a group of lines of which exactly one is selected. Give each of the two a submenu in `config.vhd`. On the left are the lines of `OPTM_ITEMS`, and the comments are their entries in `OPTM_GROUPS`:
 
-The submenu "Volume" is high: 21 steps, a headline, two empty lines and the line that leads back are 25 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the highest submenu. If it is not, the Shell stops with a fatal error when it starts. There is an upper limit as well: 25 lines and the two of the frame are 27 rows of 16 pixels, so the picture of your core needs at least 432 lines (`VGA_DY` in `globals.vhd`). With fewer, the Shell stops with another fatal error. Then use bigger steps, for example 11 lines with 10% each. [The on-screen menu](menu.md) has the rule for the size.
+```
+   " Volume: %s\n"          &    -- OPTM_G_SUBMENU
+   " Volume\n"              &    -- OPTM_G_TEXT + OPTM_G_HEADLINE
+   "\n"                     &    -- OPTM_G_LINE
+   " 100%\n"                &    -- OPTM_G_VOLUME + OPTM_G_STDSEL
+   " 95%\n"                 &    -- OPTM_G_VOLUME
+   ...                           -- all steps of 5%
+   " 0%\n"                  &    -- OPTM_G_VOLUME
+   "\n"                     &    -- OPTM_G_LINE
+   " Back to main menu\n"   &    -- OPTM_G_CLOSE + OPTM_G_SUBMENU
 
-### Why the decoders are registers
+   " Stereo: %s\n"          &    -- OPTM_G_SUBMENU
+   " Stereo Mix\n"          &    -- OPTM_G_TEXT + OPTM_G_HEADLINE
+   "\n"                     &    -- OPTM_G_LINE
+   " Full Stereo\n"         &    -- OPTM_G_STEREO_MIX + OPTM_G_STDSEL
+   " Wide Stereo\n"         &    -- OPTM_G_STEREO_MIX
+   " Narrow Stereo\n"       &    -- OPTM_G_STEREO_MIX
+   " Mono\n"                &    -- OPTM_G_STEREO_MIX
+   "\n"                     &    -- OPTM_G_LINE
+   " Back to main menu\n"   &    -- OPTM_G_CLOSE + OPTM_G_SUBMENU
+```
 
-`mega65.vhd` turns the menu bits of the group into a number, 0 to 20 for the volume. The obvious way is a chain of conditions that ends with "otherwise 100%". Do not write it like this.
+`OPTM_G_VOLUME` and `OPTM_G_STEREO_MIX` are group numbers that you define, and `OPTM_G_STDSEL` marks the default. The Shell puts the selected line in the place of `%s`: "Volume: 80%". This needs no code in the firmware.
+
+Then connect the bits in `mega65.vhd`, in the place of the two constants. With the line of 100% at number 42 and "Full Stereo" at number 68 this is:
+
+```vhdl
+subtype C_MENU_VOLUME is natural range 62 downto 42;       -- 100% is line 42, 0% is line 62
+subtype C_MENU_STEREO is natural range 71 downto 68;       -- Full Stereo is line 68, Mono is line 71
+```
+
+```vhdl
+         volume_menu_i        => main_osm_control_i(C_MENU_VOLUME),
+         stereo_menu_i        => main_osm_control_i(C_MENU_STEREO),
+```
+
+Take `main_osm_control_i` and not `qnice_osm_control_i`, because the entity runs on the clock of the core.
+
+The submenu "Volume" is high: 21 steps, a headline, two separator lines and the line that leads back are 25 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the highest submenu. If it is not, the Shell stops with a fatal error when it starts. There is an upper limit as well: 25 lines and the two of the frame are 27 rows of 16 pixels, so the picture of your core needs at least 432 lines (`VGA_DY` in `globals.vhd`). With fewer, the Shell stops with another fatal error. Then use steps of 10%: connect the even bits of `volume_menu_i` to your 11 lines and the odd bits to `'0'`.
+
+The menu also takes more memory, about 300 words for the volume and 160 for the Stereo Mix. If `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` is too small for it, everything builds, and the Shell stops when the user opens the menu for the first time. [The on-screen menu](menu.md#things-that-break-easily) has the rule for this size and says what to change together with it.
+
+### Why the decoder is a register
+
+`menu_proc` in `audio_volume.vhd` turns the menu bits of the volume into a number from 20 (100%) to 0. The obvious way is a chain of conditions that ends with "otherwise 100%". The entity does not do this, and you should not do it either when you decode a choice of your own.
 
 The Shell writes the bits of the menu one at a time, from the first line of the menu to the last. If the user goes from 30% to 25%, it clears the bit of 30% and sets the bit of 25% after it. On the way back it sets the bit of 30% first and clears the bit of 25% after it. In addition, every bit crosses into the clock domain of the core on its own. So for a moment the core sees no bit of the group, or two. A decoder that answers "no bit" with 100% can let a sample through at full volume. At 25% this sample is ten times too large, and you hear a click.
 
 So the decoder is a register that keeps its value while no bit is set:
 
 ```vhdl
-   volume_decode_proc : process (main_clk_o)
-   begin
-      if rising_edge(main_clk_o) then
-         for b in C_MENU_VOLUME'low to C_MENU_VOLUME'high loop
-            if main_osm_control_i(b) = '1' then
-               main_volume <= C_MENU_VOLUME'high - b;
+         for i in volume_menu_i'low to volume_menu_i'high loop
+            if volume_menu_i(i) = '1' then
+               volume <= 20 - i;
             end if;
          end loop;
-      end if;
-   end process volume_decode_proc;
 ```
 
-`C_MENU_VOLUME` is the range of the 21 line numbers. The line of 100% is the lowest of them and gives 20, the line of 0% is the highest and gives 0. If two bits are set, the last assignment in the loop wins, which is the quieter one of the two. So the core only ever uses the old and the new value. The start value of the register is the default of the menu, 20.
+The loop stands behind `if rising_edge(clk_i) then`. If two bits are set, the last assignment in the loop wins, which is the quieter one of the two. So the core only ever uses the old and the new value. The start value of the register is the default of the menu, 20. A second loop does the same for the Stereo Mix.
 
-**This holds for every choice of the menu that the core decodes, not only for the sound.** Ask for each of them what the machine does if the setting is wrong for a moment. A color that is wrong for so short a time does not matter. A chip that is exchanged, a disk drive that is switched off or a machine that is reset is a defect. For those, use a register that keeps its value, as above. [The on-screen menu](menu.md) explains the groups and the way of their bits.
+**This holds for every choice of the menu that the core decodes, not only for the sound.** Ask for each of them what the machine does if the setting is wrong for a moment. A color that is wrong for so short a time does not matter. A chip that is exchanged, a disk drive that is switched off or a machine that is reset is a defect. For those, use a register that keeps its value, as above. [The on-screen menu](menu.md#the-moment-without-a-bit) explains the groups and the way of their bits.
 
 ## HDMI and the 3.5 mm jack
 
@@ -275,7 +322,8 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 | too soft on both outputs | the volume in the menu, which comes back after a restart if the core saves its settings. Then the bits that you take from the sound chip. Nothing behind them makes the sound louder |
 | dull, bright instruments are too soft | with "Audio improvements" on: `sample_rate` of `i_audio_out`, and the constants in `globals.vhd`. With it off: a filter in the core |
 | soft whistling tones that do not belong to the music, on HDMI or on R4 to R6 | false tones. They have to become quieter with "Audio improvements" on |
-| a click with every step of the volume | a decoder that falls back to 100% |
+| a click with every step of the volume | a decoder of your own that falls back to 100%, see [Why the decoder is a register](#why-the-decoder-is-a-register) |
+| the volume or the Stereo Mix stays as it is, or other menu lines change it | `volume_menu_i` and `stereo_menu_i` in `mega65.vhd`: still constants, or line numbers that do not fit the menu |
 | a short click every few seconds, on HDMI only | a video mode that you added, with a pixel clock that is not a whole number of kHz: `CLK_KHZ`, `CTS_FRAC_N` and `CTS_FRAC_D` do not give the clock that the FPGA makes, see the section above. If this is the cause, the click is gone in 720p with 60 Hz |
 | one click when "Audio improvements" is switched | the offset of the raw sound. This is normal |
 | the right tune in the wrong pitch or at the wrong speed | not the audio path, which never changes the pitch. Look at the clock and the clock enables of the sound chip, see [Clocks and resets](clocks-and-resets.md) |
@@ -286,9 +334,9 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 - `audio_left_o` and `audio_right_o` are samples and not a stream of single bits, and a sample has to stay the same for at least 163 ns. The crossing into the audio clock skips shorter values, and single bits that are looked at now and then are noise.
 - The audio clock stays at 12.288 MHz. `sample_rate` of `i_audio_out`, `G_AUDIO_CLOCK_RATE` in `framework.vhd` and the driver of the DAC chip belong to this frequency: the clock divided by 256 is 48,000. Nothing compares them with the clock generator.
 - The `audio_*` constants of `globals.vhd` are one set. Take over all of them from one `sys_top.v`, or none.
-- `audio_att` and `audio_mix` stay at zero. They act only while "Audio improvements" is on, and together with the menu line "Stereo" the channels would be mixed twice.
+- `audio_att` and `audio_mix` stay at zero. They act only while "Audio improvements" is on, and together with the Stereo Mix of the menu the channels would be mixed twice.
 - The decoder of a choice is a register that keeps its value while no bit of the group is set. Otherwise every change of the setting passes through the fallback value.
-- `C_MENU_VOLUME`, the lines of the Stereo Mix and `C_MENU_IMPROVE_AUDIO` in `mega65.vhd` are positions in the menu. A line that you insert above them moves them, and the volume then reacts to the wrong lines.
+- `C_MENU_VOLUME`, `C_MENU_STEREO` and `C_MENU_IMPROVE_AUDIO` in `mega65.vhd` are positions in the menu. A line that you insert above them moves them, and the volume then reacts to the wrong lines.
 
 ## How to test a change
 
@@ -298,14 +346,15 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 | --- | --- | --- |
 | `audio_out.v`, `iir_filter.v`, the instance `i_audio_out`, `G_AUDIO_CLOCK_RATE`, the `audio_*` constants | `python3 run_tests.py audio_out` | the real stage with the values from your sources: 48,000 new samples per second, the levels of 1, 11 and 15 kHz in the table above, no mirrored tones, the DC blocker, the silent start. It does not read the clock generator in `clk_m2m.vhd`. Icarus Verilog, one to three minutes |
 | the same, at the end of a bigger change | `python3 run_tests.py audio_out_mutants` | whether the bench above finds 20 errors that are built in on purpose. About 45 minutes with one job |
+| `audio_volume.vhd` | `python3 run_tests.py audio-volume` | the output in every clock cycle against a model in Python that follows MiSTer's arithmetic: the largest and smallest samples, all steps, and thousands of moves in the menu with no bit or two bits in between. It needs GHDL and takes seconds |
 | a video mode, `p_pcm_acr` | `python3 run_tests.py hdmi-audio-clock` | in every HDMI mode, and after each change of the mode, the average of CTS is exactly the pixel clock that the registers of the clock generator make. It needs nvc and takes seconds |
 | `main.vhd`, `mega65.vhd` | `python3 run_tests.py core-vhdl board-tops` | types and port maps of the core side, and that `mega65.vhd` drives each of its outputs. They do not see an output of `main.vhd` that nothing drives, for example a forgotten `audio_right_o`, and not how it sounds. Less than a minute each |
 
 If your core has its own `audio_*` constants, the levels of the first suite change and its check `response` fails, while the check `formula` has to pass. Enter your levels in `RESPONSE_DB` in `M2M/vhdl/tests/audio_out/stage.py`. The bench prints them.
 
-The conversion in your `main.vhd` has no suite, because it is different in every core. It is worth a small bench: feed it the lowest value, the highest value and silence, and look at the three results. The Stereo Mix and the volume of the C64 core have such a bench in `C64MEGA65: CORE/vhdl/test/tb_stereo_mix/`, which compares them with a model in Python. Its part `decode` runs the decoder of the Stereo Mix with bits that change one after the other. The decoder of the volume is tested in the same way in another folder, with `C64MEGA65: CORE/vhdl/test/tb_shortcuts/run.sh decode`.
+The conversion in your `main.vhd` has no suite, because it is different in every core. It is worth a small bench: feed it the lowest value, the highest value and silence, and look at the three results. The suite `audio-volume` in `M2M/vhdl/tests/audio_volume/` is a pattern for it: a script calculates the right answers with a model in Python, and a short bench compares them with what comes out.
 
-No suite covers the frequency of the clock generator, the crossing `i_main2audio`, the switch `select_or_mute_audio`, the samples on their way through HDMI, the driver of the DAC chip or the bit stream of R3. For these, and for the question whether it sounds right, listen on the hardware, on both outputs.
+No suite covers the menu lines that you connect to `i_audio_volume`, the frequency of the clock generator, the crossing `i_main2audio`, the switch `select_or_mute_audio`, the samples on their way through HDMI, the driver of the DAC chip or the bit stream of R3. For these, and for the question whether it sounds right, listen on the hardware, on both outputs.
 
 ## Where to read next
 
@@ -313,4 +362,4 @@ No suite covers the frequency of the clock generator, the crossing `i_main2audio
 - [The on-screen menu](menu.md): choices, submenus, default settings, and the way of a menu bit into the core.
 - [Video](video.md): the other half of `av_pipeline.vhd`, with the HDMI modes and DVI.
 - [Recipes](recipes.md): filters of the machine in the core, and modes with a pixel clock of their own.
-- The files to open first: `CORE/vhdl/main.vhd` and `CORE/vhdl/mega65.vhd` (your side), `M2M/vhdl/av_pipeline/av_pipeline.vhd` (the filter stage and the switch), `CORE/vhdl/globals.vhd` (the constants).
+- The files to open first: `CORE/vhdl/main.vhd` and `CORE/vhdl/mega65.vhd` (your side), `M2M/vhdl/audio_volume.vhd` (volume and Stereo Mix), `M2M/vhdl/av_pipeline/av_pipeline.vhd` (the filter stage and the switch), `CORE/vhdl/globals.vhd` (the constants).
