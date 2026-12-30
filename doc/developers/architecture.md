@@ -135,7 +135,7 @@ The port list of this entity in `CORE/vhdl/mega65.vhd` is the complete list of w
 | `qnice_scandoubler_o`, `qnice_retro15kHz_o`, `qnice_csync_o`, `qnice_vga_adjust_o` | out | the VGA mode, and the position and the edges of the VGA picture |
 | `qnice_osm_cfg_scaling_o` | out | the size of the menu on the screen |
 | `qnice_audio_filter_o`, `qnice_audio_mute_o` | out | "Audio improvements", and silence |
-| `qnice_flip_joyports_o`, `qnice_paddle_atari_o` | out | exchange the joystick ports; the kind of paddles in each port |
+| `qnice_flip_joyports_o`, `qnice_paddle_atari_o` | out | exchange the joystick ports; the kind of paddles in each socket of the MEGA65, whether the ports are exchanged or not |
 
 **The domain of the HyperRAM** (`hr_*`). The HyperRAM is a memory chip of 8 MB next to the FPGA, and the core talks to its controller over a bus:
 
@@ -173,7 +173,7 @@ The port list of this entity in `CORE/vhdl/mega65.vhd` is the complete list of w
 | `main_joy_1_up_n_i` to `main_joy_2_fire_n_i` | in | five lines for each joystick port. `'0'` means that the switch is closed |
 | `main_joy_1_up_n_o` to `main_joy_2_fire_n_o` | out | pull the same lines low, for machines that talk to the port |
 | `main_pot1_x_i`, `main_pot1_y_i`, `main_pot2_x_i`, `main_pot2_y_i` | in | paddles, or the position of a mouse |
-| `main_mouse_amiga_o`, `main_mouse_rclick_o` | out | there is an Amiga mouse in the port; right click with the MEGA key |
+| `main_mouse_amiga_o`, `main_mouse_rclick_o` | out | there is an Amiga mouse in this socket of the MEGA65, whether the ports are exchanged or not; right click with the MEGA key |
 | `main_rtc_i` | in | date and time from the clock chip, with the seconds in bits 7 to 0. The format is described at the top of `M2M/vhdl/i2c/rtc_controller.vhd`, under "RTC output format to CORE". The format at the top of `rtc_master.vhd` is another one |
 
 **Plugs of the MEGA65.** These signals go directly from the pins to the core and back. The inputs belong to no clock, because a device outside changes them. A register that reads one needs a crossing block first (see [Clock domains](#clock-domains)):

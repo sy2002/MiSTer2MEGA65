@@ -588,7 +588,7 @@ The user does not see the menu, so say what happened. `SC$TOAST` shows one line 
 
 `SC_KEY` returns with the carry flag at 0. With 1 the Shell runs the action again for as long as the user holds the key, first after half a second and then every 0.15 seconds. This is right for a volume and wrong for a switch.
 
-If your core lets the user open the menu with F9, F11 or F13, give this key no action, because one press could do both. And your machine sees these keys too. If its software uses them, or if Shift does something there, hide them in `CORE/vhdl/keyboard.vhd`: [Inputs](inputs.md#the-keys-that-the-shell-uses) shows how.
+If your core lets the user open the menu with F9, F11 or F13, give this key no action, neither in its own row of the table nor in the row with Shift (F9 and F10, for example). The menu key works with Shift as well, so one press could do both. And your machine sees these keys too. If its software uses them, or if Shift does something there, hide them in `CORE/vhdl/keyboard.vhd`: [Inputs](inputs.md#the-keys-that-the-shell-uses) shows how.
 
 ## Adding a line, step by step
 
