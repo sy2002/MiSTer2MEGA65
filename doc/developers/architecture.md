@@ -354,7 +354,7 @@ On R5 and R6 the joystick in port 2 is dead while the expansion port is switched
 Sooner or later a core needs something that is not in the port list, for example a pin of the board that the template leaves unused. A signal between the core and `framework.vhd` passes through six files. A pin that the core uses directly passes through five, because step 2 falls away:
 
 1. **`CORE/vhdl/mega65.vhd`:** add the port to `MEGA65_Core`, in the group of its clock domain. The name begins with the prefix of the domain and ends with `_i` or `_o`. Drive a new output in the architecture. If most uses of the core should not care about it, give it a default value in the port list that means "off", as `qnice_hdmi_view_size_o` has.
-2. **`M2M/vhdl/framework.vhd`:** add the opposite port and connect it. If the signal changes its clock domain, the crossing block goes in here, where all other crossings are. The core gets the signal in the domain that the name says.
+2. **`M2M/vhdl/framework.vhd`:** add the opposite port and connect it. Give a new input no default value, so that the build stops if a board top does not connect it. If the signal changes its clock domain, the crossing block goes in here, where all other crossings are. The core gets the signal in the domain that the name says.
 3. **The four board tops:** declare a signal, and name the port in both port maps, `i_framework` and `CORE`. On a board that does not have the pin, write `open` for an output and a constant for an input. A top gives each unused output pin a constant level. When the core takes such a pin over, remove that line, because a signal with two drivers is an error.
 4. **`M2M/TEMPLATE.md`:** in a core, add the row for this change, because you changed files in `M2M/`.
 
