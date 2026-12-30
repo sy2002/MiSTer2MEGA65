@@ -63,6 +63,7 @@ What to look out for:
 
 - A test whose tool is missing is skipped, and this is not a failure. So read the last line, for example `17 passed, 0 failed, 1 skipped`. If nothing could run at all, the status is 2.
 - The test `vhdl-stubs` reads 14 files, among them your `CORE/vhdl/globals.vhd`. If your core has renamed or removed one of them, or if your `globals.vhd` uses a package of your own, change the list `users` in `M2M/vhdl/tests/stubs/run.sh`.
+- One of these 14 files is `M2M/vhdl/vdrives.vhd`. The version of M2M V2.0.0 and V2.0.1 has port maps that nvc cannot read: `vhdl-stubs` says FAIL, and the reason is `formal name must be locally static`. Take over the port maps of the template first, as step 5 of `tool-fullsystem-sim.md` says, or run only `vhdl-stubs-ghdl`.
 - The scripts `run.sh` have to stay executable when you copy them.
 - A test checks the template's version of a file. If your core has changed that file, take the test together with the change that it belongs to.
 - You need Python 3.9 or newer and a C compiler. The runner does not work on Windows.
@@ -71,7 +72,7 @@ A test of your own needs only an entry in a `suite.json` next to it, and it has 
 
 ## Test
 
-`python3 run_tests.py run-tests vhdl-stubs vhdl-stubs-ghdl` tests the runner with small tests that fail, hang or print no result, and the stand-ins with nvc and with GHDL. The testbed has no test of its own: `python3 run_tests.py menu-size` is a short test that uses it, if you have taken it over.
+`python3 run_tests.py run-tests vhdl-stubs vhdl-stubs-ghdl` tests the runner with small tests that fail, hang or print no result, and the stand-ins with nvc and with GHDL. If `vhdl-stubs` fails, see the point about `vdrives.vhd` above. The testbed has no test of its own: `python3 run_tests.py menu-size` is a short test that uses it, if you have taken it over.
 
 `python3 run_tests.py --list` shows all tests that the runner finds and the tools that are missing.
 
