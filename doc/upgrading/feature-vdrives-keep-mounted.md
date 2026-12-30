@@ -1,0 +1,64 @@
+# A drive can keep its disk image during a reset
+
+- Kind: feature
+- Area: drives
+- Size: M
+
+## What you get
+
+A reset of the core unmounts all virtual drives. With this change your core decides it for each drive: `unmount_on_reset_i` of `vdrives.vhd` has one bit per drive. A drive whose bit is `'0'` keeps its image, and it keeps its unsaved data as well and goes on saving it. The user sees it as a menu line "Unmount on reset" that he can switch off, for example to boot a machine from the same disk again and again.
+
+A hard reset always unmounts (`reset_hard_core_i`). Without the two ports nothing changes: every reset unmounts every drive.
+
+## Who needs it
+
+Cores with virtual drives whose users reset the machine without wanting to mount the disk again.
+
+## Does your core have it?
+
+Run this in the root of your core:
+
+```
+grep -n "unmount_on_reset_i" M2M/vhdl/vdrives.vhd
+```
+
+If it finds nothing, you do not have it. A core that has this port from the C64 core should compare `write_qnice_registers`, see below.
+
+## Files
+
+- `M2M/vhdl/vdrives.vhd`
+- `M2M/rom/shell.asm` (`HANDLE_DRV_WR`) and `M2M/rom/sysdef.asm` (`VD_ACK_WR`)
+- `CORE/vhdl/mega65.vhd`: the two ports of `i_vdrives`
+- `M2M/vhdl/tests/vdrives_keep_test.vhd` and `run_vdrives_test.sh`
+- `M2M/rom/tests/keep_mounted_test.py`, and the commands `reset` and `keep` in `shell_emu.c`
+
+## How to take it over
+
+1. Take `fix-vdrives-delay.md` and `fix-vdrives-reset-unmount-strobe.md` first. They change the same two processes.
+2. Take the ports and the signals `reset_drive`, `reset_drive_qnice` and `reset_all_qnice`: the reset is split into one bit per drive, and each bit goes into the clock domain of QNICE on its own.
+3. In `handle_drive_mounted` the loop over the drives now stands behind the block for the unmount strobe, and `reset_drive(i)` decides for each drive.
+4. In `write_qnice_registers` the shared registers are only cleared when the reset unmounts all drives, and everything that belongs to one drive is cleared at the end of the process. Take the start values of the registers with it: with your switch off, no reset ever clears them.
+5. Take `VD_ACK_WR` in the firmware and the line for register `0x000A` in `vdrives.vhd` together. When a reset hits a block that the Shell is copying, the drive starts anew and asks for another block. The acknowledge for the old block would look like the answer to this request, and the drive would work with the wrong data.
+6. Connect the two ports. `reset_hard_core_i` gets the reset of the framework (`main_reset_m2m_i`), which is high after a long press of the reset button. Connect `unmount_on_reset_i` to a menu line, inverted if the line says "Keep the disk":
+
+```vhdl
+unmount_on_reset_i(0) => main_osm_control_i(C_MENU_UNMOUNT_X),
+```
+
+7. **The same reset has to reset the drive.** A block that is on its way to the drive when the reset comes is cut off, and only a drive that was reset asks for it again.
+   If the drive waits with a block to be written when the reset comes, it must take back `sd_wr_i` no later than it changes `sd_lba_i`. `HANDLE_DRV_WR` reads the address and then asks for `VD_WR` again: take these lines, too. Without them, the block of a drive that clears its address in the reset goes to the beginning of the disk image.
+8. **The memory with the disk image must survive the reset.** Block RAM and the HyperRAM keep their content. If your image is in the HyperRAM, take `fix-reset-during-image-copy.md` as well.
+9. A short press of the reset button does nothing while a drive has unsaved data (`fix-reset-hold-unsaved.md`). Your own resets do not know this rule. With the switch off they are harmless for this drive now.
+10. The settings file gets one byte longer for the new menu line.
+
+### If you have the ports from the C64 core
+
+The C64 core clears the registers for the transfer of a block (`sd_buff_addr_o`, `sd_buff_wr_o`) in every reset, also when a drive keeps its image. When the reset comes while the Shell copies a block from the drive, the rest of the block is read from address 0 of the drive's buffer, and the damaged block arrives on the SD card. It also ignores a mount during the reset, although the Shell has already overwritten the old image. Take both processes from here.
+
+## Test
+
+`python3 run_tests.py vdrives keep-mounted drive-block`. The bench of `vdrives.vhd` lets a reset come at 1,500 random moments of a write and a write-back, soft and hard, from one clock cycle to 2,000, and with all combinations for two drives. In some of the runs, a second reset hits the block that a drive reads after the first one.
+
+## Origin
+
+C64MEGA65, issue #93, commits `ba886b45` and `c18c6d79` by sy2002. New here: a reset in the middle of a block or of a mount.

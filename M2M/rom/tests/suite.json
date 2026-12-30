@@ -352,6 +352,14 @@
     "timeout": 600
   },
   {
+    "name": "keep-mounted",
+    "about": "A drive keeps its disk image and its unsaved data during a reset of the core",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 keep_mounted_test.py",
+    "timeout": 600
+  },
+  {
     "name": "system-start",
     "about": "When the core leaves the reset and sees keyboard and joysticks",
     "groups": ["gate"],

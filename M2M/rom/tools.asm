@@ -317,7 +317,9 @@ _M2M$FRCMN_RET  SYSCALL(leave, 1)
 ; Resets the machine, like a short press of the reset button (soft reset):
 ; main_reset_core_i of the core is 1 for 1.3 to 2.6 ms. The Shell keeps running,
 ; and the settings stay as they are. But all virtual drives are empty afterwards,
-; as after a short press of the reset button: vdrives.vhd unmounts them.
+; as after a short press of the reset button: vdrives.vhd unmounts them. The
+; exception is a drive whose bit in unmount_on_reset_i is 0: it keeps its disk
+; image, and it goes on saving its data.
 ;
 ; A virtual drive loses the data that is not yet on the SD card. So:
 ;

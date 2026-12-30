@@ -42,6 +42,10 @@
 **                          address of the firmware the next time
 **    restart               a long press of the reset button: QNICE starts
 **                          again, the RAM keeps its content
+**    reset <ms>            the core resets itself for this time, and nobody has
+**                          asked QNICE
+**    keep <drives>         the drives that keep their image during a reset
+**                          ("Unmount on reset" is off), lowest bit = drive 0
 **    card <0 or 1>         a card in the slot at the back: no, yes
 **    refuse <0 or 1>       the parser of the cartridge and ROM devices finds
 **                          an error in every file: no, yes
@@ -87,6 +91,8 @@ static unsigned short registers[32], menu_bits[32], data_bits[32];
 static struct { unsigned count; unsigned long long at[64]; } changes[512];      /* of the bits of the menu */
 static unsigned drives, drives_device = 0x10000;        /* from the system info */
 static unsigned long long flush_at[16];                 /* 0: the drive has no unsaved data */
+static unsigned kept_drives;                            /* unmount_on_reset_i = '0' */
+static unsigned long long reset_until;                  /* of the core itself */
 static int rom_devices[16], rom_device_count, rom_refuses;
 static char *card[2];
 static int back_card, attached = -1;
@@ -177,21 +183,24 @@ static void print_history(unsigned line) {
   if (changes[line].count > 64) say("@BIT %u changed %u times", line, changes[line].count);
 }
 
-static int in_reset(void) { return registers[CSR - 0xFFE0] & CSR_RESET; }
+static int in_reset(void) { return registers[CSR - 0xFFE0] & CSR_RESET || now < reset_until; }
 
-/* vdrives.vhd forgets everything but the delay while the core is in reset, also a
-   block that the core has handed in and that the Shell has not taken yet */
-static void reset_drives(void) {
+/* vdrives.vhd forgets everything but the delay while the core is in reset, apart
+   from the drives that keep their image. A block that a drive has handed in and
+   that the Shell has not taken yet is lost in both cases. */
+static void reset_drives(unsigned kept) {
   unsigned drive;
   unsigned short *all = find_window(drives_device, 0)->word;
   for (drive = 0; drive < drives; drive++) {
     unsigned short *own = find_window(drives_device, drive + 1)->word;
-    if (own[VD_DIRTY] || own[VD_WR]) say("@LOST DRIVE %d", drive);
-    own[VD_RD] = own[VD_WR] = own[VD_ACK] = own[VD_DIRTY] = own[VD_FLUSHING] = own[VD_FLUSH] = 0;
+    if (own[VD_WR] || (own[VD_DIRTY] && !(kept >> drive & 1))) say("@LOST DRIVE %d", drive);
+    own[VD_RD] = own[VD_WR] = own[VD_ACK] = 0;
+    if (kept >> drive & 1) continue;
+    own[VD_DIRTY] = own[VD_FLUSHING] = own[VD_FLUSH] = 0;
     flush_at[drive] = 0;
   }
-  memset(all, 0, 8 * sizeof(all[0]));
-  all[VD_MOUNTED] = 0;
+  if (!kept) memset(all, 0, 8 * sizeof(all[0]));
+  all[VD_MOUNTED] &= kept;
 }
 
 static void drive_written(unsigned number, unsigned offset, unsigned value) {
@@ -320,7 +329,12 @@ static int m2m_access(unsigned address, int write, unsigned value) {
       say("@WRITE INTO DEVICE %04X", selected->device);
       return value;
     }
-    if (selected->device == drives_device && in_reset() && !(selected->number && offset == VD_DELAY)) return value;     /* no effect */
+    if (selected->device == drives_device && in_reset() && !(selected->number && offset == VD_DELAY)) {
+      /* no effect, unless the drive keeps its image */
+      if (!kept_drives || (selected->number && !(kept_drives >> (selected->number - 1) & 1))) return value;
+      if (!selected->number && offset == VD_MOUNT) value &= kept_drives;
+      if (selected->number && offset == VD_ACK) value = 0;
+    }
     selected->word[offset] = value;
     if (selected->device == drives_device) drive_written(selected->number, offset, value);
     if (selected->number == ROM_WINDOW && is_rom_device(selected->device))
@@ -344,7 +358,7 @@ static int m2m_access(unsigned address, int write, unsigned value) {
       if ((old ^ value) & CSR_RESET) {
         say(value & CSR_RESET ? "@RESET" : "@RUN");
         stamp();
-        if (value & CSR_RESET) reset_drives();
+        if (value & CSR_RESET) reset_drives(kept_drives);
       }
       if ((old ^ value) & CSR_CONNECT)
       {
@@ -426,7 +440,7 @@ static void restart(void) {
   registers[0] = CSR_START;
   registers[RAMROM_DEV - 0xFFE0] = registers[RAMROM_WIN - 0xFFE0] = 0;
   selected = NULL;
-  reset_drives();
+  reset_drives(0);
   write_register(SR, 1);
   write_register(PC, 0);
 }
@@ -471,6 +485,12 @@ static int execute_command(const char *line) {
   else if (!strcmp(name, "late")) strcpy(late, line + 5);
   else if (!strcmp(name, "at")) { at_address = a; strcpy(at_command, strchr(line + 3, ' ') + 1); }
   else if (!strcmp(name, "restart")) restart();
+  else if (!strcmp(name, "reset")) {
+    say("@RESET BY THE CORE");
+    reset_until = now + a * CYCLES_PER_MS;
+    reset_drives(kept_drives);
+  }
+  else if (!strcmp(name, "keep")) kept_drives = a;
   else if (!strcmp(name, "card")) back_card = a;
   else if (!strcmp(name, "refuse")) rom_refuses = a;
   else if (!strcmp(name, "sd")) { sd_bad = a; sd_hangs = b; }
@@ -537,7 +557,7 @@ int main(int argc, char **argv) {
   srand(1);                                             /* the RAM contains anything after a power-on */
   for (i = 0x8000; i < 0xFF00; i++) gbl$memory[i] = rand() & 0xFFFF;
   registers[0] = CSR_START;
-  reset_drives();
+  reset_drives(0);
   for (i = 0; i < drives; i++) find_window(drives_device, i + 1)->word[VD_DELAY] = 2000;
   write_register(PC, 0);
   m2m_active = 1;

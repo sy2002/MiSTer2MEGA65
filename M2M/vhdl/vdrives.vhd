@@ -37,7 +37,9 @@
 --    0x0007   sd_lba_i in 4k window logic: offset within the window
 --    0x0008   sd_rd_i
 --    0x0009   sd_wr_i
---    0x000A   sd_ack_o
+--    0x000A   sd_ack_o: Write 1 or, for a write request, 3: then sd_ack_o only goes high if the drive is still
+--             waiting. A reset may have ended the request while QNICE was copying the block, and the drive
+--             would take the acknowledge for the answer to its next request.
 --    0x000B   sd_buff_din_i (read-only)
 --    0x000C   cache_dirty_o
 --    0x000D   cache_flushing_o: Writing to this resets the cache flush start signal to 0
@@ -60,6 +62,18 @@
 --    A reset unmounts all drives. A few clock cycles after the reset, each drive that had an image gets
 --    an unmount: img_mounted_o is strobed while img_size_o is zero. A drive that keeps running without
 --    a disk needs that. It would go on reading the old image otherwise.
+--
+--    "Unmount on reset": A drive whose bit in unmount_on_reset_i is '0' keeps its image during a reset,
+--    unless reset_hard_core_i is '1'. It hears nothing about the reset, its unsaved data stays unsaved
+--    data, and a write-back that is running goes on. Four things to know when you use this:
+--    a) The reset has to reset the drive as well. If it hits a block that is on its way from QNICE to the
+--       drive, sd_ack_o goes low, and the drive has to ask again. It does so when it was reset.
+--    b) The drive has to accept a strobe of img_mounted_o while it is in reset, because the user may
+--       replace the image in this moment. The drives of MiSTer do.
+--    c) Your core must not lose the memory with the image in a reset.
+--    d) If the reset hits a drive that waits with a block to be written, the drive must take back sd_wr_i
+--       no later than it changes sd_lba_i. QNICE reads the address, and then it looks at sd_wr_i again. If
+--       sd_wr_i were still '1' next to another address, the block would go to the wrong place of the image.
 --
 -- 2. Mount a drive: MiSTer's logic reacts on the rising edge of the img_mounted_o bits. This is why it
 --    is not offering one img_readonly_o, img_size_o and img_type_o per drive but only one for all drives.
@@ -188,25 +202,38 @@ port (
    -- a reset. It is zero at power-on and no reset clears it, because a jump back
    -- to zero would look like a new disk. Keep this defaulted port last to preserve
    -- existing named and positional maps.
-   img_mounted_toggle_o : out std_logic_vector(VDNUM - 1 downto 0) := (others => '0')
+   img_mounted_toggle_o : out std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
+
+   -- Optional "Unmount on reset" in the core clock domain, see "1. Reset" above: '0' = the drive keeps its
+   -- image and its unsaved data during a reset. While reset_hard_core_i is '1' together with reset_core_i,
+   -- every drive is unmounted. With the defaults every reset unmounts every drive. These two ports are
+   -- behind the output above to preserve existing positional maps.
+   unmount_on_reset_i   : in std_logic_vector(VDNUM - 1 downto 0) := (others => '1');
+   reset_hard_core_i    : in std_logic := '0'
 );
 end vdrives;
 
 architecture beh of vdrives is
 
-signal reset_qnice      : std_logic;
+-- The reset of the core for QNICE, and per drive in both clock domains: '1' = this reset unmounts the
+-- drive. reset_all_qnice: it unmounts all drives, so that there is nothing to do for QNICE.
+signal reset_qnice       : std_logic;
+signal reset_all_qnice   : std_logic;
+signal reset_drive       : std_logic_vector(VDNUM - 1 downto 0);
+signal reset_drive_qnice : std_logic_vector(VDNUM - 1 downto 0);
 
--- QNICE registers for output signals
+-- QNICE registers for output signals. They need values at power-on: a reset clears the shared ones only
+-- if it unmounts all drives.
 signal img_mounted      : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
-signal img_readonly     : std_logic;
-signal img_size         : std_logic_vector(31 downto 0);
-signal img_type         : std_logic_vector(1 downto 0);
+signal img_readonly     : std_logic := '0';
+signal img_size         : std_logic_vector(31 downto 0) := (others => '0');
+signal img_type         : std_logic_vector(1 downto 0) := (others => '0');
 
-signal sd_ack           : vd_std_array(VDNUM - 1 downto 0);
+signal sd_ack           : vd_std_array(VDNUM - 1 downto 0) := (others => '0');
 
-signal sd_buff_addr     : std_logic_vector(AW downto 0);
-signal sd_buff_dout     : std_logic_vector(DW downto 0);
-signal sd_buff_wr       : std_logic;
+signal sd_buff_addr     : std_logic_vector(AW downto 0) := (others => '0');
+signal sd_buff_dout     : std_logic_vector(DW downto 0) := (others => '0');
+signal sd_buff_wr       : std_logic := '0';
 
 -- combinatoric (real-time) value: correction of sd_blk_cnt_i, which is too low by 1 by default
 -- 7 bits wide, because the highest input 63 means 64 blocks
@@ -224,7 +251,7 @@ signal sd_wr_waits      : std_logic_vector(VDNUM - 1 downto 0) := (others => '0'
 
 -- CDC signals for QNICE to core clock domain
 signal img_mounted_out  : std_logic_vector(VDNUM - 1 downto 0);
-signal img_mounted_d    : std_logic_vector(VDNUM - 1 downto 0);
+signal img_mounted_d    : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 signal img_readonly_out : std_logic;
 signal img_size_out     : std_logic_vector(31 downto 0);
 signal img_type_out     : std_logic_vector(1 downto 0);
@@ -232,11 +259,11 @@ signal cdc_q2m_in       : std_logic_vector((3 * VDNUM) - 1 downto 0);
 signal cdc_q2m_out      : std_logic_vector((3 * VDNUM) - 1 downto 0);
 
 -- Drive mounted register in core's and QNICE's clock domain
-signal drive_mounted_reg         : std_logic_vector(VDNUM - 1 downto 0);
+signal drive_mounted_reg         : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 signal drive_mounted_reg_qnice   : std_logic_vector(VDNUM - 1 downto 0);
 signal img_mounted_toggle_reg     : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
-signal cdc_m2q_in                 : std_logic_vector(VDNUM downto 0);
-signal cdc_m2q_out                : std_logic_vector(VDNUM downto 0);
+signal cdc_m2q_in                 : std_logic_vector(2 * VDNUM downto 0);
+signal cdc_m2q_out                : std_logic_vector(2 * VDNUM downto 0);
 
 -- Unmount strobe after a reset: rst_unmounted marks the drives that still have to be told.
 -- All drives share one img_size_o, so img_mounted_o carries either this strobe or the one from
@@ -247,13 +274,14 @@ signal rst_unmount_cnt            : natural range 0 to 15 := 0;
 signal rst_unmount_pulse          : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 signal rst_unmount_pulse_d        : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 
--- Cache signalling registers in core's and QNICE's clock domain
+-- Cache signalling registers in core's and QNICE's clock domain. The ones of QNICE need values at power-on:
+-- a reset does not clear them for a drive that keeps its image.
 signal cache_dirty_r_core        : std_logic_vector(VDNUM - 1 downto 0);
-signal cache_dirty_r_qnice       : std_logic_vector(VDNUM - 1 downto 0);
+signal cache_dirty_r_qnice       : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 signal cache_flushing_r_core     : std_logic_vector(VDNUM - 1 downto 0);
-signal cache_flushing_r_qnice    : std_logic_vector(VDNUM - 1 downto 0);
-signal latch_sd_wr               : vd_std_array(VDNUM - 1 downto 0);
-signal cache_flush_st_r_qnice    : std_logic_vector(VDNUM - 1 downto 0);
+signal cache_flushing_r_qnice    : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
+signal latch_sd_wr               : vd_std_array(VDNUM - 1 downto 0) := (others => '0');
+signal cache_flush_st_r_qnice    : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
 
 -- cache_flush_de_r_qnice: Delay in ms between last sd_wr_i and cache flush start signaling "start"
 --    2 seconds is the default. No reset changes this register: the firmware writes it only once.
@@ -310,13 +338,19 @@ begin
    sd_buff_wr_o      <= sd_buff_wr;
    sd_ack_o          <= sd_ack;
 
-   cdc_m2q_in <= drive_mounted_reg & reset_core_i;
-   reset_qnice            <= cdc_m2q_out(0);
+   g_reset_drive : for i in 0 to VDNUM - 1 generate
+      reset_drive(i) <= reset_core_i and (unmount_on_reset_i(i) or reset_hard_core_i);
+   end generate g_reset_drive;
+
+   cdc_m2q_in              <= reset_drive & drive_mounted_reg & reset_core_i;
+   reset_qnice             <= cdc_m2q_out(0);
    drive_mounted_reg_qnice <= cdc_m2q_out(VDNUM downto 1);
+   reset_drive_qnice       <= cdc_m2q_out(2 * VDNUM downto VDNUM + 1);
+   reset_all_qnice         <= '1' when reset_drive_qnice = (reset_drive_qnice'range => '1') else '0';
 
    i_cdc_main2qnice: xpm_cdc_array_single
       generic map (
-         WIDTH => 1 + VDNUM
+         WIDTH => 1 + 2 * VDNUM
       )
       port map (
          src_clk  => clk_core_i,
@@ -365,21 +399,11 @@ begin
       if rising_edge(clk_core_i) then
          rst_unmount_pulse   <= (others => '0');
          rst_unmount_pulse_d <= rst_unmount_pulse;
+         img_mounted_d       <= img_mounted_out;
 
          if reset_core_i = '1' then
-            img_mounted_d     <= (others => '0');
-            drive_mounted_reg <= (others => '0');
-
-            -- Remember who has an image, or is just getting one
-            for i in 0 to VDNUM - 1 loop
-               if drive_mounted_reg(i) = '1' or img_mounted_out(i) = '1' then
-                  rst_unmounted(i) <= '1';
-               end if;
-            end loop;
             rst_unmount_cnt <= 15;
          else
-            img_mounted_d <= img_mounted_out;
-
             -- Unmount after the reset: Wait a few cycles until the drives have left their
             -- synchronized resets, then strobe for 8 cycles, so that also a drive with a
             -- clock enable sees it. When QNICE strobes meanwhile, let it go first and start again.
@@ -395,25 +419,35 @@ begin
                   rst_unmounted          <= (others => '0');
                end if;
             end if;
-
-            for i in 0 to VDNUM - 1 loop
-               if img_mounted_out(i) = '1' and img_mounted_d(i) = '0' then
-                  -- to unmount a drive: strobe img_mounted while having the image size set to zero
-                  if img_size_out = x"00000000" then
-                     drive_mounted_reg(i) <= '0';
-
-                  -- to mount a drive: strobe img_mounted while having a nonzero image size
-                  else
-                     drive_mounted_reg(i) <= '1';
-                  end if;
-
-                  img_mounted_toggle_reg(i) <= not img_mounted_toggle_reg(i);
-
-                  -- the drive knows better now than an unmount that is still waiting
-                  rst_unmounted(i) <= '0';
-               end if;
-            end loop;
          end if;
+
+         for i in 0 to VDNUM - 1 loop
+            if reset_drive(i) = '1' then
+               img_mounted_d(i)     <= '0';
+               drive_mounted_reg(i) <= '0';
+
+               -- Remember who has an image, or is just getting one
+               if drive_mounted_reg(i) = '1' or img_mounted_out(i) = '1' then
+                  rst_unmounted(i) <= '1';
+               end if;
+
+            -- also during a reset, if the drive keeps its image
+            elsif img_mounted_out(i) = '1' and img_mounted_d(i) = '0' then
+               -- to unmount a drive: strobe img_mounted while having the image size set to zero
+               if img_size_out = x"00000000" then
+                  drive_mounted_reg(i) <= '0';
+
+               -- to mount a drive: strobe img_mounted while having a nonzero image size
+               else
+                  drive_mounted_reg(i) <= '1';
+               end if;
+
+               img_mounted_toggle_reg(i) <= not img_mounted_toggle_reg(i);
+
+               -- the drive knows better now than an unmount that is still waiting
+               rst_unmounted(i) <= '0';
+            end if;
+         end loop;
       end if;
    end process;
 
@@ -430,7 +464,7 @@ begin
             end loop;
          end if;
 
-         if reset_qnice = '1' then
+         if reset_all_qnice = '1' then
             img_mounted             <= (others => '0');
             img_readonly            <= '0';
             img_size                <= (others => '0');
@@ -439,16 +473,6 @@ begin
             sd_buff_addr            <= (others => '0');
             sd_buff_dout            <= (others => '0');
             sd_buff_wr              <= '0';
-            sd_ack                  <= (others => '0');
-
-            cache_dirty_r_qnice     <= (others => '0');
-            cache_flushing_r_qnice  <= (others => '0');
-            latch_sd_wr             <= (others => '0');
-            cache_flush_st_r_qnice  <= (others => '0');
-
-            for i in 0 to VDNUM - 1 loop
-               cache_flush_de_cnt_qnice(i) <= cache_flush_de_r_qnice(i) * to_unsigned(QNICE_CLK_SPEED / 1000, 16);
-            end loop;
          else
             -- we need to latch sd_wr_i so that in conjunction with sd_ack_o we can determine cache_dirty_r_qnice
             for i in 0 to VDNUM - 1 loop
@@ -534,7 +558,7 @@ begin
                      when x"A" =>
                         for i in 0 to VDNUM - 1 loop
                            if to_integer(unsigned(qnice_addr_i(19 downto 12))) = (i + 1) then
-                              sd_ack(i) <= qnice_data_i(0);
+                              sd_ack(i) <= qnice_data_i(0) and (sd_wr_i(i) or not qnice_data_i(1));
 
                               -- if we are acknowledging a write request then the cache is dirty from now on
                               -- we need to delete the latched write request because we handled it (otherwise we would not acknowledge)
@@ -556,12 +580,11 @@ begin
                            if to_integer(unsigned(qnice_addr_i(19 downto 12))) = (i + 1) then
                               cache_dirty_r_qnice(i) <= qnice_data_i(0);
 
-                              -- if the cache is not dirty any more then we logically can also not be flushing the cache any more
-                              if qnice_data_i(0) = '0' then
-                                 cache_flushing_r_qnice(i) <= '0';
-                                 cache_flush_st_r_qnice(i) <= '0';
-                                 cache_flush_de_cnt_qnice(i) <= cache_flush_de_r_qnice(i) * to_unsigned(QNICE_CLK_SPEED / 1000, 16);
-                              end if;
+                              -- if the cache is not dirty any more then we logically can also not be flushing the cache any more;
+                              -- and if the firmware says that it is dirty, then the flushing starts from the beginning after the delay
+                              cache_flushing_r_qnice(i) <= '0';
+                              cache_flush_st_r_qnice(i) <= '0';
+                              cache_flush_de_cnt_qnice(i) <= cache_flush_de_r_qnice(i) * to_unsigned(QNICE_CLK_SPEED / 1000, 16);
                            end if;
                         end loop;
 
@@ -586,6 +609,24 @@ begin
                end if;
             end if;
          end if;
+
+         -- A reset ends every transfer to a drive: the drive starts anew and must not take the rest of an old
+         -- block for the answer to its next request. Everything else is cleared only for the drives that this
+         -- reset unmounts. A drive that keeps its image also keeps its write cache, and a block that it has
+         -- handed in still counts: latch_sd_wr stays, so the cache becomes dirty when QNICE has copied it.
+         for i in 0 to VDNUM - 1 loop
+            if reset_qnice = '1' or reset_drive_qnice(i) = '1' then
+               sd_ack(i) <= '0';
+            end if;
+            if reset_drive_qnice(i) = '1' then
+               img_mounted(i)              <= '0';
+               cache_dirty_r_qnice(i)      <= '0';
+               cache_flushing_r_qnice(i)   <= '0';
+               latch_sd_wr(i)              <= '0';
+               cache_flush_st_r_qnice(i)   <= '0';
+               cache_flush_de_cnt_qnice(i) <= cache_flush_de_r_qnice(i) * to_unsigned(QNICE_CLK_SPEED / 1000, 16);
+            end if;
+         end loop;
       end if;
    end process;
 

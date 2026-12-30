@@ -1,7 +1,7 @@
 [
   {
     "name": "vdrives",
-    "about": "vdrives.vhd with nvc: mount events, unmount after a reset, block transfers, write-back cache",
+    "about": "vdrives.vhd with nvc: mount events, resets with and without an unmount, block transfers, write-back cache",
     "groups": ["gate"],
     "needs": ["nvc"],
     "run": "./run_vdrives_test.sh nvc",

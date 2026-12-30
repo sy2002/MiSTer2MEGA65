@@ -853,6 +853,11 @@ begin
          -- once per mount, replacement, or unmount event.
          img_mounted_toggle_o => open,
 
+         -- "Unmount on reset": '0' = this drive keeps its image and its unsaved data during a soft reset.
+         -- Connect the bits to menu lines if the user shall decide. A hard reset always unmounts.
+         unmount_on_reset_i   => (others => '1'),
+         reset_hard_core_i    => main_reset_m2m_i,
+
          -- Cache output signals: The dirty flags can be used to enforce data consistency
          -- (main_prevent_reset_o does it for the reset button; a core may also ignore or delay other resets,
          -- and delay a drive unmount/mount, etc.)

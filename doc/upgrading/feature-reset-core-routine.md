@@ -6,7 +6,7 @@
 
 ## What you get
 
-`M2M$RESET_CORE` resets the machine from the firmware, like a short press of the reset button. The Shell keeps running, and the settings stay as they are. But all virtual drives are empty afterwards, because `vdrives.vhd` unmounts them in a reset, and the menu shows this. A core uses the routine for a menu line or a keyboard shortcut "Reset", and after a setting that the machine reads only at its start.
+`M2M$RESET_CORE` resets the machine from the firmware, like a short press of the reset button. The Shell keeps running, and the settings stay as they are. But all virtual drives are empty afterwards, because `vdrives.vhd` unmounts them in a reset, and the menu shows this. The exception is a drive that your core lets keep its disk image (`unmount_on_reset_i`, see `feature-vdrives-keep-mounted.md`). A core uses the routine for a menu line or a keyboard shortcut "Reset", and after a setting that the machine reads only at its start.
 
 The routine sets the reset bit in `M2M$CSR`, waits for 1.3 to 2.6 ms and clears the bit. The wait is needed: two instructions in a row are only a few cycles of QNICE apart, and such a short pulse can get lost on its way into a slow core clock. The other bits of `M2M$CSR`, which switch the menu, the keyboard and the joysticks, do not change.
 

@@ -1383,6 +1383,14 @@ HANDLE_DRV_WR   SYSCALL(enter, 1)
                 MOVE    M2M$RAMROM_DATA, R5
                 ADD     R8, R5                  ; R5: offset in 4k window
 
+                ; A reset can end the request at any time, and then the address
+                ; may be another one. So the drive still has to wait now.
+                MOVE    R0, R8
+                MOVE    VD_WR, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     1, R8
+                RBRA    _HDW_RET, !Z
+
                 XOR     R6, R6                  ; R6: transmitted bytes
                 MOVE    M2M$RAMROM_DATA, R7     ; R7=end of window marker
                 ADD     0x1000, R7
@@ -1417,10 +1425,10 @@ _HDW_NEXT_BYTE  MOVE    VD_B_ADDR, R8           ; set address within buffer
                 ADD     1, R4                   ; next 4k window
                 RBRA    _HDW_NEXT_BYTE, 1
 
-                ; ackknowledge sd_wr_i
+                ; ackknowledge sd_wr_i, if the drive is still waiting for it
 _HDW_DONE       MOVE    R0, R8
                 MOVE    VD_ACK, R9
-                MOVE    1, R10
+                MOVE    VD_ACK_WR, R10
                 RSUB    VD_DRV_WRITE, 1
 
                 ; unassert ACK

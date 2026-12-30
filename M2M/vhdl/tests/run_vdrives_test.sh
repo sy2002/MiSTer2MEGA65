@@ -7,6 +7,9 @@
 # environment name the programs, otherwise ghdl and nvc are searched in the path. The last line is
 # "RESULT: PASS" or "RESULT: FAIL ...".
 #
+# vdrives_keep_test resets the drives at random moments: 1,500 times with GHDL and 400 times with nvc,
+# which is the one in the group "gate".
+#
 # This framework is based on the MiSTer project.
 # Powered by MiSTer2MEGA65.
 # MiSTer2MEGA65 done by sy2002 and MJoergen since 2021 and licensed under GPL v3.
@@ -21,7 +24,8 @@ nvc=${NVC:-nvc}
 test_workdir=$(mktemp -d "${TMPDIR:-/tmp}/m2m-vdrives-test.XXXXXX") || exit 1
 trap 'rm -rf -- "${test_workdir}"' EXIT
 
-sources=("${test_dir}/globals_stub.vhd" "${vdrives}" "${test_dir}/vdrives_test.vhd" "${test_dir}/vdrives_transfer_test.vhd")
+sources=("${test_dir}/globals_stub.vhd" "${vdrives}" "${test_dir}/vdrives_test.vhd" "${test_dir}/vdrives_transfer_test.vhd"
+   "${test_dir}/vdrives_keep_test.vhd")
 stub="${test_dir}/xpm_cdc_array_single_stub.vhd"
 
 fail() {
@@ -39,13 +43,14 @@ simulate() {
 
 run_ghdl() {
    "${ghdl}" -a --std=08 --work=xpm "${stub}" && "${ghdl}" -a --std=08 -P. "${sources[@]}" || fail "GHDL: analysis"
-   for unit in vdrives_legacy_port_test vdrives_test vdrives_transfer_test; do
+   for unit in vdrives_legacy_port_test vdrives_test vdrives_transfer_test vdrives_keep_test; do
       "${ghdl}" -e --std=08 -P. "${unit}" || fail "GHDL: elaboration of ${unit}"
    done
    simulate "vdrives_test: PASS" "${ghdl}" -r --std=08 -P. vdrives_test --assert-level=error
    for blksz in 1 2; do
       simulate "vdrives_transfer_test: PASS" "${ghdl}" -r --std=08 -P. vdrives_transfer_test -gG_BLKSZ=${blksz} --assert-level=error
    done
+   simulate "vdrives_keep_test: PASS" "${ghdl}" -r --std=08 -P. vdrives_keep_test --assert-level=error
 }
 
 run_nvc() {
@@ -55,6 +60,7 @@ run_nvc() {
    for blksz in 1 2; do
       simulate "vdrives_transfer_test: PASS" "${nvc}" --std=2008 -L . -e --no-save -gG_BLKSZ=${blksz} vdrives_transfer_test -r --exit-severity=error
    done
+   simulate "vdrives_keep_test: PASS" "${nvc}" --std=2008 -L . -e --no-save -gG_RUNS=400 vdrives_keep_test -r --exit-severity=error
 }
 
 # vdrives_reset_test puts reset_manager.vhd behind vdrives.vhd. It takes the complete stub of xpm, so it

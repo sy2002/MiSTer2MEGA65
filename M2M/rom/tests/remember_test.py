@@ -20,6 +20,7 @@ done by sy2002 in 2026 and licensed under GPL v3
 """
 
 import itertools
+import os
 import sys
 
 from mkfat32 import Fat32
@@ -478,6 +479,55 @@ class Test:
         self.check("and it is right", (["MOUNT DRIVE 0 SIZE 1024 TYPE 1"], trace.of("MOUNT")))
 
 
+class LongReset(Shell):
+    """A core that makes its reset longer than the Shell does. It waits half a second in front of the restore. Behind the restore
+    it resets the machine again, because the machine looks for a disk only when it starts."""
+
+    CODE = """
+TB_BEFORE       MOVE    3, R0
+TB_BEFORE_1     RSUB    WAIT333MS, 1
+                SUB     1, R0
+                RBRA    TB_BEFORE_1, !Z
+                RET
+TB_AFTER        MOVE    M2M$CSR, R0
+                OR      M2M$CSR_RESET, @R0
+                RSUB    WAIT333MS, 1
+                AND     M2M$CSR_UN_RESET, @R0
+                RET
+"""
+
+    def build_firmware(self):
+        path = os.path.join(self.folder, "M2M", "rom", "shell.asm")
+        with open(path) as f:
+            text = f.read()
+        restore = "                RSUB    RMB$RESTORE, 1\n"
+        assert text.count(restore) == 1
+        with open(path, "w") as f:
+            f.write(text.replace(restore, "                RSUB    TB_BEFORE, 1\n" + restore + "                RSUB    TB_AFTER, 1\n"))
+        super().build_firmware()
+
+
+def long_reset(core):
+    """Step 3 of doc/upgrading/feature-remember-files.md."""
+    core.code += LongReset.CODE
+    with LongReset(core) as shell:
+        t = Test(shell)
+        for what, length, kept, drives in (
+                ("the core waits for its reset, and the drives keep their disks in the next one", 900, 3, ["=A:one.d64", "=B:two.d64"]),
+                ("the drives are unmounted in the next reset", 900, 0, [" A:<Mount Drive>", " B:<Mount Drive>"])):
+            card = card_with(ON + record(ONE) + record(TWO) + record())
+            user = User().do("keep", kept).at(shell.labels["TB_BEFORE"], "reset", length).press("SPACE").press("HELP").screen()
+            trace = t.run(user, card)
+            t.check(what, (["MOUNT DRIVE 1 SIZE 1024 TYPE 2", "MOUNT DRIVE 0 SIZE 1024 TYPE 1"], trace.of("MOUNT")), (drives, trace.screens[0].lines[:2]))
+        # The reset lasts longer than the core waits. Only a drive that keeps its disk in a reset also takes one in a reset
+        user = lambda kept: User().do("keep", kept).at(shell.labels["TB_BEFORE"], "reset", 5000).press("SPACE")
+        trace = t.run(user(3).press("HELP").screen(), card_with(ON + record(ONE) + record() + record()))
+        t.check("a mount during the reset, the drive keeps its disk", ("=A:one.d64", trace.screens[0] and trace.screens[0].lines[0]))
+        trace = t.run(user(0).screen(), card_with(ON + record(ONE) + record() + record()))
+        t.check("a mount during the reset, the other drives", (True, trace.screens[0] and " The file was found but could not be used." in trace.screens[0]))
+    return t.results
+
+
 def test(full):
     settings = {"RMB_FILES": 3}
     core = lambda more: Core(MENU, flags=["WARN"], drives=2, roms=1, callbacks=CALLBACKS, code=CODE, settings=dict(settings, **more))
@@ -509,7 +559,7 @@ def test(full):
                     (wanted + ["ROM 0120 LOADING", "ROM 0120 LOADED", "MOUNT DRIVE 0 SIZE 1024 TYPE 1"], trace.of("RUN", "KEY", "ROM", "MOUNT", "RESET", "LOST")[:5]),
                     (["=A:one.d64", " B:<Mount Drive>", "=ROM:game.crt"], trace.screens[0].lines[:3]))
             results += t.results
-    return results
+    return results + long_reset(core({"WELCOME_ACTIVE": "true"}))
 
 
 if __name__ == "__main__":
