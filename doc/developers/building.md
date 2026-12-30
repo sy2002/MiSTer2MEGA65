@@ -30,7 +30,7 @@ There are four boards, R3, R4, R5 and R6, and each has its own Vivado project an
 | R5 | `CORE/CORE-R5.xpr` | `CORE/CORE-R5.runs/impl_1/mega65_r5.bit` |
 | R6, R6A | `CORE/CORE-R6.xpr` | `CORE/CORE-R6.runs/impl_1/mega65_r6.bit` |
 
-A bitstream of one board does not run on another one, because the boards differ in their pins and in some of their chips.
+Take only the bitstream of your own board, because the boards differ in their pins and in some of their chips. R5 and R6 have the same pins and the same chips as far as the template uses them, but each of the two has its own project.
 
 ## What you need
 
@@ -47,7 +47,7 @@ For a release you also need `coretool`, and to load a bitstream over a cable `m6
 
 You need no MEGA65 to change, build and test the core in simulation. A MEGA65 shows what no simulation can show. With a *JTAG adapter*, a small board that connects the programming port of the FPGA with a USB port of your computer, a new bitstream runs a few seconds after it was built. Without the adapter you make a `.cor` file, carry it to the MEGA65 on an SD card and write it into the flash memory there.
 
-A clone needs its *submodules*, other repositories that git puts into a folder of this one, each at a fixed commit. The only one in the template is `M2M/QNICE`, and your core adds the repository of the MiSTer core:
+A clone needs its *submodules*, other repositories that git puts into a folder of this one, each at a fixed commit. The only one in the template is `M2M/QNICE`, and your core adds the repository of the MiSTer core that it is made from. (The MiSTer is another computer with an FPGA, and many old machines exist as cores for it.) These lines load all of them:
 
 ```
 git clone <address of your repository>
@@ -100,7 +100,7 @@ Shell RAM: 122 words are free.
 
 In this output the firmware of the demo core has 20,624 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above it counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
 
-The last line is about the RAM of QNICE, which the variables share with the memory of the menu, the list of the file browser and two stacks. A new variable, one more virtual drive or one more [remembered file](menu.md#files-that-the-core-remembers) takes some of the free words. If they do not suffice, the script stops with `the RAM is too small`, says how many words are missing, and names the constant that you lower by this number, `HEAP_SIZE` in `m2m-rom.asm`. [The firmware](firmware.md#the-layout-of-the-ram) explains what this costs.
+The last line is about the RAM of QNICE, which the variables share with the memory of the menu, the list of the file browser and two stacks. A new variable, one more virtual drive or one more [remembered file](menu.md#files-that-the-core-remembers) takes some of the free words. If they do not suffice, the script stops with `the RAM is too small`, says how many words are missing, and names the constant that you lower by this number: `HEAP_SIZE` in `m2m-rom.asm`, the second one in the file, behind `#else`. The first one is for a firmware in the RAM. [The firmware](firmware.md#the-layout-of-the-ram) explains what this costs.
 
 The script ends with status 0 if `m2m-rom.rom` is complete, and with status 1 after any problem: no assembler, a mistake in the assembler source, a missing table of an HDMI filter, a text that the string ROM cannot hold, too many words for the ROM or for the RAM, code or text behind the label `END_OF_ROM`, which has to be the last thing in the ROM. After a problem there is neither `m2m-rom.rom` nor `m2m-strings.rom`, so nobody can build a bitstream with the firmware of yesterday by accident. If the assembler is missing, the message says what to do:
 
@@ -117,7 +117,7 @@ Hardware and firmware have to agree on some numbers, for example on the number o
 | File | Content |
 | --- | --- |
 | `osm_const.asm` | names for the lines of the menu (`C_MENU_*` in `mega65.vhd`), for the menu groups (`OPTM_G_*` in `config.vhd`), for the settings without a menu line (`OPTM_FLAG_*` in `config.vhd`) and for the devices of the core (`C_DEV_*` in `globals.vhd`) |
-| `globals.asm` | from `globals.vhd`: `C_VDNUM` (virtual drives), `C_CRTROMS_MAN_NUM` (files that the user loads from the menu) and `C_CRTROMS_AUTO_NUM` (files that are loaded at the start), under the names that the firmware uses; from `config.vhd`: `OPTM_FLAGS` (settings without a menu line), `RMB_FILES` and `RMB_PATH_SIZE` (files that the core remembers) |
+| `globals.asm` | from `globals.vhd`: `C_VDNUM` (virtual drives), `C_CRTROMS_MAN_NUM` (files that the user loads from the menu) and `C_CRTROMS_AUTO_NUM` (files that are loaded at the start), under the names that the firmware uses; from `config.vhd`: `OPTM_FLAGS` (settings without a menu line), `RMB_FILES` and `RMB_PATH_SIZE` (files that the core remembers, and the bytes for each of them), and `RMB_CFG_BYTES`, the product of the last two |
 | `shell_fhandles.asm` | the memory for one open file per drive and per loadable file |
 | `shell_fh_ptrs.asm` | a table with the addresses of these blocks |
 | `shell_switches.asm` | the switch `REMEMBER_FILES` for the preprocessor, if `RMB_FILES` is not 0. Without it the firmware contains no code for remembered files |
@@ -151,13 +151,13 @@ Never edit these files, because the next run overwrites them. Change the constan
 
 The script reads the VHDL files line by line and does not understand VHDL. So write each of these constants on a line of its own, with a plain number: `constant C_VDNUM : natural := 3;`. What happens otherwise depends on the constant:
 
-- **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 312 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
+- **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 318 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
 - **`OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE`:** the build stops as well, also if one of them is missing. A core without such settings or files keeps the first two lines and writes 0.
 - **The three constants from `globals.vhd` in `globals.asm`:** the script takes the first word behind `:=` without a check. It reads `2 + 1` as 2, and the firmware has room for two drives while the hardware has three. With the name of another constant as the value of `C_VDNUM`, the build ends with a list of errors about `HNDL_VD_FILES`, which do not name the reason.
 
-The assembler leaves three more files, which help when you look for a mistake: `m2m-rom.lis` is the listing with the address of every line and a list of all labels at the end, `m2m-rom.def` has only the labels with their addresses, and `m2m-rom.out` is the program with its addresses, in the format of the emulator and of the Monitor. `m2m-rom.rom` is a text file as well, with one word of 16 binary digits per line.
+The assembler leaves three more files, which help when you look for a mistake: `m2m-rom.lis` is the listing with the address of every line and a list of all labels at the end, `m2m-rom.def` has only the names and addresses of the Monitor functions, so look up a label of the firmware in `m2m-rom.lis`, and `m2m-rom.out` is the program with its addresses, in the format of the emulator and of the Monitor. `m2m-rom.rom` is a text file as well, with one word of 16 binary digits per line.
 
-Two more files go into the bitstream, because the firmware keeps a part of its data in block RAMs of their own.
+Two more files go into the bitstream, because the firmware keeps a part of its data in *block RAMs* of their own, memories inside the FPGA.
 
 `m2m-strings.rom` holds the messages of the firmware, one character per line, written as two hexadecimal digits. `make_rom.sh` calls `M2M/tools/asm_strrom.sh`, which takes the messages out of the sources and prints `String ROM: 10858/16384 characters in 202 strings.` The build stops if they are too many, or if one of them breaks the rules for such texts. `m2m-strings.lis` is the listing of these messages as they stand in the sources. [The firmware](firmware.md#the-string-rom) explains the string ROM.
 
@@ -173,7 +173,7 @@ The four projects tell Vivado to run `CORE/m2m-rom/synth_pre.tcl` before every s
 - A firmware that does not build stops the synthesis. It is quicker to find that out before, so run `make_rom.sh` after every change of an `.asm` file or of one of the constants above, and before you ask somebody for a build.
 - The computer with Vivado needs an assembler for its own operating system. With an assembler of the Mac in a shared folder, the build ends with `cannot execute binary file` and `ERROR: assembling m2m-rom.asm failed.`
 
-The same script hides four groups of harmless warnings, because Vivado prints each message number only about 100 times and is silent afterwards. [From Quartus to Vivado](quartus-to-vivado.md#the-rule-that-saves-the-most-time) has the four and shows how to add a rule for the sources of your machine.
+`synth_pre.tcl` also hides four groups of harmless warnings, because Vivado prints each message number only about 100 times and is silent afterwards. [From Quartus to Vivado](quartus-to-vivado.md#the-rule-that-saves-the-most-time) has the four and shows how to add a rule for the sources of your machine.
 
 [The chapter on the firmware](firmware.md) explains the Shell itself, and how to try a new firmware on the MEGA65 without a new bitstream.
 
@@ -244,13 +244,15 @@ These are all forms of the line in the summary of `build_all.sh`:
 | --- | --- | --- |
 | `RESULT R3 OK WNS=.. WHS=.. bit=..` | timing met, gates passed | use the bitstream |
 | `RESULT R3 OK after re-roll 2/15 (..) WNS=.. WHS=.. bit=..` | the same, with the settings in the brackets | use the bitstream, it is as good as any other |
-| `RESULT R3 FAILED synth_1: ..` | the synthesis failed; the text comes from Vivado | look for the first error in `build_R3.log`. It can also be the text of an assertion in the VHDL, a condition that has to be true, for example that the picture is not too large for the memory |
+| `RESULT R3 FAILED synth_1: ..` | the synthesis failed; the text comes from Vivado | look for the first error in `build_R3.log`. It can also be the text of an assertion in the VHDL, a condition that has to be true, for example that the picture is not too large for the memory, see below |
 | `RESULT R3 FAILED impl_1: ..` | the implementation failed, for example because the design does not fit into the FPGA | the same |
 | `RESULT R3 FAILED - see build_R3.log` | Vivado ended without a result: it did not start, or it was killed | look at the end of `build_R3.log`, and search `build_all.out` for `Killed`: if the system has stopped Vivado, only this file says so |
 | `RESULT R3 TIMING-FAILED WNS=.. WHS=..` | timing missed, and no re-roll; a line below says why not | see [Timing closure](timing-closure.md), the last section |
 | `RESULT R3 REROLL-FAILED none of 16 attempts met timing (..)` | timing missed in the first build and in every attempt | the same |
 | `RESULT R3 REROLL-FAILED - see build_R3_reroll.log` | Vivado ended during the re-roll without a result | look at the end of that log |
 | `RESULT R3 SIGNOFF-FAILED ..` | a constraint does not find its object, `main_clk` does not have the period of `CORE_CLK_SPEED`, or the bits of one word arrive too far apart (Vivado calls this bus skew); each problem has a `GATE` line below | read the `GATE` lines, see below, and never ignore them |
+
+Vivado evaluates the assertions because the four projects switch on its option `-assert`. That a false one stops the synthesis rests on the documentation of Vivado and was not tried with a build of the template. You do not have to wait for a build, though: the suite `core-vhdl` finds a false assertion with `severity failure` in the VHDL of your core in a second. An assertion about a signal is a check for the simulator, and VHDL files of a MiSTer core can have some of these. Hide them from the synthesis, with `-- synthesis translate_off` in front and `-- synthesis translate_on` behind. The suite `build-tcl` names the files and lines, and [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) explains the difference.
 
 Most `GATE` lines name an object that is missing and the file with the constraint. Then repair the constraint, or the name in `CORE/signoff_gates.tcl`:
 
@@ -292,9 +294,9 @@ Three things are different:
 - It checks no sign-off gates and prints no `RESULT` line. Look at WNS and WHS of the run `impl_1` yourself, neither may be negative, and then check the gates with the four lines that [Timing closure](timing-closure.md) shows in its section about the IDE.
 - It does no re-roll. The same section has the command that starts one for a board which has missed timing in the IDE. Started by hand, the script can also end with `RESULT R3 REROLL-FAILED CORE-R3.runs/impl_1/mega65_r3_opt.dcp not found`: a checkpoint of the build is missing, and there is nothing to continue from.
 
-What you give to other people should come from `build_all.sh`, because nobody forgets the gates there. `make_release.py` warns about a bitstream from the IDE.
+What you give to other people should come from `build_all.sh`, because nobody forgets the gates there. `make_release.py` warns about a bitstream from the IDE, unless it comes from a re-roll that you have started by hand, because the re-roll checks the gates itself.
 
-Vivado writes into a project file when it saves it, also things that you did not change. Look at `git diff CORE/CORE-R6.xpr` before you commit a project, and take over only what you wanted to change. A source file that you add in the IDE is in one project only. It has to be in all four, and `python3 run_tests.py vivado-projects` tells you in less than a second whether it is.
+Vivado writes into a project file when it saves it, also things that you did not change. Look at `git diff CORE/CORE-R6.xpr` before you commit a project, and take over only what you wanted to change. A source file that you add in the IDE is in one project only. It has to be in all four, and `python3 run_tests.py vivado-projects` tells you in less than a second whether it is. If only some of the boards need the file, as with `sdram.vhd`, which R3 does not have, write it with the names of these boards into `CORE/tests/projects/boards.txt`.
 
 ## A build on another machine
 
@@ -457,7 +459,9 @@ M2M-DEMO-V1.0-R6.bit   M2M-DEMO-V1.0-R6.cor
 m2mcfg                 VERSIONS.md
 ```
 
-A third argument such as `R3,R6` takes only these boards, `--force` overwrites a release folder that is already there, and `--verbatim` prints every step. `--help` explains the rest.
+A third argument such as `R3,R6` takes only these boards, and `--verbatim` prints every step. `--help` explains the rest.
+
+`--force` writes into a release folder that already has files. It replaces the files of the boards that it packs, and the files of other boards from an earlier run stay there. So delete the folder first, or a release can contain boards from two different builds.
 
 ### What the script checks
 
@@ -478,7 +482,7 @@ It stops, with a sentence that names the reason, if
 
 The result of a board is the last `RESULT` line in `CORE/build_R4_reroll.log`, or in `CORE/build_R4.log` if there was no re-roll. It counts only if the log belongs to the bitstream, and the script finds this out from the times of the two files and the times inside of them. A log that ends in the middle comes from a build that was stopped, and counts as failed. If you want to give a failed build to one person as a test, `--allow-failed-build` packages it, with a warning in the summary.
 
-A bitstream from the Vivado IDE has no result. The script packages it with a warning that names the board and says what to check, but it stops if the timing report of Vivado shows a violation. The same warning comes after you have copied the folders to another computer and the copy has lost the times of the files.
+A bitstream from the Vivado IDE has no result, unless a re-roll by hand has made it and left the file `mega65_r4_reroll.txt` next to it. Without a result the script packages the bitstream with a warning that names the board and says what to check, but it stops if the timing report of Vivado shows a violation. The same warning comes after you have copied the folders to another computer and the copy has lost the times of the files.
 
 It does **not** check whether the bitstreams belong to this version. It takes the file that is in `CORE/CORE-R3.runs/impl_1`, also one that was built from an older commit. If you package all boards, it warns about files that were not built today, and that is all. So the order matters:
 
@@ -530,7 +534,7 @@ If your core needs more than `release.toml` can say, write the file `CORE/releas
 - Change nothing in the clone while `build_all.sh` runs, because each board reads the sources when its own build starts.
 - Change the numbers for the firmware in the VHDL files of `CORE/vhdl` and never in the generated `.asm` files, because the next build writes those again. Write them as plain numbers on a line of their own, because `make_rom.sh` does not understand VHDL.
 - Build the QNICE programs again when another operating system has used the clone, because a compiled program runs on one system only.
-- Add, rename and remove a source file in all four projects in the same commit, because the forgotten board fails only when somebody builds it, maybe months later.
+- Add, rename and remove a source file in all four projects in the same commit, because the forgotten board fails only when somebody builds it, maybe months later. A file for some of the boards only goes into the projects of these boards and into `CORE/tests/projects/boards.txt`.
 - When you rename something that a timing constraint names, change the constraint and `CORE/signoff_gates.tcl` in the same commit. The constraint has no effect otherwise, and the gate stops the build. The suite `build-tcl` finds the forgotten place before the build.
 - When you change the clock in `clk.vhd`, change `CORE_CLK_SPEED` or `signoff_main_clk_period` with it, because a sign-off gate compares them at the end of the build.
 - Set the version in `config.vhd` before the build of a release, because `make_release.py` reads the source file and cannot look into the bitstream.
@@ -543,10 +547,11 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | You changed | Suite | Time | What it does |
 | --- | --- | --- | --- |
 | `CORE/build_all.sh` | `build-all` | 20 seconds | runs the script with a program that only acts like Vivado, compares every form of the summary, and stops the script in the middle of a build in every way that a user has |
-| `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, `synth_pre.tcl`, a clock, a constraint file, the name of an instance or a register, an assertion in the VHDL | `build-tcl` | 10 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, compares the gates with the constraint files and with `CORE/vhdl/clk.vhd`, looks for every name of a constraint in the VHDL files, and finds assertions about signals, which must not reach the synthesis |
+| `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, `synth_pre.tcl`, a clock, a constraint file, the name of an instance or a register, an assertion about a signal | `build-tcl` | 10 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, compares the gates with the constraint files and with `CORE/vhdl/clk.vhd`, looks for every name of a constraint in the VHDL files, and finds assertions about signals, which must not reach the synthesis. It does not evaluate any assertion |
 | `make_release.py`, `CORE/release.toml` | `make-release` | 20 seconds | packs a release in a temporary folder, with small files as bitstreams and a stand-in for `coretool`, and tries every result of a build that the script has to refuse. It uses your `release.toml` and your `config.vhd`, but not your `release_hooks.py` |
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |
-| a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board |
+| a VHDL file of the core, an assertion in it | `core-vhdl` | 1 second, needs `nvc` | reads the VHDL files of the core and *elaborates* the core for R3 and R6: it puts all parts together from the top down and checks whether they fit. Then it evaluates the assertions, so it finds a false one before the build |
+| a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board, without evaluating assertions |
 | a Verilog file, or a file list | `project-verilog` | less than a second, needs `iverilog` | reads every Verilog file of the projects |
 | `CORE/m2m-rom/make_rom.sh` | `make-rom` | 20 to 40 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse, among them one that is too large for the ROM and one that is too large for the RAM |
 | `M2M/tools/make_config.sh` | `settings-file` | 40 seconds, needs GHDL and the QNICE tools | makes a settings file and looks at its size, and then the complete firmware loads and saves its settings with this file |
@@ -565,5 +570,5 @@ The logs and reports in the suite `make-release` are written after public ones, 
 - [Testing](testing.md): the test runner, all kinds of tests, and how to write one.
 - [The firmware](firmware.md): what the Shell does, and how to debug it on the MEGA65.
 - [Architecture](architecture.md): what is in the four board tops and in the files that they share.
-- For a core that has no such scripts yet: the cards on [the build with one command](../upgrading/tool-build-one-command.md), [the QNICE assembler of a fresh clone](../upgrading/fix-qasm-bootstrap.md) and [the size check of the firmware](../upgrading/fix-rom-ceiling-guard.md).
+- For a core that has no such scripts yet: the cards on [the build with one command](../upgrading/tool-build-one-command.md), [the end of a build with Ctrl-C](../upgrading/tool-build-ctrl-c.md), [the assertions in the synthesis](../upgrading/tool-synth-assertions.md), [the QNICE assembler of a fresh clone](../upgrading/fix-qasm-bootstrap.md), [the size check of the firmware](../upgrading/fix-rom-ceiling-guard.md), [the release script](../upgrading/tool-release-packager.md) and [its check of the build results](../upgrading/fix-release-build-result.md).
 - The files to open first: `CORE/build_all.sh`, `CORE/build_bitstream.tcl`, `CORE/m2m-rom/make_rom.sh` and `CORE/release.toml`. Each one starts with a description of what it does.
