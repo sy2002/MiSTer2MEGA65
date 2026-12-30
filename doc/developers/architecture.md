@@ -375,6 +375,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 | HyperRAM, SDRAM | the constants `C_HMAP_*` in `globals.vhd`, `M2M/vhdl/memory/`, `M2M/vhdl/framework.vhd` | [Memory](memory.md) |
 | Menu lines, settings, help pages | `CORE/vhdl/config.vhd`, the constants `C_MENU_*` in `mega65.vhd` | [The on-screen menu](menu.md) |
 | Behavior of the Shell, callbacks | `CORE/m2m-rom/m2m-rom.asm`, `M2M/rom/shell.asm` | [The firmware](firmware.md) |
+| Keyboard shortcuts F9 to F14 | `CORE/m2m-rom/shortcut_keys.asm`, `M2M/rom/shortcuts.asm` | [The on-screen menu](menu.md#keyboard-shortcuts) |
 | Registers and devices of QNICE | `M2M/rom/sysdef.asm`, `M2M/vhdl/QNICE/qnice.vhd`, `M2M/vhdl/qnice_wrapper.vhd` | this chapter, [The firmware](firmware.md) |
 | Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
 | Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |
