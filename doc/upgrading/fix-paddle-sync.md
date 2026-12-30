@@ -34,7 +34,7 @@ A 0 means that this half of the fix is missing.
 ## How to take it over
 
 1. Copy the synchronizer into `mouse_input.vhdl` and use `pot_pins_dd` in the four conditions of the counters.
-2. In `framework.vhd` remove the four paddle values from `i_qnice2main`. The clock (`qnice_rtc`, `main_rtc_o`) moves down by 32 bits, and `WIDTH` becomes smaller by 32. If your core has a wider menu, its numbers are different ones. Then add `i_qnice2main_paddles`.
+2. In `framework.vhd` remove the four paddle values from `i_qnice2main`. The clock (`qnice_rtc`, `main_rtc_o`) moves down by 32 bits, unless your core has the fix of `fix-rtc-cdc.md`, which takes it out of this instance. `WIDTH` becomes smaller by 32. If your core has a wider menu, its numbers are different ones. Then add `i_qnice2main_paddles`.
 3. Look into `CORE/CORE.xdc`. `M2M/common.xdc` limits the delay of the new crossing, but a `set_false_path` or `set_clock_groups` between the clocks of QNICE and the core wins over this limit. The C64 core has such a line and therefore adds this one:
 
 ```

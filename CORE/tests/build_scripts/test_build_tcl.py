@@ -7,9 +7,10 @@ at the RESULT line, the exit status and the commands that were called.
 
 The design of these builds has exactly the clocks, cells and pins that the
 constraint files name, main_clk has the period that the MMCM in clk.vhd makes,
-and the two buffers of the scaler are in LUTRAM if ascal.vhd says so. So the
-sign-off gates pass only if signoff_gates.tcl, the constraint files, clk.vhd,
-ascal.vhd and CORE_CLK_SPEED in globals.vhd agree.
+the two buffers of the scaler are in LUTRAM if ascal.vhd says so, and a word that
+crosses in cdc_stable.vhd has the bits that common.xdc finds. So the sign-off
+gates pass only if signoff_gates.tcl, the constraint files, clk.vhd, ascal.vhd,
+framework.vhd, cdc_stable.vhd and CORE_CLK_SPEED in globals.vhd agree.
 
 Run it without arguments. The last line is "RESULT: PASS" or "RESULT: FAIL ..".
 """
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from fnmatch import fnmatchcase
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -109,6 +111,26 @@ def scaler_objects():
     return objects
 
 
+def crossings(board):
+    """{cell: (pins, number)} of the words that cross in a cdc_stable of framework.vhd:
+    the pins that take a bit over from the other clock, if the set_max_delay lines of
+    common.xdc find them."""
+    folder = ROOT / "M2M" / "vhdl"
+    vhdl = re.sub(r"--.*", "", (folder / "cdc_stable.vhd").read_text())
+    label = re.search(r"^\s*(\w+)\s*:\s*if\s+true\s+generate", vhdl, re.M | re.I).group(1)
+    register = re.search(r"^\s*(\w+)\s*<=\s*src_data\s*;", vhdl[vhdl.index(label):], re.M).group(1)
+    limited = re.findall(r'^set_max_delay\b.*-datapath_only.*\s-to\s+\[get_pins -hierarchical "([^"]+)"\]',
+                         constraint_text(board), re.M)
+    vhdl = re.sub(r"--.*", "", (folder / "framework.vhd").read_text())
+    result = {}
+    for instance, width in re.findall(r"^\s*(\w+)\s*:\s*entity\s+work\.cdc_stable\s+generic\s+map"
+                                      r"[^;]*?\bG_DATA_SIZE\s*=>\s*(\d+)", vhdl, re.M | re.I):
+        pins = f"i_framework/{instance}/{label}.{register}_reg[*]/D"
+        found = any(fnmatchcase(pins, name.replace("[", "[[]")) for name in limited)
+        result[f"i_framework/{instance}"] = (pins, int(width) if found else 0)
+    return result
+
+
 def design(board):
     """The design as Tcl for the stub: one object per name, and eight for [*], as
     many as the HyperRAM has data lines."""
@@ -117,6 +139,8 @@ def design(board):
     tcl += [f"set clocks(main_clk) {main_clk_period():.3f}"]
     tcl += [f"set {{found({n})}} {8 if '[*]' in n else 1}" for n in names]
     tcl += ["set objects {%s}" % "\n".join(scaler_objects())]
+    for cell, (pins, number) in crossings(board).items():
+        tcl += [f"set {{found({cell})}} 1"] + [f"set {{found({pins})}} {number}"] * (number > 0)
     return "\n".join(tcl) + "\n"
 
 
@@ -300,6 +324,22 @@ def case_gates_find_a_loss(name, box):
     box.run("build_bitstream.tcl", "R6", scenario="""
         set {found(i_framework/i_hyperram/hyperram_rx_inst/iddr_dq_gen[*].iddr_dq_inst)} 7""")
     expect(name, box, "7 of 8 input flip-flops", 3, GATED)
+
+
+def case_gate_date_and_time(name, box):
+    """The crossing of the date and time keeps the limit of its delay."""
+    cell = "i_framework/i_qnice2main_rtc"
+    pins, number = crossings("R6")[cell]
+    check(name, "common.xdc finds all bits of the vector", number == 65, str(number))
+    for count, lost in ((65, False), (57, False), (56, True), (0, True)):
+        box.run("build_bitstream.tcl", "R6", scenario=f"set {{found({pins})}} {count}"
+                if count else f"unset {{found({pins})}}")
+        check(name, f"{count} bits: {'a' if lost else 'no'} GATE line",
+              box.status == (3 if lost else 0) and len(box.gates) == lost
+              and all(f"{pins} resolves to {count} pins" in g for g in box.gates), box.out)
+    # Vivado removes what the core does not use
+    box.run("build_bitstream.tcl", "R6", scenario=f"unset {{found({pins})}} {{found({cell})}}")
+    check(name, "no crossing in the design: no GATE line", box.status == 0 and not box.gates, box.out)
 
 
 def case_gate_main_clk(name, box):

@@ -38,7 +38,7 @@ The file is the same in the C64, Amiga and Game Boy cores, so you can copy it as
 2. The function `last_day` and the variable `highest` in the process `rtc_proc`.
 3. In the loop of `rtc_proc`: the comparison with `highest` instead of `C_MAX`, and `C_MIN` instead of `X"00"` in the last line.
 4. The comments at the beginning of the file: the length of the months, and what bit 64 does.
-5. The comment at the port `main_rtc_i` in `CORE/vhdl/mega65.vhd`. It says when to take the vector: a few clocks after bit 64 has flipped, because the bits cross from the clock of QNICE to the clock of the core one by one.
+5. The comment at the port `main_rtc_i` in `CORE/vhdl/mega65.vhd`. It says that all bits of the vector change together, which is true only with the fix of `fix-rtc-cdc.md`. Without that fix the bits cross from the clock of QNICE to the clock of the core one by one, and a core has to take the others a few clocks after bit 64 has flipped.
 
 The ports do not change, and the firmware does not change.
 

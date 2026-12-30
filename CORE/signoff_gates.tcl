@@ -131,6 +131,18 @@ proc signoff_gates {} {
             lappend gate "scaler: $cells resolves to $n cells instead of 128 (common.xdc)"
         }
     }
+
+    # The date and time for the core cross as one word in cdc_stable.vhd. The
+    # set_max_delay lines for cdc_stable in common.xdc find its bits by the names
+    # inside of that file. Without this limit the core can get a wrong date. 57 of
+    # the 65 bits can change, Vivado may remove the others, and also the whole
+    # crossing if the core does not use main_rtc_i.
+    set cell {i_framework/i_qnice2main_rtc}
+    set pins {i_framework/i_qnice2main_rtc/cdc_stable_gen.dst_data_d_reg[*]/D}
+    set n [llength [get_pins -quiet $pins]]
+    if {[llength [get_cells -quiet $cell]] > 0 && $n < 57} {
+        lappend gate "date and time: $pins resolves to $n pins instead of 57 to 65 (common.xdc, cdc_stable.vhd)"
+    }
     return $gate
 }
 

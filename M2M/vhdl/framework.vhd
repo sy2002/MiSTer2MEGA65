@@ -816,7 +816,7 @@ begin
    -- Clock domain crossing: QNICE to CORE
    i_qnice2main: xpm_cdc_array_single
       generic map (
-         WIDTH => 583
+         WIDTH => 518
       )
       port map (
          src_clk                    => qnice_clk,
@@ -828,7 +828,6 @@ begin
          src_in(5)                  => qnice_flip_joyports_i,
          src_in(261 downto 6)       => qnice_osm_control_m_o,
          src_in(517 downto 262)     => qnice_gp_reg_o,
-         src_in(582 downto 518)     => qnice_rtc,
          dest_clk                   => main_clk_i,
          dest_out(0)                => main_qnice_reset_o,
          dest_out(1)                => main_qnice_pause_o,
@@ -837,8 +836,7 @@ begin
          dest_out(4)                => main_csr_joy2_on,
          dest_out(5)                => main_flip_joyports,
          dest_out(261 downto 6)     => main_osm_control_m_o,
-         dest_out(517 downto 262)   => main_qnice_gp_reg_o,
-         dest_out(582 downto 518)   => main_rtc_o
+         dest_out(517 downto 262)   => main_qnice_gp_reg_o
       ); -- i_qnice2main
 
    -- Clock domain crossing: QNICE to CORE, the four paddle values. cdc_stable takes a value only when two
@@ -861,6 +859,21 @@ begin
          dst_data_o(23 downto 16) => main_pot2_x_n,
          dst_data_o(31 downto 24) => main_pot2_y_n
       ); -- i_qnice2main_paddles
+
+   -- Clock domain crossing: QNICE to CORE, the date and time. Cores load the whole vector in the clock
+   -- in which they see bit 64 flip, so all bits have to arrive together. cdc_stable takes a value only
+   -- when two samples in a row are equal, so the core never sees a mix of old and new bits.
+   i_qnice2main_rtc: entity work.cdc_stable
+      generic map (
+         G_REGISTER_SRC => true,
+         G_DATA_SIZE    => 65
+      )
+      port map (
+         src_clk_i  => qnice_clk,
+         src_data_i => qnice_rtc,
+         dst_clk_i  => main_clk_i,
+         dst_data_o => main_rtc_o
+      ); -- i_qnice2main_rtc
 
    -- Clock domain crossing: QNICE to HR
    i_avm_fifo_qnice : entity work.avm_fifo
