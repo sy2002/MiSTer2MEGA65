@@ -118,7 +118,7 @@ The place where the log ends tells where the firmware stands:
 
 ### The report about the picture
 
-2.5 seconds after the firmware has entered its main loop, it writes what it has measured at the video outputs of your core. The welcome screen comes before the main loop, so with an active welcome screen this is 2.5 seconds after Space. The report comes once per start. For the demo core it looks like this:
+About 2.5 seconds after the machine has started, the firmware writes what it has measured at the video outputs of your core. With an active welcome screen this is about 2.5 seconds after Space. If the core first mounts a [remembered file](menu.md#files-that-the-core-remembers), the report can come later. It comes once per start. For the demo core it looks like this:
 
 ```
 Core's visible area in pixels:
@@ -170,12 +170,12 @@ A fatal error is good news on the first day: the firmware runs and HDMI works. T
 | --- | --- |
 | begins with `config.vhd:` | the menu in `CORE/vhdl/config.vhd` contradicts itself. `python3 M2M/tools/check_menu.py` finds most of these mistakes without a MEGA65. The text names the constant. In many cases the error code is the index of the wrong menu line, counted from 0 and written as a hexadecimal number. See [The on-screen menu](menu.md) |
 | begins with `menu.asm: OPTM_CHK_WIN:` or `menu.asm: OPTM_SHOW:` | the menu window is larger than the screen, or the menu has more lines than its window. The text names `OPTM_DX` or `OPTM_DY` |
-| begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong, or the firmware was built before you changed `C_CRTROMS_MAN_NUM` or `C_CRTROMS_AUTO_NUM`: run `make_rom.sh` in the folder `CORE/m2m-rom` and build again. The text `C_CRTROMS_MAN_NUM too large` can mean either of the two numbers |
+| begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong, or `C_CRTROMS_MAN_NUM` or `C_CRTROMS_AUTO_NUM` is not written as a plain number. `make_rom.sh`, which hands both to the firmware, does not calculate: it reads `2 + 1` as 2, and the name of another constant as 1. Write the number itself and build again. The text `C_CRTROMS_MAN_NUM too large` can mean either of the two numbers |
 | a file name, then `File not found or file read error.` | a ROM without which the machine cannot start is not on the SD card. The error code `EE20` means that the file or its folder is missing |
 | `This core needs to load one or more mandatory ROMs from SD card. But no SD card can be mounted.` | there is no card, or it is not formatted as FAT32 |
 | `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory than it has. The error code is the number of missing words. Enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, and lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments, see [The menu heap](firmware.md#the-menu-heap). This error comes when the menu is opened for the first time, and not at the start. `python3 M2M/tools/check_menu.py` finds it without a MEGA65 |
 | `Stack overflow: Hint: B_STACK_SIZE` | the file browser has used more stack than it has. See [The firmware](firmware.md) |
-| `Too many virtual drives: Hint: VDRIVES_MAX` or `Not enough buffers for virtual drives.` | `C_VDNUM` and `C_VD_BUFFER` in `CORE/vhdl/globals.vhd` do not fit together, or the firmware was built before you changed them, see [Drives and loading](drives.md) |
+| `Too many virtual drives: Hint: VDRIVES_MAX` or `Not enough buffers for virtual drives.` | `C_VDNUM` and `C_VD_BUFFER` in `CORE/vhdl/globals.vhd` do not fit together, or `C_VDNUM` is not written as a plain number (see the row `globals.vhd:` above). See [Drives and loading](drives.md) |
 | begins with `SD Card:`, or an error code beside `Cannot mount SD card!` | see the next table. The second text stands in the file browser and does not stop the firmware: Return tries again |
 | any other text | search for a few words of its first line in `M2M/rom/`, mostly in `strings.asm` and `menu.asm`. Then search the same folder for the label in front of it: the code that uses this label shows what has gone wrong |
 
@@ -266,7 +266,7 @@ The power LED is blue while the *hard reset* is active, the reset of power-on an
 - Ask for the serial log. If it is empty, the reset button may be stuck: a button that is always pressed gives a blue LED as well, but it holds QNICE in reset, too.
 - Check the three numbers of the MMCM in `clk.vhd`. The frequency before the last division has to be between 600 and 1440 MHz. [Clocks and resets](clocks-and-resets.md#the-clock-of-your-core) has the formula and a script that finds good numbers. `CLKIN1_PERIOD` is `10.0` for the 100 MHz of the board. If one MMCM feeds another, the second one gets the period of its own input.
 - With more than one MMCM, look at the line that combines their `LOCKED` outputs. One that is not connected keeps the reset forever.
-- Compare the clock that the MMCM makes with `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. `python3 run_tests.py build-tcl` does this in seconds and without Vivado. The [sign-off gates](timing-closure.md#the-sign-off-gates), checks that `build_all.sh` makes in the finished design, compare the two as well, and the `RESULT` line is `SIGNOFF-FAILED` if they differ. But they run only if the build has met its timing: after `TIMING-FAILED` nothing was compared.
+- Compare the clock that the MMCM makes with `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. `python3 run_tests.py build-tcl` does this in seconds and without Vivado. The [sign-off gates](timing-closure.md#the-sign-off-gates), checks that `build_all.sh` makes in the finished design, compare the two as well, and the `RESULT` line is `SIGNOFF-FAILED` if they differ. But if the `RESULT` line says `TIMING-FAILED`, they have not run, and nothing was compared.
 
 A related case: the LED is green and the picture is there, but keys react wrongly or not at all. The keyboard calculates its own speed from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. Look whether the constant has the frequency that the MMCM really makes.
 
@@ -492,7 +492,7 @@ Many first-day problems can be found without a machine. These suites cover what 
 | Suite | Which first-day problem it finds | Time |
 | --- | --- | --- |
 | `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, an assertion that stops the build | a second |
-| `menu-rules` | a menu whose parts do not fit together: a missing line, a constant `C_MENU_*` that points to the wrong line, a window that is larger than the screen, or a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
+| `menu-rules` | a menu whose parts do not fit together: a missing line, a constant `C_MENU_*` that points to the wrong line, if the text of its line stands in a comment behind it ([the menu checker](menu.md#the-menu-checker)), a window that is larger than the screen, or a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
 | `shell-session` | a Shell that stops at the start or when the menu is opened, for example because the menu has more lines than `OPTM_DY`. It starts the real firmware with your `config.vhd` in the emulator of QNICE, and the message of the Shell is in its output | 45 seconds |
 | `sim-boot` | the same for the start alone, with the VHDL of QNICE in a simulation. It also sees whether the machine leaves its reset at the right moment | a minute |
 | `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages, a Verilog signal that Vivado loses because it is [declared too late](quartus-to-vivado.md#a-name-used-in-an-instance-before-its-declaration) | seconds |
