@@ -1,7 +1,7 @@
 [
   {
     "name": "osm",
-    "about": "The menu in several sizes, pixel by pixel, on progressive and 15 kHz pictures",
+    "about": "The menu in several sizes, pixel by pixel, and complete on pictures smaller than its canvas",
     "groups": ["gate"],
     "needs": ["nvc", "cc"],
     "run": "./check_osm.py",
@@ -9,7 +9,7 @@
   },
   {
     "name": "osm-full",
-    "about": "The same in all nine sizes",
+    "about": "The same in all nine sizes, and with the picture sizes of HDMI 640x480 and 720x480",
     "groups": ["long"],
     "needs": ["nvc", "cc"],
     "run": "./check_osm.py full",

@@ -35,7 +35,7 @@ grep -c C_NATIVE_FONT_DX M2M/vhdl/av_pipeline/vga_osm.vhd
 
 ## How to take it over
 
-1. Copy the two files of `av_pipeline`, the font folder and the test.
+1. Copy the two files of `av_pipeline`, the font folder and the test. The file `video_overlay.vhd` also contains the fix of the card `fix-osm-rows-fit.md`, and this fix needs one changed line in `digital_pipeline.vhd` (`hdmi_shift`). Do step 2 of that card now: without the line the menu stands 80 pixels too far to the left in HDMI 640x480.
 2. Add the generic `RAM_STYLE_SELECT` to `tdp_ram.vhd` and `2port2clk_ram.vhd`. If your core has its own version of `tdp_ram.vhd`, add only the generic and the attribute `ram_style` and keep the rest. The renderer needs one clock from the address to the data.
 3. In `globals.vhd` set `FONT_FILE` to `"../font/Anikki-8x8-m2m.rom"`. `FONT_DX` and `FONT_DY` stay 16.
 4. Remove `ram_init.vhd` from the four projects and delete it if nothing else in your core uses it. Also delete `Anikki-16x16-m2m.c` and `Anikki-16x16-m2m.rom` in `M2M/font/`, the old generator and the old font file: copying the folder does not remove them.

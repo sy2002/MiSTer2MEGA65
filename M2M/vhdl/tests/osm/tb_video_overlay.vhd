@@ -5,9 +5,13 @@
 --
 -- The bench feeds video_overlay.vhd with a picture whose colors tell the position
 -- of each pixel, and with a menu memory from a file. Then it writes the visible
--- pixels of the second frame to G_OUT, one text line per picture line, six
+-- pixels of the frame number G_FRAME to G_OUT, one text line per picture line, six
 -- hexadecimal digits per pixel. check_osm.py computes the same picture and
--- compares.
+-- compares. The bench also counts the clocks outside of the visible picture in
+-- which the output is not black: a monitor takes its black level there.
+--
+-- The visible part of the frame number G_SHORT ends after half of its lines, as
+-- when a core changes its video mode.
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -30,6 +34,8 @@ entity tb_video_overlay is
       G_SCALING   : natural := 0;
       G_R15KHZ    : natural := 0;
       G_CE_DIV    : natural := 1;      -- clocks per pixel
+      G_FRAME     : natural := 1;      -- the overlay needs two frames to measure the picture
+      G_SHORT     : natural := 99;
       G_X         : natural := 0;      -- the menu window in characters
       G_Y         : natural := 0;
       G_DX        : natural := 30;
@@ -73,6 +79,8 @@ architecture simulation of tb_video_overlay is
    signal ce_cnt    : natural range 0 to 15 := 0;
    signal h_cnt     : natural := 0;
    signal v_cnt     : natural := 0;
+   signal frame_cnt : natural := 0;
+   signal v_visible : natural := G_VIS_DY;
 
    signal vga_ce    : std_logic := '0';
    signal vga_red   : std_logic_vector(7 downto 0) := (others => '0');
@@ -96,6 +104,8 @@ begin
 
    clk <= not clk after 5 ns;
 
+   v_visible <= G_VIS_DY / 2 when frame_cnt = G_SHORT else G_VIS_DY;
+
    -- The picture: red and blue tell the column, green tells the line. Blue is
    -- never 00, 7F, FF or a step of the menu font because its low bits are "101".
    p_raster : process (clk)
@@ -111,6 +121,9 @@ begin
             if h_cnt = C_H_TOTAL - 1 then
                h_cnt <= 0;
                v_cnt <= (v_cnt + 1) mod C_V_TOTAL;
+               if v_cnt = C_V_TOTAL - 1 then
+                  frame_cnt <= frame_cnt + 1;
+               end if;
             else
                h_cnt <= h_cnt + 1;
             end if;
@@ -120,7 +133,7 @@ begin
             vga_red   <= std_logic_vector(x(7 downto 0));
             vga_green <= std_logic_vector(y(7 downto 0));
             vga_blue  <= std_logic_vector(x(10 downto 8)) & std_logic_vector(y(9 downto 8)) & "101";
-            vga_de    <= '1' when h_cnt < G_VIS_DX and v_cnt < G_VIS_DY else '0';
+            vga_de    <= '1' when h_cnt < G_VIS_DX and v_cnt < v_visible else '0';
             vga_hs    <= '1' when h_cnt >= G_VIS_DX + C_H_FP and
                                   h_cnt <  G_VIS_DX + C_H_FP + C_H_PULSE else '0';
             vga_vs    <= '1' when v_cnt >= G_VIS_DY + C_V_FP and
@@ -178,15 +191,19 @@ begin
       ); -- i_video_overlay
 
    p_write : process (clk)
-      file     f        : text open write_mode is G_OUT;
-      variable l        : line;
-      variable frame    : natural := 0;
-      variable vs_d     : std_logic := '0';
-      variable de_d     : std_logic := '0';
+      file     f         : text open write_mode is G_OUT;
+      variable l         : line;
+      variable frame     : natural := 0;
+      variable vs_d      : std_logic := '0';
+      variable de_d      : std_logic := '0';
+      variable not_black : natural := 0;
    begin
       if rising_edge(clk) then
+         if frame > 0 and ovl_de = '0' and (ovl_red & ovl_green & ovl_blue) /= x"000000" then
+            not_black := not_black + 1;
+         end if;
          if ovl_ce = '1' then
-            if frame = 1 then
+            if frame = G_FRAME then
                if ovl_de = '1' then
                   hwrite(l, ovl_red & ovl_green & ovl_blue);
                elsif de_d = '1' then
@@ -194,8 +211,8 @@ begin
                end if;
             end if;
             if vs_d = '0' and ovl_vs = '1' then
-               if frame = 1 then
-                  report "PICTURE WRITTEN";
+               if frame = G_FRAME then
+                  report "PICTURE WRITTEN, " & integer'image(not_black) & " clocks of the blanking are not black";
                   finish;
                end if;
                frame := frame + 1;

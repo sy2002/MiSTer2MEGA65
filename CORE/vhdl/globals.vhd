@@ -53,7 +53,9 @@ constant QNICE_CLK_SPEED      : natural := 50_000_000;   -- a change here has de
 ----------------------------------------------------------------------------------------------------------
 
 -- Rendering constants (in pixels)
---    VGA_*   size of the core's target output post scandoubler
+--    VGA_*   size of the core's target output post scandoubler. If the core switches between
+--            several sizes, take the largest one: on a smaller picture, and on HDMI with
+--            480 lines, the On-Screen-Menu gets smaller by itself so that it stays visible.
 --    If in doubt, use twice the values found in this link:
 --    https://mister-devel.github.io/MkDocs_MiSTer/advanced/nativeres/#arcade-core-default-native-resolutions
 constant VGA_DX               : natural := 720;

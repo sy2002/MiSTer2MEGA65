@@ -686,7 +686,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `interlace` | the scaler puts two fields together, and progressive pictures stay as they are | under a minute |
 | `scandoubler` | both scandoublers with 2, 3, 4 and 10 cycles per pixel: every pixel of every line arrives | 1 to 2 minutes |
 | `analog-adjust` | position and edges of the VGA picture, alone and together with the sync reshaper | under a minute |
-| `osm` | the menu in several sizes, pixel by pixel. `osm-full` takes all nine sizes | under a minute |
+| `osm` | the menu in several sizes, pixel by pixel, and on pictures that are smaller than the canvas. `osm-full` takes all nine sizes | under a minute |
 | `av-wiring` | the size of the menu arrives in the two pipelines | seconds |
 | `menu-size` | the firmware stops if a menu window is larger than the screen or a menu is longer than its window. It uses menus of its own and does not look at yours | seconds |
 | `ascal_reset` | a reset in the middle of a write or read request of the scaler, with the HyperRAM | under a minute |

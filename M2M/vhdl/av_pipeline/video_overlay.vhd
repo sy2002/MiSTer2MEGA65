@@ -1,3 +1,17 @@
+----------------------------------------------------------------------------------
+-- MiSTer2MEGA65 Framework
+--
+-- Draws the On-Screen-Menu on top of a picture
+--
+-- The firmware places the menu on a canvas of G_VGA_DX x G_VGA_DY pixels. The
+-- picture can be smaller: HDMI with 480 lines, a core that switches to 60 Hz and
+-- shows fewer lines, or an analog picture with cropped edges. Therefore this file
+-- measures the visible picture and makes the menu fit, see "Fit the menu into the
+-- picture" below. The core and the firmware do not have to know about it.
+--
+-- MiSTer2MEGA65 done by sy2002 and MJoergen in 2022 and licensed under GPL v3
+----------------------------------------------------------------------------------
+
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -72,6 +86,45 @@ architecture synthesis of video_overlay is
    signal stage10 : stage_t;
    signal stage11 : stage_t;
 
+   ---------------------------------------
+   -- Fit the menu into the picture
+   ---------------------------------------
+
+   -- Size of the menu: s draws a character of the canvas with 16-s instead of 16 pixels
+   subtype size_t is natural range 0 to 8;
+
+   -- A picture may have this many pixels fewer than the menu needs, at the right and at the bottom.
+   -- At 100% a window at the lower edge loses only the empty part of its character cells there, and
+   -- one at the right edge two pixels of its frame. In a smaller size the frame can lose more of its
+   -- width, but only in a picture that is 1 to 4 pixels too small for exactly this size.
+   constant C_TOLERANCE : natural := 4;
+
+   -- The largest size at which a canvas of this many pixels fits into the picture
+   pure function fitting_size(canvas : natural; visible : natural) return size_t is
+   begin
+      for s in 0 to 7 loop
+         if visible >= (canvas * (16 - s) + 15) / 16 - C_TOLERANCE then
+            return s;
+         end if;
+      end loop;
+      return 8;
+   end function fitting_size;
+
+   signal fit_de_d   : std_logic := '0';
+   signal fit_vs_d   : std_logic := '0';
+   signal count_dx   : natural range 0 to 2047 := 0;  -- longest line of this picture so far
+   signal count_dy   : natural range 0 to 2047 := 0;  -- lines of this picture so far
+   signal visible_dx : natural range 0 to 2047 := G_VGA_DX;
+   signal visible_dy : natural range 0 to 4095 := G_VGA_DY;
+   signal new_values : std_logic := '0';
+   signal last_x     : size_t := 0;
+   signal last_y     : size_t := 0;
+   signal fit_x      : size_t := 0;
+   signal fit_y      : size_t := 0;
+   signal scaling    : size_t := 0;
+   signal shift_x    : unsigned(10 downto 0) := (others => '0');
+   signal shift_y    : unsigned(10 downto 0) := (others => '0');
+
    signal stage10_vga_osm_on  : std_logic;
    signal stage10_vga_osm_rgb : std_logic_vector(23 downto 0);  -- 23..0 = RGB, 8 bits each
 
@@ -102,9 +155,98 @@ begin
          vga_de_o    => stage1.vga_de
       ); -- i_vga_recover_counters
 
-   stage1.vga_col <= to_integer(stage1.vga_pix_x) - vga_cfg_shift_i;
-   stage1.vga_row <= to_integer(stage1.vga_pix_y) when vga_cfg_r15kHz_i = '0' else
-                     to_integer(stage1.vga_pix_y)*2;
+   -- Position on the canvas. The subtraction wraps around at 2048: a pixel left of the canvas gets a
+   -- column far right of it.
+   stage1.vga_col <= to_integer(unsigned(stage1.vga_pix_x) - shift_x);
+   stage1.vga_row <= to_integer(unsigned(stage1.vga_pix_y) + shift_y) when vga_cfg_r15kHz_i = '0' else
+                     to_integer(unsigned(std_logic_vector'(stage1.vga_pix_y(9 downto 0) & '0')) + shift_y);
+
+
+   -----------------------------------------------
+   -- Fit the menu into the picture
+   --
+   -- If the picture has fewer lines or columns than the canvas, the menu gets a smaller size: the
+   -- largest one at which the whole canvas fits. The user can still select a smaller one.
+   --
+   -- That alone is not enough. vga_osm shrinks a window towards the canvas position (dx*8, dy*8),
+   -- which is half a window away from the upper left corner of the canvas. So in size s a window at
+   -- the top starts dy*8 * s/16 lines lower than in size 0, and a picture that is too small has no
+   -- room for this. Therefore the canvas moves up by that distance for s = fit_y, and to the left
+   -- by the same distance for the columns. Then every window that lies on the canvas is visible, at
+   -- each position and in each size from the fitting one on.
+   -----------------------------------------------
+
+   p_measure : process (vga_clk_i)
+   begin
+      if rising_edge(vga_clk_i) then
+         new_values <= '0';
+
+         if stage1.vga_ce = '1' then
+            fit_de_d <= stage1.vga_de;
+            fit_vs_d <= stage1.vga_vs;
+
+            if stage1.vga_de = '1' then
+               if to_integer(stage1.vga_pix_x) >= count_dx then
+                  count_dx <= (to_integer(stage1.vga_pix_x) + 1) mod 2048;
+               end if;
+               if fit_de_d = '0' then
+                  count_dy <= (count_dy + 1) mod 2048;
+               end if;
+            end if;
+
+            if fit_vs_d = '0' and stage1.vga_vs = '1' then
+               count_dx <= 0;
+               count_dy <= 0;
+               -- A picture without a visible line tells nothing, the old values stay
+               if count_dy /= 0 then
+                  visible_dx <= count_dx;
+                  visible_dy <= count_dy;
+                  if vga_cfg_r15kHz_i = '1' then
+                     visible_dy <= count_dy * 2;    -- each line shows two lines of the canvas
+                  end if;
+                  new_values <= '1';
+               end if;
+            end if;
+         end if;
+      end if;
+   end process p_measure;
+
+   p_fit : process (vga_clk_i)
+      variable new_x : size_t;
+      variable new_y : size_t;
+      variable size  : size_t;
+      variable shift : signed(11 downto 0);
+   begin
+      if rising_edge(vga_clk_i) then
+         -- Two pictures in a row have to agree: during a change of the video mode or a reset of the
+         -- core a picture can be cut off
+         if new_values = '1' then
+            new_x  := fitting_size(G_VGA_DX, visible_dx);
+            new_y  := fitting_size(G_VGA_DY, visible_dy);
+            last_x <= new_x;
+            last_y <= new_y;
+            if new_x = last_x then
+               fit_x <= new_x;
+            end if;
+            if new_y = last_y then
+               fit_y <= new_y;
+            end if;
+         end if;
+
+         size := vga_cfg_scaling_i;
+         if size < fit_x then
+            size := fit_x;
+         end if;
+         if size < fit_y then
+            size := fit_y;
+         end if;
+         scaling <= size;
+
+         shift   := to_signed(vga_cfg_shift_i, 12) - to_signed(to_integer(vga_cfg_dxdy_i(14 downto 8)) * fit_x / 2, 12);
+         shift_x <= unsigned(shift(10 downto 0));
+         shift_y <= to_unsigned(to_integer(vga_cfg_dxdy_i(6 downto 0)) * fit_y / 2, 11);
+      end if;
+   end process p_fit;
 
 
    -----------------------------------------------
@@ -123,7 +265,7 @@ begin
          clk_i                 => vga_clk_i,
          vga_col_i             => stage1.vga_col,
          vga_row_i             => stage1.vga_row,
-         vga_osm_cfg_scaling_i => vga_cfg_scaling_i,
+         vga_osm_cfg_scaling_i => scaling,
          vga_osm_cfg_r15kHz_i  => vga_cfg_r15kHz_i,
          vga_osm_cfg_xy_i      => vga_cfg_xy_i,
          vga_osm_cfg_dxdy_i    => vga_cfg_dxdy_i,
@@ -169,8 +311,10 @@ begin
       if rising_edge(vga_clk_i) then
          stage11 <= stage10;
 
-         -- On-Screen Menu overlay
-         if stage10_vga_osm_on = '1' then
+         -- On-Screen Menu overlay. The column counter stands still during the blanking, right behind
+         -- the picture. If this column belongs to the menu, its color would go to the VGA connector
+         -- during HSYNC, where a monitor takes its black level.
+         if stage10_vga_osm_on = '1' and stage10.vga_de = '1' then
             stage11.vga_red   <= stage10_vga_osm_rgb(23 downto 16);
             stage11.vga_green <= stage10_vga_osm_rgb(15 downto  8);
             stage11.vga_blue  <= stage10_vga_osm_rgb( 7 downto  0);

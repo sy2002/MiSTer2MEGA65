@@ -251,7 +251,9 @@ begin
    -- The purpose is to right-shift the position of the OSM
    -- on the HDMI output. This will be removed when the
    -- M2M framework supports two different OSM VRAMs.
-   hdmi_shift <= hdmi_video_mode.H_PIXELS - integer(G_VGA_DX);
+   -- If the output has fewer columns than the canvas of the OSM, video_overlay.vhd
+   -- makes the OSM fit by itself.
+   hdmi_shift <= hdmi_video_mode.H_PIXELS - integer(G_VGA_DX) when hdmi_video_mode.H_PIXELS > integer(G_VGA_DX) else 0;
 
    ---------------------------------------------------------------------------------------------
    -- Digital output (HDMI) - Audio part
