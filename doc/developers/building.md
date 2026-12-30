@@ -277,7 +277,7 @@ The other lines below a `RESULT` line are the reasons for a missing re-roll:
 
 The line `BUS-SKEW R3: no constraints in this design, nothing was checked` is no failure. It tells you that one of the gates had nothing to look at.
 
-**A bitstream file does not prove that the build was good.** Vivado writes `mega65_r3.bit` before the script looks at the timing and the gates, so the file is there after `TIMING-FAILED` and `SIGNOFF-FAILED`, too. And after a `FAILED` the file of an earlier build can still be in the folder. Only the `RESULT` line tells you whether you may use it.
+**A bitstream file does not prove that the build was good.** Vivado writes `mega65_r3.bit` before the script looks at the timing and the gates, so the file is there after `TIMING-FAILED` and `SIGNOFF-FAILED`, too. And after a `FAILED` the file of an earlier build can still be in the folder. Only the `RESULT` line tells you whether you may use it. `make_release.py` reads it before it packs [a release](#a-release).
 
 ## A build in the Vivado IDE
 
@@ -289,7 +289,7 @@ Three things are different:
 - It checks no sign-off gates and prints no `RESULT` line. Look at WNS and WHS of the run `impl_1` yourself, neither may be negative, and then check the gates with the four lines that [Timing closure](timing-closure.md) shows in its section about the IDE.
 - It does no re-roll. The same section has the command that starts one for a board which has missed timing in the IDE. Started by hand, the script can also end with `RESULT R3 REROLL-FAILED CORE-R3.runs/impl_1/mega65_r3_opt.dcp not found`: a checkpoint of the build is missing, and there is nothing to continue from.
 
-What you give to other people should come from `build_all.sh`, because nobody forgets the gates there.
+What you give to other people should come from `build_all.sh`, because nobody forgets the gates there. `make_release.py` warns about a bitstream from the IDE.
 
 Vivado writes into a project file when it saves it, also things that you did not change. Look at `git diff CORE/CORE-R6.xpr` before you commit a project, and take over only what you wanted to change. A source file that you add in the IDE is in one project only. It has to be in all four, and `python3 run_tests.py vivado-projects` tells you in less than a second whether it is.
 
@@ -464,13 +464,24 @@ It stops, with a sentence that names the reason, if
 - neither `coretool` nor the older `bit2core` is installed, the programs that make a `.cor` file;
 - the version is not the one in `CORE/vhdl/config.vhd`, which the core shows to the user;
 - an alpha or a beta version has no line in the table of `doc/inofficial.md`, or the commit in this line does not exist. This check is off in the template, and `inofficial_md` in `release.toml` switches it on;
-- a bitstream is missing, or the release folder exists and is not empty.
+- a bitstream is missing, or the release folder exists and is not empty;
+- the build of a board failed. It then writes nothing and shows the lines that say why:
 
-It does **not** check whether the bitstreams are good or whether they belong to this version. It takes the file that is in `CORE/CORE-R3.runs/impl_1`, also one that has missed timing. If you package all boards, it warns about files that were not built today, and that is all. So the order matters:
+```
+[FAIL] Failed build: R4. Nothing was written.
+  RESULT R4 SIGNOFF-FAILED WNS=0.312 WHS=0.036
+      GATE R4: clock hr_clk missing (common.xdc)
+```
+
+The result of a board is the last `RESULT` line in `CORE/build_R4_reroll.log`, or in `CORE/build_R4.log` if there was no re-roll. It counts only if the log belongs to the bitstream, and the script finds this out from the times of the two files and the times inside of them. A log that ends in the middle comes from a build that was stopped, and counts as failed. If you want to give a failed build to one person as a test, `--allow-failed-build` packages it, with a warning in the summary.
+
+A bitstream from the Vivado IDE has no result. The script packages it with a warning that names the board and says what to check, but it stops if the timing report of Vivado shows a violation. The same warning comes after you have copied the folders to another computer and the copy has lost the times of the files.
+
+It does **not** check whether the bitstreams belong to this version. It takes the file that is in `CORE/CORE-R3.runs/impl_1`, also one that was built from an older commit. If you package all boards, it warns about files that were not built today, and that is all. So the order matters:
 
 1. Write the new version into `config.vhd` and the release notes into `VERSIONS.md`, and commit. The version has to be there before the build, because the build puts it into the bitstream. The `VERSIONS.md` that comes with the template is the changelog of the template, so replace it with one for your core.
 2. Build all four boards from this commit with `build_all.sh`, and go on only if all four `RESULT` lines say `OK`.
-3. Run `make_release.py` in the same clone.
+3. Run `make_release.py` in the same clone, because it reads the logs of the build there.
 
 The script publishes nothing. Tagging the commit, a release on GitHub and the upload to the [MEGA65 Filehost](https://files.mega65.org), where the users look for cores, are steps of your user.
 
@@ -530,6 +541,7 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | --- | --- | --- | --- |
 | `CORE/build_all.sh` | `build-all` | 9 seconds | runs the script with a program that only acts like Vivado, and compares every form of the summary |
 | `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, a clock, a constraint file, the name of an instance or a register | `build-tcl` | 10 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, compares the gates with the constraint files and with `CORE/vhdl/clk.vhd`, and looks for every name of a constraint in the VHDL files |
+| `make_release.py`, `CORE/release.toml` | `make-release` | 20 seconds | packs a release in a temporary folder, with small files as bitstreams and a stand-in for `coretool`, and tries every result of a build that the script has to refuse. It uses your `release.toml` and your `config.vhd`, but not your `release_hooks.py` |
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |
 | a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board |
 | a Verilog file, or a file list | `project-verilog` | less than a second, needs `iverilog` | reads every Verilog file of the projects |
@@ -540,7 +552,9 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 
 None of them starts Vivado. An option or a command that Vivado does not know, and a name in the gates that is different in the finished design, show only in a real build. So after a change of one of the Tcl scripts, ask for a build of one board before you rely on it.
 
-`make_qasm.sh` and `make_release.py` have no tests. After a change of the first one, rename `M2M/QNICE/assembler/qasm`, run the script and build the firmware. For the second one, `python3 make_release.py --help` already reads `CORE/release.toml` and finds many mistakes in it.
+The logs and reports in the suite `make-release` are written after public ones, and `make_release.py` was not tried with the files of a real build. So read its summary at your first release.
+
+`make_qasm.sh` has no test. After a change, rename `M2M/QNICE/assembler/qasm`, run the script and build the firmware.
 
 ## Where to read next
 

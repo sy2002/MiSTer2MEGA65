@@ -91,7 +91,7 @@ signoff_gates
 signoff_bus_skew BUS-SKEW
 ```
 
-Each of the two commands returns a list of problems, and the second one also prints how many constraints it has read. Two empty lists mean that all gates passed.
+Each of the two commands returns a list of problems, and the second one also prints how many constraints it has read. Two empty lists mean that all gates passed. `make_release.py` cannot see this result, so it packs such a bitstream only with a warning.
 
 To re-roll a board that missed timing in the IDE, call the script in the folder `CORE` with the board, the number of jobs, and WNS and WHS of the failed build:
 
