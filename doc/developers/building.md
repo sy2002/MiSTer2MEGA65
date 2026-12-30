@@ -151,7 +151,7 @@ Never edit these files, because the next run overwrites them. Change the constan
 
 The script reads the VHDL files line by line and does not understand VHDL. So write each of these constants on a line of its own, with a plain number: `constant C_VDNUM : natural := 3;`. What happens otherwise depends on the constant:
 
-- **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 318 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
+- **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 323 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
 - **`OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE`:** the build stops as well, also if one of them is missing. A core without such settings or files keeps the first two lines and writes 0.
 - **The three constants from `globals.vhd` in `globals.asm`:** the script takes the first word behind `:=` without a check. It reads `2 + 1` as 2, and the firmware has room for two drives while the hardware has three. With the name of another constant as the value of `C_VDNUM`, the build ends with a list of errors about `HNDL_VD_FILES`, which do not name the reason.
 
@@ -424,22 +424,21 @@ coretool -B ~/Desktop/demo-r6.cor --bit CORE/CORE-R6.runs/impl_1/mega65_r6.bit -
 
 ## The settings file on the SD card
 
-The core remembers what the user has selected in the menu, and on his wish also the disk images and cartridges that he uses, in a file on the SD card. The constant `CFG_FILE` in `CORE/vhdl/config.vhd` has its name, `/m2m/m2mcfg` in the demo core, and `SAVE_SETTINGS` switches the feature on or off.
+The core remembers what the user has selected in the menu, and on his wish also the disk images and cartridges that he uses, in a file on the SD card. The constant `CFG_FILE` in `CORE/vhdl/config.vhd` has its name, `/m2m/m2m-demo-V1.0.cfg` in the demo core, and `SAVE_SETTINGS` switches the feature on or off.
 
 The firmware can change the bytes of an existing file, but it cannot create a file or change its length. So the file has to be on the card before the core starts, and it needs the right size from the beginning. The size follows from constants in `config.vhd`: one byte per line of the menu (`OPTM_SIZE`), one byte per setting that has no line in the menu (`OPTM_FLAGS`), and 256 bytes for each file that the core can remember (`RMB_FILES`). For the demo core these are 36 + 1 + 256 = 293 bytes. `make_config.sh` makes the file:
 
 ```
-cd M2M/tools
-./make_config.sh ~/Desktop/m2mcfg auto
+M2M/tools/make_config.sh ~/Desktop/m2m-demo-V1.0.cfg auto
 ```
 
-Copy the file to the SD card, for the demo core into the folder `/m2m`: folder and name have to be the ones in `CFG_FILE`. Let the script write into a folder outside of the clone, as here, because git does not ignore the file, and `git status` would show it from then on. The same holds for a `.cor` file.
+Copy the file to the SD card, for the demo core into the folder `/m2m`: folder and name have to be the ones in `CFG_FILE`. Let the script write into a folder outside of the clone, as here, or at once onto the card. In the clone, git ignores a file with the ending `.cfg` only in the root and in `M2M/tools`, and in every other folder `git status` shows it from then on. A `.cor` file is not ignored anywhere.
 
-`auto` reads the constants from `config.vhd` and calculates the size. The script finds `config.vhd` only if you start it in the folder `M2M/tools`. All bytes of the new file have the value `0xFF`. The Shell takes a file that starts with `0xFF` as new: it uses the default settings of `config.vhd`, and writes the settings of the user into the file later. In a used file, each byte of a menu line is 0 or 1, for a line that is not selected or selected. [The on-screen menu](menu.md#the-settings-file) explains the rest of the file.
+`auto` reads the constants from `config.vhd` and calculates the size. You can start the script in any folder. With a wrong argument, or if it cannot read one of the constants, it says so and ends with status 1. All bytes of the new file have the value `0xFF`. The Shell takes a file that starts with `0xFF` as new: it uses the default settings of `config.vhd`, and writes the settings of the user into the file later. In a used file, each byte of a menu line is 0 or 1, for a line that is not selected or selected. [The on-screen menu](menu.md#the-settings-file) explains the rest of the file.
 
 A file with another size is ignored, and the core starts with its defaults and saves nothing. The log of the firmware, which you can read over the JTAG adapter, then says `Corrupt config file:` and the name. Nothing on the screen tells the user, so make a new file whenever one of these constants has changed.
 
-A file with the right size can be wrong as well. If you replace a menu line with another one, the size stays the same, but a byte now means something else. This is why the C64, the Amiga and the Game Boy core have their version in the file name, for example `/amiga/aexp-V2.cfg`. Every version then starts with a file of its own, and two versions can live on one SD card.
+A file with the right size can be wrong as well. If you replace a menu line with another one, the size stays the same, but a byte now means something else. This is why the version is a part of the file name, in the demo core as in the C64, the Amiga and the Game Boy core. Every version then starts with a file of its own, and two versions can live on one SD card.
 
 ## A release
 
@@ -456,7 +455,7 @@ M2M-DEMO-V1.0-R3.bit   M2M-DEMO-V1.0-R3.cor
 M2M-DEMO-V1.0-R4.bit   M2M-DEMO-V1.0-R4.cor
 M2M-DEMO-V1.0-R5.bit   M2M-DEMO-V1.0-R5.cor
 M2M-DEMO-V1.0-R6.bit   M2M-DEMO-V1.0-R6.cor
-m2mcfg                 VERSIONS.md
+m2m-demo-V1.0.cfg      VERSIONS.md
 ```
 
 A third argument such as `R3,R6` takes only these boards, and `--verbatim` prints every step. `--help` explains the rest.
@@ -470,6 +469,7 @@ It stops, with a sentence that names the reason, if
 - the name of the version does not follow the rules: `V1` or `V1.1` for a release, `WIP-V1-A6` for the sixth alpha version on the way to V1, `WIP-V1-B1` for a beta version, and an `X` with a number behind them for a test build in between, `WIP-V1-A13X1`. `--ignore` allows other names;
 - neither `coretool` nor the older `bit2core` is installed, the programs that make a `.cor` file;
 - the version is not the one in `CORE/vhdl/config.vhd`, which the core shows to the user;
+- the core opens another settings file (`CFG_FILE` in `config.vhd`) than the one that the release contains (`filename` in `CORE/release.toml`), because the core would not find its file and would not save the settings of anybody;
 - an alpha or a beta version has no line in the table of `doc/inofficial.md`, or the commit in this line does not exist. This check is off in the template, and `inofficial_md` in `release.toml` switches it on;
 - a bitstream is missing, or the release folder exists and is not empty;
 - the build of a board failed. It then writes nothing and shows the lines that say why:
@@ -509,21 +509,21 @@ The script is the same for every core. What belongs to your core is in `CORE/rel
 | `[alpha]` `inofficial_md` | the same for `doc/inofficial.md`, for alpha and beta versions |
 | `[cleanup]` `stale_files` | old files that `--force` removes from the folder |
 
-The demo core has its version inside the constant `CORENAME`, so it uses `regex`. For your core, do it as the C64, the Amiga and the Game Boy core do: one constant with the version, and all other texts are made from it. This is from `AExp: CORE/vhdl/config.vhd`:
+The version of the core stands in one constant of `CORE/vhdl/config.vhd`, and all other texts are made from it:
 
 ```vhdl
-constant CORE_VERSION : string := "V2";
-constant CFG_FILE          : string := "/amiga/aexp-" & CORE_VERSION & ".cfg";
-constant CORENAME          : string := "Amiga 500 for MEGA65 " & CORE_VERSION;
+constant CORE_VERSION : string := "V1.0";
+constant CFG_FILE          : string := "/m2m/m2m-demo-" & CORE_VERSION & ".cfg";
+constant CORENAME          : string := "M2M DEMO CORE " & CORE_VERSION;
 ```
 
-The `release.toml` of that core has `check = "core_version_constant"` and `filename = "aexp-{version}.cfg"`. The name of the settings file is now in two places, `CFG_FILE` and `filename`. If they differ, the release contains a file that the core never opens, and it does not save the settings of anybody.
+So the `release.toml` of the demo core has `check = "core_version_constant"` with `constant = "CORE_VERSION"`, and `filename = "m2m-demo-{version}.cfg"`. `CORE_VERSION` has to be a plain text on one line, because the script reads it. The name of the settings file is in two places, `CFG_FILE` and `filename`. The script reads both and compares them. For this, `CFG_FILE` has to consist of texts and string constants of `config.vhd`, joined by `&`; with anything else the script stops and says so. A core with its version in another place takes `regex`.
 
 ### Steps of your own: `CORE/release_hooks.py`
 
 If your core needs more than `release.toml` can say, write the file `CORE/release_hooks.py`. The template has none. `make_release.py` calls two functions of it, if they exist:
 
-- `validate(ctx)` runs before anything is written. The C64 core compares `CFG_FILE` with the name in `release.toml` here.
+- `validate(ctx)` runs before anything is written. Check here what only your core knows, for example whether a file that belongs to the release is there.
 - `after_package(ctx)` runs when the folder is complete, and returns a list of the files that it has added. The Amiga core adds its manual with the pictures.
 
 `ctx` knows the root of the repository (`ctx.repo`), the release folder (`ctx.out`), the version (`ctx.version`) and the boards (`ctx.targets`), and `ctx.die("..")` stops the release with a message. An error in one of the two functions stops the release as well. Do not change `make_release.py` for your core: with the hooks you can still take over a newer version of the script.
@@ -538,7 +538,7 @@ If your core needs more than `release.toml` can say, write the file `CORE/releas
 - When you rename something that a timing constraint names, change the constraint and `CORE/signoff_gates.tcl` in the same commit. The constraint has no effect otherwise, and the gate stops the build. The suite `build-tcl` finds the forgotten place before the build.
 - When you change the clock in `clk.vhd`, change `CORE_CLK_SPEED` or `signoff_main_clk_period` with it, because a sign-off gate compares them at the end of the build.
 - Set the version in `config.vhd` before the build of a release, because `make_release.py` reads the source file and cannot look into the bitstream.
-- Make a new settings file when the number of menu lines, of settings without a line or of remembered files changes, because the core ignores a file with another size and then saves nothing.
+- Make a new settings file when the number of menu lines, of settings without a line or of remembered files changes, because the core ignores a file with another size and then saves nothing. And give the core a new version when lines have changed their places, because a file with the right size can be wrong as well.
 
 ## How to test a change
 
@@ -549,12 +549,14 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | `CORE/build_all.sh` | `build-all` | 20 seconds | runs the script with a program that only acts like Vivado, compares every form of the summary, and stops the script in the middle of a build in every way that a user has |
 | `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, `synth_pre.tcl`, a clock, a constraint file, the name of an instance or a register, an assertion about a signal | `build-tcl` | 10 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, compares the gates with the constraint files and with `CORE/vhdl/clk.vhd`, looks for every name of a constraint in the VHDL files, and finds assertions about signals, which must not reach the synthesis. It does not evaluate any assertion |
 | `make_release.py`, `CORE/release.toml` | `make-release` | 20 seconds | packs a release in a temporary folder, with small files as bitstreams and a stand-in for `coretool`, and tries every result of a build that the script has to refuse. It uses your `release.toml` and your `config.vhd`, but not your `release_hooks.py` |
+| `CORE_VERSION`, `CFG_FILE`, `[shell_config]` in `release.toml` | `release-names` | 3 seconds | packs small releases with names of the settings file that fit and with names that differ, and compares the two names of your core |
+| the menu, or `M2M/tools/check_menu.py` | `menu-rules`, `check-menu` | a second | the first one is [the menu checker](menu.md#the-menu-checker) with your menu, the second one tries it with small menus that have one mistake each |
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |
 | a VHDL file of the core, an assertion in it | `core-vhdl` | 1 second, needs `nvc` | reads the VHDL files of the core and *elaborates* the core for R3 and R6: it puts all parts together from the top down and checks whether they fit. Then it evaluates the assertions, so it finds a false one before the build |
 | a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board, without evaluating assertions |
 | a Verilog file, or a file list | `project-verilog` | less than a second, needs `iverilog` | reads every Verilog file of the projects |
 | `CORE/m2m-rom/make_rom.sh` | `make-rom` | 20 to 40 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse, among them one that is too large for the ROM and one that is too large for the RAM |
-| `M2M/tools/make_config.sh` | `settings-file` | 40 seconds, needs GHDL and the QNICE tools | makes a settings file and looks at its size, and then the complete firmware loads and saves its settings with this file |
+| `M2M/tools/make_config.sh` | `make-config`, `settings-file` | a second, and 45 seconds with GHDL and the QNICE tools | the first one calls the script from several folders, with right and with wrong arguments. In the second one the complete firmware loads and saves its settings with a file that the script has made |
 | `M2M/tools/asm_strrom.sh` | `strrom-tool` | 15 seconds, needs the QNICE tools | gives the script many small programs, good ones and broken ones, and looks at the ROM files and the messages |
 | `M2M/tools/make_filter_rom.sh`, `M2M/video_filters/convert.py`, a filter table | `video-filters` | 2 seconds | makes the tables of the folder again and compares them, collects them for the block RAM, and tries wrong tables that both tools have to refuse |
 
