@@ -534,7 +534,7 @@ Then make the last entry in the port record. From now on `AGENTS.md` is the file
 - [Porting](developers/porting.md): the walkthrough from the MiSTer sources to the first picture and on to a release, which service of the MiSTer is replaced by what, and the mistakes that real ports made.
 - [From Quartus to Vivado](developers/quartus-to-vivado.md): what in the MiSTer sources Vivado rejects or builds wrongly, and the replacement for each.
 - [Building](developers/building.md): from a fresh clone to a bitstream, and a build on another machine.
-- [Timing closure](developers/timing-closure.md): why a build misses its timing, and the way to a build that meets it.
+- [Timing closure](developers/timing-closure.md): why a board can miss its timing although the design is right, how the build scripts try again, and what the sign-off gates check. For the timing of a first build read [Phase 9: timing](developers/porting.md#phase-9-timing).
 - [Debugging](developers/debugging.md): the black screen and the other problems of the first days.
 - [Testing](developers/testing.md): what the gate proves, and how to write a test for the machine.
 - [Architecture](developers/architecture.md): how `CORE/` and `M2M/` fit together, and what travels between them.
