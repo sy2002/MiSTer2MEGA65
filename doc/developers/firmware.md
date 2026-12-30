@@ -109,14 +109,15 @@ The numbers below `0x0100` belong to `M2M/`:
 | `0x0002` | `M2M$CONFIG` | the constants of `CORE/vhdl/config.vhd`; the window number says which one |
 | `0x0003` | `M2M$ASCAL_PPHASE` | the filter coefficients of the HDMI scaler |
 | `0x0004` | `M2M$HYPERRAM` | the whole HyperRAM |
-| `0x0005`, `0x0006` | | the I2C bus and the real-time clock. `sysdef.asm` has the name `M2M$SDRAM` for `0x0005`: do not use it |
+| `0x0005` | `M2M$I2C` | the I2C bus of the board |
+| `0x0006` | `M2M$RTC` | the real-time clock |
 | `0x0007` | `M2M$STRROM` | the string ROM, see [below](#the-string-rom) |
 | `0x0008` | `M2M$VFILTERS` | the tables of the HDMI filters, see [Video](video.md#the-filters) |
 | `0x00FF` | `M2M$SYS_INFO` | facts about the hardware: the lists of drives and ROMs from `globals.vhd`, the size of the screen, the video timing of the core, the board |
 
 **The numbers from `0x0100` on are yours.** Define a constant `C_DEV_<name>` in `CORE/vhdl/globals.vhd` and connect the device in the process `core_specific_devices` of `CORE/vhdl/mega65.vhd`. The firmware gets the number under the name `DEV_<name>`, because `make_rom.sh` reads the constants ([How the firmware is built](#how-the-firmware-is-built)). A device that does not exist answers `0xEEEE`.
 
-The list of the numbers exists twice: for the firmware in `M2M/rom/sysdef.asm`, for the hardware in `M2M/vhdl/qnice_wrapper.vhd` (the devices) and `M2M/vhdl/QNICE/qnice.vhd` (the registers from `0xFFE0` on). Nothing compares the two lists. If you change a number on one side, change it on the other side as well. The suite `qnice-devices` knows the numbers of `qnice_wrapper.vhd` and fails when one of them changes there, so that nobody changes it by accident.
+The list of the numbers exists twice: for the firmware in `M2M/rom/sysdef.asm`, for the hardware in `M2M/vhdl/qnice_wrapper.vhd` (the devices) and `M2M/vhdl/QNICE/qnice.vhd` (the registers from `0xFFE0` on). If you change a number on one side, change it on the other side as well. The suite `qnice-devices` compares the names and the numbers of the devices: a constant `C_DEV_<name>` in `qnice_wrapper.vhd` needs a `M2M$<name>` with the same number in `sysdef.asm`. It also fails when a number changes on both sides, so that nobody does this by accident. Nothing compares the registers.
 
 **A read.** These lines of the Shell print the name of the core on the serial port. The name is the constant `CORENAME` in `config.vhd`:
 
