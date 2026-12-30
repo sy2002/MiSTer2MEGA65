@@ -382,7 +382,7 @@ A reset is dangerous where two parts talk to each other and only one of them is 
 | --- | --- | --- | --- |
 | HyperRAM and core | the HyperRAM waits for a burst that nobody finishes: dead menu, on R3 also no HDMI picture | `hr_rst` in `M2M/vhdl/clk_m2m.vhd` | none, check the line by reading |
 | scaler and its write burst | now and then after a short press the HDMI picture stays black or shows stripes, on R3 also a dead menu | `avl_write_i` and `i_wr` in `M2M/vhdl/av_pipeline/ascal.vhd` | `ascal_reset` |
-| a read of QNICE and its answer | the menu is dead after a press while the machine loads from a disk, or the machine gets a wrong word | the watchdog in `M2M/vhdl/qnice2hyperram.vhd` | `qnice2hyperram` |
+| a read of QNICE and its answer | the menu is dead after a press while the machine loads from a disk, or the machine gets a wrong word | the watchdog in `M2M/vhdl/qnice2hyperram.vhd` and its input `m_avm_rst_i` | `qnice2hyperram` |
 | the button and unsaved data | a saved game or a document is lost | `main_prevent_reset_o` of the core, `M2M/vhdl/reset_manager.vhd` | `reset-manager` |
 | HDMI clock and scaler | black or frozen HDMI picture after a long press, while VGA is fine | `mmcm_rst` in `M2M/vhdl/controllers/HDMI/video_out_clock.vhd` | `video_out_clock` |
 
@@ -416,11 +416,11 @@ QNICE is not reset by a short press, but the HyperRAM is. If QNICE reads a word 
 
 `M2M/vhdl/qnice2hyperram.vhd`, the bridge between QNICE and the HyperRAM, has a *watchdog* for this. It counts the clocks while a read has no answer. After 32,768 of them (`G_TIMEOUT_CYCLES`, about 0.65 ms, far more than the slowest normal read needs) it sends the same read again.
 
-Asking again has a danger of its own. A request can still wait in the queue in front of the memory, and then the memory answers twice. The second answer could be taken for the answer to the next read, and QNICE would work with wrong data without any sign. So two more things belong to the watchdog. It does not count while the HyperRAM is in reset, because then a request is only waiting and not lost. And the bridge takes an answer only while a read is open.
+Asking again has a danger of its own. The read can still wait in the queue in front of the memory, and then the memory answers it after the reset. A copy of this read would bring a second answer, which could be taken for the answer to the next read, and QNICE would work with wrong data without any sign. The bridge cannot see whether a read is lost or only waits, but time tells: after a reset the memory needs 0.15 ms to start, and then a read in the queue gets its answer long before the watchdog ends. So two more things belong to the watchdog. It stands still while the HyperRAM is in reset. And the bridge takes an answer only while a read is open.
 
-A core that uses a bridge of its own, for example for its disk images, connects the reset of the HyperRAM to it in the same way as `framework.vhd` does. Without this connection the watchdog asks again and again while the button is down, and the queue fills with requests that are all answered later.
+The bridge learns about the reset at its input `m_avm_rst_i`. The bridge runs on the clock of QNICE, so `framework.vhd` brings `hr_rst` there with an `xpm_cdc_single` (`i_hr_rst2qnice`). A core that uses a bridge of its own does the same with `hr_rst_i`. The ready buffer for disk images, `M2M/vhdl/hyperram_mount_buffer.vhd`, has this connection inside. Do not forget it in a block of your own: the input has the default value `'0'`, so everything compiles without it and nothing warns you. The watchdog then asks again and again while the button is down, and the queue fills with copies of the read that are all answered later.
 
-The queue between QNICE and the memory is not emptied by a short press. This is on purpose. It can hold words that QNICE has written, for example a part of a disk image, and they reach the memory after the reset. Only the word that the memory is writing at the moment of the press can be lost.
+The queue between QNICE and the memory is not emptied by a short press: the QNICE side of the `avm_fifo` gets `qnice_rst` and not the reset of the HyperRAM. This is on purpose. The queue can hold words that QNICE has written, for example a part of a disk image, and they reach the memory after the reset. Only the command that the memory is working on at the moment of the press can be lost. If this is a write, nobody repeats it.
 
 ### A short press waits for unsaved data
 

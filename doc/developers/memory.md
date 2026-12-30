@@ -455,11 +455,11 @@ The device is good for tests and for firmware of your own that handles words. Fo
 
 ### The bridge and its watchdog
 
-Device `0x0004` and the mount buffer reach the HyperRAM through the same small block, `M2M/vhdl/qnice2hyperram.vhd`. It makes one request of one word from each access of QNICE and stops the CPU with the wait signal until the answer is there. This is safe as long as the answer comes. After a short press of the reset button it may not come: the press resets the HyperRAM, QNICE runs on, and a read that was on its way is lost. Without help QNICE would then stand still forever: no menu, no keyboard, no saving, until a long press or until the power is switched off.
+Device `0x0004` and the mount buffer reach the HyperRAM through the same small block, `M2M/vhdl/qnice2hyperram.vhd`. It makes one request of one word from each access of QNICE. A write goes into the queue of `avm_fifo`, and QNICE goes on at once. For a read the block stops the CPU with the wait signal until the answer is there. This is safe as long as the answer comes. After a short press of the reset button it may not come: the press resets the HyperRAM, QNICE runs on, and a read that was on its way is lost. Without help QNICE would then stand still forever: no menu, no keyboard, no saving, until a long press or until the power is switched off.
 
-So the bridge has a *watchdog*. It counts the clocks while QNICE waits, and if no answer has come after 32,768 of them (0.65 ms, far longer than any real access takes), it sends the read again. While the HyperRAM is in reset it does not count. This detail matters: a read that still stands in the queue of `avm_fifo` is not lost, it runs after the reset. A second copy of it would bring a second answer, and QNICE could take that one for the answer to its next read. It would be wrong data without any sign.
+So the bridge has a *watchdog*. It counts the clocks while QNICE waits, and if no answer has come after 32,768 of them (0.65 ms, far longer than any real access takes), it sends the read again. While the HyperRAM is in reset it does not count. This detail matters: a read that still stands in the queue of `avm_fifo` is not lost, it runs after the reset. A second copy of it would bring a second answer, and QNICE could take that one for the answer to its next read. It would be wrong data without any sign. [Clocks and resets](clocks-and-resets.md#qnice-asks-again-when-an-answer-is-lost) has the details.
 
-If you use `qnice2hyperram` in a block of your own, connect it in the same way as the mount buffer does: `avm_fifo` with `qnice_rst_i` at `s_rst_i` and `hr_rst_i` at `m_rst_i`, and the reset of the HyperRAM, brought into the clock of QNICE, at the watchdog.
+If you use `qnice2hyperram` in a block of your own, connect it in the same way as the mount buffer does: `avm_fifo` with `qnice_rst_i` at `s_rst_i` and `hr_rst_i` at `m_rst_i`, and `hr_rst_i` once more, brought into the clock of QNICE with an `xpm_cdc_single`, at the input `m_avm_rst_i` of the bridge. The header of `qnice2hyperram.vhd` has the rules.
 
 ## Models for simulation
 
@@ -480,6 +480,7 @@ A chain to the HyperRAM is best tested in a simulator, with a model in the place
 
 - Do not set bit 31 of a HyperRAM address, and do not write to the windows of device `0x0004` from `0x8000` up, which is the same. It selects the registers of the chip. A write there changes the configuration, and the memory fails until the next reset.
 - The bus counts words. A byte address on `hr_core_address_o` puts everything at twice its place.
+- Give each instance of `qnice2hyperram` the reset of the HyperRAM at `m_avm_rst_i`. The input has a default value, so nothing reports a missing line, and a press of the reset button can then give QNICE wrong data.
 - Hold address and burst count during a whole write burst. The controller looks at the count with every word.
 - Keep the guards in the map. The cache and the controller touch words behind the one that you asked for.
 - Keep the picture below the memory of the core. A larger `VGA_DX` or `VGA_DY` can double the frame buffer. The build checks this against `C_HMAP_DEMO`, so when you rename this constant, change the assertion in the same step. It does not check triple buffering, which needs three times the size.
