@@ -439,11 +439,11 @@ During the build, `make_rom.sh` calls `M2M/tools/asm_strrom.sh`. This script tak
 ```
  firmware ROM, the table                 string ROM, device 0x0007
  address  content                        position  characters
- 0x15BE   0x1933   ERR_MOUNT      ---->  0x1933    Error: Cannot mount SD card!...
- 0x15BF   0x195E   ERR_MOUNT_RET  ---->  0x195E    ...Press Return to retry
+ 0x15BE   0x1935   ERR_MOUNT      ---->  0x1935    Error: Cannot mount SD card!...
+ 0x15BF   0x1960   ERR_MOUNT_RET  ---->  0x1960    ...Press Return to retry
 ```
 
-So `MOVE ERR_MOUNT, R8` loads `0x15BE`. This is the address of a word that holds a number, and not the address of the text. Such a label is called a *handle*. `STRROM$OPEN` turns a handle into a pointer: it reads the position `0x1933`, selects the string ROM with window 1, and returns `0x7933`. `STRROM$CLOSE` selects again what was selected before. The two belong together, because the old selection waits on the stack.
+So `MOVE ERR_MOUNT, R8` loads `0x15BE`. This is the address of a word that holds a number, and not the address of the text. Such a label is called a *handle*. `STRROM$OPEN` turns a handle into a pointer: it reads the position `0x1935`, selects the string ROM with window 1, and returns `0x7935`. `STRROM$CLOSE` selects again what was selected before. The two belong together, because the old selection waits on the stack.
 
 These routines do this by themselves and take handles as well as ordinary addresses: `SYSCALL(puts, 1)`, `LOG_STR`, `SCR$PRINTSTR`, `SCR$PRINTSTRXY`, `FATAL` and `FATAL_IDX`. A callback may return a handle as its message.
 
@@ -491,7 +491,7 @@ The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devic
 
 ```
 String ROM: 10858/16384 characters in 202 strings.
-Shell ROM: 20624/28672 words.
+Shell ROM: 20719/28672 words.
 Shell RAM: 122 words are free.
 ```
 
@@ -578,7 +578,7 @@ Maximum available QNICE memory: 31356       from HEAP to 0xFEDF
     Used as general stack:      1024        STACK_SIZE - B_STACK_SIZE
     Used as browser stack:      1024        B_STACK_SIZE
   Free QNICE memory:            124         what is left
-Free space in QNICE ROM:        8049        up to the window at 0x7000
+Free space in QNICE ROM:        7954        up to the window at 0x7000
 ```
 
 `make_rom.sh` counts two words less as free, because `START_SHELL` puts two words on the stack before the general stack begins. In a firmware that runs in RAM, "Free QNICE memory" can be a number above 60,000. Then it is negative: the layout is too large by the rest to 65,536.
