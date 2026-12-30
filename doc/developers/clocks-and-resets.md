@@ -79,7 +79,7 @@ A machine has many rates: the CPU, the pixels, the sound chip. In the FPGA they 
 
 ```
 main_clk    _-_-_-_-_-_-_-_-_-_-_-_-
-enable      __--______--______--____      1 in 4: a quarter of the frequency
+enable      _--______--______--_____      1 in 4: a quarter of the frequency
 ```
 
 A clock that is made by dividing in normal logic would travel through the normal wiring of the FPGA and reach every flip-flop at another moment. Every path between it and `main_clk` would then be a crossing between two clocks, with all the problems of the section "From one clock to another".
@@ -114,7 +114,7 @@ What is left over after an enable stays in `sum`, so nothing is lost in the long
 
 ## Changing the core clock
 
-The frequency of `main_clk` stands in several places, and they have to agree:
+Three files know the clock of the core. The first two hold its frequency and have to agree:
 
 1. **`CORE/vhdl/clk.vhd`:** the three numbers of the MMCM `i_clk_main`, and the comments next to them.
 2. **`CORE/vhdl/globals.vhd`:** `CORE_CLK_SPEED`, the generated frequency in Hertz.
@@ -126,7 +126,7 @@ create_generated_clock -name main_clk      [get_pins CORE/clk_gen/i_clk_main/CLK
 
 The path in the brackets is made of instance names: `CORE` in the *board top* (the outermost file of the design, one for each board: `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd`), `clk_gen` in `mega65.vhd` and `i_clk_main` in `clk.vhd`. If you rename one of them, change the line too. A constraint that names something that does not exist does nothing, and Vivado only warns about it in a long log. Keep the name `main_clk` and keep the command `create_generated_clock`: a rule in `M2M/common.xdc` for the crossings between clocks applies to all generated clocks.
 
-Two checks compare these places. The test suite `build-tcl` calculates the clock from `clk.vhd` and compares it with `CORE_CLK_SPEED`, in seconds and without Vivado. The *sign-off gates* in `CORE/signoff_gates.tcl` do the same in the finished design after each build with `CORE/build_all.sh`. [Timing closure](timing-closure.md) describes the gates.
+Two checks compare the two numbers. The test suite `build-tcl` calculates the clock from `clk.vhd` and compares it with `CORE_CLK_SPEED`, in seconds and without Vivado. The *sign-off gates* in `CORE/signoff_gates.tcl` do the same in the finished design after each build with `CORE/build_all.sh` that has met its timing. [Timing closure](timing-closure.md#the-sign-off-gates) describes the gates. Both checks accept a difference of up to 0.1 percent. So they find a number that you forgot to change, and not one that is a few thousand Hertz wrong. Calculate it yourself: 100 MHz times the multiplier, divided by both dividers.
 
 ### A second clock for the core
 
@@ -148,6 +148,7 @@ An HDMI mode has a fixed number of pictures per second, for example exactly 50. 
 | Core | HDMI | Slower clock | Pictures per second | Faster clock | Pictures per second |
 | --- | --- | --- | --- | --- | --- |
 | C64, PAL | 50 Hz | 31.448993 MHz | 49.999 | 31.527778 MHz (original) | 50.124 |
+| C64, NTSC | 59.94 Hz | 32.727273 MHz (original) | 59.826 | 32.789700 MHz | 59.940 |
 | Amiga 500, PAL | 50 Hz | 28.375000 MHz (original) | 49.920 | 28.437500 MHz | 50.030 |
 | Game Boy Color | 60 Hz | 33.556548 MHz (original) | 59.731 | 33.733974 MHz | 60.047 |
 
@@ -376,13 +377,13 @@ core                in reset                                    | runs
 
 ## What is reset together, and why
 
-A reset is dangerous where two parts talk to each other and only one of them is reset. Five places of the design are built around this. A core that breaks one of them ends with a dead picture or a dead menu after a reset, usually not at every press, and the reason is hard to see from the outside. A new core gets all five with the template, and it can lose them by a small change.
+A reset is dangerous where two parts talk to each other and only one of them is reset. Five places of the design are built around this. A core that breaks one of them ends with a dead picture or a dead menu after a reset, usually not at every press, and the reason is hard to see from the outside. A new core gets all five with the template, and it can lose them by a small change. In the table, a *burst* is a number of words that are transferred in a row. The sections below explain each line.
 
 | What belongs together | What happens without it | Where | Suite |
 | --- | --- | --- | --- |
 | HyperRAM and core | the HyperRAM waits for a burst that nobody finishes: dead menu, on R3 also no HDMI picture | `hr_rst` in `M2M/vhdl/clk_m2m.vhd` | none, check the line by reading |
 | scaler and its write burst | now and then after a short press the HDMI picture stays black or shows stripes, on R3 also a dead menu | `avl_write_i` and `i_wr` in `M2M/vhdl/av_pipeline/ascal.vhd` | `ascal_reset`, `sdram` |
-| a read of QNICE and its answer | the menu is dead after a press while the machine loads from a disk, or the machine gets a wrong word | the watchdog in `M2M/vhdl/qnice2hyperram.vhd` and its input `m_avm_rst_i` | `qnice2hyperram` |
+| a read of QNICE and its answer | the menu is dead after a press while the machine loads from a disk, or the machine gets a wrong word | the counter that asks again (the *watchdog*) in `M2M/vhdl/qnice2hyperram.vhd` and its input `m_avm_rst_i` | `qnice2hyperram` |
 | the button and unsaved data | a saved game or a document is lost | `main_prevent_reset_o` of the core, `M2M/vhdl/reset_manager.vhd` | `reset-manager` |
 | HDMI clock and scaler | black or frozen HDMI picture after a long press, while VGA is fine | `mmcm_rst` in `M2M/vhdl/controllers/HDMI/video_out_clock.vhd` | `video_out_clock` |
 
@@ -416,7 +417,7 @@ QNICE is not reset by a short press, but the HyperRAM is. If QNICE reads a word 
 
 `M2M/vhdl/qnice2hyperram.vhd`, the bridge between QNICE and the HyperRAM, has a *watchdog* for this. It counts the clocks while a read has no answer. After 32,768 of them (`G_TIMEOUT_CYCLES`, about 0.65 ms, far more than the slowest normal read needs) it sends the same read again.
 
-Asking again has a danger of its own. The read can still wait in the queue in front of the memory, and then the memory answers it after the reset. A copy of this read would bring a second answer, which could be taken for the answer to the next read, and QNICE would work with wrong data without any sign. The bridge cannot see whether a read is lost or only waits, but time tells: after a reset the memory needs 0.15 ms to start, and then a read in the queue gets its answer long before the watchdog ends. So two more things belong to the watchdog. It stands still while the HyperRAM is in reset. And the bridge takes an answer only while a read is open.
+Asking again has a danger of its own. The read can still wait in the queue in front of the memory, and then the memory answers it after the reset. A copy of this read would bring a second answer, which could be taken for the answer to the next read, and QNICE would work with wrong data without any sign. The bridge cannot see whether a read is lost or only waits, but time tells: after a reset the memory needs 0.15 ms to start, and then a read in the queue gets its answer long before the watchdog ends. So two more things belong to the watchdog. It is held at zero while the HyperRAM is in reset, so after the reset it counts the full 0.65 ms. And the bridge takes an answer only while a read is open.
 
 The bridge learns about the reset at its input `m_avm_rst_i`. The bridge runs on the clock of QNICE, so `framework.vhd` brings `hr_rst` there with an `xpm_cdc_single` (`i_hr_rst2qnice`). A core that uses a bridge of its own does the same with `hr_rst_i`. The ready buffer for disk images, `M2M/vhdl/hyperram_mount_buffer.vhd`, has this connection inside. Do not forget it in a block of your own: the input has the default value `'0'`, so everything compiles without it and nothing warns you. The watchdog then asks again and again while the button is down, and the queue fills with copies of the read that are all answered later.
 
@@ -444,7 +445,7 @@ This protects only against the button. A reset by the firmware or by the core it
 
 ### The HDMI clock never stops
 
-`video_out_clock.vhd` makes the pixel clock of HDMI. Each HDMI mode needs another frequency, so its MMCM is programmed again at run time. While it is programmed, its output is garbage. So a multiplexer first switches the pixel clock to a backup of 50 MHz, then the MMCM is reset and programmed, and when it has locked, the multiplexer switches back.
+`video_out_clock.vhd` makes the pixel clock of HDMI. The HDMI modes have different pixel clocks, so its MMCM is programmed again at run time when the next mode needs another one. While it is programmed, its output is garbage. So a multiplexer first switches the pixel clock to a backup of 50 MHz, then the MMCM is reset and programmed, and when it has locked, the multiplexer switches back.
 
 A long press takes exactly the same way: backup clock first, reset of the MMCM afterwards. The scaler is the reason. It leaves its reset long before the MMCM has locked again, and it cannot recover from a pixel clock that stops or runs wild meanwhile.
 
@@ -565,7 +566,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | more than a minute, 25 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, and no write in the queue is lost |
 | `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables`, `pixel-clock-tables` | half a minute, 3 s, half a minute | the pixel clock never pauses; the numbers for each HDMI mode are right; each code of `sel` loads its own table, also when its bits arrive one after the other |
 | `vdrives.vhd` | `vdrives`, and `sim-unmount` from the group `long` | 6 s, 3 min | a reset unmounts the disks and tells the drives. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |
-| any VHDL file of the core | `core-vhdl` | 1 s | all files compile |
+| any VHDL file of the core | `core-vhdl` | 1 s | all files compile and fit together, and every *assertion* holds, a condition in the VHDL that stops the build in Vivado when it is false |
 
 `python3 run_tests.py gate` runs all quick suites, and `python3 run_tests.py --list` shows what exists.
 
@@ -573,7 +574,7 @@ No suite checks the whole way from the button to the machine, and none can show 
 
 1. Press the reset button briefly 30 times, and open the menu after each press.
 2. Hold the button for two seconds, release it, and look at the HDMI picture. Repeat this ten times.
-3. If the core writes to disk images: save something, press the button at once, and check that nothing happens. Wait a few seconds, reset, and load what you have saved.
+3. If the core writes to disk images: save something, press the button at once, and check that nothing happens. Wait a few seconds, reset, mount the disk again, and load what you have saved.
 4. If a menu line restarts the machine: select it while a disk is mounted. The disk has to be gone in the menu and in the machine, and mounting it again has to work.
 
 ## Where to read next
