@@ -10,11 +10,16 @@ that a real run would leave behind.
 Run it without arguments. The last line is "RESULT: PASS" or "RESULT: FAIL ..".
 """
 
+import fcntl
 import os
+import pty
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import termios
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -26,14 +31,23 @@ BOARDS = ["R3", "R4", "R5", "R6"]
 #   @old <file>     the same, but older than the start of Vivado
 #   @exit <n>       end with this status
 #   @dead           end before Vivado opens its log, as without a license
+#   @killed         end as if the system had stopped Vivado
+#   @child          start a process that goes on for minutes
+#   @other          the same in a process group of its own
+#   @stubborn       from now on, SIGTERM does not end this Vivado and its children
+#   @until <file>   write "waiting" into calls.txt and wait until there is this file
 FAKE_VIVADO = r'''#!/usr/bin/env python3
-import os, sys
+import os, signal, subprocess, sys, time
 from pathlib import Path
 args = sys.argv[1:]
 opt = lambda name: args[args.index(name) + 1]
 tclargs = args[args.index("-tclargs") + 1:]
-with open("calls.txt", "a") as f:
-    f.write("vivado " + " ".join(args) + "\n")
+def note(name, line):
+    with open(name, "a") as f:
+        f.write(line + "\n")
+note("calls.txt", "vivado " + " ".join(args))
+note("pids.txt", str(os.getpid()))
+note("stdin.txt", repr(sys.stdin.read()) + " " + str(os.isatty(0)))
 plan = Path("plan") / (Path(opt("-source")).stem + "." + tclargs[0])
 lines = plan.read_text().splitlines() if plan.exists() else []
 if "@dead" in lines:
@@ -51,6 +65,17 @@ with open(opt("-log"), "w") as log:
                 os.utime(path, (900000000, 900000000))
         elif line.startswith("@exit "):
             status = int(line.split()[1])
+        elif line == "@killed":
+            os.kill(os.getpid(), signal.SIGKILL)
+        elif line in ("@child", "@other"):
+            child = subprocess.Popen(["sleep", "300"], start_new_session=line == "@other")
+            note("pids.txt", str(child.pid))
+        elif line == "@stubborn":
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        elif line.startswith("@until "):
+            note("calls.txt", "waiting")
+            while not os.path.exists(line.split()[1]):
+                time.sleep(0.02)
         else:
             print(line)
             log.write(line + "\n")
@@ -92,30 +117,100 @@ class Sandbox:
     def plan(self, tcl, board, *lines):
         (self.core / "plan" / f"{tcl}.{board}").write_text("\n".join(lines) + "\n")
 
-    def run(self, *args, env=None, vivado=True, cwd=None):
+    def environ(self, env=None, vivado=True):
         # A real Vivado on this machine must never start from this test.
         path = [d for d in os.environ["PATH"].split(os.pathsep)
                 if d and not os.access(os.path.join(d, "vivado"), os.X_OK)]
         if vivado:
             path.insert(0, str(self.root / "bin"))
         environ = {k: v for k, v in os.environ.items()
-                   if k not in ("JOBS", "REROLL_MAX_MISS")}
+                   if k not in ("JOBS", "REROLL_MAX_MISS", "STOP_WAIT")}
         environ["PATH"] = os.pathsep.join(path)
         environ.update(env or {})
+        return environ
+
+    def run(self, *args, env=None, vivado=True, cwd=None):
         p = subprocess.run([str(self.core / "build_all.sh"), *args],
-                           cwd=str(cwd or self.core), env=environ,
+                           cwd=str(cwd or self.core), env=self.environ(env, vivado),
                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, universal_newlines=True,
                            timeout=60)
-        self.status, self.out = p.returncode, p.stdout
+        self.look(p.returncode, p.stdout)
+
+    def look(self, status, out):
+        self.status, self.out = status, out
         # Everything below the headline "=== Summary <date> ==="
         self.summary = []
         lines = self.out.splitlines()
         for i, line in enumerate(lines):
             if line.startswith("=== Summary "):
                 self.summary = lines[i + 1:]
-        calls = self.core / "calls.txt"
-        self.calls = calls.read_text().splitlines() if calls.exists() else []
+        self.calls = self.lines("calls.txt")
+
+    def lines(self, name):
+        path = self.core / name
+        return path.read_text().splitlines() if path.exists() else []
+
+    def run_and_act(self, act, *args, env=None, before=(), terminal=False, output=None, ignored=()):
+        """Start build_all.sh, wait until the fake waits, call act(process) and wait
+        for the end. before: the command in front of the script. terminal: like a
+        user who types, act gets a second argument, the file number of the terminal.
+        output: a file number, instead of the file for self.out. ignored: signals that
+        the script finds switched off."""
+        def signals_of_a_shell():
+            # A test runner in the background can have them switched off.
+            for number in (signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(number, signal.SIG_DFL)
+            for number in ignored:
+                signal.signal(number, signal.SIG_IGN)
+            if terminal:
+                fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+        for name in ("calls.txt", "pids.txt", "stdin.txt"):
+            if (self.core / name).exists():
+                (self.core / name).unlink()
+        out = self.root / "out.txt"
+        ends = pty.openpty() if terminal else ()
+        if terminal:
+            # Without the echo of ^C, which nobody reads here. On macOS a process does
+            # not end as long as its terminal has text that nobody has read.
+            mode = termios.tcgetattr(ends[1])
+            mode[3] &= ~termios.ECHO
+            termios.tcsetattr(ends[1], termios.TCSANOW, mode)
+        with open(str(out), "w") as f:
+            process = subprocess.Popen([*before, str(self.core / "build_all.sh"), *args],
+                                       cwd=str(self.core), env=self.environ(env),
+                                       stdin=ends[1] if terminal else subprocess.DEVNULL,
+                                       stdout=f if output is None else output,
+                                       stderr=subprocess.STDOUT, start_new_session=True,
+                                       preexec_fn=signals_of_a_shell)
+        try:
+            end = time.monotonic() + 30
+            while time.monotonic() < end and process.poll() is None \
+                    and "waiting" not in self.lines("calls.txt"):
+                time.sleep(0.02)
+            self.started = [int(line) for line in self.lines("pids.txt")]
+            self.alive_before = [pid for pid in self.started if is_alive(pid)]
+            start = time.monotonic()
+            act(process, *ends[:1])
+            process.wait(timeout=60)
+            self.seconds = time.monotonic() - start
+            self.left = [pid for pid in self.started if is_alive(pid)]
+        finally:
+            for pid in [process.pid] * (process.poll() is None) + [int(n) for n in self.lines("pids.txt")]:
+                if is_alive(pid):
+                    os.kill(pid, signal.SIGKILL)
+            for number in ends:
+                os.close(number)
+            process.wait()
+        self.look(process.returncode, out.read_text())
+
+
+def is_alive(pid):
+    """A process that has ended and that nobody has asked for its status is not alive."""
+    p = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE,
+                       universal_newlines=True)
+    return p.stdout.strip() != "" and not p.stdout.strip().startswith("Z")
 
 
 def build_call(board, jobs="4"):
@@ -325,6 +420,115 @@ def case_old_reroll_files(name, box):
     check(name, "the log of an earlier re-roll does not count",
           box.status == 1 and box.summary[0]
           == "RESULT R6 REROLL-FAILED - see build_R6_reroll.log", box.out)
+
+
+def case_stopped(name, box):
+    """Ctrl-C and kill end Vivado together with everything that it has started."""
+    forever = ["@child", "@other", "@until never"]
+    first = ("the first pass", [build_call("R3")])
+    second = ("the re-roll", [build_call("R3"), build_call("R6"), reroll_call("R3", "0.345", "-0.055")])
+    for (where, calls), number, status in ((first, signal.SIGINT, 130), (first, signal.SIGTERM, 143),
+                                           (second, signal.SIGINT, 130), (second, signal.SIGTERM, 143)):
+        what = f"{number.name} during {where}"
+        box.plan("build_bitstream", "R3",
+                 *(forever if where == first[0] else missed("R3", "0.345", "-0.055")))
+        box.plan("build_bitstream", "R6", *missed("R6", "0.345", "-0.055"))
+        box.plan("reroll_bitstream", "R3", *forever)
+        box.run_and_act(lambda process: process.send_signal(number), "R3", "R6",
+                        env={"STOP_WAIT": "40"})
+        check(name, f"{what}: Vivado and its two children were running", len(box.alive_before) == 3,
+              box.out)
+        check(name, f"{what}: none of them is left", box.left == [], box.out)
+        check(name, f"{what}: status {status}", box.status == status, f"{box.status}\n{box.out}")
+        check(name, f"{what}: no other board and no re-roll starts",
+              box.calls[2:] == calls + ["waiting"], "\n".join(box.calls))
+        check(name, f"{what}: no summary", "Summary" not in box.out and "=== Stopped " in box.out,
+              box.out)
+        check(name, f"{what}: it does not wait longer than Vivado needs", box.seconds < 30,
+              f"{box.seconds} s")
+
+
+def case_stopped_by_force(name, box):
+    """A Vivado that does not react gets a second signal that it cannot ignore."""
+    box.plan("build_bitstream", "R3", "@stubborn", "@child", "@other", "@until never")
+    box.run_and_act(lambda process: process.send_signal(signal.SIGINT), "R3", "R6",
+                    env={"STOP_WAIT": "1"})
+    check(name, "nothing is left, and the status is 130", len(box.alive_before) == 3
+          and box.left == [] and box.status == 130, f"{box.left} {box.status}\n{box.out}")
+
+
+def case_terminal(name, box):
+    """Ctrl-C and Ctrl-\\ at a real terminal, and a Vivado that does not read from it"""
+    box.plan("build_bitstream", "R3", "@child", "@until never")
+    for what, key, status in (("Ctrl-C", b"\x03", 130), ("Ctrl-\\", b"\x1c", 131)):
+        box.run_and_act(lambda process, terminal: os.write(terminal, key), "R3", "R6", terminal=True)
+        check(name, f"{what} ends everything", len(box.alive_before) == 2 and box.left == []
+              and box.status == status, f"{box.left} {box.status}\n{box.out}")
+    box.plan("build_bitstream", "R3", "@until go", ok_line("R3"))
+    box.run_and_act(lambda process, terminal: (box.core / "go").touch(), "R3", terminal=True)
+    check(name, "a normal build", box.status == 0 and box.summary == [ok_line("R3")], box.out)
+    check(name, "Vivado has no input", box.lines("stdin.txt") == ["'' False"],
+          str(box.lines("stdin.txt")))
+
+
+def case_nobody_reads(name, box):
+    """./build_all.sh 2>&1 | tee build.out: Ctrl-C ends tee as well, and nobody reads
+    the last messages of the script."""
+    box.plan("build_bitstream", "R3", "@child", "@other", "@until never")
+    for number, status in ((signal.SIGINT, 130), (signal.SIGTERM, 143)):
+        reader, writer = os.pipe()
+
+        def close_and_stop(process):
+            os.close(reader)
+            process.send_signal(number)
+        box.run_and_act(close_and_stop, "R3", "R6", output=writer)
+        os.close(writer)
+        check(name, f"{number.name}: nothing is left, and the status is {status}", len(box.alive_before) == 3
+              and box.left == [] and box.status == status, f"{box.left} {box.status}")
+
+    # The headline of the board fails already. It has the date in it, and here the date is
+    # the number of a process that has nothing to do with the build. STOP_WAIT is in the next
+    # message and has the same number, so a script with a mistake hits nothing else.
+    other = subprocess.Popen(["sleep", "300"], start_new_session=True)
+    try:
+        (box.root / "bin" / "date").write_text(f"#!/bin/sh\necho {other.pid}\n")
+        (box.root / "bin" / "date").chmod(0o755)
+        reader, writer = os.pipe()
+        os.close(reader)
+        box.run_and_act(lambda process: process.send_signal(signal.SIGTERM), "R3", output=writer,
+                        ignored=[signal.SIGPIPE], env={"STOP_WAIT": str(other.pid)})
+        os.close(writer)
+        check(name, "a message that failed: nothing is left", len(box.alive_before) == 3
+              and box.left == [] and box.status == 143, f"{box.left} {box.status}")
+        check(name, "a number in a message is not a process of the build", other.poll() is None)
+    finally:
+        other.kill()
+        other.wait()
+
+
+def case_logout(name, box):
+    """The call in the head of build_all.sh: with nohup the build goes on after a logout."""
+    def hang_up_and_go_on(process):
+        process.send_signal(signal.SIGHUP)
+        time.sleep(0.3)
+        (box.core / "go").touch()
+
+    box.plan("build_bitstream", "R3", "@until go", ok_line("R3"))
+    box.run_and_act(hang_up_and_go_on, "R3", before=["nohup"])
+    check(name, "with nohup the build goes on", box.status == 0 and ok_line("R3") in box.summary, box.out)
+    (box.core / "go").unlink()
+    box.plan("build_bitstream", "R3", "@child", "@until never")
+    box.run_and_act(lambda process: process.send_signal(signal.SIGHUP), "R3")
+    check(name, "without nohup nothing is left", len(box.alive_before) == 2 and box.left == []
+          and box.status == 129, f"{box.left} {box.status}\n{box.out}")
+
+
+def case_killed_by_the_system(name, box):
+    """Without enough memory. Only build_all.out can say this, so look for this word there."""
+    box.plan("build_bitstream", "R3", "@killed")
+    box.run("R3")
+    check(name, "the output has the word Killed", "Killed" in box.out
+          and box.summary == ["RESULT R3 FAILED - see build_R3.log"], box.out)
 
 
 def case_refused(name, box):

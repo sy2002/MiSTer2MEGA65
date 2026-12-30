@@ -26,6 +26,10 @@
 # complete log of a board is build_R?.log. The exit code is 0 only if every board
 # is OK.
 #
+# Ctrl-C stops the run together with everything that Vivado has started. For a
+# run in the background, "kill <number of build_all.sh>" does the same. Then
+# there is no summary, and the exit code is 130 (Ctrl-C) or 143 (kill).
+#
 # Re-roll: a board that only just missed timing is implemented again from the
 # checkpoints of its own build with other placer and router directives
 # (reroll_bitstream.tcl), until an attempt meets timing. If that one passes the
@@ -44,6 +48,8 @@
 #   JOBS=<n>              parallel Vivado jobs per run (default 4)
 #   REROLL_MAX_MISS=<ns>  largest setup or hold miss that gets re-rolled
 #                         (default 0.3); a bigger miss is a real timing problem
+#   STOP_WAIT=<s>         seconds that Vivado gets to end after Ctrl-C, before it
+#                         is ended by force (default 10)
 #
 # done by sy2002 in 2026 and licensed under GPL v3
 
@@ -95,15 +101,91 @@ lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 # The last "RESULT <board> ..." line of a Vivado log, empty if there is none.
 result_of() { grep -h "^RESULT $1 " "$2" 2>/dev/null | tail -n 1; }
 
+# Vivado starts processes of its own for the synthesis and the implementation. They
+# do not end with it, and without help they go on for hours after a Ctrl-C. So
+# Vivado runs as a background job with "set -m", which gives it a process group of
+# its own, and a signal to this script ends the whole group.
+#
+# This works with the old bash 3.2 of macOS, too, which has no setsid. The terminal
+# belongs to the script then, so Vivado must not read from it.
+run_vivado() {
+    set -m
+    vivado -mode batch -notrace "$@" < /dev/null &
+    set +m
+    wait $!
+}
+
+# The process groups of the processes $@ and of all processes below them: a child
+# may have a group of its own. Never 0 or 1, because "kill -- -1" hits everything.
+groups_below() {
+    ps -A -o pid= -o ppid= -o pgid= | awk -v tops="$*" '
+        BEGIN { n = split(tops, list, " "); for (i = 1; i <= n; i++) top[list[i]] = 1 }
+        { parent[$1] = $2; group[$1] = $3 }
+        END {
+            for (p in parent) {
+                q = p
+                while (!(q in top) && (q in parent) && q > 1) q = parent[q]
+                if (q in top && group[p] > 1) found[group[p]] = 1
+            }
+            for (g in found) print "group=" g
+        }'
+}
+
+# If nobody can read the output of this script any more, an echo fails, and the bash
+# 3.2 of macOS prints its text again in every $( .. ) that follows. So a number from
+# there counts only if it is the last job or has "group=" in front of it.
+stop_vivado() {
+    local top="" groups word g tops seconds=0
+    set +u                                  # $! does not exist before the first job
+    for word in $(jobs -p); do
+        [ "${word}" != "$!" ] || top=${word}
+    done
+    [ -n "${top}" ] || return 0
+    groups=${top}
+    for word in $(groups_below "${top}"); do
+        case "${word}" in group=*) groups="${groups} ${word#group=}" ;; esac
+    done
+    for g in ${groups}; do kill -TERM -- "-${g}" 2>/dev/null; done
+    while :; do
+        tops=${groups}
+        groups=""
+        for g in ${tops}; do kill -0 -- "-${g}" 2>/dev/null && groups="${groups} ${g}"; done
+        [ -n "${groups}" ] || return 0
+        [ "${seconds}" -lt "${STOP_WAIT:-10}" ] || break
+        sleep 1
+        seconds=$((seconds + 1))
+    done
+    for g in ${groups}; do kill -KILL -- "-${g}" 2>/dev/null; done
+}
+
+# A message on the way out. Behind a pipe, for example to tee, Ctrl-C ends the reader
+# as well, and then SIGPIPE would end this script before Vivado is stopped. In a
+# subshell the message can fail without any effect on the script.
+say() { ( trap '' PIPE; echo "$1" ) >&2 2>/dev/null; }
+
+# nohup keeps SIGHUP away from the script, also with this trap.
+stopped() {
+    trap '' HUP INT QUIT TERM
+    say ""
+    say "=== Stopping, this can take ${STOP_WAIT:-10} seconds ==="
+    stop_vivado
+    say "=== Stopped $(date), a board that was not finished has no result ==="
+    exit "$1"
+}
+trap 'stopped 129' HUP
+trap 'stopped 130' INT
+trap 'stopped 131' QUIT
+trap 'stopped 143' TERM
+
 for board in "${boards[@]}"; do
     # If Vivado does not start, the log of an earlier run must not answer for
     # this one. The re-roll files of an earlier run describe an older bitstream.
     rm -f "build_${board}.log" "build_${board}_reroll.log"
     rm -f "CORE-${board}.runs/impl_1/mega65_$(lower "${board}")_reroll"*
     echo "=== ${board}: build started $(date) ==="
-    vivado -mode batch -notrace -source build_bitstream.tcl \
-           -log "build_${board}.log" -journal "build_${board}.jou" \
-           -tclargs "${board}" "${jobs}"
+    run_vivado -source build_bitstream.tcl \
+               -log "build_${board}.log" -journal "build_${board}.jou" \
+               -tclargs "${board}" "${jobs}"
 done
 
 # Second pass: re-roll the boards that only missed timing.
@@ -141,9 +223,9 @@ for i in "${!boards[@]}"; do
         continue
     fi
     echo "=== ${board}: re-roll started $(date) ==="
-    vivado -mode batch -notrace -source reroll_bitstream.tcl \
-           -log "build_${board}_reroll.log" -journal "build_${board}_reroll.jou" \
-           -tclargs "${board}" "${jobs}" "${wns}" "${whs}"
+    run_vivado -source reroll_bitstream.tcl \
+               -log "build_${board}_reroll.log" -journal "build_${board}_reroll.jou" \
+               -tclargs "${board}" "${jobs}" "${wns}" "${whs}"
     rerolled[$i]=1
 done
 
