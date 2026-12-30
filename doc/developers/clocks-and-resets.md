@@ -535,7 +535,7 @@ After a long press the same list begins at step 2. All clocks except the one of 
 ## Things that break easily
 
 - Change the MMCM in `clk.vhd` and `CORE_CLK_SPEED` together. Everything that measures time calculates with the constant and not with the real clock.
-- When you rename a clock or an instance, search for the old name in `CORE/CORE.xdc`, `M2M/common.xdc` and `CORE/signoff_gates.tcl`. A constraint without its object does nothing, and the core fails on the machine now and then.
+- When you rename a clock or an instance, search for the old name in `CORE/CORE.xdc`, `M2M/common.xdc` and `CORE/signoff_gates.tcl`, and run the suite `build-tcl`, which looks for the names of the constraints in the VHDL files. A constraint without its object does nothing, and the core fails on the machine now and then.
 - Put a crossing block wherever a signal changes its prefix. A missing one works in every simulation and on most days.
 - Never cross a number with `xpm_cdc_array_single`. Each bit crosses on its own, so the number can arrive torn.
 - Give every memory of QNICE the falling edge. Otherwise QNICE reads the word of the address before.
@@ -552,7 +552,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 
 | You changed | Suite | Time | What it checks |
 | --- | --- | --- | --- |
-| `clk.vhd`, `CORE_CLK_SPEED`, `CORE.xdc`, a constraint, a gate | `build-tcl` | 3 s | the MMCM, the constant and the constraints fit together, and the gates find what they name |
+| `clk.vhd`, `CORE_CLK_SPEED`, `CORE.xdc`, a constraint, a gate, the name of an instance or a register | `build-tcl` | 10 s | the MMCM, the constant and the constraints fit together, and the constraints and gates name only what is in the VHDL files |
 | `cdc_stable.vhd`, or one of its instances in `framework.vhd` | `cdc-stable`, `input-path`, `rtc-crossing` | 10 s, 35 s, 30 s | no torn word gets through, with another delay for each bit; the paddle values, and the date and time, on their way through the real `framework.vhd` |
 | `reset_manager.vhd` and its wires in `framework.vhd` | `reset-manager`, `input-path` | 10 s, 35 s | short and long presses, unsaved data, power-on; a press in front of the real `framework.vhd` |
 | `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu` | 1 s, 3 s | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches |

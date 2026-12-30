@@ -505,7 +505,7 @@ If your core needs more than `release.toml` can say, write the file `CORE/releas
 - Change the numbers for the firmware in the VHDL files of `CORE/vhdl` and never in the generated `.asm` files, because the next build writes those again. Write them as plain numbers on a line of their own, because `make_rom.sh` does not understand VHDL.
 - Build the QNICE programs again when another operating system has used the clone, because a compiled program runs on one system only.
 - Add, rename and remove a source file in all four projects in the same commit, because the forgotten board fails only when somebody builds it, maybe months later.
-- When you rename something that a timing constraint names, change the constraint and `CORE/signoff_gates.tcl` in the same commit. The constraint has no effect otherwise, and the gate stops the build.
+- When you rename something that a timing constraint names, change the constraint and `CORE/signoff_gates.tcl` in the same commit. The constraint has no effect otherwise, and the gate stops the build. The suite `build-tcl` finds the forgotten place before the build.
 - When you change the clock in `clk.vhd`, change `CORE_CLK_SPEED` or `signoff_main_clk_period` with it, because a sign-off gate compares them at the end of the build.
 - Set the version in `config.vhd` before the build of a release, because `make_release.py` reads the source file and cannot look into the bitstream.
 - Make a new settings file when the number of menu lines changes, because the core ignores a file with another size and then saves nothing.

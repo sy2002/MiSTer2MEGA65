@@ -402,7 +402,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 - **A new source file goes into all four Vivado projects, in the same commit.** Vivado does not look for files. The board that was left out stops with an error weeks later, on the computer of somebody else. A new file in `CORE/vhdl/` also gets a line in `CORE/vhdl/tests/static/files.txt`, and the quick check of the VHDL fails until it is there.
 - **Device numbers below `0x0100` belong to the template.** A device of a core at `0x0009` gets what the firmware writes, but every read answers `0xEEEE` and its wait signal is ignored, because `qnice_ramrom_devices` answers all low numbers itself.
 - **The number of a device stands in two files,** in `M2M/rom/sysdef.asm` for the firmware and in `M2M/vhdl/qnice_wrapper.vhd` for the hardware. Nothing compares them. A number below `0x0100` that only the firmware knows answers `0xEEEE`.
-- **Do not rename the instances `CORE`, `i_framework` and `clk_gen` or those below them without a search in the constraint files.** Constraints find parts of the design by these names. One that finds nothing does nothing, and Vivado only writes a warning into a long log.
+- **Do not rename the instances `CORE`, `i_framework` and `clk_gen` or those below them without a search in the constraint files.** Constraints find parts of the design by these names. One that finds nothing does nothing, and Vivado only writes a warning into a long log. The suite `build-tcl` compares the names in the constraints with the VHDL files, so run it after you have renamed something.
 - **Edit the QNICE files that are really used.** `mmio_mux.vhd` and `env1_globals.vhd` in the submodule are not in the projects.
 
 ## How to test a change
@@ -415,6 +415,7 @@ These suites check the structure. They need no Vivado and no MEGA65:
 | `python3 run_tests.py vivado-projects` | the four projects list the same files, all files exist, and no used file is missing | 1 second |
 | `python3 run_tests.py project-vhdl` | every VHDL file of the projects compiles, and the complete design of each board fits together, from the board top down | 5 seconds |
 | `python3 run_tests.py project-verilog` | Icarus Verilog reads every Verilog file of the projects | 1 second |
+| `python3 run_tests.py build-tcl` | every instance, register and port that a constraint or a sign-off gate names is there | 10 seconds |
 | `python3 run_tests.py core-vhdl` | the VHDL of `CORE/` compiles, and `OPTM_GROUPS` in `config.vhd` has as many entries as `OPTM_SIZE` says. It does not count the lines of the menu text `OPTM_ITEMS` | 1 second |
 
 None of them runs the design. A missing crossing block, a signal that is connected to the wrong partner of the same type (only the pins of the floppy drive are compared by name), or a path that is too slow passes all of them. The timing shows only in a build with Vivado, and the function shows in the suites of the single subjects or on the MEGA65. `python3 run_tests.py gate` runs every quick suite, and [Testing](testing.md) says which one belongs to which part.

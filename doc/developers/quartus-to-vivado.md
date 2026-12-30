@@ -551,6 +551,8 @@ A constraint finds its objects by their names in the finished design. If the nam
 - **The pattern has to match the whole name.** With `-regexp`, a pattern without `.*` at the beginning finds only names that begin with it. All such patterns in `M2M/common.xdc` therefore begin with `.*/`.
 - **`-quiet` hides the warning.** The template uses it for constraints on parts that a core may leave out. Do not use it in your own `CORE.xdc`.
 
+`python3 run_tests.py build-tcl` finds the first of these mistakes without Vivado. It walks through the VHDL files from the board top down and looks for every instance, register and port that a constraint names. It does not look into Verilog modules, and it does not know which registers Vivado merges or removes.
+
 To see whether a line finds something, open the finished design in Vivado and type the inner part into the Tcl console, for example `llength [get_pins CORE/clk_gen/i_clk_main/CLKOUT0]`. The answer has to be larger than 0. For the constraints that matter most, the script `CORE/signoff_gates.tcl` does this after each build (these checks are called sign-off gates): [Timing closure](timing-closure.md). Add your own ones there.
 
 A message that is harmless: `[Project 1-236]` says that some constraints are ignored in the synthesis and used in the implementation. They name parts that do not exist earlier.
@@ -723,7 +725,7 @@ Icarus also complains about things that Vivado accepts: a name that is used in a
 - **Never skip a `does not have driver` that you do not know.** The design gets built, and the part behind this wire is dead.
 - **A new RAM has to read in the same number of clocks as the old one.** The core was written for it, and no message tells you if it differs.
 - **The path of a file that Verilog opens starts at the folder of the synthesis run,** and a missing file is no error there.
-- **A name in a constraint is a promise.** Rename an instance and you have to change the constraint, because Vivado only warns.
+- **A name in a constraint is a promise.** Rename an instance and you have to change the constraint, because Vivado only warns. The suite `build-tcl` finds a line that you have forgotten.
 - **Arrays between SystemVerilog and VHDL match from the left.** Test with two drives, because one drive does not show the mistake.
 - **Do not tidy up MiSTer code.** Gated clocks, the falling edge and odd options of a RAM can be there on purpose.
 
@@ -736,7 +738,7 @@ Icarus also complains about things that Vivado accepts: a name that is used in a
 | the list of files | `python3 run_tests.py vivado-projects project-vhdl project-verilog`, a few seconds | a constraint file that is missing in all four projects |
 | a Verilog file | `python3 run_tests.py project-verilog project-vhdl`, and the two `iverilog` commands above | how Vivado builds it |
 | a memory | a small bench that writes and reads the same address in the same clock, compared with the original's parameters ([Testing](testing.md) shows how to write one) | whether Vivado finds a RAM in it: look at the table of block RAMs in the synthesis log |
-| a constraint | the sign-off gates after a build, or the Tcl console | |
+| a constraint, or the name of an instance or a register | `python3 run_tests.py build-tcl`, about 10 seconds, then the sign-off gates after a build, or the Tcl console | a name inside of a Verilog module, before the build |
 | anything in the MiSTer sources | "Open Elaborated Design" in Vivado, then a synthesis, then the warnings of the table at the beginning | how it behaves on the machine |
 
 ## Where to read next
