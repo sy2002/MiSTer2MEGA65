@@ -498,7 +498,7 @@ The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devic
 
 ```
 String ROM: 10858/16384 characters in 202 strings.
-Shell ROM: 20771/28672 words.
+Shell ROM: 20773/28672 words.
 Shell RAM: 122 words are free.
 ```
 
@@ -587,7 +587,7 @@ Maximum available QNICE memory: 31356       from HEAP to 0xFEDF
     Used as general stack:      1024        STACK_SIZE - B_STACK_SIZE
     Used as browser stack:      1024        B_STACK_SIZE
   Free QNICE memory:            124         what is left
-Free space in QNICE ROM:        7902        up to the window at 0x7000
+Free space in QNICE ROM:        7900        up to the window at 0x7000
 ```
 
 `make_rom.sh` counts two words less as free, because `START_SHELL` puts two words on the stack before the general stack begins. In a firmware that runs in RAM, "Free QNICE memory" can be a number above 60,000. Then it is negative: the layout is too large by the rest to 65,536.
