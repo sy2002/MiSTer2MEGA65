@@ -459,11 +459,11 @@ The handshake uses window `0xFFFF` of your device, a window that no file ever re
 | `0x012`, `0x013` | device | position of the error in the file, low and high word |
 | `0x100` | device | error message, one character per address, ends with 0 |
 
-The order for a load is: the Shell writes state 1, copies the file, writes the size, writes state 3, and then reads the answer until it is 2 or 3. If it is 3, the user sees the error code and the message and picks another file.
+The order for a load is: the Shell writes state 1, copies the file, writes the size, writes state 3, and then reads the answer until it is 2 or 3. If it is 3, the user sees the error code and the message and picks another file. The error code must not be 0 in this case, because the Shell hands the code on as the result of the load, and there 0 means that all is well: the bad file would count as loaded.
 
 The Shell looks at the answer right after it has written state 3. If the answer to the previous file is still there, it counts for the new one. So your device has to go back to the answer 0 as soon as the state is no longer 3.
 
-You do not have to build these registers. `M2M/vhdl/qnice_csr.vhd` has them, with simple signals towards your logic: `qnice_req_status_o` and `qnice_req_length_o` tell you what the Shell wrote, and with `qnice_resp_status_i` and `qnice_resp_error_i` you answer. The generic `G_ERROR_STRINGS` holds the messages, 21 characters each. The entity evaluates only the lower three bits of the error code for the message, so use the codes 1 to 7 for errors. Its output `qnice_csr_o` is high while QNICE accesses window `0xFFFF`. Use it to keep these accesses away from your memory.
+You do not have to build these registers. `M2M/vhdl/qnice_csr.vhd` has them, with simple signals towards your logic: `qnice_req_status_o` and `qnice_req_length_o` tell you what the Shell wrote, and with `qnice_resp_status_i` and `qnice_resp_error_i` you answer. The generic `G_ERROR_STRINGS` holds the messages, 16 strings of 21 characters each, and the four bits of `qnice_resp_error_i` select one of them. Use the codes 1 to 15 for errors. The output `qnice_csr_o` is high while QNICE accesses window `0xFFFF`. Use it to keep these accesses away from your memory.
 
 Two files of the C64 core to learn from: `C64MEGA65: CORE/vhdl/prg_loader.vhd` is a small device that writes the file straight into the RAM of the C64. When it sees state 1, it resets the C64 and stops QNICE with the wait signal until the C64 has started. `C64MEGA65: CORE/vhdl/crt_parser.vhd` is a real parser, which walks through a cartridge file in the HyperRAM and returns to the answer 0 when the state changes.
 
