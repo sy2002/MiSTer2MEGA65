@@ -18,7 +18,7 @@ Cores with virtual drives whose images are too large for the block RAM. A D81 of
 grep -rln "entity hyperram_mount_buffer\|entity mount_buf_wrapper" CORE M2M --include="*.vhd"
 ```
 
-No output: your core has none. `mount_buf_wrapper.vhd` is the older one of the C64 core, see below.
+No output: your core has none of these two. `mount_buf_wrapper.vhd` is the older one of the C64 core, see below. The Amiga core AExp has one of its own with another name, `CORE/vhdl/adf_mount_wrapper.vhd`, which the command does not find.
 
 ## Files
 
