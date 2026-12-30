@@ -390,7 +390,8 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `SC$SAVE_LATER` | | saves the settings about three seconds after the last change |
 | `RMB$SWITCH` | `R8` slot, `R9` 1 for on, 0 for off | call it in `OSM_SEL_POST` when the user has used the switch of a [remembered file](menu.md#files-that-the-core-remembers) |
 | `WARN$CONFIRM` | `R8` text, `R9` number of a flag, `R10` 1 if the setting resets the machine; returns the carry flag | shows a [warning window](menu.md#warning-windows). Call it in `OSM_SEL_PRE`. The carry flag is 1 if the user has left the window |
-| `VD_ANY_DIRTY` | returns the carry flag | 1 while a virtual drive holds unsaved data. Call `HANDLE_IO` right before, so that a block counts that a drive has handed in |
+| `VD_ANY_DIRTY` | returns the carry flag | 1 while a virtual drive holds unsaved data, also in a block that it has handed in and that the Shell has not taken yet. Ask this as the last step before a reset, with nothing in between that takes time |
+| `VD_DIRTY` | `R9` drive; returns the carry flag | the same question for one drive |
 | `M2M$RESET_CORE` | | resets the machine like a short press of the button. Read [the two rules](clocks-and-resets.md#how-long-a-reset-has-to-be) first |
 | `WAIT_PULSE` | | waits 1.3 to 2.6 ms: long enough for a bit that QNICE has set to be seen in every clock above 10 kHz |
 | `WAIT333MS_IO` | | waits a third of a second and serves the drives meanwhile |
