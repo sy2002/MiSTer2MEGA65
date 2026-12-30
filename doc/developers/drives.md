@@ -167,7 +167,7 @@ Above the `case`, the process sets `qnice_demo_vd_ce` and `qnice_demo_vd_we` to 
 
 The hardware does the arithmetic (bytes, window, offset), because it costs nothing there and a 16-bit CPU would need many instructions per request.
 
-The firmware knows these registers under names like `VD_LBA_L` in `M2M/rom/sysdef.asm`, and uses them in `M2M/rom/vdrives.asm` and `M2M/rom/shell.asm`. Nothing checks that the two lists agree. If you add or move a register, change `vdrives.vhd` and `sysdef.asm` in the same commit.
+The firmware knows these registers under names like `VD_LBA_L` in `M2M/rom/sysdef.asm`, and uses them in `M2M/rom/vdrives.asm` and `M2M/rom/shell.asm`. No tool compares the two lists. If you add or move a register, change `vdrives.vhd` and `sysdef.asm` in the same commit, and then run `python3 run_tests.py sim-drive`: it mounts an image, reads, writes and saves with the real firmware on the real `vdrives.vhd`. The numbers of the registers are in the tests as well, so change them there, too: in the benches `vdrives_test.vhd` and `vdrives_transfer_test.vhd` in `M2M/vhdl/tests/`, and in the model of the drives in `M2M/rom/tests/shell_emu.c`.
 
 ### The strobe, the level and the toggle
 
@@ -198,7 +198,7 @@ A menu line becomes a mount line by the attribute `OPTM_G_MOUNT_DRV`. In the dem
 
 The Shell replaces `%s` with `<Mount Drive>`, with the name of the mounted file, or with `<Saving>` while the drive holds data that is not on the SD card yet. The first and the last of these texts are the constants `OPTM_S_MOUNT` and `OPTM_S_SAVING` in `config.vhd`. When everything is saved, the name comes back. The Shell keeps it in a buffer of its own for each drive, so several drives can save at the same time.
 
-The first line with this attribute is drive 0, the second is drive 1. The position alone decides, so exchanging two lines exchanges the drives. Every drive needs its line, and every line needs its drive. With more lines than `C_VDNUM`, the Shell stops with a fatal error as soon as it draws the menu. With fewer lines the error comes later: when a reset unmounts a drive while the menu is open, or after a ROM was loaded. A short test does not find it, so count the lines. How menu lines and groups work is explained in [The on-screen menu](menu.md).
+The first line with this attribute is drive 0, the second is drive 1. The position alone decides, so exchanging two lines exchanges the drives. Every drive needs its line, and every line needs its drive. With more lines than `C_VDNUM`, the Shell stops with a fatal error as soon as it draws the menu. With fewer lines the error comes later: when a reset unmounts a drive while the menu is open, or after a ROM was loaded. A short test on the machine does not find it, but [the menu checker](menu.md#the-menu-checker) does: `python3 M2M/tools/check_menu.py` compares the number of these lines with `C_VDNUM`. How menu lines and groups work is explained in [The on-screen menu](menu.md).
 
 ## Following a mount
 
@@ -216,7 +216,7 @@ The machine keeps running during all of this, unless your core pauses it while t
 
 ### `FILTER_FILES`: what the user sees
 
-The Shell calls `FILTER_FILES` with the name of a file in capital letters (`R8`), a flag for folders (`R9`), the context (`R10`) and the menu group (`R11`), which is the number that `config.vhd` gives to the menu line that opened the file browser. The context is `CTX_MOUNT_DISKIMG` for a disk image and `CTX_LOAD_ROM` for a ROM or a cartridge. The callback returns 0 in `R8` to show the file and any other value to hide it. The helper `M2M$CHK_EXT` compares the end of a name with an extension. The C64 core shows `.D64` and `.D81` for its drives, and `.CRT` or `.PRG` depending on the menu group.
+The Shell calls `FILTER_FILES` with the name of a file in capital letters (`R8`), a flag for folders (`R9`), the context (`R10`) and the menu group (`R11`), which is the number that `config.vhd` gives to the menu line that opened the file browser. The context is `CTX_MOUNT_DISKIMG` for a disk image and `CTX_LOAD_ROM` for a ROM or a cartridge. The callback returns 0 in `R8` to show the file or 1 to hide it. Only these two values have a meaning, so return no other one. The helper `M2M$CHK_EXT` compares the end of a name with an extension. The C64 core shows `.D64` and `.D81` for its drives, and `.CRT` or `.PRG` depending on the menu group.
 
 Always show folders. Otherwise the user cannot get to files that are not in the root folder.
 
@@ -224,7 +224,7 @@ Always show folders. Otherwise the user cannot get to files that are not in the 
 
 The extension of a file says nothing about its content. `PREP_LOAD_IMAGE` gets the open file (`R8`), the context (`R9`) and the menu group (`R10`), and looks at the size and, if necessary, at the first bytes. It returns 0 in `R8` and the image type in `R9`, or an error code in `R8` and in `R9` the address of a message (or 0 for none). The message can be a text in [the string ROM](firmware.md#the-string-rom).
 
-The image type is a number from 0 to 3 that your core defines. It arrives at the drive as `img_type`. The C64 core decides by the size alone:
+The image type is a number from 0 to 3 that your core defines. It arrives at the drive as `img_type`. The C64 core decides by the size alone (D64 is the image of a disk of the 5.25 inch drive 1541, D81 that of a disk of the 3.5 inch drive 1581):
 
 | Size in bytes | Image | Image type |
 | --- | --- | --- |
@@ -282,7 +282,7 @@ The core can remember the image of a drive, and also a cartridge or a ROM, and m
 
 ## Following a read
 
-Example: drive 8 of the C64 core has a D64 image, a disk of the 5.25 inch drive 1541, and a program starts to load from track 17. `BLKSZ` is 1, so a block has 256 bytes.
+Example: drive 8 of the C64 core has a D64 image, so it works as a 1541, and a program starts to load from track 17. `BLKSZ` is 1, so a block has 256 bytes.
 
 1. The simulated 1541 needs the whole track. Tracks 1 to 17 have 21 blocks each, so track 17 starts at block 16 x 21 = 336. The drive sets `sd_lba` to 336 and `sd_blk_cnt` to 20, which means 21 blocks, and raises `sd_rd`.
 2. `vdrives.vhd` calculates what the Shell needs: block 336 is byte 86,016 of the image, and that is window 21, offset 0. 21 blocks are 5,376 bytes.
@@ -315,7 +315,7 @@ The machine saves a file, and the drive writes a block. The way back has two hal
 1. The drive sets `sd_lba` and `sd_blk_cnt` and raises `sd_wr`.
 2. `HANDLE_IO` sees the request and calls `HANDLE_DRV_WR`. For each byte it sets `sd_buff_addr`, reads `sd_buff_din` and writes the byte into the mount buffer. Then it pulses `sd_ack`, and the drive is done.
 3. The acknowledge of a write sets the *dirty flag* of the drive in `vdrives.vhd`. Dirty means: the mount buffer is newer than the file. The flag also starts a delay of two seconds, and every further write starts the delay again.
-4. When two seconds have passed without a write, `vdrives.vhd` reports that the write-back may start. `HANDLE_IO` calls `FLUSH_CACHE`, which goes to the first byte of the file and writes the complete image back, 100 bytes per call.
+4. When two seconds have passed without a write, `vdrives.vhd` reports that the write-back may start. `HANDLE_IO` calls `FLUSH_CACHE`, which goes to the first byte of the file and writes the complete image back, 100 bytes per call. Meanwhile the *flushing flag* of the drive is set, and its bit of `cache_flushing_o` is high. A core can use this output to show that the card is being written, for example with an LED.
 5. After the last byte, `FLUSH_CACHE` empties the sector buffer of the FAT32 library (`f32_fflush`) and clears the dirty flag.
 
 ```
@@ -375,7 +375,7 @@ A long press of the reset button (1.5 seconds) still goes through, as an emergen
 
 ## More than one drive
 
-All drives share one instance of `vdrives.vhd`. Set `C_VDNUM`, list one buffer per drive in `C_VD_BUFFER`, and add one menu line per drive. Each drive also takes two buffers of `OPTM_DX + 2` words from the memory of the menu, one for the text of its line and one for the name behind `<Saving>`: `python3 M2M/tools/check_menu.py` says whether they fit ([The firmware](firmware.md#the-menu-heap)), and whether the menu has as many lines for drives as `C_VDNUM` says. Two more points need care.
+All drives share one instance of `vdrives.vhd`. Set `C_VDNUM`, list one buffer per drive in `C_VD_BUFFER`, and add one menu line per drive. Each drive also takes two buffers of `OPTM_DX + 2` words from the memory of the menu, one for the text of its line and one for the name behind `<Saving>`: `python3 M2M/tools/check_menu.py` says whether they fit ([The firmware](firmware.md#the-menu-heap)), and whether the menu has as many lines for drives as `C_VDNUM` says. The variables of a drive need some RAM of the firmware as well. If there are so many drives that it gets too small, `make_rom.sh` stops and says by how much you have to lower `HEAP_SIZE`. Two more points need care.
 
 ### The order of SystemVerilog arrays
 
@@ -504,7 +504,7 @@ The handshake uses window `0xFFFF` of your device, a window that no file ever re
 
 | Offset | Written by | Meaning |
 | --- | --- | --- |
-| `0x000` | Shell | state of the load: 0 nothing loaded, 1 the copy is running, 2 the load failed, 3 the file is complete |
+| `0x000` | Shell | state of the load: 0 nothing loaded, 1 the copy is running, 2 the load failed, 3 the file is complete. The device has to keep it and return it when QNICE reads it, because the open menu looks at it all the time |
 | `0x001`, `0x002` | Shell | size of the complete file in bytes, low and high word. A header that `PREP_LOAD_IMAGE` skipped is included |
 | `0x010` | device | answer: 0 idle, 1 still busy, 2 the file is good, 3 the file is bad |
 | `0x011` | device | error code |
@@ -515,7 +515,7 @@ The order for a load is: the core accepts the file in `PREP_LOAD_IMAGE`, the She
 
 The Shell looks at the answer right after it has written state 3. If the answer to the previous file is still there, it counts for the new one. So your device has to go back to the answer 0 as soon as the state is no longer 3.
 
-You do not have to build these registers. `M2M/vhdl/qnice_csr.vhd` has them, with simple signals towards your logic: `qnice_req_status_o` and `qnice_req_length_o` tell you what the Shell wrote, and with `qnice_resp_status_i` and `qnice_resp_error_i` you answer. The generic `G_ERROR_STRINGS` holds the messages, 16 strings of 21 characters each, and the four bits of `qnice_resp_error_i` select one of them. Use the codes 1 to 15 for errors. The output `qnice_csr_o` is high while QNICE accesses window `0xFFFF`. Use it to keep these accesses away from your memory.
+You do not have to build these registers. `M2M/vhdl/qnice_csr.vhd` has them. The demo core does not use this file, so add it to all four Vivado projects `CORE/CORE-R*.xpr` with the file type VHDL 2008 ([Porting](porting.md#phase-7-the-four-vivado-projects) has a script for this) and to `CORE/vhdl/tests/static/files.txt`, the list of the quick check that compiles your VHDL without Vivado. The entity has simple signals towards your logic: `qnice_req_status_o` and `qnice_req_length_o` tell you what the Shell wrote, and with `qnice_resp_status_i` and `qnice_resp_error_i` you answer. The generic `G_ERROR_STRINGS` holds the messages, 16 strings of 21 characters each, and the four bits of `qnice_resp_error_i` select one of them. Use the codes 1 to 15 for errors. The output `qnice_csr_o` is high while QNICE accesses window `0xFFFF`. Use it to keep these accesses away from your memory.
 
 Two files of the C64 core to learn from: `C64MEGA65: CORE/vhdl/prg_loader.vhd` is a small device that writes the file straight into the RAM of the C64. When it sees state 1, it resets the C64 and stops QNICE with the wait signal until the C64 has started. `C64MEGA65: CORE/vhdl/crt_parser.vhd` is a real parser, which walks through a cartridge file in the HyperRAM and returns to the answer 0 when the state changes.
 
@@ -533,7 +533,9 @@ So every device in `C_CRTROMS_MAN` needs the handshake, if only to say "good". T
                      end if;
 ```
 
-With `qnice_csr.vhd` you do the same: set `qnice_resp_status_i` to `C_CSR_RESP_READY` while `qnice_req_status_o` is `C_CSR_REQ_OK`, and to `C_CSR_RESP_IDLE` otherwise. `prg_loader.vhd` answers `C_CSR_RESP_READY` all the time. That is enough only for a device that is never unloaded.
+The device also keeps the state that the Shell has written to offset `0x000`, here in `qnice_cart_csr_status`, and returns it when QNICE reads this offset. The open menu reads it again and again. With any other value than 3 the Shell takes the ROM for not loaded: the line shows `<Load>`, its bit goes back to 0, and Space opens the file browser instead of unloading the ROM.
+
+With `qnice_csr.vhd` you do the same, and it keeps and returns the state by itself: set `qnice_resp_status_i` to `C_CSR_RESP_READY` while `qnice_req_status_o` is `C_CSR_REQ_OK`, and to `C_CSR_RESP_IDLE` otherwise. `prg_loader.vhd` answers `C_CSR_RESP_READY` all the time. That is enough only for a device that is never unloaded.
 
 The type `C_CRTROMTYPE_HYPERRAM` has no such device in front of it, and nobody would answer. For a manual load into the HyperRAM, build a device of your own that has the handshake and passes the data on. The mount buffer of the section "The pieces of a virtual drive" is a good start.
 
@@ -546,13 +548,13 @@ Many machines have to start again when a cartridge or a program is loaded. Such 
 From the end of this wait until the file is loaded, the Shell does not call `HANDLE_IO`, and a drive gets unsaved data only while `HANDLE_IO` serves it. So no drive can become dirty in this time, and **this is the time in which your core has to reset the machine:**
 
 - in the device, when it sees state 1 or when it has parsed the file, as the two devices of the C64 core do,
-- or in the callback `PREP_LOAD_IMAGE`, if `R9` is `CTX_LOAD_ROM`. Never call `HANDLE_IO` there. For a [remembered file](#a-disk-that-comes-back-at-the-next-start) the callback runs twice at the start, and the first time comes before the wait. The machine is reset twice then. It does no harm if the cartridges and ROMs come before the disks.
+- or in the callback `PREP_LOAD_IMAGE`, if `R9` is `CTX_LOAD_ROM`. Never call `HANDLE_IO` in this callback, also not for a disk image: when the callback runs for the second time, the file handle of the drive points to the new file already, and a write-back would put the old disk into it. For a [remembered file](#a-disk-that-comes-back-at-the-next-start) the callback runs twice at the start, and the first time comes before the wait. The machine is reset twice then. It does no harm if the cartridges and ROMs come before the disks.
 
 `OSM_SEL_POST` is the wrong place. The Shell calls it also when the user has left the file browser or the window without loading, and then a drive may still hold unsaved data.
 
 One gap remains, and the firmware cannot close it. The machine runs while the file is copied. If it hands a block to a drive in this time, nobody takes the block, and the reset takes it away.
 
-If a load does not reset your machine, nobody has to wait. Then take the block out of `HANDLE_MOUNTING`, from the comment that begins with "A cartridge or ROM resets the machine" to the label `_HM_SDMOUNTED3L`.
+If a load does not reset your machine, nobody has to wait. Then take the block out of `HANDLE_MOUNTING`, from the comment that begins with "A cartridge or ROM resets the machine" to the label `_HM_SDMOUNTED3L`. The line with this label stays, because the copy begins there. Also take the entry `load-wait` out of `M2M/rom/tests/suite.json`: this suite tests the wait and fails without it.
 
 ### Unloading with Space
 
@@ -600,9 +602,9 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 
 ## Things that break easily
 
-- **`HANDLE_IO` has to keep running.** It is the only place where a drive gets an answer and where the write-back moves on. A callback or a loop in your firmware that takes long without calling it stops every drive, and the machine stops with them. The Shell itself does it in three places: while it shows `Error: Cannot mount SD card!` and waits for Return, for one second when the file browser sees another card, and for up to two seconds before the first access to the card after the start.
-- **But no `HANDLE_IO` between the copy of an image and its mount strobe.** During this time the buffer holds the new image, and the drive still believes that it has the old one. A request that is served now reads or writes the wrong disk.
-- **`vdrives.vhd` and `sysdef.asm` describe the same registers.** No tool compares them. A register that moved on one side only makes the Shell read something else, without any message.
+- **`HANDLE_IO` has to keep running.** It is the only place where a drive gets an answer and where the write-back moves on. A callback or a loop in your firmware that takes long without calling it stops every drive, and the machine stops with them. The Shell itself does it while it copies a file, while it reads a folder, and in four places where it waits: at `Error: Cannot mount SD card!` until the user presses Return, for one second when the file browser sees another card, for up to two seconds before the first access to the card after the start, and after the load or the unload of a ROM or cartridge until its device has answered.
+- **But no `HANDLE_IO` from `PREP_LOAD_IMAGE` on until the image is mounted.** First the file handle of the drive changes to the new file, and a write-back would put the old disk into it. Then, from the copy to the mount strobe, the buffer holds the new image, and the drive still believes that it has the old one. A request that is served now reads or writes the wrong disk.
+- **`vdrives.vhd` and `sysdef.asm` describe the same registers.** The build does not compare them. A register that moved on one side only makes the Shell read something else, without any message. After a change of the registers run `sim-drive`, which has the real firmware and the real `vdrives.vhd`.
 - **A reset with a dirty drive destroys data.** Gate the reset of your machine with `cache_dirty_o`, and give `vdrives.vhd` the reset behind the gate. If it gets the reset in front of the gate, it forgets the unsaved data while the machine keeps running.
 - **A load or an unload that resets the machine is a reset like any other.** It must not start while a drive holds unsaved data. Before a load the Shell waits for the drives, and your reset has to come before the load ends. For an unload, ask `VD_ANY_DIRTY` in your callback.
 - **Unpacked SystemVerilog arrays arrive in the opposite order** at a VHDL array that is declared with `downto`. Connect them to signals with the range `0 to N-1` and copy element by element. A test with one drive cannot find this mistake, so test with two.
@@ -611,13 +613,13 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 - **Nobody checks the size but you:** `PREP_LOAD_IMAGE` for mounts and manual loads, the address decoder of the device for automatic loads. A file that is too large overwrites what comes next in the HyperRAM, or its own beginning in a block RAM.
 - **A drive without an image must not write.** If no image was ever mounted in it, the core stops with a fatal error two seconds later. If one was unmounted, its file handle still exists, and the write goes into that file.
 - **One strobe, one drive.** Size, type and write protection exist once. Never set two bits of `img_mounted` at once for different images.
-- **Every device in the manual list has to answer the handshake**, because the Shell waits for it without a limit. And it has to take the answer back when the state is no longer 3, otherwise the next file gets the answer of this one.
+- **Every device in the manual list has to answer the handshake**, because the Shell waits for it without a limit. It has to take the answer back when the state is no longer 3, otherwise the next file gets the answer of this one. And it has to return the state itself, otherwise the menu shows that nothing is loaded.
 - **Do not change the SD card while an image is mounted.** The write-back does not check whether the card is still the one that the image came from. The next save would go to the same place on the other card and destroy what is there. F1 and F3 in the file browser change the card, too: mounting a second image from the other slot is enough. (This follows from the code. It was not tried on hardware.)
 - **The number of drives is in four places:** `C_VDNUM`, `C_VD_BUFFER`, the menu lines, and the firmware, which has to be built again.
 
 ## How to test a change
 
-Run these suites from the root of the repository. The ones with `sim-` in front of their names belong to the group `long` and take between two and six minutes each. All others belong to the group `gate`, and each takes seconds.
+Run these suites from the root of the repository. The ones with `sim-` in front of their names, `remember-full` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about two to seven minutes, `remember-full` two. All others belong to the group `gate`. Most of them take a few seconds, `remember`, `load-wait`, `menu-close` and `hyperram-mount-buffer` up to a minute each.
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
@@ -640,7 +642,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | the restore of a remembered image, with the real `vdrives.vhd` | `python3 run_tests.py sim-remembered` | the image of a drive comes back behind the reset of the core, and the core reads a block of it |
 | what the Shell does when the SD card is missing or another one | `python3 run_tests.py sim-no-card sim-other-card` | the message and the way on, and that the settings do not go to the other card |
 
-In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out, and why `sim-save-delay` carries the mark of a known defect. The other firmware suites run single routines of the Shell in the QNICE emulator, against a model of the registers. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
+In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out, and why `sim-save-delay` carries the mark of a known defect. `remember`, `remember-full`, `load-wait` and `menu-close` run the complete firmware in the QNICE emulator, and the other firmware suites run single routines of the Shell there. In both cases the registers of the drives are a model. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
 
 1. Mount an image and read a file. Mount a second image without unmounting the first one, and look at its directory.
 2. Save a file, wait until `<Saving>` has gone, switch the MEGA65 off, and check the image on a PC or in an emulator.
