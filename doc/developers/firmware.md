@@ -362,7 +362,15 @@ WRN_CRT_TOO_BIG .ASCII_P "\n\nThis .crt file is too large: it does not\n"
 
 ### `UNLOAD_CRTROM` and `SC_KEY`
 
-Space on the line of a loaded cartridge means "pull it out". Only your core knows what this does to the machine, so the Shell asks `UNLOAD_CRTROM`. The demo core clears the carry flag, which means that Space opens the file browser like Return. [Drives and loading](drives.md#unloading-with-space) shows what a core does that can unload.
+Space on the line of a loaded cartridge means "pull it out". Only your core knows what this does to the machine, so the Shell asks `UNLOAD_CRTROM`. If the callback clears the carry flag, Space opens the file browser like Return. In the demo core it unloads at once, because nothing depends on the picture of the ball:
+
+```
+UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1        ; unload number R8
+                OR      0x0004, SR              ; Carry=1: Space is handled
+                RET
+```
+
+In a real core a cartridge would disappear while the machine runs. [Drives and loading](drives.md#unloading-with-space) shows what the callback has to look at there.
 
 `SC_KEY` gets the keys F9 to F14 while the menu is closed, and lives in a file of its own, `CORE/m2m-rom/shortcut_keys.asm`. [Keyboard shortcuts](menu.md#keyboard-shortcuts) explains this file, what the keys do in the demo core, and how to write an action.
 
@@ -411,7 +419,7 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | --- | --- | --- |
 | `C_MENU_<name>` in `mega65.vhd`: the number of a menu line | `OSM_<name>` | `OSM_HDMI_ZOOM` |
 | `OPTM_G_<name>` in `config.vhd`: a menu group | `OPTM_G_<name>` | `OPTM_G_Drive_X` |
-| `C_DEV_<name>` in `globals.vhd`: a device | `DEV_<name>` | `DEV_DEMO_VD` |
+| `C_DEV_<name>` in `globals.vhd`: a device | `DEV_<name>` | `DEV_DEMO_VD`, `DEV_DEMO_ROM` |
 | `OPTM_FLAG_<name>` in `config.vhd`: a [setting without a menu line](menu.md#settings-without-a-menu-line) | `OPTM_FLAG_<name>` | `OPTM_FLAG_WARN_A4` |
 | `OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE` in `config.vhd`: how many such settings and [remembered files](menu.md#files-that-the-core-remembers) there are | the same names, and `RMB_CFG_BYTES` for the size of all remembered paths | |
 | `C_VDNUM` and the numbers of ROMs in `globals.vhd` | `VDRIVES_MAX`, `CRTROM_MAN_MAX`, `CRTROM_AUT_MAX`, and one file handle for each | |
@@ -508,7 +516,7 @@ When it gets tight, look for texts first. Move them between the markers of the s
 
 ### The menu heap
 
-When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: one buffer for each submenu, each virtual drive and each line that loads a file, and a second one for each drive, which keeps the name of the image while the line shows `<Saving>`. A buffer has `OPTM_DX + 2` words. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take 767 of 1,024 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
+When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: one buffer for each submenu, each virtual drive and each line that loads a file, and a second one for each drive, which keeps the name of the image while the line shows `<Saving>`. A buffer has `OPTM_DX + 2` words. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take 1,211 of 1,280 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
 
 If the heap is too small, the Shell stops with `Heap corruption: Hint: MENU_HEAP_SIZE` or `Heap corruption: Hint: OPTM_HEAP_SIZE`. In both cases `MENU_HEAP_SIZE` is the constant to raise, because the second heap is what is left of the first. The error code is the number of missing words. Take the same number of words away from `HEAP_SIZE`, since both share the same RAM.
 
@@ -517,16 +525,16 @@ You do not have to wait for this error. [The menu checker](menu.md#the-menu-chec
 ```
 $ python3 M2M/tools/check_menu.py
 ...
-  592 words: the menu with 36 lines and 426 characters
-  175 words: 7 texts for the lines with %s
- 1024 words: MENU_HEAP_SIZE, 257 are free
- 6144 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
-28160 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
+  961 words: the menu with 63 lines and 687 characters
+  250 words: 10 texts for the lines with %s
+ 1280 words: MENU_HEAP_SIZE, 69 are free
+ 5888 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
+27904 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
 ...
 RESULT: PASS
 ```
 
-The seven texts are two for each of the three drives and one for the submenu. `HEAP_SIZE` stands in `m2m-rom.asm` twice, the first time for a firmware that runs in RAM.
+The ten texts are two for each of the three drives, one for the ROM and one for each of the three submenus. `HEAP_SIZE` stands in `m2m-rom.asm` twice, the first time for a firmware that runs in RAM.
 
 ### Register banks
 
@@ -581,8 +589,8 @@ On the MEGA65 the Shell writes the numbers into the log when the menu opens for 
 
 ```
 Maximum available QNICE memory: 31356       from HEAP to 0xFEDF
-  Used as general heap:         28160       HEAP_SIZE
-  Used as menu heap:            1024        MENU_HEAP_SIZE
+  Used as general heap:         27904       HEAP_SIZE
+  Used as menu heap:            1280        MENU_HEAP_SIZE
   Used as stack:                2048        STACK_SIZE
     Used as general stack:      1024        STACK_SIZE - B_STACK_SIZE
     Used as browser stack:      1024        B_STACK_SIZE
@@ -677,7 +685,7 @@ Many of them need a simulator. The suites that run the complete firmware in the 
 | `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io menu-close` | the SD card, the call of the core, the requests of several drives, also while the menu closes |
 | `tools.asm`: `M2M$RESET_CORE`, `WAIT_PULSE`, `M2M$CHK_EXT` | `python3 run_tests.py reset-core menu-action chk-ext` | the length of the reset and of the pulse of an action, unsaved data, and the end of a file name |
 | `coreinfo.asm` | `python3 run_tests.py core-info`, from the group `long`, which `gate` leaves out | the report about the picture warns only when two measurements differ |
-| `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting load-wait next-disk crt-unload` | the file, the image type, all errors on the way, the wait for the drives before a load, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own |
+| `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting load-wait next-disk crt-unload`, then `sim-rom` | the file, the image type, all errors on the way, the wait for the drives before a load, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own. `sim-rom` runs the complete firmware with the `UNLOAD_CRTROM` of the core: it loads a file, looks at its name in the menu, and unloads it with Space |
 | `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
 | `whs.asm` | `python3 run_tests.py shortcuts help-titles` | a help line of the menu shows its page, and the line is off again behind it; the pages of a topic, and the color of their titles. The text of your own pages has no test |
