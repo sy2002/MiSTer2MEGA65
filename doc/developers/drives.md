@@ -75,7 +75,7 @@ A virtual drive consists of five pieces, and all of them have to agree:
 4. one menu line per drive in `CORE/vhdl/config.vhd`,
 5. the callback `PREP_LOAD_IMAGE` in `CORE/m2m-rom/m2m-rom.asm`, which accepts or refuses the file that the user picked. A *callback* is a routine of your core that the Shell calls at a fixed point.
 
-The demo core of the template has the pieces 1, 2 and 4 for three drives, "Drive X" to "Drive Z". They are connected to nothing: you can mount any file, its name appears in the menu, and its bytes go to a device number that does not exist (`C_DEV_DEMO_NOBUFFER`). This is enough to try the file browser. A real core replaces it.
+The demo core of the template has the pieces 1, 2 and 4 for three drives, "Drive X" to "Drive Z". They are connected to nothing: you can mount any file, its name appears in the menu, and its bytes go to a device number behind which there is no memory. Each drive has a number of its own (`C_DEV_DEMO_BUFFER_X`, `_Y` and `_Z`), and a real core needs that, too: with one buffer for two drives, the second disk overwrites the first one, and the Shell saves the mixture to the SD card. This is enough to try the file browser. A real core replaces it.
 
 ### The constants
 
@@ -482,7 +482,7 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
                                                          x"EEEE");                     -- Always finish the array using x"EEEE"
 ```
 
-These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once, or twice for a remembered file at the start. It may move the read pointer behind a header that your machine does not want.
+These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The demo core has one such line, "ROM", with the device `C_DEV_DEMO_ROM`. It loads another picture for the ball of the game, and `python3 M2M/vhdl/democore/make_ball.py ball.rom` makes a file for it, so you can try all of this in your copy. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once, or twice for a remembered file at the start. It may move the read pointer behind a header that your machine does not want.
 
 `PREP_LOAD_IMAGE` can do more than look at the size. The Game Boy core reads the header of the cartridge there: it refuses files of more than 1 MB, cartridges with a memory controller that the core does not have, and games for the Game Boy Color while the user has selected the old Game Boy. A file that is refused at this point does not touch the machine: the cartridge that is loaded keeps running, its device hears nothing about the attempt, and its name stays in the menu line. For this, the message in `R9` has to be a text of the firmware ROM or of [the string ROM](firmware.md#the-string-rom), or 0 for none. The Shell takes every address from `0x7000` on for a message of the device, as in the next section. So after a message that your firmware has put together in the RAM, the line of a loaded ROM would show the name of the refused file.
 
@@ -517,7 +517,27 @@ The order for a load is: the core accepts the file in `PREP_LOAD_IMAGE`, the She
 
 The Shell looks at the answer right after it has written state 3. If the answer to the previous file is still there, it counts for the new one. So your device has to go back to the answer 0 as soon as the state is no longer 3.
 
-You do not have to build these registers. `M2M/vhdl/qnice_csr.vhd` has them. The demo core does not use this file, so add it to all four Vivado projects `CORE/CORE-R*.xpr` with the file type VHDL 2008 ([Porting](porting.md#phase-7-the-four-vivado-projects) has a script for this) and to `CORE/vhdl/tests/static/files.txt`, the list of the quick check that compiles your VHDL without Vivado. The entity has simple signals towards your logic: `qnice_req_status_o` and `qnice_req_length_o` tell you what the Shell wrote, and with `qnice_resp_status_i` and `qnice_resp_error_i` you answer. The generic `G_ERROR_STRINGS` holds the messages, 16 strings of 21 characters each, and the four bits of `qnice_resp_error_i` select one of them. Use the codes 1 to 15 for errors. The output `qnice_csr_o` is high while QNICE accesses window `0xFFFF`. Use it to keep these accesses away from your memory.
+You do not have to build these registers. `M2M/vhdl/qnice_csr.vhd` has them. The entity has simple signals towards your logic: `qnice_req_status_o` and `qnice_req_length_o` tell you what the Shell wrote, and with `qnice_resp_status_i` and `qnice_resp_error_i` you answer. The generic `G_ERROR_STRINGS` holds the messages, 16 strings of 21 characters each, and the four bits of `qnice_resp_error_i` select one of them. Use the codes 1 to 15 for errors. The output `qnice_csr_o` is high while QNICE accesses window `0xFFFF`. Use it to keep these accesses away from your memory.
+
+`CORE/vhdl/demo_rom.vhd`, the device of the demo core, is a complete example in less than 200 lines: a RAM, an instance of `qnice_csr`, and the answer. A file for the ball has 204 bytes and begins with the letters `BALL`. The device compares these letters while the file comes in, and this is its answer:
+
+```vhdl
+      answer <= C_CSR_RESP_IDLE;
+      error  <= 0;
+      if request = C_CSR_REQ_OK then
+         if unsigned(length) /= C_LENGTH then
+            answer <= C_CSR_RESP_ERROR;
+            error  <= C_WRONG_LENGTH;
+         elsif head_ok /= (head_ok'range => '1') then
+            answer <= C_CSR_RESP_ERROR;
+            error  <= C_WRONG_HEAD;
+         else
+            answer <= C_CSR_RESP_READY;
+         end if;
+      end if;
+```
+
+`request` and `length` come from `qnice_req_status_o` and `qnice_req_length_o`, and `answer` and `error` go to `qnice_resp_status_i` and `qnice_resp_error_i`. In every other state than 3 the answer is "idle", so the answer to one file never counts for the next one. `head_ok` has one bit for each letter, and the device clears it when a new file begins. A device that has to walk through the whole file starts when `request` becomes `C_CSR_REQ_OK`, and answers `C_CSR_RESP_PARSING` until it is ready. The size could be checked in `PREP_LOAD_IMAGE` as well, and in a real core this is the better place: then a wrong file does not take the place of the old one, and the user does not wait until all of it is copied.
 
 Two files of the C64 core to learn from: `C64MEGA65: CORE/vhdl/prg_loader.vhd` is a small device that writes the file straight into the RAM of the C64. When it sees state 1, it resets the C64 and stops QNICE with the wait signal until the C64 has started. `C64MEGA65: CORE/vhdl/crt_parser.vhd` is a real parser, which walks through a cartridge file in the HyperRAM and returns to the answer 0 when the state changes.
 
@@ -525,7 +545,13 @@ Two files of the C64 core to learn from: `C64MEGA65: CORE/vhdl/prg_loader.vhd` i
 
 A ROM without a header has nothing to parse, but the Shell waits for the answer all the same, **without a time limit**. A device that only consists of a RAM breaks in two ways (issue #56). It never answers, so the Shell hangs after the copy. And if it ignores the upper bits of the address, the registers of the handshake are written into the ROM itself.
 
-So every device in `C_CRTROMS_MAN` needs the handshake, if only to say "good". The Game Boy core checks its cartridges in `PREP_LOAD_IMAGE` and has no parser. Its device says "good" in state 3 and "idle" in every other state (`gbc4mega65: CORE/vhdl/mega65.vhd`):
+So every device in `C_CRTROMS_MAN` needs the handshake, if only to say "good". With `qnice_csr.vhd` this takes one assignment: set `qnice_resp_status_i` to `C_CSR_RESP_READY` while `qnice_req_status_o` is `C_CSR_REQ_OK`, and to `C_CSR_RESP_IDLE` otherwise. The entity keeps the state and returns it by itself. For the second mistake look at `demo_rom.vhd` once more. Its RAM has 256 bytes, and it only listens to the addresses below 256:
+
+```vhdl
+   ram_selected <= '1' when qnice_ce_i = '1' and unsigned(qnice_addr_i(27 downto 8)) = 0 else '0';
+```
+
+The Game Boy core has the registers in its own code. It checks its cartridges in `PREP_LOAD_IMAGE` and has no parser, so its device says "good" in state 3 and "idle" in every other state (`gbc4mega65: CORE/vhdl/mega65.vhd`):
 
 ```vhdl
                      if qnice_cart_csr_status = C_CRTROM_ST_OK then
@@ -537,7 +563,7 @@ So every device in `C_CRTROMS_MAN` needs the handshake, if only to say "good". T
 
 The device also keeps the state that the Shell has written to offset `0x000`, here in `qnice_cart_csr_status`, and returns it when QNICE reads this offset. The open menu reads it again and again. With any other value than 3 the Shell takes the ROM for not loaded: the line shows `<Load>`, its bit goes back to 0, and Space opens the file browser instead of unloading the ROM.
 
-With `qnice_csr.vhd` you do the same, and it keeps and returns the state by itself: set `qnice_resp_status_i` to `C_CSR_RESP_READY` while `qnice_req_status_o` is `C_CSR_REQ_OK`, and to `C_CSR_RESP_IDLE` otherwise. `prg_loader.vhd` answers `C_CSR_RESP_READY` all the time. That is enough only for a device that is never unloaded.
+`prg_loader.vhd` answers `C_CSR_RESP_READY` all the time. That is enough only for a device that is never unloaded.
 
 The type `C_CRTROMTYPE_HYPERRAM` has no such device in front of it, and nobody would answer. For a manual load into the HyperRAM, build a device of your own that has the handshake and passes the data on. The mount buffer of the section "The pieces of a virtual drive" is a good start.
 
@@ -560,7 +586,7 @@ If a load does not reset your machine, nobody has to wait. Then take the block o
 
 ### Unloading with Space
 
-Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`: the first line with `OPTM_G_LOAD_ROM` is 0. `CRTROM_G_ID` in `M2M/rom/crts-and-roms.asm` finds this number for a menu group. While nothing is loaded, Space opens the file browser like Return, and the callback is not asked. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), as in the demo core, Space opens the file browser as well. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again.
+Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`: the first line with `OPTM_G_LOAD_ROM` is 0. `CRTROM_G_ID` in `M2M/rom/crts-and-roms.asm` finds this number for a menu group. While nothing is loaded, Space opens the file browser like Return, and the callback is not asked. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), Space opens the file browser as well. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again. The callback of the demo core consists of these two steps, and the ball gets its old color back at once.
 
 Your device has to understand state 0 as "no cartridge" and give the answer 0. `CRTROM_M_UNLD` waits for this answer and gives up after 65,536 reads. The C64 core holds the C64 in reset while the cartridge disappears and starts it again without it. This is again a reset that must not start while a drive holds unsaved data: the Shell does not wait here, so the callback of the C64 core unloads only if no dirty flag is set, and ignores Space otherwise. In your callback, call `VD_ANY_DIRTY` as the last step before the reset. While it returns with the Carry flag set, a drive holds unsaved data, or a block of it still waits for the Shell. Do not unload then, and return with the Carry flag set as well, so that Space does nothing.
 
@@ -621,7 +647,7 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 
 ## How to test a change
 
-Run these suites from the root of the repository. The ones with `sim-` in front of their names, `remember-full` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about two to seven minutes, `remember-full` two. All others belong to the group `gate`. Most of them take a few seconds, `remember`, `load-wait`, `warnings`, `menu-close` and `hyperram-mount-buffer` up to a minute each.
+Run these suites from the root of the repository. The ones with `sim-` in front of their names, `remember-full` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about two to seven minutes, `remember-full` two. All others belong to the group `gate`. Most of them take a few seconds, `remember`, `load-wait`, `warnings`, `menu-close` and `hyperram-mount-buffer` up to a minute each, and so does `demo-rom`.
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
@@ -639,7 +665,8 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | `M2M$CHK_EXT`, with which `FILTER_FILES` looks at the end of a name | `python3 run_tests.py chk-ext` | extensions at the end and in the middle of a name, and names that are shorter than the extension |
 | `HANDLE_DRV_RD`, `HANDLE_DRV_WR` | `python3 run_tests.py drive-block` | a block on its way between image and drive, in both directions |
 | the check for unsaved data before the settings are saved | `python3 run_tests.py rosm-save` | every drive is asked |
-| `qnice_csr.vhd`, the constants for drives and ROMs in `globals.vhd` | `python3 run_tests.py qnice-devices` | the registers of the handshake, and the device through which the Shell reads your constants |
+| `qnice_csr.vhd`, the constants for drives and ROMs in `globals.vhd` | `python3 run_tests.py qnice-devices demo-rom` | the registers of the handshake, and the device through which the Shell reads your constants. `demo-rom` sends good and wrong files to the device of the demo core, in the way of the Shell, and looks at its answers and at the ball |
+| the way of a file from the menu into its device, `UNLOAD_CRTROM` | `python3 run_tests.py sim-rom` | the complete Shell in a simulation loads a file, shows its name in the menu, and unloads it with Space. The device is a memory there that finds every file good |
 | any VHDL file of the core | `python3 run_tests.py core-vhdl` | the files analyze |
 | the way of an image through all of these parts | `python3 run_tests.py sim-drive sim-unmount sim-together sim-save-delay` | the complete Shell with `vdrives.vhd` and an SD card in a simulation: a drive reads and writes blocks, and they arrive in the file on the card; Space and a reset empty the drives; two drives and the settings save in turns; when the write-back begins |
 | the restore of a remembered image, with the real `vdrives.vhd` | `python3 run_tests.py sim-remembered` | the image of a drive comes back behind the reset of the core, and the core reads a block of it |
@@ -672,7 +699,7 @@ How to write a suite of your own is in [Testing](testing.md).
 | `M2M/rom/vdrives.asm` | `VD_INIT`, `VD_STROBE_IM`, the routines that read and write the registers, and `VD_NEXT_DISK` |
 | `M2M/rom/crts-and-roms.asm` | `CRTROM_INIT`, `CRTROM_AUTOLOAD`, `HANDLE_CRTROM_M`, `CRTROM_M_UNLD` |
 | `M2M/rom/sysdef.asm` | the registers `VD_*` and `CRTROM_*` |
-| `M2M/vhdl/qnice_csr.vhd` | the handshake of a loaded ROM |
+| `M2M/vhdl/qnice_csr.vhd`, `CORE/vhdl/demo_rom.vhd` | the handshake of a loaded ROM, and a small device that uses it |
 | `CORE/vhdl/globals.vhd` | the lists of drives, buffers and ROMs |
 | `M2M/rom/remember.asm`, `CORE/m2m-rom/remembered_files.asm` | the files that come back at the start |
 | `CORE/vhdl/mega65.vhd` | `core_specific_devices` and `i_vdrives`: how the devices of a core hang on the bus of QNICE |
