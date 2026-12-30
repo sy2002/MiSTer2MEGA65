@@ -25,7 +25,7 @@ python3 results.py screens boot     # look at the result
 python3 sim.py check boot           # check the same run again after you have changed the check
 ```
 
-Each scenario is also a suite of `run_tests.py` in the root of the repository, with `sim-` in front of its name: `python3 run_tests.py sim-boot`. A scenario simulates up to 250 milliseconds, and this takes between half a minute and six minutes. So only `boot` belongs to the group `gate`, the others to the group `long`.
+Each scenario is also a suite of `run_tests.py` in the root of the repository, with `sim-` in front of its name: `python3 run_tests.py sim-boot`. A scenario simulates up to 250 milliseconds, and this takes between half a minute and seven minutes. So only `boot` belongs to the group `gate`, the others to the group `long`.
 
 Everything goes into a folder that `python3 sim.py folder` shows; set `QSYS_WORK` to use another one. A run changes nothing in the repository, and it fails if a file there is different afterwards.
 

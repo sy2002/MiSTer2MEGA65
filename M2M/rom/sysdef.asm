@@ -224,6 +224,8 @@ M2M$SYS_VGA         .EQU 0x0010     ; gfx adaptor 0: VGA
 M2M$SYS_HDMI        .EQU 0x0011     ; gfx adaptor 1: HDMI
 M2M$SYS_CRTSANDROMS .EQU 0x0020     ; sim. CRTs. & ROMs (globals.vhd)
 M2M$SYS_CORE        .EQU 0x0030     ; info about the MiSTer core
+M2M$SYS_BOARD       .EQU 0x0040     ; name of the board: a text like MEGA65_R6
+M2M$SYS_HYPERRAM    .EQU 0x0041     ; counters of the HyperRAM (qnice_wrapper.vhd)
 
 ; The following read-only registers are meant to be used by the QNICE
 ; firmware. They enable the ability to specify the hardware screen resolution

@@ -24,8 +24,8 @@ use ieee.numeric_std_unsigned.all;
 --      be sent again: the surplus answer could be taken for the data of a later read.
 --
 --    This module cannot see which of the two it is, but time tells: after the reset, a read
---    in the queue gets its answer long before the watchdog ends. So the watchdog stands
---    still as long as the reset lasts, and that is what m_avm_rst_i is for.
+--    in the queue gets its answer long before the watchdog ends. So the watchdog is held at
+--    zero as long as the reset lasts, and that is what m_avm_rst_i is for.
 --
 --    A write that waits in the queue is done after the reset. Only the last command that
 --    left the queue before the reset can be lost, because the memory was working on it. If

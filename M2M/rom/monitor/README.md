@@ -2,10 +2,11 @@ QNICE monitor changes necessary to run MiSTer2MEGA
 --------------------------------------------------
 
 MiSTer2MEGA (M2M) needs QNICE V1.61 or newer. Currently, this is not yet an
-official QNICE release, so for being on the safe side, here is the exact
-QNICE commit that M2M needs for operating properly:
+official QNICE release, but the branch `dev-V1.61` of QNICE. The exact commit
+that M2M needs is the one of the submodule `M2M/QNICE`. This command in the root
+of the repository prints it:
 
-@TODO
+    git submodule status M2M/QNICE
 
 Additionally to that, M2M needs modified versions of three QNICE Monitor files
 that need to be located in this folder, i.e. in `M2M/rom/monitor`:

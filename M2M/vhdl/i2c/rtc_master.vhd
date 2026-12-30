@@ -104,7 +104,7 @@ architecture synthesis of rtc_master is
     13 => (END_CMD,       X"00", X"0000")
    );
 
-  -- For the R5 board:
+  -- For the boards R4, R5 and R6:
   -- RTC device   : RV-3032-C7
   -- I2C bus      : 0 (FPGA)
   -- I2C address  : 0x51

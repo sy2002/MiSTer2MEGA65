@@ -82,7 +82,8 @@ SUBMENU_SUMMARY XOR     R8, R8                  ; R8 = 0 = no custom string
 ;   R11: Menu group (as defined in config.vhd) of the line that the user has
 ;        selected. "Next disk" passes the group of the drive.
 ; Output:
-;   R8: 0=do not filter file, i.e. show file
+;   R8: 0=show the file, 1=hide it. Return no other value: the browser hides
+;        a file only for 1
 FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
                 RET
 
@@ -214,7 +215,13 @@ PREP_START      INCRB
 ;   R8: 0=OK, else pointer to string with error message
 ;   R9: 0=OK, else error code
 OSM_SEL_POST    INCRB
-                RSUB    RMB_POST, 1             ; switch of a remembered file?
+
+                ; Keep this call when you write lines of your own. It tells the
+                ; Shell that the user has used the switch of a remembered file,
+                ; here "Remember Drive X" (remembered_files.asm). Without it,
+                ; the file of an empty drive is not forgotten, and nobody tells
+                ; the user why a file cannot be remembered. No tool notices it.
+                RSUB    RMB_POST, 1             ; keeps all registers
                 XOR     R8, R8
                 XOR     R9, R9
                 DECRB

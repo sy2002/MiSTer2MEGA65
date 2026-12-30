@@ -314,8 +314,10 @@ begin
          dest_out(45 downto 37) => video_osm_cfg_scaling
       ); -- i_qnice2video
 
-   -- The size of the menu. When the user selects another one, the firmware first clears the old bit
-   -- and sets the new one some microseconds later. No bit is set between them: keep the last size.
+   -- The size of the menu. When the user selects another one, the firmware writes the bits of all menu
+   -- lines, beginning with line 0. If the new line stands below the old one, no bit is set for some
+   -- microseconds: keep the last size. If it stands above, both bits are set for this time, and the
+   -- lower number counts.
    p_video_osm_size : process (video_clk_i)
    begin
       if rising_edge(video_clk_i) then
