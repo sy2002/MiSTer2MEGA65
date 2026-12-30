@@ -35,7 +35,7 @@ ls M2M/tools/check_xpr.py CORE/tests/projects/boards.txt
 
 ## How to take it over
 
-Copy the files. If your core has more files that belong to some of the boards only, for example an SDRAM controller for R4 to R6, add a line for each to `boards.txt`. The submodules have to be checked out, because the script reads every listed file.
+Copy the files. The last two lines of `boards.txt`, below "R3 has no SDRAM", name the files of the SDRAM controller. Remove them if your core does not have `feature-sdram-framebuffer.md`: otherwise the script reports six mistakes, the two files as missing in the projects of R4, R5 and R6, although your core does not need them. If your core has more files that belong to some of the boards only, add a line for each. The submodules have to be checked out, because the script reads every listed file.
 
 A component that comes from an IP core has no source file, and the script reports it. Then add its name to the function `xilinx_components`.
 
