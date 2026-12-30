@@ -134,7 +134,8 @@ The demo core has other parts that belong to its own menu. If you replace that m
 
 - the `C_MENU_*` constants in `mega65.vhd` and the lines that use them,
 - the virtual drives, which show a disk image on the SD card to the machine as a disk drive, because each of them needs a menu line. For a menu without drives, like this one, set the three constants that the comment above `C_VDNUM` in `CORE/vhdl/globals.vhd` names, and delete the example `i_vdrives` in `mega65.vhd`,
-- the firmware in `CORE/m2m-rom/` where it names menu lines or groups. In the demo core these are the keyboard shortcuts in `shortcut_keys.asm`, the [warning window](#warning-windows) of "Item A.4" in `warning_windows.asm`, and the switch "Remember Drive X" in [`remembered_files.asm`](#files-that-the-core-remembers). The test `M2M/rom/tests/shortcut_keys_test.py` names the lines of the shortcuts, too. If your menu has no warning and no remembered file, take the examples for them out: the last point of [Warning windows](#warning-windows) and the first point of [Giving the user such a switch](#giving-the-user-such-a-switch) say how,
+- the ROM with the picture of the ball, because each file of `C_CRTROMS_MAN` needs a menu line as well. For a menu that loads nothing, set `C_CRTROMS_MAN_NUM` and `C_CRTROMS_MAN` as the comment above them says, and delete the example: [Porting](porting.md#phase-6-replace-the-services-one-by-one) names all its places,
+- the firmware in `CORE/m2m-rom/` where it names menu lines or groups. In the demo core these are the keyboard shortcuts in `shortcut_keys.asm`, the [warning window](#warning-windows) of "Item A.4" in `warning_windows.asm`, and the switch "Remember Drive X" in [`remembered_files.asm`](#files-that-the-core-remembers). The test `M2M/rom/tests/shortcut_keys_test.py` names the lines of the shortcuts, too, and `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` names nearly every line that does something in the hardware. If your menu has no warning and no remembered file, take the examples for them out: the last point of [Warning windows](#warning-windows) and the first point of [Giving the user such a switch](#giving-the-user-such-a-switch) say how,
 - the constants `OPTM_FLAGS` and `RMB_FILES` below `OPTM_GROUPS`. Set them to 0 if your menu has no warning and no remembered file, and do not delete them. Only `OPTM_FLAG_WARN_A4`, the flag of the example, has to go: with `OPTM_FLAGS` at 0 the menu checker reports every flag that is left.
 
 ## Writing the lines
@@ -223,9 +224,9 @@ For the second way the firmware of your core has a callback. A *callback* is a r
 `OPTM_DX` and `OPTM_DY` are the width and the height of the menu window in characters, without the frame. The Shell draws the window in the upper right corner of the screen.
 
 - `OPTM_DY` is the number of lines of the **largest view**. A view is what the user sees at once: the main menu or one submenu. Count the opening line of a submenu in the menu above it and the closing line inside. Of lines that are never visible together, count only as many as can be visible at the same time. The [menu checker](#the-menu-checker) counts all views and prints the number.
-- The frame takes one character on each side, and a character has 16 by 16 pixels. So `OPTM_DX + 2` must not be larger than `VGA_DX / 16`, and `OPTM_DY + 2` not larger than `VGA_DY / 16`. `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` are the size of the visible picture of your core. This limit is the same for every output and for every size in which the menu is drawn. On an output with fewer lines or columns, for example HDMI with 640x480, the menu gets smaller by itself ([Video](video.md#outputs-with-fewer-lines-than-the-canvas)).
+- The frame takes one character on each side, and a character has 16 by 16 pixels. So `OPTM_DX + 2` must not be larger than `VGA_DX / 16`, and `OPTM_DY + 2` not larger than `VGA_DY / 16`. `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` are the size of the visible picture of your core as a VGA monitor gets it, with each line doubled if the machine sends 15 kHz. This limit is the same for every output and for every size in which the menu is drawn. On an output with fewer lines or columns, for example HDMI with 640x480, the menu gets smaller by itself ([Video](video.md#outputs-with-fewer-lines-than-the-canvas)).
 
-The demo core has 720 by 576 pixels, which is 45 by 36 characters, so its menu can have at most 43 characters in a line and 34 lines in a view. The Amiga core has the same picture and uses all 34 lines. The Game Boy core has only 28 rows and therefore at most 26 lines.
+The demo core has 720 and 576 there, which is 45 by 36 characters, so its menu can have at most 43 characters in a line and 34 lines in a view. It uses 23 and 30. The Amiga core has the same size and uses all 34 lines. The Game Boy core has only 28 rows and therefore at most 26 lines.
 
 `OPTM_SIZE` is the number of all lines. The compiler checks that `OPTM_GROUPS` has exactly this many entries. For `OPTM_ITEMS` it cannot do that, because this is only a string. The menu checker compares all three.
 
@@ -468,15 +469,27 @@ Read `qnice_osm_control_i` in logic that runs with the clock of QNICE, and `main
 qnice_zoom_crop_o          <= qnice_osm_control_i(C_MENU_HDMI_ZOOM);       -- 0 = no zoom/crop
 ```
 
-For a choice you need a decoder, some lines of VHDL that turn several bits into one value. This is the one for the HDMI modes in the demo core, shortened:
+For a choice you need a decoder, some lines of VHDL that turn several bits into one value. `mega65.vhd` has the function `selected_line` for this. One list names the lines of the choice, a second one says what each line means, and the function finds the position of the selected line in the first list. These are the HDMI modes of the demo core, shortened to three:
 
 ```vhdl
-qnice_video_mode_o <= C_VIDEO_SVGA_800_60   when qnice_osm_control_i(C_MENU_SVGA_800_60)    = '1' else
-                      C_VIDEO_HDMI_16_9_60  when qnice_osm_control_i(C_MENU_HDMI_16_9_60)   = '1' else
-                      C_VIDEO_HDMI_16_9_50;
+constant C_HDMI_LINES : menu_lines_t := (
+   C_MENU_HDMI_16_9_50, C_MENU_HDMI_16_9_60, C_MENU_HDMI_4_3_50);
+constant C_HDMI_MODES : hdmi_modes_t(C_HDMI_LINES'range) := (
+   C_VIDEO_HDMI_16_9_50, C_VIDEO_HDMI_16_9_60, C_VIDEO_HDMI_4_3_50);
+signal   qnice_hdmi_line : natural range C_HDMI_LINES'range := 0;
 ```
 
-It has a priority, the order of the lines, and a default, the last line. The item that is the default needs no condition of its own. If the choice depends on a mother, the first condition is the mother: the C64 core asks for `C_MENU_MACHINE_NTSC` before it looks at the modes of NTSC.
+```vhdl
+-- in the process p_menu_qnice, which runs with qnice_clk_i
+qnice_hdmi_line <= selected_line(qnice_osm_control_i, C_HDMI_LINES, qnice_hdmi_line);
+
+-- outside of the process
+qnice_video_mode_o <= C_HDMI_MODES(qnice_hdmi_line);
+```
+
+`qnice_hdmi_line` is a register, and the next section says why. It starts with position 0, so the first line of the list has to be the one with `OPTM_G_STDSEL`: then the hardware has the right value also before the firmware has read the settings. A new mode is a new line in the menu and one more entry in both lists.
+
+The three VGA modes work in the same way, with `C_VGA_LINES` and `C_VGA_MODES`. They are needed in both clock domains, so there are two registers: `qnice_vga_line` reads `qnice_osm_control_i`, and `main_vga_line` reads `main_osm_control_i`. If a choice depends on a mother, make one list and one register for each group, and look at the mother first: the C64 core asks for `C_MENU_MACHINE_NTSC` before it looks at the modes of NTSC.
 
 ### The moment without a bit
 
@@ -506,7 +519,24 @@ end if;
 
 `volume_menu_i` has the bits of the 21 lines, and bit 0 is the line of 100%. So `volume` is a number from 20 (100%) to 0. While no bit is set, it keeps its value. While two bits are set, one is the old and one the new value, and both are harmless. [Audio](audio.md#the-menu-lines) shows how a core connects its menu lines and what becomes of the number.
 
-So ask for every choice: what does my logic do for a short time without any bit, and with two? A default is fine where a third value does no harm for some microseconds, for example a wrong color. The HDMI mode is no such case. When the user goes from "576p 50 Hz 4:3" to the line below it, "576p 50 Hz 5:4", the decoder of the demo core answers "720p 50 Hz" in between. The generator of the pixel clock follows at once: it is programmed for 720p and then again for 576p, although both 576p modes have the same clock. Where a third value does harm, use a register like the one above. Never build logic that needs exactly one bit, for example a `case` over the bits whose `others` branch resets something.
+So ask for every choice: what does my logic do for a short time without any bit, and with two? A chain of `when ... else` answers with its last value, the default. This is fine where a third value does no harm for some microseconds, for example a wrong color. The HDMI mode is no such case. Imagine such a chain with the default "720p 50 Hz", and a user who goes from "576p 50 Hz 4:3" to the line below it, "576p 50 Hz 5:4". The generator of the pixel clock follows at once: it is programmed for 720p and then again for 576p, although both 576p modes have the same clock.
+
+The function `selected_line` takes care of both moments. It gets the old position as its last parameter, and returns it as long as not exactly one line is selected:
+
+```vhdl
+   for i in lines'range loop
+      if control(lines(i)) = '1' then
+         result := i;
+         count  := count + 1;
+      end if;
+   end loop;
+   if count = 1 then
+      return result;
+   end if;
+   return current;
+```
+
+Use it for every choice of your own, with one register for each group and each clock domain. The nine sizes of the menu are an exception: their bits go to `qnice_osm_cfg_scaling_o` as they are, because the logic behind this port keeps the last size while no bit is set. Never build logic that needs exactly one bit, for example a `case` over the bits whose `others` branch resets something.
 
 ### Reading and changing a setting in the firmware
 
@@ -518,7 +548,7 @@ The firmware should not contain a line number, because the next menu line would 
 | `OPTM_G_HDMI` in `config.vhd`: a group number | `OPTM_G_HDMI` |
 | `OPTM_FLAG_WARN_A4` in `config.vhd`: the number of a [setting without a line](#settings-without-a-menu-line) | `OPTM_FLAG_WARN_A4` |
 
-For this the constants have to stand on a line of their own with a plain number, `constant C_MENU_HDMI_ZOOM : natural := 31;`. The build stops with a message if it cannot read one, or if there is no menu line or no group at all. The flags of a menu line, for example `OPTM_G_HELP`, get no name in the firmware. A line that only the firmware needs gets a `C_MENU_*` constant as well.
+For this the constants have to stand on a line of their own with a plain number, `constant C_MENU_HDMI_ZOOM : natural := 32;`. The build stops with a message if it cannot read one, or if there is no menu line or no group at all. The flags of a menu line, for example `OPTM_G_HELP`, get no name in the firmware. A line that only the firmware needs gets a `C_MENU_*` constant as well.
 
 Three routines in `M2M/rom/tools.asm` work with these names. All take the index of the line in `R8`:
 
@@ -584,10 +614,10 @@ The callbacks are not called when the user enters or leaves a submenu, and not w
 
 The menu saves itself into a file on the SD card, the settings file. The sources call it the config file. Its path is the constant `CFG_FILE` in `config.vhd`, in the demo core `/m2m/m2m-demo-V1.0.cfg`, and saving is on while `SAVE_SETTINGS` is `true`.
 
-The file has one byte per menu line, 1 for a selected line and 0 for all others, then one byte per flag of `OPTM_FLAGS`, and then 256 bytes for each [file that the core can remember](#files-that-the-core-remembers). For the demo core with its 36 lines, one flag and one file these are 293 bytes:
+The file has one byte per menu line, 1 for a selected line and 0 for all others, then one byte per flag of `OPTM_FLAGS`, and then 256 bytes for each [file that the core can remember](#files-that-the-core-remembers). For the demo core with its 63 lines, one flag and one file these are 320 bytes:
 
 ```
- byte 0                             36     37                            293
+ byte 0                             63     64                            320
       +-----------------------------+------+-----------------------------+
       | menu lines, 0 or 1 each     | flag | path of the remembered file |
       | OPTM_SIZE                   |      | RMB_FILES x RMB_PATH_SIZE   |
@@ -672,7 +702,7 @@ RMB_SLOT        XOR     R8, R8                  ; R8:  0 = virtual drive, 1 = ca
 
 4. **The callback `RMB_SLOT_TEXT`** in the same file prints the words that name the file in the window for a file that does not come back.
 5. **`OSM_SEL_POST` tells the Shell** when the user has used a switch: it calls `RMB$SWITCH` with the slot in `R8`, and 1 for "on" or 0 for "off" in `R9`. In the demo core the routine `RMB_POST` in `remembered_files.asm` does this.
-6. **Each further slot costs 257 words of RAM.** Lower the second `HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` by this number, and correct the calculation in the comment behind it. With two files it is 27903, and the comment is `; 28927 - 1024 = 27903`. `make_rom.sh` stops if you forget the number and says how many words are missing. The menu checker finds a comment that does not match.
+6. **Each further slot costs 257 words of RAM.** Lower the second `HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` by this number, and correct the calculation in the comment behind it. With two files it is 27647, and the comment is `; 28927 - 1280 = 27647`. `make_rom.sh` stops if you forget the number and says how many words are missing. The menu checker finds a comment that does not match.
 7. **The settings file grows by 256 bytes for each slot,** so make a new one.
 
 Two rules for the line that mounts the drive or loads the file: it has to be in the main menu and not in a submenu, and it must not be hidden while `R11` is 1. The Shell selects this line at the start without showing the menu, as a [keyboard shortcut](#keyboard-shortcuts) does. If it cannot find the line, a window says at every start that the file could not be used. So a core whose user can switch a drive off returns 0 in `R11` while the drive is off. The slot is then skipped without a message, and its path stays.
@@ -791,13 +821,14 @@ If your core lets the user open the menu with F9, F11 or F13, give this key no a
 The example is a new switch "Fast loader" in the demo menu, behind "Audio improvements".
 
 1. **Write the text.** Add `" Fast loader\n"` to `OPTM_ITEMS` in `CORE/vhdl/config.vhd`.
-2. **Give it a group number.** Add a constant with the next free number: `constant OPTM_G_Fast : integer := 10;`.
+2. **Give it a group number.** Add a constant with the next free number: `constant OPTM_G_Fast : integer := 15;`.
 3. **Write its meaning** at the same place in `OPTM_GROUPS`: `OPTM_G_Fast + OPTM_G_SINGLESEL,`. Add `+ OPTM_G_STDSEL` if it is on by default.
 4. **Increase `OPTM_SIZE`** by one, and `OPTM_DY` if the largest view grew. Here it did, because the main menu is the largest view of the demo core.
-5. **Move the constants.** In `CORE/vhdl/mega65.vhd`, every `C_MENU_*` behind the new line grows by one. Add the new one: the line behind "Audio improvements" (32) has the index 33, so it is `constant C_MENU_FAST_LOADER : natural := 33;   -- menu: "Fast loader"`, and `C_MENU_REMEMBER_X` becomes 34.
-6. **Use the bit.** Read `main_osm_control_i(C_MENU_FAST_LOADER)` or `qnice_osm_control_i(C_MENU_FAST_LOADER)` where the feature is. For a choice, think about [the moment without a bit](#the-moment-without-a-bit).
+5. **Move the constants.** In `CORE/vhdl/mega65.vhd`, every `C_MENU_*` behind the new line grows by one. Add the new one: the line behind "Audio improvements" (58) has the index 59, so it is `constant C_MENU_FAST_LOADER : natural := 59;   -- menu: "Fast loader"`, and `C_MENU_REMEMBER_X` becomes 60.
+6. **Use the bit.** Read `main_osm_control_i(C_MENU_FAST_LOADER)` or `qnice_osm_control_i(C_MENU_FAST_LOADER)` where the feature is. For a choice, use the function `selected_line`, because of [the moment without a bit](#the-moment-without-a-bit).
 7. **Run the menu checker,** `python3 M2M/tools/check_menu.py`, and the suites of [How to test a change](#how-to-test-a-change). The checker also names a constant that you have forgotten in step 5, if its comment has the text of the line. It cannot see the number of an item inside its group, which `OSM_SEL_PRE` and `OSM_SEL_POST` get in `R9` and which `OPTM_DEP` names. A new item in front of others moves this number, so correct these places by hand.
-8. **Make a new settings file,** and give the core a new version before you hand it to other people.
+8. **Tell the suite `menu-wiring` what the line does.** It fails at a constant `C_MENU_*` whose line it does not know. Its tables are at the top of `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py`: `MEANING` for the lines of a choice, `SWITCHES` for a switch that changes a port of `MEGA65_Core`, and `ELSEWHERE` for a line without such a port. "Fast loader" works inside of the machine, so it gets the entry `"C_MENU_FAST_LOADER": " Fast loader",` in `ELSEWHERE`.
+9. **Make a new settings file,** and give the core a new version before you hand it to other people.
 
 ## What finds a mistake
 
@@ -819,9 +850,9 @@ It reads `config.vhd`, `globals.vhd` and `mega65.vhd` in `CORE/vhdl/`, `CORE/m2m
     2 constants C_MENU_*: 2 fit to the text in their comment
   158 words: the menu with 12 lines and 88 characters
    25 words: 1 texts for the lines with %s
- 1024 words: MENU_HEAP_SIZE, 841 are free
- 6144 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
-28160 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
+ 1280 words: MENU_HEAP_SIZE, 1097 are free
+ 5888 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
+27904 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
 ```
 
 Then come lines with `note:`, which are worth a look, and lines with `error:`, which are mistakes. The last line is `RESULT: PASS` or `RESULT: FAIL` with the number of mistakes. With the option `--list` the script also prints every line of the menu with its index, its kind and its group. It finds:
@@ -841,7 +872,7 @@ Then come lines with `note:`, which are worth a look, and lines with `error:`, w
 The constants are the reason why the checker exists. A wrong constant is the most frequent mistake with menus, and neither the compiler nor the Shell can see it. The script can only see it if it knows which line you mean. So write the text of the line behind each constant, without its leading space. There are three forms:
 
 ```vhdl
-constant C_MENU_HDMI_ZOOM : natural := 31;   -- menu: "HDMI: Zoom-in"
+constant C_MENU_HDMI_ZOOM : natural := 32;   -- menu: "HDMI: Zoom-in"
 constant C_MENU_DF1_IMG   : natural := 24;   -- menu: "Drive 1" > "Disk Image"
 subtype  C_MENU_VOLUME is natural range 162 downto 142;   -- menu: "0%" .. "100%"
 ```
@@ -889,7 +920,7 @@ Some mistakes show only when the menu is opened or drawn, or when a line is sele
 
 ### What only you can find
 
-- **A decoder that does the wrong thing.** The checker knows that a constant points to the right line. It does not know what your VHDL does with the bit.
+- **A decoder that does the wrong thing.** The checker knows that a constant points to the right line. It does not know what your VHDL does with the bit. The suite `menu-wiring` knows it, but only for the lines that you write into its tables ([How to test a change](#how-to-test-a-change)).
 - **A constant that the checker cannot check.** It names these constants in its notes.
 - **A selected item that becomes hidden** when the user changes the mother.
 - **A settings file of an old menu that has the same number of lines.**
@@ -898,13 +929,13 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 
 ## Things that break easily
 
-- **A new line moves the bits of all lines behind it.** Change `OPTM_ITEMS`, `OPTM_GROUPS`, `OPTM_SIZE` and the constants `C_MENU_*` in the same step, because a constant that was forgotten reads the bit of a neighbor. Only [the menu checker](#the-menu-checker) can see this, and only if the constant has the text of its line in a comment.
+- **A new line moves the bits of all lines behind it.** Change `OPTM_ITEMS`, `OPTM_GROUPS`, `OPTM_SIZE` and the constants `C_MENU_*` in the same step, because a constant that was forgotten reads the bit of a neighbor. [The menu checker](#the-menu-checker) sees this if the constant has the text of its line in a comment, and the suite `menu-wiring` if the line is in its tables.
 - **`OPTM_SIZE` is the number of lines and the number of groups.** With too few lines the Shell stops when the menu opens. With too many, there is no message: from the extra line on, each text gets the meaning that belongs to the next text, and the last one is missing in the menu. The menu checker compares the three numbers.
-- **A decoder must survive a moment without a bit and with two bits.** The Shell writes the bits one after the other. A default like "full volume" is heard.
+- **A decoder must survive a moment without a bit and with two bits.** The Shell writes the bits one after the other, and a default like "full volume" is heard. The function `selected_line` keeps the old value in these moments.
 - **Do not use `M2M$SET_SETTING` while the menu is open.** The next selection writes the menu's own copy over it. Use `M2M$FORCE_MENU`.
 - **Do not use `M2M$FORCE_MENU` while the file browser is open or the menu is closed.** With the file browser open, the Shell stops with a fatal error. With the menu closed, a choice can end up with two selected items. A job in `HANDLE_CORE_IO` calls it only while `OPTM_FOREGROUND` is 1, and only when something has changed.
 - **Hiding a line never changes a selection.** If a choice loses its selected item, select another one in `OSM_SEL_POST`.
-- **The memory of the menu grows with the menu.** Each line needs 4 words and its text. Each submenu and each load line needs a buffer that is as wide as the window with its frame, and each mount line needs two. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. The menu checker does this calculation for your menu ([The firmware](firmware.md#the-menu-heap)). If you make `MENU_HEAP_SIZE` larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. Correct the calculation in the comment behind each of the two as well, because the menu checker compares it with both sizes. The second constant, in the `#else` branch, is the one of the normal build: with 1,100 words for the menu it is 28084, and its comment is `; 29184 - 1100 = 28084`. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
+- **The memory of the menu grows with the menu.** Each line needs 4 words and its text. Each submenu and each load line needs a buffer that is as wide as the window with its frame, and each mount line needs two. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,280 words in the template. The Shell stops with `Heap corruption` when it does not fit. The menu checker does this calculation for your menu ([The firmware](firmware.md#the-menu-heap)). If you make `MENU_HEAP_SIZE` larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. Correct the calculation in the comment behind each of the two as well, because the menu checker compares it with both sizes. The second constant, in the `#else` branch, is the one of the normal build: with 1,500 words for the menu it is 27684, and its comment is `; 29184 - 1500 = 27684`. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
 - **The open menu keeps one word per line on the stack, and a second one while it is drawn.** With some hundred lines this is a large part of the stack. With the sizes of the template, a menu can have up to 137 lines. Neither the menu checker nor the Shell warns you about more, only the suite `stack-room`, which calculates whether there is room. [The firmware](firmware.md#the-general-stack) says what to change for more.
 - **A mount line that moves into a submenu is out of reach for the remembered files.** The restore at the start finds only visible lines of the main menu, and the user gets a window at every start.
 - **A changed menu needs a new settings file.** With the old one the core starts with the default settings and saves nothing, and only the serial console says why.
@@ -916,8 +947,9 @@ Run the menu checker first, `python3 M2M/tools/check_menu.py`. Then run the suit
 
 | You changed | Run |
 | --- | --- |
-| the menu in `config.vhd` | `python3 run_tests.py menu-rules core-vhdl config-menu stack-room make-rom shell-session sim-boot`, and a scenario for your menu |
-| a `C_MENU_*` constant or a group number | `python3 run_tests.py menu-rules make-rom core-vhdl`, and a scenario for your menu, which compares the constant with its line |
+| the menu in `config.vhd` | `python3 run_tests.py menu-rules menu-wiring core-vhdl config-menu stack-room make-rom shell-session sim-boot`, and a scenario for your menu |
+| a `C_MENU_*` constant or a group number | `python3 run_tests.py menu-rules menu-wiring make-rom core-vhdl`, and a scenario for your menu, which compares the constant with its line |
+| what `mega65.vhd` makes of a bit: a decoder, its lists, a switch | `python3 run_tests.py menu-wiring core-vhdl` |
 | the lower part of `config.vhd` | `python3 run_tests.py config-menu` |
 | `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start help-menu optm-deps optm-live shortcuts`, then `sim-menu` |
 | `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits drive-lines rosm-save shortcuts select-cancel select-post menu-action menu-shared menu-close settings-file`, then `menu-key sim-menu sim-settings` |
@@ -936,7 +968,11 @@ Run the menu checker first, `python3 M2M/tools/check_menu.py`. Then run the suit
 
 `python3 run_tests.py gate` runs all of them except the ones of the group `long`, together with the rest. [Testing](testing.md) explains the suites and how to write one.
 
-Most suites test the menu engine with small menus of their own. `help-menu` comes closest to what a user sees: it opens such a menu, presses keys, and compares the complete window with the expected one after each key. `shell-session` runs the complete firmware with the real `config.vhd` in the emulator and opens and closes your menu. The suites with `sim-` in front of their names do more with it, on the simulated hardware: `sim-boot` starts the Shell, `sim-menu` opens the menu of the demo core, selects some lines and looks at their bits, and `sim-settings` saves the settings and starts again. They know only the lines that their scripts name. So write a scenario for the lines of your own menu, as [Testing](testing.md#the-whole-shell-in-a-simulation) shows. No suite looks at your decoders. What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
+Most suites test the menu engine with small menus of their own. `help-menu` comes closest to what a user sees: it opens such a menu, presses keys, and compares the complete window with the expected one after each key. `shell-session` runs the complete firmware with the real `config.vhd` in the emulator and opens and closes your menu. The suites with `sim-` in front of their names do more with it, on the simulated hardware: `sim-boot` starts the Shell, `sim-menu` opens the menu of the demo core, selects some lines and looks at their bits, and `sim-settings` saves the settings and starts again. They know only the lines that their scripts name. So write a scenario for the lines of your own menu, as [Testing](testing.md#the-whole-shell-in-a-simulation) shows.
+
+`menu-wiring` begins where these suites end, at the bits. It runs the complete `MEGA65_Core`, goes from each line of a choice to each other line in both orders in which the firmware writes the bits, and compares the ports with the text of the line, also in the moments in between. It takes about three seconds and needs nvc. The test knows the texts of the demo menu, so write the lines of your menu into its three tables: it stops at a line of a known choice, and at a constant `C_MENU_*`, that it does not know.
+
+What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
 
 ## Where to read next
 
