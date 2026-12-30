@@ -26,7 +26,7 @@ You have it if the line in front of the call copies a register to `R10`. The C64
 
 - `M2M/rom/options.asm`: `OPTM_CB_SEL`
 - `CORE/m2m-rom/m2m-rom.asm`: the comments of `OSM_SEL_POST` and `OSM_SEL_PRE`
-- `M2M/rom/tests/select_post_test.py` and its entry in `M2M/rom/tests/suite.json`
+- `M2M/rom/tests/select_post_test.py` and its entry in `M2M/rom/tests/suite.json`, and `shell_emu.py`, `shell_emu.c`, `shell_devices.vhd`, `make_rom_test.py` and `mkfat32.py` in the same folder, which the test uses
 
 ## How to take it over
 
@@ -38,6 +38,8 @@ You have it if the line in front of the call copies a register to `R10`. The C64
 ## Test
 
 `python3 run_tests.py select-post` selects a line of each kind with both keys and by a keyboard shortcut, and compares what the two callbacks get.
+
+The suite runs the complete firmware, so it needs more than this card: `feature-string-rom.md`, `feature-settings-flags.md`, `feature-keyboard-shortcuts.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them it stops with a message like `config.vhd: the constant OPTM_FLAGS is there 0 times`. Then leave it out and try the change by hand.
 
 ## Origin
 

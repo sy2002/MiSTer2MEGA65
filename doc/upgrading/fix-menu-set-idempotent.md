@@ -28,7 +28,7 @@ A 0 means that you do not have it.
 
 - `M2M/rom/menu.asm`, `OPTM_SET`
 - `M2M/rom/tools.asm`, the comment of `M2M$FORCE_MENU`
-- `M2M/rom/tests/menu_nav_test.asm` and `menu_nav_test.py`
+- `M2M/rom/tests/menu_nav_test.asm`, `menu_nav_test.py` and `menu_model.py`, which the test uses
 
 ## How to take it over
 
@@ -38,7 +38,9 @@ A 0 means that you do not have it.
 
 ## Test
 
-`python3 run_tests.py menu-nav`
+`python3 run_tests.py menu-nav`. The case `already` belongs to this card.
+
+The suite tests the whole menu engine of the template. It passes only in a core that also has `feature-menu-nested.md`, `feature-osm-deps.md`, `feature-menu-512-items.md`, `feature-menu-first-last.md` and `fix-osm-percent-fix.md`. Without the first two it does not assemble. Then leave it out and try the change by hand: select the same item twice with `M2M$FORCE_MENU`.
 
 ## Origin
 

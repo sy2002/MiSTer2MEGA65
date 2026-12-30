@@ -46,7 +46,9 @@ set_bus_skew -from [get_cells {i_framework/i_qnice2main_rtc/input_reg_gen.src_da
 ## Test
 
 - `python3 M2M/vhdl/tests/rtc_crossing/run.py` (GHDL, less than a minute). It runs the real `framework.vhd`, gives each bit its own delay on the way to the clock of the core, and checks that the core sees only complete times, with four clocks from 28 to 100 MHz. It fails with the old file. It uses the reader of the sources in `M2M/vhdl/tests/board_tops/check.py` and the stubs in `M2M/vhdl/tests/stubs/`, so take these folders and `M2M/tools/cut_entity.py` and `M2M/tools/vhdl_reader.py` along.
-- `python3 CORE/tests/build_scripts/test_build_tcl.py` (a few seconds) checks the gate without Vivado.
+- `python3 CORE/tests/build_scripts/test_build_tcl.py` (a few seconds) checks the gate without Vivado, for a core that has the sign-off gates.
+
+`test_build_tcl.py` looks at all build scripts, projects and constraint files together. It ends with `RESULT: PASS` only in a core that also has `tool-build-one-command.md`, `tool-signoff-gates.md`, `tool-timing-reroll.md`, `tool-xpr-strategy.md`, `tool-synth-assertions.md`, `tool-synth-warning-filter.md`, `fix-ascal-lutram-cdc.md`, `fix-hyperram-rx-timing.md`, `fix-paddle-sync.md`, `feature-avm-decrease-rewrite.md` and `feature-sdram-framebuffer.md`. Without one of them it says FAIL, although this change is right. Then look at the case of this card, `gate_date_and_time`. The output has the name of each case on a line of its own, and a line with `FAIL` below it for each mistake. This case also fails when another gate in your `CORE/signoff_gates.tcl` finds nothing, see step 3 of `tool-signoff-gates.md`.
 
 ## Origin
 

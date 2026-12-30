@@ -25,7 +25,7 @@ If it finds nothing, you do not have it. The C64, Amiga and Game Boy cores do no
 ## Files
 
 - `M2M/rom/coreinfo.asm`: `LOG_COREINFO`
-- `M2M/rom/tests/core_info_test.py` and its entry in `M2M/rom/tests/suite.json`, and the case without a picture in `shell_session_test.py`
+- `M2M/rom/tests/core_info_test.py` and its entry in `M2M/rom/tests/suite.json`, and the case without a picture in `shell_session_test.py`. Both use `shell_emu.py`, `shell_emu.c`, `shell_devices.vhd`, `make_rom_test.py` and `mkfat32.py` in the same folder
 
 ## How to take it over
 
@@ -34,6 +34,8 @@ Take the five instructions in front of the comparison, with their comment. They 
 ## Test
 
 `python3 run_tests.py core-info` runs the complete firmware with several pairs of sizes and reads the serial console. It is in the group `long`. The gate has the case without a picture in `shell-session`.
+
+Both suites need more than this card: `feature-string-rom.md`, `feature-settings-flags.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them they stop with a message like `config.vhd: the constant OPTM_FLAGS is there 0 times`. Then leave them out and try the change by hand.
 
 ## Origin
 

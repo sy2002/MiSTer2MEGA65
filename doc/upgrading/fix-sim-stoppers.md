@@ -27,6 +27,7 @@ A line of output means that the fix for this file is missing.
 
 - `M2M/vhdl/qnice_wrapper.vhd`, process `qnice_ramrom_devices`
 - `M2M/vhdl/qnice_csr.vhd`, process `p_read`
+- `M2M/vhdl/tests/qnice_devices/`, and `M2M/tools/cut_entity.py` and `M2M/tools/vhdl_reader.py`, which it uses (the test)
 
 ## How to take it over
 
@@ -34,7 +35,13 @@ Copy the branches for `C_SYS_DRIVES` and `C_SYS_CRTSANDROMS` of the process `qni
 
 ## Test
 
-`M2M/vhdl/tests/qnice_devices/run.sh` needs GHDL and Python 3 and runs for a few seconds. It puts every address of both devices on the bus and compares the answers with the constants of `globals.vhd`. It uses `M2M/tools/cut_entity.py`.
+`M2M/vhdl/tests/qnice_devices/run.sh` needs GHDL and Python 3 and runs for a few seconds. It puts every address of both devices on the bus and compares the answers with the constants of `globals.vhd`.
+
+The script of the template looks at all devices of QNICE at once. It passes only in a core that also has `fix-csr-error-code.md`, `fix-sysdef-device-names.md`, `feature-string-rom.md` and `feature-filter-rom-device.md`. For a core without them take the test as it is in commit `5ceaaf48` of the template, which tests this card only. Run this in the root of your core:
+
+```
+git -C ../MiSTer2MEGA65 archive 5ceaaf48 M2M/vhdl/tests/qnice_devices | tar x
+```
 
 ## Origin
 

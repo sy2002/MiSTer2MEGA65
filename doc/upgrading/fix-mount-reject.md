@@ -44,6 +44,12 @@ A 1 means that you do not have it. With the fix there are two calls.
 
 `python3 run_tests.py mounting load-image strrom`. `load-image` looks at the file handle of the drive after a refused file, `mounting` at the menu line, also after an error of the device. Both fail without the fix.
 
+These suites test other cards as well, and they fail in a core that does not have them, although this change is right:
+
+- `load-image` needs `fix-image-type.md` and `feature-unload-crtrom.md`. Its case for this card is `the core refuses the file`.
+- `mounting` needs the question at `_HM_MOUNTED` of `fix-load-wait.md`, and `fix-rom-string-sharing.md`, `fix-sdchange-r0.md`, `feature-keyboard-shortcuts.md`, `feature-next-disk.md` and `feature-unload-crtrom.md`.
+- `strrom` needs `feature-string-rom.md`. A core without the string ROM leaves it out.
+
 ## Origin
 
 C64MEGA65, commit `06cda884` by sy2002, 2026-11-12. The defect is as old as the virtual drives.

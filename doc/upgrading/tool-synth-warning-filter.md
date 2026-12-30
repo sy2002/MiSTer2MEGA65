@@ -48,6 +48,8 @@ The messages were read in the logs of the C64 core. The four causes are in the t
 
 `python3 run_tests.py build-tcl` runs the script in `tclsh` with a stand-in for `set_msg_config`. It checks that a firmware that fails stops the script, that every rule has a number, a text and `-suppress`, and that the script ends in the folder where it started. It does not show what Vivado hides.
 
+`test_build_tcl.py` looks at all build scripts, projects and constraint files together. It ends with `RESULT: PASS` only in a core that also has `tool-build-one-command.md`, `tool-signoff-gates.md`, `tool-timing-reroll.md`, `tool-xpr-strategy.md`, `tool-synth-assertions.md`, `fix-ascal-lutram-cdc.md`, `fix-hyperram-rx-timing.md`, `fix-paddle-sync.md`, `fix-rtc-cdc.md`, `feature-avm-decrease-rewrite.md` and `feature-sdram-framebuffer.md`. Without one of them it says FAIL, although this change is right. Then look at the case of this card, `before_the_synthesis`. The output has the name of each case on a line of its own, and a line with `FAIL` below it for each mistake. It needs nothing but `synth_pre.tcl`.
+
 ## Origin
 
 C64MEGA65 (`d96b3dd7`, `8a49a6cf`) by sy2002.

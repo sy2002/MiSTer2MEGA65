@@ -25,7 +25,7 @@ If it finds nothing, you do not have it. A core without `M2M/rom/shortcuts.asm` 
 ## Files
 
 - `M2M/rom/options.asm`: behind the label `_HLP_RET` in `HELP_MENU`
-- `M2M/rom/tests/menu_key_test.py` and its entry in `M2M/rom/tests/suite.json`, `shortcuts_test.asm`, and the callback in `menu_close_test.py`
+- `M2M/rom/tests/menu_key_test.py` and its entry in `M2M/rom/tests/suite.json`, `shortcuts_test.asm`, and the callback in `menu_close_test.py`. Both tests use `shell_emu.py`, `shell_emu.c`, `shell_devices.vhd`, `make_rom_test.py` and `mkfat32.py` in the same folder
 
 ## How to take it over
 
@@ -36,7 +36,9 @@ It is still a good idea to give the menu key no shortcut: while the menu is clos
 
 ## Test
 
-`python3 run_tests.py menu-key` opens and closes the menu with F9, F11 and F13, with and without Shift, in the complete firmware. It is in the group `long`. The gate has one case in `menu-close`: the menu closes with F9.
+`python3 run_tests.py menu-key` opens and closes the menu with F9, F11 and F13, with and without Shift, in the complete firmware. It is in the group `long`. The gate has one case in `menu-close`: the menu closes with F9. This suite belongs to `fix-menu-close-drive-service.md` and needs that card.
+
+Both suites need more than this card: `feature-string-rom.md`, `feature-settings-flags.md`, `feature-keyboard-shortcuts.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them they stop with a message like `config.vhd: the constant OPTM_FLAGS is there 0 times`. Then leave them out and try the change by hand.
 
 ## Origin
 

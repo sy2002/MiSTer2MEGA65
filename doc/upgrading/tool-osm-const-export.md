@@ -35,6 +35,7 @@ If it finds nothing, you do not have it. The C64, Amiga and Game Boy cores have 
 - `CORE/m2m-rom/make_rom.sh`: the part "Generate osm_const.asm"
 - `CORE/m2m-rom/m2m-rom.asm`: the include of `osm_const.asm`
 - `.gitignore`: `CORE/m2m-rom/osm_const.asm`
+- `M2M/rom/tests/make_rom_test.py`, the function `names_test`
 
 ## How to take it over
 
@@ -44,7 +45,9 @@ If it finds nothing, you do not have it. The C64, Amiga and Game Boy cores have 
 
 ## Test
 
-`python3 run_tests.py make-rom`
+`python3 run_tests.py make-rom`. The function `names_test` in `make_rom_test.py` has the cases of this card.
+
+The suite tests the complete `make_rom.sh` of the template. It passes only in a core that also has `fix-qasm-bootstrap.md`, `fix-rom-ceiling-guard.md`, `feature-string-rom.md`, `feature-settings-flags.md` and `feature-filter-rom-device.md`, and in `config.vhd` the constant `RMB_FILES` of `feature-remember-files.md` (0 is enough). Without one of them it says FAIL, although this change is right; without the string ROM this happens at the first case, `the firmware of the core builds`. Then build the firmware and compare `CORE/m2m-rom/osm_const.asm` with the constants in your VHDL files.
 
 ## Origin
 

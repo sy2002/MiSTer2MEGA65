@@ -41,6 +41,8 @@ A miss of more than 0.3 ns is a real timing problem and is not re-rolled. Do not
 
 `CORE/tests/build_scripts/test_build_all.py` checks which boards are re-rolled and what the summary says. `CORE/tests/build_scripts/test_build_tcl.py` runs `reroll_bitstream.tcl` in `tclsh` with stubs for the Vivado commands.
 
+`test_build_tcl.py` looks at all build scripts, projects and constraint files together. It ends with `RESULT: PASS` only in a core that also has `tool-build-one-command.md`, `tool-signoff-gates.md`, `tool-xpr-strategy.md`, `tool-synth-assertions.md`, `tool-synth-warning-filter.md`, `fix-ascal-lutram-cdc.md`, `fix-hyperram-rx-timing.md`, `fix-paddle-sync.md`, `fix-rtc-cdc.md`, `feature-avm-decrease-rewrite.md` and `feature-sdram-framebuffer.md`. Without one of them it says FAIL, although this change is right. Then look at the cases of this card, `projects_write_the_checkpoints` and those that begin with `reroll_`. The output has the name of each case on a line of its own, and a line with `FAIL` below it for each mistake. The ones with `reroll_` also fail when a gate in your `CORE/signoff_gates.tcl` finds nothing, see step 3 of `tool-signoff-gates.md`.
+
 ## Origin
 
 AExp (`dabdb89`), developed further in C64MEGA65 (`735841fd`, issue 224 there).

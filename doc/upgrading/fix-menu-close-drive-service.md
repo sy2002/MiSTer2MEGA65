@@ -26,7 +26,7 @@ If it finds nothing, you do not have it. The C64, Amiga and Game Boy cores do no
 
 - `M2M/rom/tools.asm`: `WAIT333MS_IO`
 - `M2M/rom/options.asm`: the label `_HLP_RET` in `HELP_MENU`
-- `M2M/rom/tests/menu_close_test.py` and its entry in `M2M/rom/tests/suite.json`, `shell_emu.c` (the commands `read` and `stamp`), `help_menu_test.asm`, `shortcuts_test.asm` and `polyphase_test.asm`
+- `M2M/rom/tests/menu_close_test.py` and its entry in `M2M/rom/tests/suite.json`, `shell_emu.c` (the commands `read` and `stamp`) with `shell_emu.py`, `shell_devices.vhd`, `make_rom_test.py` and `mkfat32.py`, `help_menu_test.asm`, `shortcuts_test.asm` and `polyphase_test.asm`
 
 ## How to take it over
 
@@ -37,6 +37,8 @@ If it finds nothing, you do not have it. The C64, Amiga and Game Boy cores do no
 ## Test
 
 `python3 run_tests.py menu-close` runs the complete firmware. The machine asks for a block at the moment when the user closes the menu, in three ways, and for a second one while the Shell waits. Each block has to come at once, and the waiting time has to be as long as before.
+
+The suite runs the complete firmware, so it needs more than this card: `feature-string-rom.md`, `feature-settings-flags.md`, `feature-keyboard-shortcuts.md`, `fix-menu-key-shortcut.md` (one of the three ways is the key F9, which must not run its shortcut), and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them it stops with a message like `config.vhd: the constant OPTM_FLAGS is there 0 times`. Then leave it out and try the change by hand.
 
 ## Origin
 

@@ -52,9 +52,17 @@ If your core stops after that, its menu has never fit. Correct `OPTM_DX` or `OPT
 
 ## Test
 
-`python3 run_tests.py menu-size` runs both checks in the QNICE emulator, with windows and menus that are exactly as large as possible and with some that are one character too large. It needs the card `tool-test-runner.md`. `python3 run_tests.py help-menu` starts the menu of the Shell with windows that are too wide and too high. This suite belongs to `feature-osm-deps.md`.
+`python3 run_tests.py menu-size` runs both checks in the QNICE emulator, with windows and menus that are exactly as large as possible and with some that are one character too large. It needs the card `tool-test-runner.md`.
+
+The suite of the template also has cases for the menu engine of `feature-menu-nested.md` and `feature-osm-deps.md`. In a core without these two cards it does not assemble, because the menu has no field `OPTM_IR_DEPS`. For a core that still has the menu engine of M2M V2.0.1 take the test as it is in commit `5a145e72` of the template, which tests this card only. Run this in the root of your core:
+
+```
+git -C ../MiSTer2MEGA65 archive 5a145e72 M2M/rom/tests/menu_test.asm M2M/rom/tests/menu_test.exp | tar x
+```
 
 The record `TB_RECORD` in `menu_test.asm` stands for the description of a menu. It needs one word for each of the fields `OPTM_IR_...` in your `menu.asm`. If your menu has the field `OPTM_IR_DEPS`, the last word of the record has to be a 0 for it.
+
+`python3 run_tests.py help-menu` starts the menu of the Shell with windows that are too wide and too high. This suite belongs to `feature-osm-deps.md`, and it also needs `feature-browser-scroll.md`, `feature-menu-action-items.md`, `feature-next-disk.md`, `feature-string-rom.md` and `fix-menu-close-drive-service.md`. Without them leave it out.
 
 ## Origin
 

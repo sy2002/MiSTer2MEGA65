@@ -49,7 +49,7 @@ hdmi_shift <= hdmi_video_mode.H_PIXELS - integer(G_VGA_DX) when hdmi_video_mode.
 
 `M2M/vhdl/tests/osm/check_osm.py` (nvc and a C compiler, about a minute). It draws menu windows on pictures that are smaller than the canvas and checks that the first and the last row and column of each window can be seen, and that the blanking stays black. Without the fix it reports missing rows and columns. `check_osm.py full` also does it for 640x480 and 720x480 (about four minutes). The rule itself is computed for all window positions.
 
-`M2M/vhdl/tests/hdmi/test_modes.py` checks the assignment of `hdmi_shift`: it is the value `menu` in the files `modes_*.txt`, and it has to be 0 for 640x480.
+`M2M/vhdl/tests/hdmi/test_modes.py` checks the assignment of `hdmi_shift`: it is the value `menu` in the files `modes_*.txt`, and it has to be 0 for 640x480. It looks at every HDMI mode of the template, so it needs `feature-hdmi-mode-table.md` with its rows that end in `_RAW`, `feature-hdmi-view.md`, `feature-ntsc-hdmi-modes.md`, and the selector of the pixel clock with 4 bits from `feature-hdmi-genlock.md`. Without them leave it out, and compare the assignment with step 2.
 
 On hardware: select HDMI 640x480 and open the file browser. The frame has to be complete on all four sides.
 

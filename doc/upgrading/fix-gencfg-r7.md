@@ -38,7 +38,7 @@ No output of the first command: you have the defect. Output of the first and not
 - `M2M/rom/sysdef.asm`, the constant `M2M$CFG_RP_RELEASE`
 - `CORE/vhdl/config.vhd`, the constant `RESET_KEEP` and its line in the function `getGenConf`
 - `M2M/rom/shell.asm` and `CORE/m2m-rom/m2m-rom.asm`, only comments
-- `M2M/rom/tests/system_start_test.asm` and `system_start_test.py`, and two helpers in `M2M/rom/tests/testbed.py`
+- `M2M/rom/tests/system_start_test.asm`, `system_start_test.py` and `menu_model.py`, and two helpers in `M2M/rom/tests/testbed.py`
 - `CORE/vhdl/tests/config/`
 
 ## How to take it over
@@ -53,6 +53,8 @@ Your `config.vhd` has a `RESET_KEEP` that is the first line of `getGenConf` (`wh
 ## Test
 
 `python3 run_tests.py system-start config-menu`
+
+`system-start` is the test of this card. `config-menu` looks at all tables of `config.vhd`, so it also needs `feature-osm-deps.md`, `feature-menu-action-items.md` and `feature-menu-512-items.md`. Without them leave it out.
 
 ## Origin
 

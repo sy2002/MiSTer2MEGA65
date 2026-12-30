@@ -25,7 +25,7 @@ A line of output means that the fix is missing.
 ## Files
 
 - `M2M/vhdl/qnice_csr.vhd`, process `p_read`
-- `M2M/vhdl/tests/qnice_devices/qnice_csr_test.vhd` (the test)
+- `M2M/vhdl/tests/qnice_devices/`, and `M2M/tools/cut_entity.py` and `M2M/tools/vhdl_reader.py`, which it uses (the test)
 
 ## How to take it over
 
@@ -35,7 +35,13 @@ Do not use code 0 for an error: `HANDLE_CRTROM_M` of the Shell returns the code 
 
 ## Test
 
-`M2M/vhdl/tests/qnice_devices/run.sh` (GHDL and Python 3, a few seconds). It reads all registers and the whole text for each of the 16 codes.
+`M2M/vhdl/tests/qnice_devices/run.sh` (GHDL and Python 3, a few seconds). Its last part reads all registers and the whole text for each of the 16 codes.
+
+The script of the template looks at all devices of QNICE at once. It passes only in a core that also has `fix-sim-stoppers.md`, `fix-sysdef-device-names.md`, `feature-string-rom.md` and `feature-filter-rom-device.md`. For a core without them take the test as it is in commit `ffe0def1` of the template, which tests this card and `fix-sim-stoppers.md`: take that small fix as well. Run this in the root of your core:
+
+```
+git -C ../MiSTer2MEGA65 archive ffe0def1 M2M/vhdl/tests/qnice_devices | tar x
+```
 
 ## Origin
 

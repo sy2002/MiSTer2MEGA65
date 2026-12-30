@@ -32,6 +32,7 @@ You have it if the line loads the number of the drive from another register: `MO
 
 - `M2M/rom/options.asm`, the routine `ROSM_SAVE`
 - `M2M/rom/vdrives.asm`, a warning in the comment above `VD_DRV_READ`
+- `M2M/rom/tests/rosm_save_test.asm` and `rosm_save_test.py` (the test)
 
 ## How to take it over
 
@@ -57,6 +58,14 @@ Then build the firmware.
 ## Test
 
 `python3 run_tests.py rosm-save` runs the loop in the QNICE emulator for 0 to 15 drives. It is the program `M2M/rom/tests/rosm_save_test.asm` with its checker `rosm_save_test.py`. It needs the card `tool-test-runner.md`.
+
+The suite of the template also tests `ROSM_FORCE` of `feature-keyboard-shortcuts.md`. In a core without that card it says FAIL, although the loop is right: the expected lines with `FORCED` and `WAIT 0002` are missing. For such a core take the test as it is in commit `9f575351` of the template, which tests this card only. Run this in the root of your core:
+
+```
+git -C ../MiSTer2MEGA65 archive 9f575351 M2M/rom/tests/rosm_save_test.asm M2M/rom/tests/rosm_save_test.py | tar x
+```
+
+When your core takes `feature-keyboard-shortcuts.md` later, it needs the test of the template again.
 
 On the hardware, use an SD card with the file for the settings, open and close the menu, and open it again.
 

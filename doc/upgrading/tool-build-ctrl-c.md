@@ -29,6 +29,8 @@ No output means no. `terminate_child` is the version of gbc4mega65, which has no
 
 ## How to take it over
 
+If your core copies `build_all.sh` from the template, as `tool-build-one-command.md` says, it has this change already. In a script of your own:
+
 1. Copy the five functions and the `trap` lines in front of the loop over the boards.
 2. Start Vivado only through `run_vivado`, in the first pass and in the re-roll. The function adds `-mode batch -notrace`.
 3. Take over the two parts of the comment at the head of the script: the one about Ctrl-C and the line `STOP_WAIT`, the number of seconds before the force.
@@ -46,6 +48,8 @@ What you should know before you change it:
 ## Test
 
 `python3 run_tests.py build-all` runs the script with a program that acts like Vivado and starts two processes that sleep. It stops the script with both signals, during the first pass and during the re-roll, with Ctrl-C and Ctrl-\\ at a terminal, with a pipe whose reader is gone, and with a Vivado that ignores the first signal, and checks each time that nothing is left. Nobody has tried it with Vivado yet: look at `ps -A | grep -i vivado` after a Ctrl-C during the synthesis and once during the implementation.
+
+The suite tests the complete `build_all.sh` of `tool-build-one-command.md`, also its re-roll and its summary. In a core with a script of its own it says FAIL, although this change is right. The cases of this card are `stopped`, `stopped_by_force`, `terminal`, `nobody_reads`, `logout` and `killed_by_the_system`. The output has the name of each case on a line of its own, and a line with `FAIL` below it for each mistake.
 
 ## Origin
 

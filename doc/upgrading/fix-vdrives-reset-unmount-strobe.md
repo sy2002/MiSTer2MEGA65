@@ -27,7 +27,7 @@ grep -c rst_unmount_pulse M2M/vhdl/vdrives.vhd
 ## Files
 
 - `M2M/vhdl/vdrives.vhd`
-- `M2M/vhdl/tests/vdrives_test.vhd` (the test)
+- `M2M/vhdl/tests/run_vdrives_test.sh`, `vdrives_test.vhd`, `vdrives_transfer_test.vhd`, `globals_stub.vhd` and `xpm_cdc_array_single_stub.vhd` (the test)
 
 ## How to take it over
 
@@ -38,13 +38,15 @@ grep -c rst_unmount_pulse M2M/vhdl/vdrives.vhd
    - the start value of the signal `img_mounted`, which only a simulation needs
    - the assignments of the outputs `img_mounted_o` and `img_size_o`
    - the whole process `handle_drive_mounted`, in place of the old one with the same name
-   - only if your drive wants the toggle: the port `img_mounted_toggle_o` and its assignment. Without them nobody reads `img_mounted_toggle_reg`, which does no harm.
+   - only if your drive wants the toggle: the port `img_mounted_toggle_o` and its assignment. Without them nobody reads `img_mounted_toggle_reg`, which does no harm. The test below needs them.
 3. `img_mounted_toggle_o` flips once for each mount and each unmount. The unmount after a reset is one of them. The reset itself does not touch it any more: it is 0 at power-on and never jumps back to 0, because a jump would look like a new disk. A core that compares the bit with an old value needs no change. If your core resets its copy of the bit to 0, let it copy the current value instead.
 4. If your core has its own "unmount on reset" per drive, as C64MEGA65 has, then do not take this file. You have the strobe already.
 
 ## Test
 
 `M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed, a few seconds). It has three model drives that no reset stops: one follows the edge of `img_mounted_o`, one its level and one the toggle. It lets a second reset or a new image come at every moment around the strobe.
+
+The bench fits the complete file of the template. If you took the parts by hand, it also needs the port `img_mounted_toggle_o` with its assignment (`feature-vdrives-mount-toggle.md`) and the fix of `fix-vdrives-blkcnt-7bit.md`. nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
 
 ## Origin
 

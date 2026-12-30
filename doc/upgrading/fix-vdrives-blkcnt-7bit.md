@@ -25,7 +25,7 @@ The line has to end with `(6 downto 0);`. If it ends with `(5 downto 0);`, your 
 ## Files
 
 - `M2M/vhdl/vdrives.vhd`
-- `M2M/vhdl/tests/vdrives_test.vhd` (the test)
+- `M2M/vhdl/tests/run_vdrives_test.sh`, `vdrives_test.vhd`, `vdrives_transfer_test.vhd`, `globals_stub.vhd` and `xpm_cdc_array_single_stub.vhd` (the test)
 
 ## How to take it over
 
@@ -34,6 +34,8 @@ Search `vdrives.vhd` for `sd_blk_cnt_i_corrected` and `sd_blk_cnt_bytes` and tak
 ## Test
 
 `M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed, a few seconds). It reads both registers for all 64 counts and all 8 block sizes.
+
+The same bench tests two more cards, so it needs them: `fix-vdrives-reset-unmount-strobe.md` and the port `img_mounted_toggle_o` of `feature-vdrives-mount-toggle.md`. nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
 
 ## Origin
 

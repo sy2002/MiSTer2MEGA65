@@ -27,7 +27,7 @@ No result means that nothing drives the reset line, unless your core connects `i
 ## Files
 
 - `CORE/vhdl/mega65.vhd`, the block "The CBM-488/IEC serial port is not used"
-- `M2M/vhdl/tests/board_tops/check.py`, function `check_core_outputs`
+- `M2M/vhdl/tests/board_tops/check.py`, function `check_core_outputs`: the script comes with `tool-board-top-lint.md`
 
 ## How to take it over
 
@@ -35,7 +35,7 @@ Copy the eight lines into the architecture of your `mega65.vhd`. If your core us
 
 ## Test
 
-`python3 M2M/vhdl/tests/board_tops/check.py` needs GHDL and Python 3 and takes about 15 seconds.
+`python3 M2M/vhdl/tests/board_tops/check.py` needs GHDL and Python 3 and takes about 15 seconds. It is the tool of `tool-board-top-lint.md`: take that card first. Without it, look at the eight lines.
 
 ## Origin
 

@@ -25,6 +25,7 @@ If the output does not contain a line `MOVE SD_CHANGED, R0` in front of `MOVE 0,
 ## Files
 
 - `M2M/rom/shell.asm`: `_HM_SDCHANGED` in `HANDLE_MOUNTING`
+- `M2M/rom/tests/mounting_test.asm`, `mounting_test.py` and `menu_model.py` (the test)
 
 ## How to take it over
 
@@ -37,6 +38,8 @@ Add this line in front of `MOVE 0, @R0`:
 ## Test
 
 `python3 run_tests.py mounting`
+
+The suite tests all of `HANDLE_MOUNTING` as it is in the template. It passes only in a core that also has `fix-load-wait.md`, `fix-mount-reject.md`, `fix-rom-string-sharing.md`, `feature-keyboard-shortcuts.md`, `feature-next-disk.md` and `feature-unload-crtrom.md`. In another core leave it out: the check above shows the line.
 
 ## Origin
 

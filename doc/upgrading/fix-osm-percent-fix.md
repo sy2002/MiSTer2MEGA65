@@ -25,6 +25,7 @@ The jump behind the line with `'s'` has to go to `_OPTM_HM_0`. If it goes to `_O
 ## Files
 
 - `M2M/rom/menu.asm`
+- `M2M/rom/tests/menu_nav_test.asm`, `menu_nav_test.py` and `menu_model.py` (the test)
 
 ## How to take it over
 
@@ -33,6 +34,8 @@ Change this one jump target. It works with every version of `menu.asm` since V2.
 ## Test
 
 `python3 run_tests.py menu-nav`. Its menu has a volume control in front of a line with `%s`.
+
+The suite tests the whole menu engine of the template. It passes only in a core that also has `feature-menu-nested.md`, `feature-osm-deps.md`, `feature-menu-512-items.md`, `feature-menu-first-last.md` and `fix-menu-set-idempotent.md`. Without the first two it does not assemble. Then leave it out and try the change by hand: a line that ends with a `%`, and behind it a submenu whose label has a `%s`.
 
 ## Origin
 

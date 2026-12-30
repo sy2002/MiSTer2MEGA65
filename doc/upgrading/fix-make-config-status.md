@@ -37,6 +37,8 @@ If it prints `old`, you do not have it. The C64, Amiga and Game Boy cores do not
 
 `python3 run_tests.py make-config`
 
+The test uses `M2M/tools/check_menu.py` of `tool-menu-checker.md`, and it reads `OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE` from your `config.vhd`. In a core without them it stops. Then try the script by hand: the command above has to print nothing, and `bash M2M/tools/make_config.sh test.cfg auto` has to make a file with one byte for each line of your menu.
+
 ## Origin
 
 Found while the chapter about the menu was written. Repaired and tested in the template by sy2002.

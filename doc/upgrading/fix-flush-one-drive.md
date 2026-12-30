@@ -27,7 +27,7 @@ A 0 means that you do not have it.
 ## Files
 
 - `M2M/rom/shell.asm`, the last part of `HANDLE_IO`, from `_HANDLE_IO_3` to `_HANDLE_IO_RET`
-- `M2M/rom/tests/handle_io_test.asm` and `handle_io_test.py`
+- `M2M/rom/tests/handle_io_test.asm`, `handle_io_test.py` and `menu_model.py`, which the test uses
 
 ## How to take it over
 
@@ -36,6 +36,8 @@ Replace this part of `HANDLE_IO`. `FLUSH_CACHE` and the hardware stay as they ar
 ## Test
 
 `python3 run_tests.py handle-io`
+
+The suite also tests the callback `HANDLE_CORE_IO` of `feature-core-io-hook.md`: it expects a call of it in every case. So take both cards. In a core that has only this one, every case says FAIL, although the change is right.
 
 ## Origin
 
