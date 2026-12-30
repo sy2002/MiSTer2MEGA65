@@ -40,7 +40,7 @@ The other two commands are about the sizes. You can switch them if the second co
 
 ## Files
 
-- `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, from the type `hdmi_fit_mode_t` to the function `make_hdmi_output_rect`, and `divide_rounded` in the package body
+- `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, from the type `hdmi_fit_mode_t` to the function `make_hdmi_output_rect`, and `divide_rounded` in the package body. The types `zoom_window_t` and `zoom_windows_t` in between belong to the card `feature-crop-window.md`. They do no harm if you take them along
 - `M2M/vhdl/av_pipeline/digital_pipeline.vhd`
 - `M2M/vhdl/av_pipeline/av_pipeline.vhd` and `M2M/vhdl/framework.vhd`
 - `CORE/vhdl/globals.vhd`, the constant `HDMI_VIEW`
