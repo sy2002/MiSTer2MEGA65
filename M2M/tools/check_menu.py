@@ -54,6 +54,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 BITS = 512              # of the menu: M2M$CFM_DATA, one for each line and each flag
 WINDOW = 4096           # QNICE reads a text of config.vhd through a window of this size
+SECOND = "the Shell replaces only the first %s and shows the other one as it is"
 FRAME = 2               # characters that the frame of a window needs in each direction
 MAX_TOPICS = 15         # help lines; the topic 0 is the welcome screen
 RMB_PATH_SIZE = 256     # of remember.asm
@@ -410,6 +411,8 @@ class Check:
                 self.error(line, "a line that can be selected starts with a space and has a text")
             if "%s" in line.text and line.kind not in ("open", "drive", "ROM", None):
                 self.error(line, "nothing replaces the %s here. It is for submenus and for lines that mount or load")
+            elif line.text.count("%s") > 1 and line.kind != "open":     # a submenu: see summaries
+                self.error(line, SECOND)
             length = len(line.text.replace("%s", "", 1))
             if length > self.dx:
                 self.error(line, "%d characters, but OPTM_DX is %d" % (length, self.dx))
@@ -571,9 +574,16 @@ class Check:
                               % (len(topics) - 1 - len(lines), len(topics) - 1))
 
     def summaries(self, firmware):
-        """The %s of a submenu shows the selected item of the first choice inside (OPTM_SUMM_SCAN)."""
+        """The %s of a submenu shows the selected item of the first choice inside (OPTM_SUMM_SCAN). If
+        SUBMENU_SUMMARY returns a text, the Shell shows this text and looks for no %s."""
         empty = re.search(r"^SUBMENU_SUMMARY\s+XOR\s+R8, R8\s*(?:;.*)?\n\s+RET", firmware, re.M)
         for line in self.lines:
+            if line.kind == "open" and line.text.count("%s") > 1:
+                if empty:
+                    self.error(line, SECOND)
+                else:
+                    self.notes.append("%s: %s, unless SUBMENU_SUMMARY in m2m-rom.asm returns the complete text of this"
+                                      " line" % (line, SECOND))
             if line.kind == "open" and "%s" in line.text and \
                     not any(other.kind == "choice" and other.view == line.index for other in self.lines):
                 what = "the %s shows the selected item of a choice, but this submenu has no choice of its own. "
@@ -677,8 +687,9 @@ class Check:
                 rows = data[start:start + length].split("\\n")
                 if start + length > len(data):
                     self.error(where, "it ends behind the end of WHS_DATA")
-                if length >= WINDOW:
-                    self.error(where, "%d characters, the maximum is %d" % (length, WINDOW - 1))
+                # The last word of the window is the number of pages, and in front of it comes the end of the text
+                if length > WINDOW - 2:
+                    self.error(where, "%d characters, the maximum is %d" % (length, WINDOW - 2))
                 for row in rows:
                     if len(row) > width:
                         self.error(where, 'the line "%s" has %d characters, the window has room for %d' % (row, len(row), width))

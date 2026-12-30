@@ -11,7 +11,7 @@ The menu of a core consists of parts that have to fit together: the texts and th
 `check_menu.py` reads these files and finds the mistakes in less than a second. It looks at
 
 - the number and the form of the lines, the length of the text, the sum of lines and flags
-- the submenus, the start line and the flags of each line, and a submenu with `%s` that has no choice whose item the Shell could show
+- the submenus, the start line and the flags of each line, a submenu with `%s` that has no choice whose item the Shell could show, and a second `%s` in a line
 - the menu groups: their numbers, exactly one default item in each choice, and a group of its own for each line that mounts, loads, opens a help page or starts an action
 - the lines that depend on others, circles of them, and a default item that the user cannot see
 - the height of each view and the window on the screen
