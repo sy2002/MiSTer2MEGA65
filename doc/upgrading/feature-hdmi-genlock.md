@@ -90,8 +90,8 @@ What fails without a message:
 
 - The line `htotal => hdmi_ascal_htotal` at the scaler. Without it everything builds, and the raw modes tear like the others.
 - `GENLOCK => true` in the row of a raw mode. With `false` it is the same as the normal mode.
-- The fourth bit of `sel` in the port map of `SYNC1` in `video_out_clock.vhd`. If you raise `G_DATA_SIZE` and forget one of the two lines, a tool may only warn, and `sel_s(3)` never changes. The suite `pixel-clock-tables` finds it.
-- The limit in `tbl_sel` of `video_out_clock.vhd` (`unsigned(s) > 10`). A new table needs a higher one: with `1011`, it is 11. Without this step the core builds, and the new selector loads 74.25 MHz. The suite `pixel-clock-tables` finds it.
+- The fourth bit of `sel` in the port map of `SYNC1` in `video_out_clock.vhd`. If you raise `G_DATA_SIZE` and forget one of the two lines, a tool may only warn, and `sel_s(3)` never changes. `python3 run_tests.py pixel-clock-tables` finds it.
+- The limit in `tbl_sel` of `video_out_clock.vhd` (`unsigned(s) > 10`). A new table needs a higher one: with `1011`, it is 11. Without this step the core builds, and the new selector loads 74.25 MHz. `python3 run_tests.py pixel-clock-tables` finds it.
 - The two new files in the Vivado projects of all boards. The suite `vivado-projects` finds a board that you forgot.
 
 Good to know:
@@ -103,6 +103,8 @@ Good to know:
 ## Test
 
 `python3 run_tests.py genlock-picture hdmi-genlock pixel-clock-tables hdmi-modes` (nvc). `genlock-picture` sends pictures through `framework.vhd`, the real genlock and the real scaler in a small HDMI mode and checks that each HDMI frame shows exactly one picture of the core, also interlaced, cropped and in a small size. `hdmi-genlock` compares the genlock with a model of its control law. The suites of the group `long` do the same with all timings and in full size.
+
+Besides the cards of step 1, `genlock-picture` needs `feature-crop-window.md`, because it puts windows of its own into `HDMI_ZOOM_WINDOWS`. `hdmi-modes` needs the assignment of `hdmi_shift` from step 2 of `fix-osm-rows-fit.md`.
 
 On hardware: look at something that scrolls sideways for some minutes, listen for clicks in the sound, and try each raw mode on more than one display.
 
