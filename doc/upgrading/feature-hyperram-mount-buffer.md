@@ -37,7 +37,7 @@ If your core has `mount_buf_wrapper.vhd`: the ports and the generic have the sam
 
 ## Test
 
-`cd M2M/vhdl/tests/hyperram_mount_buffer && ./run.sh` (GHDL, 10 to 20 seconds).
+`cd M2M/vhdl/tests/hyperram_mount_buffer && ./run.sh` (GHDL, up to half a minute).
 
 ## Origin
 
