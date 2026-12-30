@@ -368,8 +368,8 @@ These suites work like this. They are in the gate, unless the table names the gr
 | `menu-close` | the drives get their blocks while the menu closes, and the core does not see the key. The menu closes in three ways: with the menu key (Help, and also F9 in the core of this test), with Run/Stop, and with the line "Close Menu" |
 | `reset-core` | `M2M$RESET_CORE` resets the machine for long enough and changes no other bit of the control register `M2M$CSR`. The four lines that a core writes around the call ([Clocks and resets](clocks-and-resets.md#how-long-a-reset-has-to-be)) do not reset the machine while a drive has unsaved data |
 | `warnings` | the warning windows: the picture, the keys, the box, the wait for the drives. It also measures the texts and the screen of your core |
-| `remember` | disks and a ROM come back at the next start. `remember-full` in the group `long` has files that are gone, refused or unreadable, long paths, and another SD card. It takes about two minutes |
-| `load-wait` | the load of a cartridge or ROM waits until the drives have saved |
+| `remember` | disks and a ROM come back at the next start, a file that Space has taken out does not, and an error of the SD card costs no data of another drive. `remember-full` in the group `long` has files that are gone, refused or unreadable, long paths, and another SD card. It takes about two minutes |
+| `load-wait` | the load of a cartridge or ROM waits until the drives have saved, and Space takes no disk out while a block of the drive waits |
 | `help-titles` | the pages of the welcome screen and of a help topic, and the color of their titles |
 | `settings-file` | the settings are saved and found again, also the ones without a menu line, and files of a wrong size stay as they are |
 | `stack-room` | the deepest chains of calls, measured and calculated, and the layout of the RAM |
@@ -540,6 +540,7 @@ The checkers of the template have suites that do this on every run:
 | `board-tops-test` | `M2M/vhdl/tests/board_tops/check.py` | a small design with four tops, and a broken copy for each mistake |
 | `mmcm-tables` | `M2M/tools/mmcm_tables.py`, and the real tables | copies of the table file, each with a typical copying mistake |
 | `upgrading-tool` | `M2M/tools/upgrading.py` | small sets of cards, right ones and wrong ones |
+| `test-tools` | `testbed.py`, `shell_emu.py` and one rule of `keyrepeat_test.py`, all in `M2M/rom/tests/` | tests that end in every possible way, also with a Python error; a small core that does what the hardware does not forgive: it writes into a read-only device, uses too many register banks, and runs with its stack into the heap; and a copy of the Shell that calls `KEYB$SCAN_ACC` at a second place |
 
 A mutant is a text replacement in a copy. This is one from the test of the board tops: name, file, old text, new text, and a part of the message that has to appear.
 
@@ -746,8 +747,8 @@ This section is about the test tools themselves. For a change of anything else, 
 | `check_sources.py` or `check_vhdl.py` in `M2M/tools/` | `python3 run_tests.py check-sources check-sources-verilog check-sources-ghdl project-vhdl project-vhdl-ghdl project-verilog check-vhdl check-vhdl-ghdl core-vhdl core-vhdl-ghdl framebuffer_budget` | 2 min |
 | `CORE/tests/build_scripts/design_names.py` | `python3 run_tests.py build-tcl` | 10 s |
 | `vhdl_reader.py` or `cut_entity.py` in `M2M/tools/` | all suites above, and `python3 run_tests.py qnice-devices input-path sdram hdmi-modes hdmi-audio-clock zoom-window interlace av-wiring genlock-picture` | 7 min |
-| `shell_emu.py`, `shell_emu.c` or `shell_devices.vhd` in `M2M/rom/tests/` | `python3 run_tests.py shell-session select-cancel select-post menu-action menu-shared menu-close reset-core warnings remember load-wait help-titles settings-file stack-room`, then `menu-key core-info remember-full` | 10 min |
-| `testbed.py`, `mkfat32.py` or `menu_model.py` in `M2M/rom/tests/` | all suites with the folder `M2M/rom/tests` in the output of `--list`, because nearly all of them import one of these files, and `sim-drive` for the SD card of the simulation | 20 min |
+| `shell_emu.py`, `shell_emu.c` or `shell_devices.vhd` in `M2M/rom/tests/` | `python3 run_tests.py test-tools shell-session select-cancel select-post menu-action menu-shared menu-close reset-core warnings remember load-wait help-titles settings-file stack-room`, then `menu-key core-info remember-full` | 10 min |
+| `testbed.py`, `mkfat32.py` or `menu_model.py` in `M2M/rom/tests/` | all suites with the folder `M2M/rom/tests` in the output of `--list`, because nearly all of them import one of these files, and `sim-drive` for the SD card of the simulation. `test-tools`, one of them, tests what `testbed.py` does when a test goes wrong | 20 min |
 | `sim.py`, `results.py`, `cards.py` or `tb/` in `M2M/rom/tests/fullsystem/` | `python3 run_tests.py sim-boot`, then the scenarios that use what you changed | 1 min, and about 45 min for all 16 |
 | a stub in `M2M/vhdl/tests/stubs/` | the complete gate, because other suites compile the stubs as well | a quarter of an hour or more |
 
