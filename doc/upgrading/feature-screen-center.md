@@ -90,12 +90,12 @@ A core with several screen modes needs values for each of them. AExp reads them 
 | `EDGE_LEFT`, `EDGE_RIGHT` | edge to the right | one clock of `video_clk_o` |
 | `EDGE_TOP`, `EDGE_BOTTOM` | edge down | one line of the core |
 
-No value makes the screen black, because both blocks have limits. But a vertical position that is too large costs lines: if it is larger than the blanking beside VSYNC, the pulse lies on the first or last lines of the picture, and the monitor does not show them. The position stops where 8 clocks of black are left next to HSYNC, after an eighth of a line, or after 64 lines; a vertical position of more than a quarter of the picture counts as zero. An edge that moves outwards stops 8 clocks beside HSYNC, one line before VSYNC and two lines behind it. While the scandoubler is on, the right edge stops 3 pixels and 9 clocks earlier, because the scandoubler shows the picture a little later than HSYNC. If the edges would hide more than half of the columns or lines, the edges of this direction do not move.
+No value makes the screen black, because both blocks have limits. But a vertical position that is too large costs lines: if it is larger than the blanking beside VSYNC, the pulse lies on the first or last lines of the picture, and the monitor does not show them. The position stops where 8 clocks of black are left next to HSYNC, after an eighth of a line, or after 64 lines; a vertical position of more than a quarter of the picture counts as zero. An edge that moves outwards stops 8 clocks beside HSYNC, one line before VSYNC and two lines behind it. While the scandoubler is on, the right edge stops 3 pixels and 9 clocks earlier, because the scandoubler shows the picture a little later than HSYNC. At 15 kHz it stops one pixel earlier. If the edges would hide more than half of the columns or lines, the edges of this direction do not move.
 
 What the picture of the core has to be like:
 
 - Every picture has the same number of lines as the one before, and in an interlaced picture each kind of field has its own number. The overscan makes the blanking of a picture from the measured values of the last one. In the moment in which a machine changes its video mode one picture can have wrong edges.
-- In VGA Standard `video_ce_o` is regular, as the scandoubler needs it anyway. The limit of the right edge is calculated from the length of a pixel.
+- The pixels of a line may have different lengths. The limit of the right edge is calculated from the longest one. But the plain line doubler needs a regular `video_ce_o`, with or without the edges: a core without one sets `VGA_LINEDOUBLER` to `false`, see `feature-line-doubler.md`.
 - In VGA Standard every line has the same, even number of clocks. If the number is odd, or if the core leaves out a clock in some lines, the position has no effect, because the positioner waits for equal lines. The edges work.
 - A line has at most 4000 clocks of `video_clk_o`, that is 62 MHz at 15.6 kHz. With a faster clock the settings have no effect.
 - The horizontal blanking is there in every line, also between two pictures. Otherwise the edges have no effect.
@@ -107,7 +107,7 @@ All of them are in `M2M/vhdl/tests/analog_adjust/`, except the last one:
 
 - `python3 run_tests.py analog-adjust` (nvc, about a minute): both files alone, and `analog_pipeline.vhd` together with the sync reshaper. `analog-adjust-full` has more rasters, one of them with the real numbers of a 54 MHz core and PAL timing.
 - `python3 run_tests.py analog-overscan` (nvc, less than a minute): the edges on the rasters of an interlaced Amiga and of a C64 and on random ones, every clock compared with a model. The offsets change in the middle of a picture. `analog-overscan-full` takes 600 random rasters.
-- `python3 run_tests.py analog-pins` (nvc and Icarus Verilog, about a minute): the way through the real scandoubler to the VGA connector. No color during a pulse, and the same distance between all HSYNC pulses. `analog-pins-full` adds other pixel rates, Hq2x and the position.
+- `python3 run_tests.py analog-pins` (nvc and Icarus Verilog, about a minute): the way through the real scandoubler to the VGA connector, also at 15 kHz and with pixels of different lengths. No color during a pulse, and the same distance between all HSYNC pulses. `analog-pins-full` adds other pixel rates, Hq2x and the position.
 - `python3 run_tests.py av-wiring` (nvc, seconds, in `M2M/vhdl/tests/hdmi/`): the values and the field flag arrive in `analog_pipeline.vhd`.
 
 On hardware: select 15 kHz on a CRT, move the picture in all four directions, then select VGA Standard. The picture has to move by the same distance, and its brightness must not change.

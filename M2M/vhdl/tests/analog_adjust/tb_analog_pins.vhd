@@ -31,10 +31,13 @@ use std.textio.all;
 
 entity tb_analog_pins is
    generic (
-      G_HSYNC : natural := 0;       -- pulse widths of the sync reshaper, 0 = no reshaper
-      G_VSYNC : natural := 0;
-      G_PIXEL : natural := 4;       -- clocks per pixel of the core
-      G_FONT  : string  := "Anikki-8x8-m2m.rom"
+      G_HSYNC   : natural := 0;       -- pulse widths of the sync reshaper, 0 = no reshaper
+      G_VSYNC   : natural := 0;
+      G_PIXEL_1 : natural := 4;       -- clocks per pixel of the core: the pixels have these two
+      G_PIXEL_2 : natural := 4;       -- lengths in turn
+      G_PAUSE   : boolean := false;   -- true = no pixel enable during the vertical blanking of the core
+      G_DOUBLED : boolean := true;    -- true = VGA Standard, false = 15 kHz
+      G_FONT    : string  := "Anikki-8x8-m2m.rom"
    );
 end entity tb_analog_pins;
 
@@ -63,6 +66,7 @@ architecture simulation of tb_analog_pins is
    signal pin_hs   : std_logic;
    signal pin_vs   : std_logic;
    signal idle     : std_logic;
+   signal doubled  : std_logic;
 
 begin
 
@@ -72,10 +76,15 @@ begin
       variable count : natural := 0;
    begin
       if rising_edge(clk) then
-         count := (count + 1) mod G_PIXEL;
-         ce    <= '1' when count = 0 else '0';
+         count := (count + 1) mod (G_PIXEL_1 + G_PIXEL_2);
+         ce    <= '0';
+         if (count = 0 or count = G_PIXEL_1) and not (G_PAUSE and vblank = '1') then
+            ce <= '1';
+         end if;
       end if;
    end process p_ce;
+
+   doubled <= '1' when G_DOUBLED else '0';
 
    i_analog_pipeline : entity work.analog_pipeline
       generic map (
@@ -104,9 +113,9 @@ begin
          audio_rst_i             => '0',
          audio_left_i            => (others => '0'),
          audio_right_i           => (others => '0'),
-         video_scandoubler_i     => '1',
+         video_scandoubler_i     => doubled,
          video_csync_i           => '0',
-         video_retro15kHz_i      => '0',
+         video_retro15kHz_i      => not doubled,
          video_pos_x_i           => to_signed(adjust.POS_X, 12),
          video_pos_y_i           => to_signed(adjust.POS_Y, 12),
          video_edge_left_i       => to_signed(adjust.EDGE_LEFT, 12),

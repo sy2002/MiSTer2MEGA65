@@ -128,7 +128,9 @@ architecture synthesis of analog_pipeline is
    signal core_vs_lines      : unsigned( 5 downto 0);
    signal core_delay         : unsigned( 9 downto 0);
    signal pixel_count        : unsigned( 7 downto 0) := (others => '0');
+   signal pixel_longest      : unsigned( 7 downto 0) := (others => '0');
    signal pixel_length       : unsigned( 7 downto 0) := (others => '0');
+   signal video_hs_d         : std_logic := '0';
 
    component video_mixer is
       generic (
@@ -177,20 +179,32 @@ begin
 
       -- The scandoubler shows the picture six quarters of a pixel later, but not HSYNC. A quarter of a
       -- pixel lasts at least one clock and can be longer for a pixel of 2 or 3 clocks: 3 pixels and 9
-      -- clocks of the core are enough in all cases.
+      -- clocks of the core are enough in all cases. Without the scandoubler the mixer waits for the
+      -- next pixel before it shows a change, so the picture can end one pixel later against HSYNC.
       core_delay    <= resize(3 * resize(pixel_length, 10) + 9, 10) when video_scandoubler_i = '1' else
-                       (others => '0');
+                       resize(pixel_length, 10);
 
+      -- The longest pixel of the line before. The value must not change inside of a line: the new
+      -- blanking could end twice then, and the scandoubler starts a line whenever it ends. A line
+      -- without a pixel keeps the value, because some cores stop video_ce_i between two pictures.
       p_pixel_length : process (video_clk_i)
       begin
          if rising_edge(video_clk_i) then
             if video_ce_i = '1' then
-               if pixel_count /= 255 then        -- longer: a pause and not a pixel
-                  pixel_length <= pixel_count + 1;
+               if pixel_count /= 255 and pixel_count >= pixel_longest then    -- 255: a pause, not a pixel
+                  pixel_longest <= pixel_count + 1;
                end if;
                pixel_count <= (others => '0');
             elsif pixel_count /= 255 then
                pixel_count <= pixel_count + 1;
+            end if;
+
+            video_hs_d <= video_hs_i;
+            if video_hs_i = '1' and video_hs_d = '0' then
+               if pixel_longest /= 0 then
+                  pixel_length <= pixel_longest;
+               end if;
+               pixel_longest <= (others => '0');
             end if;
          end if;
       end process p_pixel_length;

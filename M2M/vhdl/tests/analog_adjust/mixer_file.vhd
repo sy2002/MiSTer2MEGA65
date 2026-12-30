@@ -9,7 +9,7 @@
 -- writes mixer_out.txt, and the same bench runs again and finds this file. Every
 -- run has the same clocks, so the parts behind the mixer see the real picture.
 --
--- mixer_in.txt:  number of clocks, HSYNC, VSYNC, HBLANK, VBLANK
+-- mixer_in.txt:  number of clocks, HSYNC, VSYNC, HBLANK, VBLANK and the pixel enable
 -- mixer_out.txt: clock, HSYNC, VSYNC and DE at each change
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
@@ -61,7 +61,7 @@ begin
       variable status : file_open_status;
       variable l      : line;
       variable n      : natural := 0;                         -- clocks without a change
-      variable input  : std_logic_vector(1 to 4) := "0011";
+      variable input  : std_logic_vector(1 to 5) := "00110";
       variable clock  : natural := 0;
       variable at     : integer := 0;                         -- clock of the next change
       variable value  : bit_vector(1 to 3) := "000";
@@ -92,10 +92,10 @@ begin
          file_open(f_in, "mixer_in.txt", write_mode);
          loop
             wait until rising_edge(CLK_VIDEO);
-            if std_logic_vector'(HSync & VSync & HBlank & VBlank) /= input then
+            if std_logic_vector'(HSync & VSync & HBlank & VBlank & ce_pix) /= input then
                write(l, integer'image(n) & " " & to_string(to_bitvector(input)));
                writeline(f_in, l);
-               input := HSync & VSync & HBlank & VBlank;
+               input := HSync & VSync & HBlank & VBlank & ce_pix;
                n     := 0;
             end if;
             n := n + 1;
