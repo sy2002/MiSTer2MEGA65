@@ -24,7 +24,7 @@ That is why a change travels alone. Each fix, each feature and each tool of the 
 
 You work in the repository of a core, and your user asked what this version of the template has for it. Do the six steps in their order. **Until your user has picked in step 4, you only read: you change no file of the core.**
 
-The commands below assume that your shell is in the root of the core and that the template is in `../MiSTer2MEGA65`. For steps 1 to 4 you need git and Python 3.9 or newer, nothing else; the tests of the cards name what they need.
+The commands below assume that your shell is in the root of the core and that the template is in `../MiSTer2MEGA65`. For steps 1 to 3 you need git and Python 3.9 or newer, nothing else. The build of the firmware in step 4 also needs a C compiler and the QNICE assembler, which is not in git. The tests of the cards name what they need.
 
 ### 1. Put the template next to the core
 
@@ -32,7 +32,7 @@ The commands below assume that your shell is in the root of the core and that th
 git clone https://github.com/sy2002/MiSTer2MEGA65.git ../MiSTer2MEGA65
 ```
 
-Do not make the clone shallow (`--depth`): step 2 needs the tags of the old releases. The default branch is the newest release. If the folder exists already, refresh it with `git -C ../MiSTer2MEGA65 pull`. If that clone is shallow, the tool of step 2 stops and prints the command that completes it. You never change anything in that clone. You read the cards there and take the changes from there.
+Do not make the clone shallow (`--depth`): step 2 needs the tags of the old releases. The default branch, `master`, is the newest release. If the folder exists already, it has to be on this branch, because a pull stays on the branch that is checked out. `git -C ../MiSTer2MEGA65 status` shows the branch, and `git -C ../MiSTer2MEGA65 switch master` changes it; ask your user first if he works in that folder. Then refresh it with `git -C ../MiSTer2MEGA65 pull`. If the clone is shallow, the tool of step 2 stops and prints the command that completes it. You never edit anything in that clone. You read the cards there and take the changes from there.
 
 ### 2. Find out where the core started
 
@@ -76,7 +76,7 @@ What the result means for the next steps:
 
 - **V2.1.0 or newer.** The core has a file `M2M/TEMPLATE.md` that names its start. If this file and the comparison disagree, the tool says so: then find out first which of them is right, because a wrong start hides cards. Only the cards of later versions can be new for it: `upgrading.py list --since <version>` shows them. Give it the version after the one the core started from, so `--since V2.1.1` for a core that started from V2.1.0.
 - **V2.0.1 or V2.0.0.** Every card can apply. Go on with step 3.
-- **V1.0.0 or older.** These versions had another layout: one Vivado project for one board, with its top file and its constraints in `CORE/`. The cards assume the layout of V2, with four boards and their tops and constraints in `M2M/`. Tell your user that the core needs the step from V1 to V2 first, and stop here. The note that describes this step is in the history of the template: `git -C ../MiSTer2MEGA65 show V2.0.1:doc/m2m/m2m_migration.md`.
+- **V1.0.0 or older.** These versions had another layout: one Vivado project for one board, with its top file and its constraints in `CORE/`. The cards assume the layout of V2, with four boards and their tops and constraints in `M2M/`. A core that has the file `M2M/vhdl/top_mega65-r3.vhd` already has the layout of V2, for example because it started from a commit between V1.0.0 and V2.0.0: go on with step 3. For any other core, tell your user that it needs the step from V1 to V2 first, and stop here. The note that describes this step is in the history of the template: `git -C ../MiSTer2MEGA65 show V2.0.1:doc/m2m/m2m_migration.md`.
 - **A weak result,** which the tool marks as such. The core changed most of `M2M/`, or it started from a commit between two releases. Go on with step 3: the check of a card looks for the change itself and not for a version.
 
 Keep the list of files that the tool prints. The mark `changed` means that the core has neither the version of its start nor the one of today. It does not say who made the difference. Most of the time it is a change of the core. It can also be a newer file of the template that the core took and that the template has changed again since: `M2M/vhdl/av_pipeline/av_pipeline.vhd`, one of the files counted as `changed` above, is the template's own file from a commit after V2.0.1. This command tells the two apart. It prints commits if the template once had exactly this file, and nothing if the core has a version of its own:
@@ -93,9 +93,17 @@ In both cases, a card that touches such a file is taken over by hand in step 5, 
 python3 ../MiSTer2MEGA65/M2M/tools/upgrading.py list
 ```
 
-This prints one line per card with its file, kind (`fix`, `feature` or `tool`), area, size, version, title, and the other cards that it names. The sizes mean: `S` up to about 50 changed lines, `M` up to about 300, `L` up to about 1,000, `XL` more. The version is the one in which the card appeared, not the one that had the change first: some cards with V2.1.0 are about a fix that V2.0.1 already has, and their section "Origin" says so. Do not skip a card because of its version: its check decides.
+This prints one line per card with its file, kind (`fix`, `feature` or `tool`), area, size, version, title, and the other cards that it names. The size is an estimate of the work that the change is for a core, not the length of its files: `S` is a few places or a file that you copy, `M` up to about 300 lines that you fit in by hand, `L` up to about 1,000 lines together with the new files that belong to them, `XL` more. The version is the one in which the card appeared, not the one that had the change first: some cards with V2.1.0 are about a fix that V2.0.1 already has, and their section "Origin" says so. Do not skip a card because of its version: its check decides.
 
-Read each card; they are short. Run the command of its section "Does your core have it?" in the root of the core, and give the card one of five states:
+There are more than a hundred cards, too many to read in one go. Work through them in groups, one kind and one area after the other. This prints one group (a card with several areas is in the group of each):
+
+```
+python3 ../MiSTer2MEGA65/M2M/tools/upgrading.py list --kind fix --area drives
+```
+
+Keep the states in a file outside of both repositories, and write down the state of each card before you read the next one. Then nothing is lost if your session ends on the way.
+
+Run the command of the section "Does your core have it?" in the root of the core, read what the card says about the result, and give the card one of five states. If the core has the change already, you do not need the rest of the card.
 
 | State | When |
 | --- | --- |
@@ -107,10 +115,9 @@ Read each card; they are short. Run the command of its section "Does your core h
 
 The word "affected" fits a defect. For a feature it means that the core could use it, and for a tool that it would help with the work on this core. Without them nothing is broken, and nobody has to take them.
 
-Three rules for this step:
+Two rules for this step:
 
 - **Look the condition up, do not guess it.** "Every core with two or more virtual drives" is answered by `C_VDNUM` in `CORE/vhdl/globals.vhd` of the core, not by what the machine had in 1985.
-- **A check reads.** Where a card says that its check builds something, run it in a copy of the core.
 - **Do not skip the tools.** For a core whose agent works without a person who watches every step, a test runner or a checker is worth as much as a fix.
 
 ### 4. Report, and let your user pick
@@ -119,29 +126,38 @@ Give your user one table with these columns: the card, its kind, its size, its s
 
 Order it like this: first the fixes that affect the core, because they are defects that the core has today, and among them first those that can lose data. A fix whose card says that a core like this one has no defect today comes after them, and the table says so. Then the features that the core could use, then the tools. Then the unclear ones, each with what you would need to decide. At the end, without the table, the cards that the core has already and those that do not affect it: how many they are, their names, and for the second group the reason that you noted in step 3.
 
-Say four more things with the table:
+Say five more things with the table:
 
 - the release that the core started from, and whether the tool called its result weak;
-- which cards need other cards first. The last column of step 3 shows which cards a card names, but not why: some have to come first, others only belong to the same subject. The card itself says it, in its sections "How to take it over" and "Test". Name the size of every card that comes along, so that your user sees what a pick really costs;
-- what the picks cost in the ROM of the firmware. It holds 28,672 words, and some cards say how many they need. The build of the firmware shows how much is free: run `CORE/m2m-rom/make_rom.sh` in a copy of the core. In many cores it prints a line like `Shell ROM: 23136/28672 words.` In the others, count the lines of the file `m2m-rom.rom` that it writes. Each line is one word, but the last few hundred can be variables, which need no ROM. If there is not enough room, look at the card [feature-string-rom](doc/upgrading/feature-string-rom.md) first: it takes the messages out of the ROM of the firmware;
+- which cards need other cards. The last column of step 3 shows which cards a card names, but not why: some have to come first, some have to come together with it, and others only belong to the same subject. The card itself says it, most of the time in its sections "How to take it over" and "Test". Name the size of every card that comes along, so that your user sees what a pick really costs;
+- what the picks cost in the ROM of the firmware. It holds 28,672 words, and some cards say how many they need. The build of the firmware shows how much is free: run `( cd CORE/m2m-rom && ./make_rom.sh )` in a copy of the core. The script has to start in its own folder, because its paths begin there. Copy the whole folder of the core for this, because a new clone has neither the assembler nor the content of the submodule `M2M/QNICE`. Some cores print a line like `Shell ROM: 23136/28672 words.` In the others, `grep -c '^0x[0-7]' CORE/m2m-rom/m2m-rom.out` counts the words of the ROM: each line of this file is one word with its address, and the variables begin at `0x8000`. If there is not enough room, look at the card [feature-string-rom](doc/upgrading/feature-string-rom.md) first: it takes the messages out of the ROM of the firmware;
+- what the picks cost in the RAM of QNICE, where a card says it. These words come out of `HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, the room in which the file browser keeps the list of a folder. The `make_rom.sh` of the template stops when the RAM is too small. The one of an older core does not notice it, and nothing on the machine reports it either: the stack runs into the list, and the Shell can crash in a large folder;
 - what you could not find out.
 
 Then ask which cards to take. If your user wants advice: first the card `tool-test-runner` with the two cards that it builds on, `fix-qasm-bootstrap` and `fix-qnice-fat32`, because the tests of the other cards run on it. A core with a test runner of its own can keep it, and the card says how the two fit together. Then the fixes that affect the core.
 
 ### 5. Take over what was picked, card by card
 
-- **One card at a time,** and a card that another one needs comes before it. If two cards name each other and neither says which one is first, their order does not matter. Make one commit per card in the core. The commit message names the card and the version of the template.
-- **Follow the card's section "How to take it over", and take the change, not the file.** A file of the template carries every change up to this version, those of other cards included, and some of them need other files. An example is the card `fix-menu-close-two-drives`: if you copy its file `M2M/rom/options.asm` into a core that has everything else as in V2.0.1, the build of the firmware stops with `Unresolved label`, because the file calls the routine `OPTM_CHK_WIN`. This routine belongs to the card `fix-osm-size-checks` and is in `M2M/rom/menu.asm`. So move only the change of the card into the file of the core. The card names the identifiers to look for, and `git -C ../MiSTer2MEGA65 show <commit> -- <file>` shows the change as a diff. The commit is the one of MiSTer2MEGA65 that the section "Origin" names. If it names none, it is the commit that brought the card: `git -C ../MiSTer2MEGA65 log --oneline --diff-filter=A -- doc/upgrading/<card>.md`.
-- **Copy a whole file only if every change in it belongs to cards that the core takes,** and only if the core does not have the file or still has it as it was in the release of its start (step 2 did not list it). This lists the changes, here for a core that started from V2.0.1:
+- **One card at a time,** and a card that another one needs comes before it. Some cards say that they are taken over together with another one, for example `feature-hdmi-mode-table` and `feature-hdmi-view`, because each of the two uses code of the other: take these in one step. If two cards name each other and say neither that they belong together nor which one is first, their order does not matter. Make one commit in the core per card, or per group of cards that belong together. The commit message names every card in it and the version of the template.
+- **Follow the card's section "How to take it over", and take the change, not the file.** A file of the template carries every change up to this version, those of other cards included, and some of them need other files. An example is the card `fix-menu-close-two-drives`: if you copy its file `M2M/rom/options.asm` into a core that has everything else as in V2.0.1, the build of the firmware stops with dozens of errors `Unresolved label or equ`, because the file uses names that belong to many other cards: `OPTM_CHK_WIN` to `fix-osm-size-checks`, `OPTM_FLAGS` to `feature-settings-flags`, `OSM_SEL_CANCEL` to `feature-select-cancel`. If you copy `M2M/rom/menu.asm` as well, there are even more. So move only the change of the card into the file of the core. The card names the identifiers to look for.
+- **Take the code of the change from the template of today,** not from an old commit, because a later commit may have repaired or completed it. The history shows you what belongs to the change: look at the commits that wrote the card, which the first command below lists, and at the ones of MiSTer2MEGA65 that its section "Origin" names. The second command lists the files of a commit, and the third one shows what the commit did to one of them. A commit can also contain the change of another card, and some commits only correct the text of the card:
 
 ```
-git -C ../MiSTer2MEGA65 log --oneline V2.0.1..HEAD -- <file>
+git -C ../MiSTer2MEGA65 log --oneline -- doc/upgrading/<card>.md
+git -C ../MiSTer2MEGA65 show --oneline --name-only <commit>
+git -C ../MiSTer2MEGA65 show <commit> -- <file>
+```
+
+- **Copy a whole file only if every change in it belongs to cards that the core takes,** and only if the core does not have the file or still has it as it was in the release of its start (step 2 did not list it). The command below lists the commits that changed the file, here for a core that started from V2.0.1, and the names of all files of each commit. The ones in `doc/upgrading/` are its cards. If there is none, search the cards for the first seven digits of the commit's hash, because the section "Origin" of a card can name it. A commit that you do not find there either belongs to no card:
+
+```
+git -C ../MiSTer2MEGA65 log --oneline --name-only --full-diff V2.0.1..HEAD -- <file>
 ```
 
 - **Never replace a file that the core has changed with the template's.** `M2M/` of the core is the core's own code.
-- **A new source file needs its line in every Vivado project** of the core (`CORE/CORE-R3.xpr` to `CORE/CORE-R6.xpr`), written like its neighbors.
-- **Take the test of the card along and run it.** Then run the tests that the core already had, and build the firmware if a file of the firmware changed (`CORE/m2m-rom/make_rom.sh`).
-- **Write it down.** The file `M2M/TEMPLATE.md` of the core records where its copy of M2M comes from. Add one row per card to its table "Taken over from newer versions of the template". If the core has no such file, copy the template's and fill in the part "The start" with the result of step 2.
+- **A new source file needs its line in every Vivado project** of the core (`CORE/CORE-R3.xpr` to `CORE/CORE-R6.xpr`), written like its neighbors. If the card names the boards that need the file, only their projects get the line.
+- **Take the test of the card along and run it.** Then run the tests that the core already had, and build the firmware if a file of the firmware changed: `( cd CORE/m2m-rom && ./make_rom.sh )`.
+- **Write it down.** The file `M2M/TEMPLATE.md` of the core records where its copy of M2M comes from. Add one row per card to its table "Taken over from newer versions of the template". If the core has no such file, copy the template's and fill in the part "The start" with the result of step 2. `Version` is the release that step 2 named, in place of the one of the template. `Commit` is the commit of this release: `git -C ../MiSTer2MEGA65 rev-list -n 1 V2.0.1` prints the one of V2.0.1. `Copied on` is the date of the copy, or "unknown".
 - **Say what is proven** after each card, in these words where they are true: "the test of the card passes in this core", "simulated", "not synthesized", "not tested on hardware".
 
 ### 6. What remains for your user
