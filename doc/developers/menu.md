@@ -414,9 +414,13 @@ Three routines in `M2M/rom/tools.asm` work with these names. All take the index 
 | `M2M$SET_SETTING` | writes `R9` (0 or 1) into this one bit. It does not know about groups and does not touch the menu |
 | `M2M$FORCE_MENU` | writes the bit, sets or clears the mark in the menu, and in a choice it also deselects the old item |
 
-While the menu is open, use `M2M$FORCE_MENU`. The menu has its own copy of the selection and writes it over all bits when the user selects the next line, so a change with `M2M$SET_SETTING` would be lost. `M2M$FORCE_MENU` works as soon as the menu was opened once. In a choice it can only select, not deselect: one item has to stay.
+While the menu is open, use `M2M$FORCE_MENU`. The menu has its own copy of the selection and writes it over all bits when the user selects the next line, so a change with `M2M$SET_SETTING` would be lost. In a choice it can only select, not deselect: one item has to stay. In `OSM_SEL_PRE` and `OSM_SEL_POST` (see [The callbacks around a selection](#the-callbacks-around-a-selection)) you can always call it, because the menu is open there. While the menu is closed, and while the file browser is open, a call stops the Shell with the fatal error `menu.asm: OPTM_RUN is not running.`
 
 While the menu is closed, for example in a keyboard shortcut, use `M2M$SET_SETTING`. In a choice, set the new item first and clear the old one afterwards, so that the hardware never sees the moment without a bit. The Shell saves settings when the menu closes and compares with the state at its opening, so it does not notice this change. Call `SC$SAVE_LATER`: it saves the settings about three seconds after the last change.
+
+**In the background, look at `OPTM_FOREGROUND` first.** The callback `HANDLE_CORE_IO` runs all the time, whatever is on the screen. The variable `OPTM_FOREGROUND` is 1 only while the menu is open and waits for a key, and only then this callback may call `M2M$FORCE_MENU`. Otherwise remember the change and do it in a later call: while the file browser is open, the Shell would stop, and while a help page is open, the mark of the line would be painted into the page. While the menu is closed (the variable `OPTM_STRUCT` is 0), you do not have to wait: use `M2M$SET_SETTING` as above.
+
+Call `M2M$FORCE_MENU` there only when the state has really changed. If other lines [depend on the item](#lines-that-depend-on-another-item), the menu draws its lines again before it takes the next key. An item of this kind that changes in every call of `HANDLE_CORE_IO` locks the menu: it never reads a key again.
 
 ### The callbacks around a selection
 
@@ -659,6 +663,7 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 - **`OPTM_SIZE` is the number of lines and the number of groups.** With too few lines the Shell stops when the menu opens. With too many, there is no message: from the extra line on, each text gets the meaning that belongs to the next text, and the last one is missing in the menu.
 - **A decoder must survive a moment without a bit and with two bits.** The Shell writes the bits one after the other. A default like "full volume" is heard.
 - **Do not use `M2M$SET_SETTING` while the menu is open.** The next selection writes the menu's own copy over it. Use `M2M$FORCE_MENU`.
+- **Do not use `M2M$FORCE_MENU` while the menu is closed or the file browser is open.** The Shell stops with a fatal error. A job in `HANDLE_CORE_IO` calls it only while `OPTM_FOREGROUND` is 1, and only when something has changed.
 - **Do not force a mother while the user selects something else in the same view.** The menu makes a list of the visible lines when it opens a view, and makes it again only when the user changes the mother. If your callback changes it with `M2M$FORCE_MENU`, the lines on the screen stay as they were. When the menu is drawn again for another reason, for example after a help page or the file browser, the screen shows the right lines, but the cursor still uses the old list. Then the highlighted line and the line that Return selects are different ones, until the user leaves the view. It is safe if the dependent lines are in another submenu, because their list is made when the user opens it.
 - **A line that mounts or loads is a bad mother.** Its state can change without the user, for example when a reset takes the disk out, and then the menu does not make its list again either.
 - **Hiding a line never changes a selection.** If a choice loses its selected item, select another one in `OSM_SEL_POST`.

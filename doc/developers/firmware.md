@@ -293,7 +293,7 @@ The assembler reads the source several times, so the Shell can call a routine th
 
 ### `HANDLE_CORE_IO`: a job in the background
 
-This is the time slice of your core. The Shell calls it in every pass of its main loop and of all its waiting loops, whether the menu is open or not. The C64 core keeps the status line of the internal floppy drive up to date with it. The Amiga core writes the tracks that the machine has changed back to the SD card.
+This is the time slice of your core. The Shell calls it in every pass of its main loop and of its waiting loops, whether the menu is open or not. The one exception is the message "Press Return to retry" about an SD card that cannot be read. The C64 core keeps the status line of the internal floppy drive up to date with it. The Amiga core writes the tracks that the machine has changed back to the SD card.
 
 The two show how such a routine is built:
 
@@ -303,7 +303,7 @@ The two show how such a routine is built:
 
 You may change the device selection. All registers have to stay as they are, so use `SYSCALL(enter, 1)` and `SYSCALL(leave, 1)`.
 
-A short text inside a menu line can change while the menu is open: `OPTM_LIVE_TEXT` replaces a fixed number of characters. Check first that `OPTM_FOREGROUND` is 1, which means that the menu is on the screen. [The on-screen menu](menu.md) has the details.
+Your routine can also change the open menu. `OPTM_LIVE_TEXT` replaces a fixed number of characters inside a line, and `M2M$FORCE_MENU` selects another item. Check first that `OPTM_FOREGROUND` is 1, which means that the menu is on the screen and waits for a key. Otherwise remember the change and do it in a later call, because `M2M$FORCE_MENU` stops the Shell with a fatal error while the menu is closed or the file browser is open. The on-screen menu has the details of [the text](menu.md#text-that-changes-while-the-menu-is-open) and of [the item](menu.md#reading-and-changing-a-setting-in-the-firmware).
 
 ### `OSM_SEL_PRE` and `OSM_SEL_POST`: when the user selects a line
 
@@ -380,7 +380,7 @@ Space on the line of a loaded cartridge means "pull it out". Only your core know
 | `SAVE_DEVSEL`, `RESTORE_DEVSEL` | `R8` address of two words | keep and restore the device selection |
 | `FATAL` | `R8` message, `R9` error code | shows the message and stops. It never returns |
 
-Two of these need care. `M2M$FORCE_MENU` works on the data of the open menu, so do not call it in `PREP_START`, when no menu was ever open: use `M2M$SET_SETTING` there. And never use it to switch off an item of a group: the Shell stops with a fatal error, because then nothing would be selected. Select another item instead.
+`M2M$FORCE_MENU` needs care, because it works on the data of the open menu. While the menu is closed, as in `PREP_START`, and while the file browser is open, the Shell stops with a fatal error. Use `M2M$SET_SETTING` while the menu is closed, and follow the rule of [`HANDLE_CORE_IO`](#handle_core_io-a-job-in-the-background) in the background. And never use it to switch off an item of a group: the Shell stops here as well, because then nothing would be selected. Select another item instead.
 
 ## How the firmware is built
 
