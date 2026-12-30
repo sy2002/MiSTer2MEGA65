@@ -467,15 +467,114 @@ _HM_SDMOUNTED3  MOVE    R8, R0                  ; R8: selected file name
                 MOVE    R0, R8
                 SYSCALL(puts, 1)
                 SYSCALL(crlf, 1)
+                MOVE    R8, R2                  ; R2: file name
 
-                ; remember the file name for displaying it in the OSM in R2
+                ; load the disk image to the mount buffer
+                MOVE    SP, R6                  ; remember stack pointer
+                MOVE    R7, R8                  ; R8: drive ID to be mounted
+                MOVE    R2, R9                  ; R9: file name of disk image
+                MOVE    R5, R10                 ; R10: mode: vdrive or CRT/ROM
+                RSUB    LOAD_IMAGE, 1           ; copy disk img to mount buf.
+                CMP     0, R8                   ; everything OK?
+                RBRA    _HM_SDMOUNTED6A, Z      ; yes
+
+                ; loading the disk image did not work
+                ; none of the errors that LOAD_IMAGE returns is fatal, so we
+                ; will show an error message to the user and then we will
+                ; let him chose another file
+                RSUB    SCR$CLRINNER, 1         ; print error message
+                MOVE    R8, R0
+                MOVE    R9, R1
+                MOVE    HM_KEYREAD, R8          ; Space is read below (see
+                MOVE    1, @R8                  ; shell_vars.asm)
+                MOVE    ERR_CODE, R8
+                RSUB    SCR$PRINTSTR, 1
+                MOVE    R0, R8
+                MOVE    SCRATCH_HEX, R9
+                RSUB    WORD2HEXSTR, 1
+                MOVE    R9, R8
+                RSUB    SCR$PRINTSTR, 1
+                CMP     0, R1
+                RBRA    _HM_SDMOUNTED5A, Z
+                MOVE    NEWLINE, R8
+                RSUB    SCR$PRINTSTR, 1
+                
+                ; retrieve error string from CRT/ROM device and put it
+                ; temporarily on the stack so that we can print the
+                ; error message on screen
+                CMP     1, R5                   ; CRT/ROM: switch device..
+                RBRA    _HM_SDMOUNTED5S, !Z     ; ..to make string visible
+
+                ; Only an error string of the CRT/ROM device is in the 4k
+                ; window. A message of PREP_LOAD_IMAGE (a pointer or a handle
+                ; of a string ROM string) is below it and is printed directly.
+                CMP     M2M$RAMROM_DATA, R1
+                RBRA    _HM_SDMOUNTED5S, N      ; R1 < M2M$RAMROM_DATA
+
+                ; The parser of the device has found the error: the device has
+                ; this file now, not the one before, and it counts as loaded
+                ; (see HANDLE_CRTROM_M). So the menu line shows its name.
+                MOVE    R1, @--SP
+                RSUB    _HM_NAME, 1
+                MOVE    @SP++, R1
+
+                MOVE    SCRATCH_HEX, R8         ; save screen device
+                RSUB    SAVE_DEVSEL, 1
+                MOVE    M2M$RAMROM_DEV, R12     ; switch to CRT/ROM device
+                MOVE    CRTROM_MAN_DEV, R11
+                ADD     R7, R11
+                MOVE    @R11, @R12
+                MOVE    M2M$RAMROM_4KWIN, R12
+                MOVE    CRTROM_CSR_4KWIN, @R12
+
+                MOVE    R1, R8                  ; R12: string length
+                SYSCALL(strlen, 1)
+                SUB     R9, SP                  ; reserve space on stack
+                SUB     1, SP                   ; incl zero terminator
+                MOVE    SP, R9                  ; R9: strcpy target
+                MOVE    R1, R8                  ; R8: strcpy source
+                SYSCALL(strcpy, 1)
+                MOVE    R9, R1
+
+                MOVE    SCRATCH_HEX, R8         ; restore screen device
+                RSUB    RESTORE_DEVSEL, 1
+
+_HM_SDMOUNTED5S MOVE    R1, R8                  ; output optional error string
+                RSUB    SCR$PRINTSTR, 1
+                MOVE    NEWLINE, R8
+                RSUB    SCR$PRINTSTR, 1
+
+                ; the Shell owns the press-Space prompt: core-provided error
+                ; strings from PREP_LOAD_IMAGE must not contain one themselves
+                ; (see the PREP_LOAD_IMAGE docs in CORE/m2m-rom/m2m-rom.asm)
+                MOVE    STR_SPACE, R8
+                RSUB    SCR$PRINTSTR, 1
+                MOVE    R6, SP                  ; restore SP
+
+_HM_SDMOUNTED5A RSUB    HANDLE_IO, 1            ; wait for Space to be pressed
+                RSUB    KEYB$SCAN, 1
+                RSUB    KEYB$GETKEY, 1
+                CMP     M2M$KEY_SPACE, R8
+                RBRA    _HM_SDMOUNTED5A, !Z
+                RSUB    SCR$CLRINNER, 1         ; next try
+                RBRA    _HM_SDMOUNTED2, 1
+
+_HM_SDMOUNTED6A MOVE    R9, R6                  ; R6: disk image type
+                RSUB    _HM_NAME, 1             ; name for the menu line
+                RBRA    _HM_SDMOUNTED6N, 1
+
+                ; remember the file name (R2) for displaying it in the OSM
+                ; (subroutine: uses R2, R5, R7, changes R0, R1, R8, R9, R10)
+                ;
+                ; Only after LOAD_IMAGE: a file that PREP_LOAD_IMAGE rejects
+                ; leaves the drive or CRT/ROM as it was, and so does its menu
+                ; line. R2 is still valid, LOAD_IMAGE does not browse.
                 ;
                 ; the convention for the position in the @OPTM_HEAP is:
                 ; a) for vdrives: vdrive number times @SCR$OSM_O_DX
                 ; b) for CRTs/ROMs: (#vdrives+#submenus+crt/rom id)
                 ;    times @SCR$OSM_O_DX
-                MOVE    R8, R2                  ; R2: file name
-                MOVE    OPTM_HEAP, R0
+_HM_NAME        MOVE    OPTM_HEAP, R0
                 MOVE    @R0, R0
                 RBRA    _HM_SDMOUNTED3A, !Z     ; OPTM_HEAP is ready
                 MOVE    ERR_FATAL_INST, R8
@@ -525,92 +624,9 @@ _HM_SDMOUNTED5  MOVE    SCR$OSM_O_DX, R8        ; set "%s is replaced" flag
                 SUB     1, R8
                 ADD     R0, R8
                 MOVE    0, @R8
+                RET
 
-                ; load the disk image to the mount buffer
-                MOVE    SP, R6                  ; remember stack pointer
-                MOVE    R7, R8                  ; R8: drive ID to be mounted
-                MOVE    R2, R9                  ; R9: file name of disk image
-                MOVE    R5, R10                 ; R10: mode: vdrive or CRT/ROM
-                RSUB    LOAD_IMAGE, 1           ; copy disk img to mount buf.
-                CMP     0, R8                   ; everything OK?
-                RBRA    _HM_SDMOUNTED6A, Z      ; yes
-
-                ; loading the disk image did not work
-                ; none of the errors that LOAD_IMAGE returns is fatal, so we
-                ; will show an error message to the user and then we will
-                ; let him chose another file
-                RSUB    SCR$CLRINNER, 1         ; print error message
-                MOVE    R8, R0
-                MOVE    R9, R1
-                MOVE    HM_KEYREAD, R8          ; Space is read below (see
-                MOVE    1, @R8                  ; shell_vars.asm)
-                MOVE    ERR_CODE, R8
-                RSUB    SCR$PRINTSTR, 1
-                MOVE    R0, R8
-                MOVE    SCRATCH_HEX, R9
-                RSUB    WORD2HEXSTR, 1
-                MOVE    R9, R8
-                RSUB    SCR$PRINTSTR, 1
-                CMP     0, R1
-                RBRA    _HM_SDMOUNTED5A, Z
-                MOVE    NEWLINE, R8
-                RSUB    SCR$PRINTSTR, 1
-                
-                ; retrieve error string from CRT/ROM device and put it
-                ; temporarily on the stack so that we can print the
-                ; error message on screen
-                CMP     1, R5                   ; CRT/ROM: switch device..
-                RBRA    _HM_SDMOUNTED5S, !Z     ; ..to make string visible
-
-                ; Only an error string of the CRT/ROM device is in the 4k
-                ; window. A message of PREP_LOAD_IMAGE (a pointer or a handle
-                ; of a string ROM string) is below it and is printed directly.
-                CMP     M2M$RAMROM_DATA, R1
-                RBRA    _HM_SDMOUNTED5S, N      ; R1 < M2M$RAMROM_DATA
-
-                MOVE    SCRATCH_HEX, R8         ; save screen device
-                RSUB    SAVE_DEVSEL, 1
-                MOVE    M2M$RAMROM_DEV, R12     ; switch to CRT/ROM device
-                MOVE    CRTROM_MAN_DEV, R11
-                ADD     R7, R11
-                MOVE    @R11, @R12
-                MOVE    M2M$RAMROM_4KWIN, R12
-                MOVE    CRTROM_CSR_4KWIN, @R12
-
-                MOVE    R1, R8                  ; R12: string length
-                SYSCALL(strlen, 1)
-                SUB     R9, SP                  ; reserve space on stack
-                SUB     1, SP                   ; incl zero terminator
-                MOVE    SP, R9                  ; R9: strcpy target
-                MOVE    R1, R8                  ; R8: strcpy source
-                SYSCALL(strcpy, 1)
-                MOVE    R9, R1
-
-                MOVE    SCRATCH_HEX, R8         ; restore screen device
-                RSUB    RESTORE_DEVSEL, 1
-
-_HM_SDMOUNTED5S MOVE    R1, R8                  ; output optional error string
-                RSUB    SCR$PRINTSTR, 1
-                MOVE    NEWLINE, R8
-                RSUB    SCR$PRINTSTR, 1
-
-                ; the Shell owns the press-Space prompt: core-provided error
-                ; strings from PREP_LOAD_IMAGE must not contain one themselves
-                ; (see the PREP_LOAD_IMAGE docs in CORE/m2m-rom/m2m-rom.asm)
-                MOVE    STR_SPACE, R8
-                RSUB    SCR$PRINTSTR, 1
-                MOVE    R6, SP                  ; restore SP
-
-_HM_SDMOUNTED5A RSUB    HANDLE_IO, 1            ; wait for Space to be pressed
-                RSUB    KEYB$SCAN, 1
-                RSUB    KEYB$GETKEY, 1
-                CMP     M2M$KEY_SPACE, R8
-                RBRA    _HM_SDMOUNTED5A, !Z
-                RSUB    SCR$CLRINNER, 1         ; next try
-                RBRA    _HM_SDMOUNTED2, 1
-
-_HM_SDMOUNTED6A MOVE    R9, R6                  ; R6: disk image type
-                RSUB    SCR$OSM_OFF, 1          ; hide the big window
+_HM_SDMOUNTED6N RSUB    SCR$OSM_OFF, 1          ; hide the big window
 
                 ; Step #5: Notify MiSTer using the "SD" protocol, if we
                 ; are in virtual drive mode, otherwise skip
@@ -774,6 +790,30 @@ LOAD_IMAGE      SYSCALL(enter, 1)
                 MOVE    VDRIVES_BUFS, R0
                 ADD     R1, R0
                 MOVE    @R0, R0                 ; R0: device number            
+
+                ; Check the file with PREP_LOAD_IMAGE before it is opened with
+                ; the file handle of the drive. FLUSH_CACHE writes back
+                ; through this handle, so after a rejected file it must still
+                ; point to the mounted image, or the next save overwrites the
+                ; rejected file. The scratch handle of dirbrowse.asm is free.
+                MOVE    HANDLE_DEV, R8          ; R8: sd card device handle
+                MOVE    _DIRBR_FH, R9           ; R9: scratch file handle
+                MOVE    R2, R10
+                XOR     R11, R11
+                SYSCALL(f32_fopen, 1)
+                CMP     0, R10                  ; R10=error code; 0=OK
+                RBRA    _LI_OPENFATAL, !Z
+                MOVE    R9, R8                  ; R8: scratch file handle
+                MOVE    SF_CONTEXT, R9
+                MOVE    @R9, R9
+                MOVE    SF_CONTEXT_DATA, R10
+                MOVE    @R10, R10
+                RSUB    PREP_LOAD_IMAGE, 1
+                MOVE    R8, R6                  ; R6: error code=0 (means OK)
+                MOVE    R9, R7                  ; R7: img type or error msg
+                CMP     0, R6                   ; rejected?
+                RBRA    _LI_FREAD_RET, !Z       ; yes: drive stays untouched
+
                 MOVE    HNDL_VD_FILES, R9
                 RBRA    _LI_OPENFILE, 1
 

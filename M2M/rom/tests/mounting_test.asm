@@ -34,6 +34,20 @@
                 MOVE    OPTM_HEAP, R8
                 MOVE    TB_NAMES, @R8
 
+                MOVE    TB_NAMES, R0            ; each line of the menu shows..
+                MOVE    TB_DRIVES, R1           ; ..a complete text: "?"
+                ADD     3, R1                   ; submenu and two ROMs
+TB_INIT         MOVE    0x003F, @R0
+                MOVE    R0, R2
+                ADD     1, R2
+                MOVE    0, @R2
+                ADD     TB_WIDTH, R0
+                MOVE    R0, R2
+                SUB     1, R2
+                MOVE    1, @R2
+                SUB     1, R1
+                RBRA    TB_INIT, !Z
+
                 MOVE    SESSIONS, R0            ; R0: table of sessions
 TB_LOOP         MOVE    @R0++, R1               ; R1: session
                 RBRA    TB_END, Z
@@ -52,7 +66,7 @@ TB_LOOP         MOVE    @R0++, R1               ; R1: session
                 MOVE    @R1++, @R8
                 MOVE    TB_UNSAVED, R8
                 MOVE    @R1++, @R8
-                MOVE    @R1++, R7               ; R7: look at the name?
+                MOVE    @R1++, R7               ; R7: is there a new file?
                 MOVE    HM_PRESELECT, R8        ; file that VD_NEXT_DISK wants
                 MOVE    @R1++, @R8
                 MOVE    TB_ANSWERS, R8
@@ -92,14 +106,14 @@ TB_STATUS       MOVE    STR_STATUS, R8          ; "END <key read> <SD changed>
                 RSUB    TB_PRINTV, 1
                 SYSCALL(crlf, 1)
 
-                CMP     0, R7                   ; the name for the menu line
-                RBRA    TB_LOOP, Z
-                CMP     0, R6
-                RBRA    TB_FOLDER, Z
+                CMP     0, R6                   ; the name for the menu line
+                RBRA    TB_DRIVE, Z
                 ADD     TB_DRIVES, R4           ; ROMs: behind the drives and..
                 ADD     1, R4                   ; ..the submenu
                 RBRA    TB_NAME_1, 1
 
+TB_DRIVE        CMP     0, R7                   ; no new image?
+                RBRA    TB_NAME_1, Z
 TB_FOLDER       MOVE    STR_FOLDER, R8          ; what is remembered about the
                 SYSCALL(puts, 1)                ; folder: 4 words per drive
                 MOVE    R4, R9
@@ -192,8 +206,10 @@ LOAD_IMAGE      INCRB
                 CMP     0, R10                  ; a ROM that works is loaded
                 RBRA    LOAD_IMAGE_RET, Z
                 CMP     0, R8
-                RBRA    LOAD_IMAGE_RET, !Z
-                MOVE    1, @R1
+                RBRA    LOAD_IMAGE_OK, Z
+                CMP     CRTROM_CSR_ERR_STRT, R9 ; refused by the device: this..
+                RBRA    LOAD_IMAGE_RET, !Z      ; ..file is in there anyway
+LOAD_IMAGE_OK   MOVE    1, @R1
 LOAD_IMAGE_RET  DECRB
                 RET
 
@@ -432,6 +448,7 @@ HNDL_VD_FILES   .DW     TB_HANDLE_0, TB_HANDLE_1, TB_HANDLE_2
 
 OPTM_KEY_SELALT .EQU    5
 CRTROM_CSR_4KWIN .EQU   0xFFFF
+CRTROM_CSR_ERR_STRT .EQU 0x7100
 TB_DRIVES       .EQU    3                       ; number of virtual drives
 TB_WIDTH        .EQU    12                      ; width of the menu
 

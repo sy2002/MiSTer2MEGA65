@@ -92,6 +92,12 @@ FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
 ; "image type". In case this is used at the core of your choice, make sure
 ; you return the correct image type.
 ;
+; For a disk image the Shell calls this function more than once, each time with
+; a new file handle: first to ask whether you accept the file, and only if you
+; do, again to load it. VD_NEXT_DISK also asks for images that it then skips. So
+; do not change anything in your core that belongs to the image which is still
+; mounted.
+;
 ; Input:
 ;   R8: File handle: You are allowed to modify the read pointer of the handle
 ;   R9: @TODO: Future release: Context (see CTX_* in sysdef.asm)

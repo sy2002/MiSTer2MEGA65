@@ -483,7 +483,7 @@ discipline; `R8=0` conventionally means "default/OK"):
 | --- | --- | --- |
 | `SUBMENU_SUMMARY` | supply the `%s` text shown in a submenu headline | `options.asm` (`OPTM_CB_SHOW`) |
 | `FILTER_FILES` | show/hide a file in the browser (by name/dir/context) | `dirbrowse.asm` (`_DIRBR_FILTWRAP`) |
-| `PREP_LOAD_IMAGE` | validate/prep a selected image, return its 2-bit type | `shell.asm` (`LOAD_IMAGE`) |
+| `PREP_LOAD_IMAGE` | validate/prep a selected image, return its 2-bit type; runs more than once for a disk image (check, then load) | `shell.asm` (`LOAD_IMAGE`) |
 | `UNLOAD_CRTROM` | Space on the line of a loaded cartridge or ROM: unload it | `shell.asm` (`HANDLE_MOUNTING`) |
 | `PREP_START` | one-time prep before the core starts (`RESET_KEEP` in `config.vhd` is `true`) or, if it is `false`, before keyboard and joysticks are connected (fatal on error) | `shell.asm` (`PREP_CONNECT`) |
 | `OSM_SEL_PRE` | hook before a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |

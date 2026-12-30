@@ -31,6 +31,8 @@
 
                 ; Load the same file with each image type. The type and the
                 ; error code are what PREP_LOAD_IMAGE of the core returns.
+                MOVE    TB_NAME, R8
+                MOVE    TB_FILE, @R8
                 XOR     R0, R0
 TB_TYPE         MOVE    TB_PREP_R8, R1
                 MOVE    0, @R1
@@ -41,7 +43,10 @@ TB_TYPE         MOVE    TB_PREP_R8, R1
                 CMP     4, R0
                 RBRA    TB_TYPE, !Z
 
-                ; The core refuses the file: error code and message
+                ; The core refuses another file: error code and message. The
+                ; file handle of the drive still belongs to the first file.
+                MOVE    TB_NAME, R8
+                MOVE    TB_FILE_BAD, @R8
                 MOVE    TB_PREP_R8, R1
                 MOVE    0x0017, @R1
                 MOVE    TB_PREP_R9, R1
@@ -54,6 +59,8 @@ TB_TYPE         MOVE    TB_PREP_R8, R1
                 RSUB    TB_LOAD, 1
                 MOVE    TB_PREP_R8, R1
                 MOVE    0, @R1
+                MOVE    TB_NAME, R8
+                MOVE    TB_FILE, @R8
                 RSUB    TB_LOAD, 1
 
                 ; A core that has to drop the ROM before it looks at the file:
@@ -66,8 +73,9 @@ TB_TYPE         MOVE    TB_PREP_R8, R1
 
                 SYSCALL(exit, 1)
 
-; Clear the device, load the file and print the results of LOAD_IMAGE and the
-; number of characters that arrived in the device
+; Clear the device, load the file and print the results of LOAD_IMAGE, the
+; number of characters that arrived in the device, and the size and the position
+; in the file handle of the drive
 TB_LOAD         SYSCALL(enter, 1)
                 MOVE    M2M$RAMROM_DATA, R8
                 MOVE    0x1000, R9
@@ -75,7 +83,8 @@ TB_LOAD         SYSCALL(enter, 1)
                 SYSCALL(memset, 1)
 
                 XOR     R8, R8                  ; drive 0
-                MOVE    TB_FILE, R9
+                MOVE    TB_NAME, R9
+                MOVE    @R9, R9
                 MOVE    TB_MODE, R10            ; 0 = virtual drive, 1 = ROM
                 MOVE    @R10, R10
                 RSUB    LOAD_IMAGE, 1
@@ -98,11 +107,26 @@ TB_COUNT        MOVE    R8, R2
                 ADD     1, R8
                 RBRA    TB_COUNT, 1
 TB_COUNTED      SYSCALL(puthex, 1)
+
+                ; The file handle of the drive: size and position
+                MOVE    TB_BLANK, R8
+                SYSCALL(puts, 1)
+                MOVE    TB_FH, R8
+                ADD     FAT32$FDH_SIZE_LO, R8
+                MOVE    @R8, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_BLANK, R8
+                SYSCALL(puts, 1)
+                MOVE    TB_FH, R8
+                ADD     FAT32$FDH_ACCESS_LO, R8
+                MOVE    @R8, R8
+                SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
                 SYSCALL(leave, 1)
                 RET
 
 TB_FILE         .ASCII_W "TEST.IMG"
+TB_FILE_BAD     .ASCII_W "BAD.IMG"
 TB_BLANK        .ASCII_W " "
 TB_CSR          .ASCII_W "CSR "
 
@@ -169,7 +193,7 @@ VDRIVES_BUFS    .DW 0x0100
 CRTROM_MAN_DEV  .DW 0x0105
 CRTROM_MAN_4KS  .DW 0
 HNDL_VD_FILES   .DW TB_FH
-HNDL_RM_FILES   .DW TB_FH
+HNDL_RM_FILES   .DW TB_FH_ROM
 SCR$OSM_M_DX    .DW 45
 SCR$OSM_M_DY    .DW 36
 SF_CONTEXT      .DW 0
@@ -179,7 +203,10 @@ TB_MODE         .BLOCK 1
 TB_PREP_DROP    .BLOCK 1
 TB_PREP_R8      .BLOCK 1
 TB_PREP_R9      .BLOCK 1
+TB_NAME         .BLOCK 1                        ; file for LOAD_IMAGE
 TB_FH           .BLOCK FAT32$FDH_STRUCT_SIZE
+TB_FH_ROM       .BLOCK FAT32$FDH_STRUCT_SIZE
+_DIRBR_FH       .BLOCK FAT32$FDH_STRUCT_SIZE
 SCRATCH_HEX     .BLOCK 5
 SCRATCH_DWORD   .BLOCK 2
 LOAD_IMAGE_TYPE .BLOCK 1

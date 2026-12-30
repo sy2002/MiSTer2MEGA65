@@ -68,8 +68,8 @@ MARKER = re.compile(r"^[ \t]*;[ \t]*STRROM_(BEGIN|END|TABLE)[ \t]*$")
 # are the way of R9 through the Shell:
 #
 #    dict(file="CORE/m2m-rom/m2m-rom.asm", label="WRN_WRONG_SIZE",
-#         via=["load_image", "load_image_ret", "handle_mounting",
-#              "handle_mounting_print"],
+#         via=["load_image_check", "load_image", "load_image_ret",
+#              "handle_mounting", "handle_mounting_print"],
 #         context=["MOVE WRN_WRONG_SIZE, R9",
 #                  "RBRA _PREP_LI_RET, 1"]),
 #
@@ -179,9 +179,23 @@ PINS = {
         "_OPTM_CW_F MOVE OPTM_CLBK_FATAL, R7",
         "RBRA _OPTM_CALL, 1",
     ]),
-    # PREP_LOAD_IMAGE returns its message in R9. Its only caller LOAD_IMAGE keeps
-    # the message in R7 and returns it in R9 (via the stack, over the "leave
-    # hump").
+    # PREP_LOAD_IMAGE returns its message in R9. Its only caller LOAD_IMAGE
+    # calls it twice for a disk image: first with a scratch file handle
+    # (load_image_check), then with the one of the drive (load_image). Both
+    # calls keep the message in R7 and return it in R9 (via the stack, over the
+    # "leave hump").
+    "load_image_check": ("M2M/rom/shell.asm", [
+        "MOVE R9, R8",
+        "MOVE SF_CONTEXT, R9",
+        "MOVE @R9, R9",
+        "MOVE SF_CONTEXT_DATA, R10",
+        "MOVE @R10, R10",
+        "RSUB PREP_LOAD_IMAGE, 1",
+        "MOVE R8, R6",
+        "MOVE R9, R7",
+        "CMP 0, R6",
+        "RBRA _LI_FREAD_RET, !Z",
+    ]),
     "load_image": ("M2M/rom/shell.asm", [
         "_LI_FOPEN_OK MOVE R5, R8",
         "MOVE SF_CONTEXT, R9",

@@ -37,6 +37,7 @@ If it finds nothing, you do not have it.
 2. Teach your device that the status "idle" (`CRTROM_CSR_ST_IDLE`) means "nothing is loaded". In the C64 core, `sw_cartridge_csr.vhd` and `crt_parser.vhd` do this. The other states, "loading" and "error", leave the cartridge as it is in the C64 core. The floppy device of the Amiga core drops its disk when it sees "loading".
 3. Write `UNLOAD_CRTROM`: call `CRTROM_M_UNLD` and return with Carry set. The C64 core has an example with a reset around it. If your core refuses a reset while a drive has unsaved data, look at the drives first, as the example does.
 4. If your `OSM_SEL_PRE` or `OSM_SEL_POST` does something when a cartridge is loaded, check whether the key in `R10` is Space.
+5. Take `fix-mount-reject.md` with it. A file that the core refuses no longer changes the cartridge that is loaded, but without that fix the menu line shows the name of the refused file.
 
 ### The new order of a load
 
@@ -59,10 +60,6 @@ If your core works like this, let `PREP_LOAD_IMAGE` set the status itself when i
 The other way is to keep the old disk: work with a copy of the file handle that you make when a file has been loaded, and when you refuse a file, undo what `PREP_LOAD_IMAGE` has switched off, without a new copy of the handle.
 
 The template cannot keep the old order for everybody: "loading" is the very signal on which such a device drops its disk, so a refused file would always cost the user what was loaded before.
-
-### Still open
-
-After a refused file the menu line shows the name of the refused file, although the old one is still loaded, until the next load. C64MEGA65 repairs this in commit `06cda884`. Take that change as well.
 
 ## Test
 

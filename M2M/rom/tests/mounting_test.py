@@ -42,11 +42,17 @@ def refused(code):
     return "load", code, 0
 
 
+def refused_by_device(code):
+    """The parser of a ROM device finds an error, but only after it got the file."""
+    return "load", code, 0x7100     # CRTROM_CSR_ERR_STRT, the message of the device
+
+
 class Shell:
     def __init__(self):
         self.trace, self.sessions, self.texts, self.names = [], [], [], []
         self.mounted = [False] * DRIVES
         self.rom_loaded = [False] * 2
+        self.lines = {(mode, number): ("?", 1) for mode in (DRIVE, ROM) for number in range(DRIVES)}
         self.card = False           # is the SD card mounted?
         self.last = None            # who used the file browser last?
         self.cards = 0              # how often the SD card was mounted
@@ -81,7 +87,9 @@ class Shell:
         if file_name:
             # A name that is too long gets one character more than there is
             # room for, so that the menu notices it
-            self.out("NAME %s 0000" % file_name[:WIDTH - 1])
+            self.lines[mode, number] = (file_name[:WIDTH - 1], 0)
+        # Without a new file, the menu line still shows the old one
+        self.out("NAME %s %04X" % self.lines[mode, number])
 
         numbers = [number, key, mode, int(direct), int(changed), int(unsaved), int(bool(file_name)), 0]
         if preselected:
@@ -139,6 +147,9 @@ class Shell:
             code, image_type = self.answer("load")
             if not code:
                 break
+            if image_type:                      # the device has the new file
+                self.rom_loaded[self.number] = True
+                self.lines[self.mode, self.number] = (name[:WIDTH - 1], 0)
             self.key_read = True
             self.out("SPACE")
         self.out("HIDE")
@@ -213,8 +224,16 @@ def sessions():
     s.session("unload a ROM", ROM, 1, UNLOADED, key=KEY_SELALT)
     s.session("Space on a ROM that is not loaded", ROM, 1, pick("GAME3.CRT"), loaded(), key=KEY_SELALT)
     s.session("a ROM that is refused", ROM, 0, pick("BAD.CRT"), refused(0x17), CANCEL)
+    s.session("a ROM that is refused while another one is loaded", ROM, 1, pick("BAD.CRT"), refused(0x17), CANCEL)
+    s.session("the device refuses a ROM, the user takes another one", ROM, 0, pick("BROKEN.CRT"),
+              refused_by_device(0x42), pick("GOOD.CRT"), loaded())
+    s.session("the device refuses a ROM while another one is loaded", ROM, 0, pick("BROKEN2.CRT"),
+              refused_by_device(0x42), CANCEL)
+    s.session("Space on a ROM that the device has refused", ROM, 0, UNLOADED, key=KEY_SELALT)
+    s.session("the device refuses the first ROM", ROM, 0, pick("BROKEN3.CRT"), refused_by_device(0x42), CANCEL)
     s.session("an image that is refused", DRIVE, 0, pick("BAD.D64"), refused(1), pick("BAD2.D64"), refused(2),
               pick("GOOD.D64"), loaded(3))
+    s.session("an image that is refused for a mounted drive", DRIVE, 0, pick("BAD.D64"), refused(1), CANCEL)
     s.session("new SD card before", DRIVE, 1, CARD, pick("NEW.D64"), loaded(), changed=True)
     s.session("new SD card meanwhile", DRIVE, 1, CHANGED, CARD, pick("NEW2.D64"), loaded())
     s.session("new SD card that does not work", DRIVE, 1, NO_CARD, NO_CARD, CARD, CANCEL, changed=True)
@@ -223,6 +242,7 @@ def sessions():
     s.session("shortcut: mount", DRIVE, 1, pick("NEXT.D64"), loaded(), direct=True)
     s.session("shortcut: change of mind", DRIVE, 1, CANCEL, direct=True)
     s.session("shortcut: unsaved data", DRIVE, 1, direct=True, unsaved=True)
+    s.session("shortcut: refused for a mounted drive", DRIVE, 1, pick("BAD.D64"), refused(1), CANCEL, direct=True)
     s.session("shortcut: unmount", DRIVE, 1, key=KEY_SELALT, direct=True)
     s.session("shortcut: refused", DRIVE, 1, pick("BAD.D64"), refused(1), CANCEL, direct=True)
     s.session("shortcut: load a ROM", ROM, 0, pick("GAME.CRT"), loaded(), direct=True)
