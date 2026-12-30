@@ -138,7 +138,7 @@ Then ask which cards to take. If your user wants advice: first the card `tool-te
 git -C ../MiSTer2MEGA65 log --oneline V2.0.1..HEAD -- <file>
 ```
 
-- **Never replace a file that the core has changed by the template's.** `M2M/` of the core is the core's own code.
+- **Never replace a file that the core has changed with the template's.** `M2M/` of the core is the core's own code.
 - **A new source file needs its line in every Vivado project** of the core (`CORE/CORE-R3.xpr` to `CORE/CORE-R6.xpr`), written like its neighbors.
 - **Take the test of the card along and run it.** Then run the tests that the core already had, and build the firmware if a file of the firmware changed (`CORE/m2m-rom/make_rom.sh`).
 - **Write it down.** The file `M2M/TEMPLATE.md` of the core records where its copy of M2M comes from. Add one row per card to its table "Taken over from newer versions of the template". If the core has no such file, copy the template's and fill in the part "The start" with the result of step 2.

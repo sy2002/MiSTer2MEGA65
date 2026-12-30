@@ -194,7 +194,7 @@ A reset of the core unmounts all drives (input `reset_core_i`). The second group
 
 A menu line becomes a mount line by the attribute `OPTM_G_MOUNT_DRV`. In the demo core the text of the first drive is `" Drive X:%s\n"` in `OPTM_ITEMS`, and its entry in `OPTM_GROUPS` is `OPTM_G_Drive_X + OPTM_G_MOUNT_DRV`.
 
-The Shell replaces `%s` by `<Mount Drive>`, by the name of the mounted file, or by `<Saving>` while the drive holds data that is not on the SD card yet. The first and the last of these texts are the constants `OPTM_S_MOUNT` and `OPTM_S_SAVING` in `config.vhd`.
+The Shell replaces `%s` with `<Mount Drive>`, with the name of the mounted file, or with `<Saving>` while the drive holds data that is not on the SD card yet. The first and the last of these texts are the constants `OPTM_S_MOUNT` and `OPTM_S_SAVING` in `config.vhd`.
 
 The first line with this attribute is drive 0, the second is drive 1. The position alone decides, so exchanging two lines exchanges the drives. Every drive needs its line, and every line needs its drive. With more lines than `C_VDNUM`, the Shell stops with a fatal error as soon as it draws the menu. With fewer lines the error comes later: when a reset unmounts a drive while the menu is open, or after a ROM was loaded. A short test does not find it, so count the lines. How menu lines and groups work is explained in [The on-screen menu](menu.md).
 

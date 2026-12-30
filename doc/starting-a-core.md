@@ -34,7 +34,7 @@ Before your first change in a repository that you do not know, be sure which of 
 
 Usually the request tells you. If it does not, ask one question: "Are we starting a new core here, or working on the template itself?"
 
-In a new core, `AGENTS.md` still describes the template. Leave it like that: its rules for the code hold for you as well, and the last step of the port replaces it by the guide of the core (step 6).
+In a new core, `AGENTS.md` still describes the template. Leave it like that: its rules for the code hold for you as well, and the last step of the port replaces it with the guide of the core (step 6).
 
 ## Five questions before step 1
 
@@ -494,18 +494,18 @@ The count of the first day is in the record. Bring it to zero. Each one is remov
 | --- | --- |
 | `README.md` | replaces it: the machine, the state of the port, how to install the core |
 | `AUTHORS` | fills in every placeholder; the list of the people behind the template stays |
-| `VERSIONS.md` | replaces it by its own changelog |
+| `VERSIONS.md` | replaces it with its own changelog |
 | `LICENSE` | keeps it |
 | `UPGRADING.md`, `doc/upgrading/` | removes them. They describe what the template gained for cores that are older than it. For a later version of the template, the core's agent reads the `UPGRADING.md` of that version |
 | `M2M/TEMPLATE.md` | keeps it and continues it: it is the record of where this copy of `M2M/` comes from and what the core changed in it |
 | `doc/starting-a-core.md`, `doc/port-record.md` | removes them when the port is done. `PORT.md` stays. Other files link to them, and `git grep -n -e starting-a-core -e port-record` shows where: take each link out, or point it to `PORT.md` |
 | `doc/developers/` | keeps the chapters of the parts that it uses, corrects what its changes made wrong, and adds chapters about the machine. `doc/developers/porting.md` stays: a part of the machine that comes in later goes through the same phases, and so does a newer version of the MiSTer core |
-| `doc/m2m/` | keeps it. `example-file-headers.md` has the header for every new file, and `exceptions.md` is a form for the changes to the files of the MiSTer core: replace its example text by yours |
+| `doc/m2m/` | keeps it. `example-file-headers.md` has the header for every new file, and `exceptions.md` is a form for the changes to the files of the MiSTer core: replace its example text with yours |
 | `doc/wiki/`, `doc/ideas-for-issue-28.md` | removes them, when the new `README.md` no longer shows the title picture: the pictures for the wiki of the template, and a study for the template |
 | `M2M/vhdl/democore/` and the demo parts of `CORE/vhdl/` | removes them when the machine is in: the folder, its files in the four Vivado projects and in `CORE/vhdl/tests/static/files.txt`, the instance in `main.vhd`, the demo menu and the demo texts in `config.vhd`, and with the demo menu the examples in `CORE/m2m-rom/shortcut_keys.asm` (decision 28) |
 | the tests | keeps them. They test code that the core keeps. A core that removes a part of the template removes the test of that part with it |
 
-**The guide of the core.** `AGENTS.md` is still the one of the template. The last step of a port replaces it by the guide of the core, so that the next agent in this repository reads about the machine and not about the demo. The guides of the three cores have these parts, and yours needs the same:
+**The guide of the core.** `AGENTS.md` is still the one of the template. The last step of a port replaces it with the guide of the core, so that the next agent in this repository reads about the machine and not about the demo. The guides of the three cores have these parts, and yours needs the same:
 
 | Part | What it holds |
 | --- | --- |

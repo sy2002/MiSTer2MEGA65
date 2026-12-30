@@ -487,7 +487,7 @@ A sync mark is a pattern that cannot occur in normal data. It shows where a sect
 - **The write gate is a register, and it is the result of many conditions.** Both cores open it only while the drive is selected, the motor runs, no error happened, and the write protect line has said "writable" for 10 ms in total. A glitch of 20 ns on this wire writes on the disk.
 - **The five inputs are asynchronous.** Take each through two flip-flops. The index pulse needs a filter on top: both cores accept it only when it has been low for 200 microseconds.
 - **The head needs time.** After a step it swings for some milliseconds. The C64 core waits 18 ms after the last step before it reads. It also makes the steps not faster than the machine asks for, because the stepper motor of some drives loses its place at full speed.
-- **Disk change.** The drive reports a removed disk until the head makes a step with a new disk in the drive. A machine that waits for the end of this signal and never steps waits for ever.
+- **Disk change.** The drive reports a removed disk until the head makes a step with a new disk in the drive. A machine that waits for the end of this signal and never steps waits forever.
 - **One drive, double density only.** `f_density_o` stays `'1'`; neither core reads high density disks. The user has to choose in the menu which drive of the machine the real drive is, and your core has to decide what happens to a disk image in this place.
 
 ## The real-time clock

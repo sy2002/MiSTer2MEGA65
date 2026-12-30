@@ -38,7 +38,7 @@ You have it if both files exist. A `make_release.py` without `CORE/release.toml`
 
 ## How to take it over
 
-1. Copy both files. Do not change `make_release.py`: everything about your core belongs into `CORE/release.toml`, and you can replace the script by a newer one at any time.
+1. Copy both files. Do not change `make_release.py`: everything about your core belongs into `CORE/release.toml`, and you can replace the script with a newer one at any time.
 2. In the section `[core]`, set `file_base` (the beginning of all file names), `display_name` (the name of the core inside the `.cor` file) and `boards`.
 3. Define the version once, as a constant in `CORE/vhdl/config.vhd`, and use it in the other strings. In the section `[version]`, set `check` to `core_version_constant`, `file` to `CORE/vhdl/config.vhd` and `constant` to the name of the constant. This is how the Game Boy core does it:
 

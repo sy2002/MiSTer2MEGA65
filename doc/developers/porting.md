@@ -443,7 +443,7 @@ Everything that you leave out has inputs that somebody has to drive. This is how
          serial_data_out         => open,                   -- output
 ```
 
-The right constant is not always 0. It is the level that the signal has when nothing happens. A low active input at 0 is not switched off, it is pressed for ever: the unused joystick ports of the Amiga get `x"FFFF"`, and the lines of its serial port are 1. If you leave out a whole part of the machine, look also at its outputs. In a machine whose parts share a data bus through an OR, the missing part has to deliver 0.
+The right constant is not always 0. It is the level that the signal has when nothing happens. A low active input at 0 is not switched off, it is pressed forever: the unused joystick ports of the Amiga get `x"FFFF"`, and the lines of its serial port are 1. If you leave out a whole part of the machine, look also at its outputs. In a machine whose parts share a data bus through an OR, the missing part has to deliver 0.
 
 ### The reset
 
@@ -550,13 +550,13 @@ How each of them works is in the chapters [Drives and loading](drives.md) (1, 5,
 
 ### A machine that is configured by commands
 
-Some machines do not take their settings from `status`. The Amiga of MiSTer expects a program on the Linux side that sends it commands: which chipset, how much memory, how many drives, and at the end "start the processor". Without these commands it stays in reset for ever.
+Some machines do not take their settings from `status`. The Amiga of MiSTer expects a program on the Linux side that sends it commands: which chipset, how much memory, how many drives, and at the end "start the processor". Without these commands it stays in reset forever.
 
 It is tempting to remove the receiver and to set its registers to constants. Do not do it. You would change a file of the MiSTer core in many places, and do it again with each new version. **Leave the receiver as it is, and write a small state machine that sends the same commands.** In the Amiga core this is `AExp: CORE/vhdl/amiga_config.vhd`, 370 lines, most of them comments:
 
 1. Learn the protocol from the receiver (`rtl/userio.v`), because it decides what is needed. The program on the Linux side shows the order of the commands and the values: `minimig_config.cpp` in the repository `Main_MiSTer`.
 2. Find out when the receiver takes over the values. The Amiga copies its configuration only while the processor is stopped. So the commands have to be sent after each reset, and the start of the processor is the last one.
-3. Send constants first, and replace some of them by menu bits when the machine runs.
+3. Send constants first, and replace some of them with menu bits when the machine runs.
 4. Respect the handshake of the receiver, also if it never makes you wait today.
 
 What went wrong here shows why the time of a setting matters. The Amiga core got a menu line for its second half of the memory. Switching it off worked, and switching it on again had no effect until the MEGA65 was switched off: the operating system of the Amiga keeps its list of the memory over a reset. A machine reads some settings only when it is switched on, and then the core has to repeat exactly that.
@@ -698,7 +698,7 @@ After that, look at the timing of every build. A core that fills most of the blo
 
 **Prepare the SD card.** The card needs a partition table, and its first partition has to be FAT32. Most cards above 32 GB come with exFAT, which does not work, so such a card has to be formatted again. The card in the slot at the back comes before the one in the bottom tray. Each ROM that is loaded at the start goes into the folder and gets the name that `globals.vhd` says. Compare its size with what your core expects, to the byte, because the loader does not: a dump of twice the size ends up in a memory that is too small for it. The settings file can wait. Without it, the menu starts with its defaults.
 
-**Write down what you expect, with times.** For the Amiga this was: dark gray, then light gray, after two to four seconds the hand with the disk, the picture with which an Amiga asks for its first disk, in color, on VGA and on HDMI. With such a list, "gray for four seconds" is a good sign and "gray for ever" is a finding. The first two seconds are black when the core reads settings or ROMs at the start: the Shell gives the SD card this time, and holds the machine in reset meanwhile. If the welcome screen is switched on, the machine stays in reset until somebody has pressed Space, and its first picture comes only then.
+**Write down what you expect, with times.** For the Amiga this was: dark gray, then light gray, after two to four seconds the hand with the disk, the picture with which an Amiga asks for its first disk, in color, on VGA and on HDMI. With such a list, "gray for four seconds" is a good sign and "gray forever" is a finding. The first two seconds are black when the core reads settings or ROMs at the start: the Shell gives the SD card this time, and holds the machine in reset meanwhile. If the welcome screen is switched on, the machine stays in reset until somebody has pressed Space, and its first picture comes only then.
 
 **Load the bitstream.** There are two ways, and [Building](building.md) shows both: over *JTAG*, with a small adapter that connects the FPGA to a computer, and with a `.cor` file, the form of the bitstream that the MEGA65 itself can store and start. On an R3 or R3A, switch on the MEGA65 first and the HDMI display after it. The display can feed current back into these boards, and then the SD card or the start of the core fails.
 
@@ -725,7 +725,7 @@ Step 6 of [Starting a new core](../starting-a-core.md), "make the repository you
 
 The mistakes of a single phase are in that phase, under "What went wrong here". Three come back in every phase:
 
-- Never guess the level of an unused input. Look it up in `emu`, because a low active input at 0 is pressed for ever.
+- Never guess the level of an unused input. Look it up in `emu`, because a low active input at 0 is pressed forever.
 - Move a menu line and its constants `C_MENU_*` in one commit. A line is a bit, and the machine obeys the bit.
 - Count the moments of `video_ce_ovl_o` in a visible line when you change a clock, the pixel rate or `VGA_DX`. A wrong number shows only on VGA.
 

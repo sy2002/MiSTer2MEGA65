@@ -399,7 +399,7 @@ Copy the file to the SD card, for the demo core into the folder `/m2m`: folder a
 
 A file with another size is ignored, and the core starts with its defaults and saves nothing. The log of the firmware, which you can read over the JTAG adapter, then says `Corrupt config file:` and the name. Nothing on the screen tells the user, so make a new file whenever the number of menu lines has changed.
 
-A file with the right size can be wrong as well. If you replace a menu line by another one, the size stays the same, but a byte now means something else. This is why the C64, the Amiga and the Game Boy core have their version in the file name, for example `/amiga/aexp-V2.cfg`. Every version then starts with a file of its own, and two versions can live on one SD card.
+A file with the right size can be wrong as well. If you replace a menu line with another one, the size stays the same, but a byte now means something else. This is why the C64, the Amiga and the Game Boy core have their version in the file name, for example `/amiga/aexp-V2.cfg`. Every version then starts with a file of its own, and two versions can live on one SD card.
 
 ## A release
 
@@ -433,7 +433,7 @@ It stops, with a sentence that names the reason, if
 
 It does **not** check whether the bitstreams are good or whether they belong to this version. It takes the file that is in `CORE/CORE-R3.runs/impl_1`, also one that has missed timing. If you package all boards, it warns about files that were not built today, and that is all. So the order matters:
 
-1. Write the new version into `config.vhd` and the release notes into `VERSIONS.md`, and commit. The version has to be there before the build, because the build puts it into the bitstream. The `VERSIONS.md` that comes with the template is the changelog of the template, so replace it by one for your core.
+1. Write the new version into `config.vhd` and the release notes into `VERSIONS.md`, and commit. The version has to be there before the build, because the build puts it into the bitstream. The `VERSIONS.md` that comes with the template is the changelog of the template, so replace it with one for your core.
 2. Build all four boards from this commit with `build_all.sh`, and go on only if all four `RESULT` lines say `OK`.
 3. Run `make_release.py` in the same clone.
 
