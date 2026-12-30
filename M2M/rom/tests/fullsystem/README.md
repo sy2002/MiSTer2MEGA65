@@ -37,6 +37,7 @@ These scenarios come with the template. They use the menu of the demo core, so t
 | `menu` | items, switches and a submenu; every selection arrives in the menu bits |
 | `browser` | folders, long names, pages and the way back in the file browser |
 | `drive` | an image is mounted, the core reads and writes blocks, and they arrive on the SD card |
+| `rom` | a ROM is loaded into its device, and Space unloads it |
 | `save-delay` | a virtual drive waits as long as `config.vhd` says before it saves |
 | `unmount` | Space unmounts one drive, a reset of the core all of them, and the open menu follows |
 | `settings` | closing the menu saves the settings, and the next start finds them. One of them has a warning window |
@@ -192,9 +193,9 @@ It only sees the paths that a scenario takes. `bankdepth_test.py` in the folder 
 - **The board.** `framework.vhd`, the tops of the boards, the reset manager and the clocks are not there. The testbench combines the resets itself, and a long press of the reset button is only a reset of the testbench. Everything that differs between the boards is missing; `--board` changes one text.
 - **The keyboard.** The script writes into the register that the firmware reads. `m2m_keyb.vhd`, the repetition of a key that is held down, and the way from a key of the MEGA65 to its bit in `M2M$KEY_...` are not there.
 - **Real SD cards.** The model of card and controller always answers at once and without errors. Slow cards, bad contacts and everything on the wires of the card is not there.
-- **Wait states and the HyperRAM.** No device ever lets QNICE wait, and the HyperRAM is a memory that is never busy. None of the scenarios here uses it, because the demo core loads no ROMs. So a pass says nothing about `qnice2hyperram.vhd` and the arbiter.
-- **What no scenario does.** The scenarios of the template do not open help pages, do not load ROMs or cartridges, and have no dependent menu lines, no live texts, no submenus inside of submenus and no filters of the scaler. No card is taken out while a drive has unsaved data. If your core uses one of these, write a scenario for it.
+- **Wait states and the HyperRAM.** No device ever lets QNICE wait, and the HyperRAM is a memory that is never busy. None of the scenarios here uses it, because the demo core loads its ROM into a device of its own. So a pass says nothing about `qnice2hyperram.vhd` and the arbiter.
+- **What no scenario does.** The scenarios of the template do not open help pages, and have no dependent menu lines, no live texts, no submenus inside of submenus and no filters of the scaler. No card is taken out while a drive has unsaved data. If your core uses one of these, write a scenario for it.
 - **Real time.** The clocks of the firmware run 128 times faster than its work. So a scenario cannot show that the firmware is fast enough for the core, and not how a wait feels.
 - **Clock domains.** Everything runs on the clock of QNICE. A crossing without a synchronizer does not show.
-- **Your own devices.** Behind each device ID of the core (from `0x0100` on) is a memory that keeps what the firmware writes. Two drives with the same device in `C_VD_BUFFER` share it, as they would in the core. A device that checks a ROM or a cartridge always says that it is good. If the firmware talks to a device in another way, write a model of it: `core_devices` in `tb/qsys_tb.vhd` is the place.
+- **Your own devices.** Behind each device ID of the core (from `0x0100` on) is a memory that keeps what the firmware writes. Two drives with the same device in `C_VD_BUFFER` share it, as they would in the core. A device that checks a ROM or a cartridge says that every file is good, and it is idle while nothing is loaded. If the firmware talks to a device in another way, write a model of it: `core_devices` in `tb/qsys_tb.vhd` is the place.
 - **Paddles, mouse, I2C and the clock chip** are silent.

@@ -311,14 +311,14 @@ constant C_MENU_HDMI_4_3_50    : natural := 14;
 constant C_MENU_HDMI_5_4_50    : natural := 15;
 constant C_MENU_HDMI_720_5994  : natural := 16;
 constant C_MENU_SVGA_800_60    : natural := 17;
-constant C_MENU_FLICKER_FREE   : natural := 29;
-constant C_MENU_CRT_EMULATION  : natural := 30;
-constant C_MENU_HDMI_ZOOM      : natural := 31;
-constant C_MENU_VGA_STD        : natural := 35;
-constant C_MENU_VGA_15KHZHSVS  : natural := 39;
-constant C_MENU_VGA_15KHZCS    : natural := 40;
-constant C_MENU_IMPROVE_AUDIO  : natural := 43;
-constant C_MENU_REMEMBER_X     : natural := 44;    -- only the firmware uses this one (remembered_files.asm)
+constant C_MENU_FLICKER_FREE   : natural := 30;
+constant C_MENU_CRT_EMULATION  : natural := 31;
+constant C_MENU_HDMI_ZOOM      : natural := 32;
+constant C_MENU_VGA_STD        : natural := 36;
+constant C_MENU_VGA_15KHZHSVS  : natural := 40;
+constant C_MENU_VGA_15KHZCS    : natural := 41;
+constant C_MENU_IMPROVE_AUDIO  : natural := 44;
+constant C_MENU_REMEMBER_X     : natural := 45;    -- only the firmware uses this one (remembered_files.asm)
 
 -- Which line of a group is selected?
 --
@@ -408,8 +408,17 @@ signal hr_core_speed          : std_logic := '0';        -- 0 = original clock, 
 signal qnice_demo_vd_data_o   : std_logic_vector(15 downto 0);
 signal qnice_demo_vd_ce       : std_logic;
 signal qnice_demo_vd_we       : std_logic;
+signal qnice_demo_rom_data_o  : std_logic_vector(15 downto 0);
+signal qnice_demo_rom_ce      : std_logic;
+signal qnice_demo_rom_we      : std_logic;
+signal qnice_demo_rom_wait_o  : std_logic;
+signal qnice_demo_rom_loaded  : std_logic;
 
--- Core clock domain: one bit per virtual drive, '1' while it holds unsaved data
+-- Core clock domain
+signal main_demo_rom_loaded   : std_logic;
+signal main_demo_rom_addr     : std_logic_vector(7 downto 0);
+signal main_demo_rom_data     : std_logic_vector(7 downto 0);
+-- One bit per virtual drive, '1' while it holds unsaved data
 signal main_demo_cache_dirty  : std_logic_vector(C_VDNUM - 1 downto 0);
 
 begin
@@ -558,6 +567,10 @@ begin
          clk_main_speed_i     => CORE_CLK_SPEED,
 
          video_retro15khz_i   => C_VGA_MODES(main_vga_line).RETRO15KHZ,
+
+         ball_rom_on_i        => main_demo_rom_loaded,
+         ball_rom_addr_o      => main_demo_rom_addr,
+         ball_rom_data_i      => main_demo_rom_data,
 
          -- Video output: 720 x 288 pixels, 49.92 pictures per second. The pixel clock is 13.5 MHz, but everything
          -- is synchronous to main_clk (54 MHz), and video_ce_o marks the pixels.
@@ -733,6 +746,8 @@ begin
       -- Demo core specific: Delete before starting to port your core
       qnice_demo_vd_ce     <= '0';
       qnice_demo_vd_we     <= '0';
+      qnice_demo_rom_ce    <= '0';
+      qnice_demo_rom_we    <= '0';
 
       case qnice_dev_id_i is
 
@@ -741,6 +756,12 @@ begin
             qnice_demo_vd_ce     <= qnice_dev_ce_i;
             qnice_demo_vd_we     <= qnice_dev_we_i;
             qnice_dev_data_o     <= qnice_demo_vd_data_o;
+
+         when C_DEV_DEMO_ROM =>
+            qnice_demo_rom_ce    <= qnice_dev_ce_i;
+            qnice_demo_rom_we    <= qnice_dev_we_i;
+            qnice_dev_data_o     <= qnice_demo_rom_data_o;
+            qnice_dev_wait_o     <= qnice_demo_rom_wait_o;
 
          -- @TODO YOUR RAMs or ROMs (e.g. for cartridges) or other devices here
          -- Device numbers need to be >= 0x0100
@@ -758,6 +779,36 @@ begin
    -- Use the M2M framework's official RAM/ROM: dualport_2clk_ram
    -- and make sure that the you configure the port that works with QNICE as a falling edge
    -- by setting FALLING_A or FALLING_B (depending on which port you use) to true.
+
+   -- Demo core: the picture of the ball. The RAM is inside of it.
+   i_demo_rom : entity work.demo_rom
+      port map (
+         qnice_clk_i       => qnice_clk_i,
+         qnice_rst_i       => qnice_rst_i,
+         qnice_addr_i      => qnice_dev_addr_i,
+         qnice_data_i      => qnice_dev_data_i,
+         qnice_ce_i        => qnice_demo_rom_ce,
+         qnice_we_i        => qnice_demo_rom_we,
+         qnice_data_o      => qnice_demo_rom_data_o,
+         qnice_wait_o      => qnice_demo_rom_wait_o,
+         qnice_loaded_o    => qnice_demo_rom_loaded,
+
+         main_clk_i        => main_clk,
+         main_addr_i       => main_demo_rom_addr,
+         main_data_o       => main_demo_rom_data
+      ); -- i_demo_rom
+
+   i_cdc_demo_rom_loaded : entity work.cdc_stable
+      generic map (
+         G_DATA_SIZE    => 1,
+         G_REGISTER_SRC => true            -- the signal comes out of logic, and a crossing needs a register
+      )
+      port map (
+         src_clk_i      => qnice_clk_i,
+         src_data_i(0)  => qnice_demo_rom_loaded,
+         dst_clk_i      => main_clk,
+         dst_data_o(0)  => main_demo_rom_loaded
+      ); -- i_cdc_demo_rom_loaded
 
    ---------------------------------------------------------------------------------------
    -- Virtual drive handler

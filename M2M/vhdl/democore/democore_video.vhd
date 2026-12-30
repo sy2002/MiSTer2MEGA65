@@ -17,6 +17,12 @@ entity democore_video is
       -- Ball's RGB color value
       ball_col_rgb_i : in  std_logic_vector(23 downto 0);
 
+      -- A picture for the ball: the address changes with the pixel, and the data comes one clock cycle later.
+      -- See CORE/vhdl/demo_rom.vhd for the format. While ball_rom_on_i is '0' the ball has one color.
+      ball_rom_on_i   : in  std_logic;
+      ball_rom_addr_o : out std_logic_vector(7 downto 0);
+      ball_rom_data_i : in  std_logic_vector(7 downto 0);
+
       -- Game input
       ball_pos_x_i   : in  std_logic_vector(15 downto 0);
       ball_pos_y_i   : in  std_logic_vector(15 downto 0);
@@ -112,6 +118,11 @@ architecture synthesis of democore_video is
 
    signal ce_count       : integer range 0 to G_PIXEL_CLKS - 1 := 0;
    signal video_ce       : std_logic := '0';
+
+   signal ball_here      : boolean;
+   signal ball_offset_x  : integer range 0 to C_SIZE_BALL - 1;
+   signal ball_offset_y  : integer range 0 to C_SIZE_BALL - 1;
+   signal ball_rgb       : std_logic_vector(23 downto 0);
    signal video_hs       : std_logic;
    signal video_vs       : std_logic;
    signal video_hblank   : std_logic;
@@ -163,6 +174,31 @@ begin
 
    video_pixel_y <= video_row * G_LINE_HEIGHT;
 
+   -- Which pixel of the ball is this?
+   p_ball : process (all)
+      variable x, y : natural;
+   begin
+      x             := to_integer(unsigned(ball_pos_x_i));
+      y             := to_integer(unsigned(ball_pos_y_i));
+      ball_here     <= false;
+      ball_offset_x <= 0;
+      ball_offset_y <= 0;
+      if video_pixel_x >= x and video_pixel_x < x + C_SIZE_BALL and
+         video_pixel_y >= y and video_pixel_y < y + C_SIZE_BALL then
+         ball_here     <= true;
+         ball_offset_x <= video_pixel_x - x;
+         ball_offset_y <= video_pixel_y - y;
+      end if;
+   end process p_ball;
+
+   -- The picture begins behind the four letters at the start of the file. A line of it has as many pixels as the
+   -- ball. A byte has 3 bits red, 3 bits green and 2 bits blue. The brightest value of each has to become 255.
+   ball_rom_addr_o <= std_logic_vector(to_unsigned(4 + (ball_offset_y / G_LINE_HEIGHT) * C_SIZE_BALL + ball_offset_x, 8));
+   ball_rgb        <= ball_rom_data_i(7 downto 5) & ball_rom_data_i(7 downto 5) & ball_rom_data_i(7 downto 6) &
+                      ball_rom_data_i(4 downto 2) & ball_rom_data_i(4 downto 2) & ball_rom_data_i(4 downto 3) &
+                      ball_rom_data_i(1 downto 0) & ball_rom_data_i(1 downto 0) & ball_rom_data_i(1 downto 0) &
+                      ball_rom_data_i(1 downto 0);
+
    -- The offsets only count inside of the display. Outside they would leave their range, which is harmless in
    -- hardware, but a simulator stops there.
    p_lives : process (all)
@@ -206,10 +242,13 @@ begin
                video_rgb <= C_COL_BORDER;
          end if;
 
-         -- Render red-ish square
-         if video_pixel_x >= to_integer(unsigned(ball_pos_x_i)) and video_pixel_x < to_integer(unsigned(ball_pos_x_i)) + C_SIZE_BALL and
-            video_pixel_y >= to_integer(unsigned(ball_pos_y_i)) and video_pixel_y < to_integer(unsigned(ball_pos_y_i)) + C_SIZE_BALL then
+         -- Render the ball: a red-ish square, or the picture that the user has loaded. There, 0 is transparent.
+         if ball_here then
+            if ball_rom_on_i = '0' then
                video_rgb <= ball_col_rgb_i;
+            elsif ball_rom_data_i /= x"00" then
+               video_rgb <= ball_rgb;
+            end if;
          end if;
 
          -- Render green-ish paddle

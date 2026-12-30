@@ -33,7 +33,7 @@ If it finds nothing, you do not have it.
 
 ## How to take it over
 
-1. Take the pieces of the firmware and the empty callback. Read the next section before you build: **the order of a load has changed**, and a core that writes back through the file handle of a ROM line can lose data. Some lines in these pieces belong to other cards. Leave them out as long as your core does not have the card, otherwise the firmware does not assemble:
+1. Take the pieces of the firmware, and write the empty callback into your `CORE/m2m-rom/m2m-rom.asm`: the label `UNLOAD_CRTROM` with the two instructions `AND 0xFFFB, SR` (Carry=0: Space opens the file browser) and `RET`. Do not copy the callback of the template: it belongs to the demo core and unloads at once, because nothing in the demo depends on its ROM. In a real core a cartridge would disappear while the machine runs. Read the next section before you build: **the order of a load has changed**, and a core that writes back through the file handle of a ROM line can lose data. Some lines in these pieces belong to other cards. Leave them out as long as your core does not have the card, otherwise the firmware does not assemble:
    - behind `_HM_UNLOADED` the line `RSUB _HM_FORGET, 1`: `feature-remember-files.md`
    - behind it the three lines that ask for `OPTM_DIRECT`: `feature-keyboard-shortcuts.md`
    - behind `_LI_FOPEN_OK` the two lines with `LOAD_IMAGE_TYPE`: `fix-image-type.md`

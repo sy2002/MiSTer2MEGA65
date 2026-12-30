@@ -154,7 +154,11 @@ PREP_LOAD_IMAGE XOR     R8, R8                  ; no errors
 ;   Carry: 1=Space is handled: the Shell updates the menu line
 ;          0=Space works like Return and opens the file browser
 ;   R8, R9: unchanged
-UNLOAD_CRTROM   AND     0xFFFB, SR              ; Carry=0: no unloading
+;
+; Demo core: Space always unloads. The ball then gets its old picture back at
+; once, and nothing else in the core depends on the ROM.
+UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1        ; unload number R8
+                OR      0x0004, SR              ; Carry=1: Space is handled
                 RET
 
 ; ----------------------------------------------------------------------------
@@ -372,7 +376,7 @@ END_OF_ROM      .DW 0
 ; menu opens for the first time. M2M/tools/check_menu.py finds it earlier and
 ; prints how much is free. Every word here is missing in the heap of the file
 ; browser.
-MENU_HEAP_SIZE  .EQU 1024
+MENU_HEAP_SIZE  .EQU 1280
 
 #ifndef RELEASE
 
@@ -380,14 +384,14 @@ MENU_HEAP_SIZE  .EQU 1024
 ; this needs to be the last variable before the monitor variables as it is
 ; only defined as "BLOCK 1" to avoid a large amount of null-values in
 ; the ROM file
-HEAP_SIZE       .EQU 6144                       ; 7168 - 1024 = 6144
+HEAP_SIZE       .EQU 5888                       ; 7168 - 1280 = 5888
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: about 28k of heap which leads to a better user experience
 ; when it comes to folders with a lot of files
 #else
 
-HEAP_SIZE       .EQU 28160                      ; 29184 - 1024 = 28160
+HEAP_SIZE       .EQU 27904                      ; 29184 - 1280 = 27904
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract

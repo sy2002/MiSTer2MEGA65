@@ -38,6 +38,7 @@ import shutil
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from core_box import CORE, CoreBox, Failure, HELP, SINGLESEL, STDSEL, SUBMENU, menu_lines, read  # noqa: E402

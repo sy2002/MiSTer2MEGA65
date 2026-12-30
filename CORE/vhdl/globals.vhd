@@ -193,6 +193,9 @@ constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_DEMO_BUFFER_X,
 -- System for handling simulated cartridges and ROM loaders
 ----------------------------------------------------------------------------------------------------------
 
+-- The demo core loads a picture for the ball of its game: see demo_rom.vhd
+constant C_DEV_DEMO_ROM       : std_logic_vector(15 downto 0) := x"0102";
+
 type crtrom_buf_array is array(natural range<>) of std_logic_vector;
 constant ENDSTR : character := character'val(0);
 
@@ -216,9 +219,10 @@ constant C_CRTROMTYPE_OPTIONAL   : std_logic_vector(15 downto 0) := x"0004";
 --    2) If (1) = QNICE device, then this is the device ID
 --       else it is a 4k window in HyperRAM or in SDRAM
 -- In case we are loading to a QNICE device, then the control and status register is located at the 4k window 0xFFFF.
--- @TODO: See @TODO for more details about the control and status register
-constant C_CRTROMS_MAN_NUM       : natural := 0;                                       -- amount of manually loadable ROMs and carts; maximum is 16
-constant C_CRTROMS_MAN           : crtrom_buf_array := ( x"EEEE", x"EEEE",
+-- demo_rom.vhd is an example: it tells the firmware whether the file is right.
+-- doc/developers/drives.md explains it ("The handshake after the copy").
+constant C_CRTROMS_MAN_NUM       : natural := 1;                                       -- amount of manually loadable ROMs and carts; maximum is 16
+constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_DEV_DEMO_ROM,
                                                          x"EEEE");                     -- Always finish the array using x"EEEE"
 
 -- Automatically loaded ROMs: These ROMs are loaded before the core starts

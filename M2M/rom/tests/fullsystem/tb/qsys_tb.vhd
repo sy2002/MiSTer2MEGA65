@@ -398,7 +398,8 @@ begin
    -- its own that keeps what the firmware writes and that is zero before.
    --
    -- The firmware loads cartridges and ROMs into such devices and then asks in window 0xFFFF
-   -- whether the content is good (CRTROM_CSR_* in M2M/rom/sysdef.asm): it is always good.
+   -- whether the content is good (CRTROM_CSR_* in M2M/rom/sysdef.asm): it is always good. A device
+   -- that is told to be idle answers that it is idle.
    ---------------------------------------------------------------------------------------------
 
    dev_rdata <= vd_rdata when vd_ce = '1' else mem_rdata;
@@ -440,9 +441,16 @@ begin
             d := 0;
             if page < n_pages then
                d := ptrs(page)(offs);
+               if dev_addr = x"FFFF010" then
+                  d := ptrs(page)(0);                            -- CRTROM_CSR_STATUS
+               end if;
             end if;
             if dev_addr = x"FFFF010" and dev_we = '0' then
-               d := 2;                                           -- CRTROM_CSR_PT_OK
+               if d = 3 then                                     -- CRTROM_CSR_ST_OK: a file is there
+                  d := 2;                                        -- CRTROM_CSR_PT_OK
+               else
+                  d := 0;                                        -- CRTROM_CSR_PT_IDLE
+               end if;
             end if;
             mem_rdata <= std_logic_vector(to_unsigned(d, 16));
          end if;

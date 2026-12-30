@@ -3,7 +3,7 @@
 The Shell counts the lines of the main menu and of each submenu. The error code is
 the number of lines."""
 
-LINES = 28                              # of the main menu of the demo core; a submenu counts as one line
+LINES = 29                              # of the main menu of the demo core; a submenu counts as one line
 
 PATCHES = {"CORE/vhdl/config.vhd": [(r"(constant OPTM_DY\s*:\s*natural\s*:=\s*)\d+;", r"\g<1>5;")]}
 

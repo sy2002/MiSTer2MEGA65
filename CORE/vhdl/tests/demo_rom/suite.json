@@ -1,0 +1,18 @@
+[
+  {
+    "name": "demo-rom",
+    "about": "The device for the ROM of the demo core takes a good file, which changes the ball, and refuses a wrong one",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_demo_rom.py quick",
+    "timeout": 300
+  },
+  {
+    "name": "demo-rom-full",
+    "about": "The same with a look at the picture after each file",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_demo_rom.py full",
+    "timeout": 900
+  }
+]

@@ -38,6 +38,9 @@ entity democore is
       joy_fire_n_i         : in  std_logic;
 
       ball_col_rgb_i       : in  std_logic_vector(23 downto 0);
+      ball_rom_on_i        : in  std_logic;                       -- the picture of the ball, see democore_video.vhd
+      ball_rom_addr_o      : out std_logic_vector( 7 downto 0);
+      ball_rom_data_i      : in  std_logic_vector( 7 downto 0);
       paddle_speed_i       : in  std_logic_vector(3 downto 0);
 
       -- Video output
@@ -110,6 +113,9 @@ begin
       port map (
          clk_main_i     => clk_main_i,
          ball_col_rgb_i => ball_col_rgb_i,
+         ball_rom_on_i   => ball_rom_on_i,
+         ball_rom_addr_o => ball_rom_addr_o,
+         ball_rom_data_i => ball_rom_data_i,
          ball_pos_x_i   => ball_pos_x,
          ball_pos_y_i   => ball_pos_y,
          paddle_pos_x_i => paddle_pos_x,

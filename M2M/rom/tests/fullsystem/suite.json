@@ -32,6 +32,14 @@
     "timeout": 1800
   },
   {
+    "name": "sim-rom",
+    "about": "Simulated Shell: load a ROM, see its name in the menu, unload it with Space",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run rom",
+    "timeout": 1800
+  },
+  {
     "name": "sim-save-delay",
     "about": "Simulated Shell: a virtual drive saves its data after the time in config.vhd",
     "groups": ["long"],

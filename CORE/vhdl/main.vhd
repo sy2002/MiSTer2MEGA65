@@ -30,6 +30,11 @@ entity main is
       -- '1' = VGA gets the picture with its original 15 kHz, '0' = with 31 kHz from the scandoubler
       video_retro15khz_i      : in  std_logic;
 
+      -- The picture of the ball in the ROM that the user has loaded, see demo_rom.vhd
+      ball_rom_on_i           : in  std_logic;
+      ball_rom_addr_o         : out std_logic_vector(7 downto 0);
+      ball_rom_data_i         : in  std_logic_vector(7 downto 0);
+
       -- Video output
       video_ce_o              : out std_logic;
       video_ce_ovl_o          : out std_logic;
@@ -91,6 +96,9 @@ begin
          pause_i              => pause_i,
 
          ball_col_rgb_i       => x"EE4020",                          -- ball color (RGB): orange
+         ball_rom_on_i        => ball_rom_on_i,                      -- or a picture that the user loads
+         ball_rom_addr_o      => ball_rom_addr_o,
+         ball_rom_data_i      => ball_rom_data_i,
          paddle_speed_i       => x"1",                               -- paddle speed is about 50 pixels / sec (due to 50 Hz)
 
          keyboard_n_i         => keyboard_n,                         -- move the paddle with the cursor left/right keys...
