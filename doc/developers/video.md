@@ -412,6 +412,12 @@ The frame rate is the pixel clock divided by the size of the whole raster, the b
 
 Everything else follows from the row: the pixel clock, the timing of the scaler, the rectangle of the picture, the audio clock and the place of the menu.
 
+The table is an array with whole numbers as its index, and the name of a mode is not a number. So VHDL of your own that needs a value of the selected mode goes through the function `video_mode_to_index`. This is how `framework.vhd` finds the pixel clock:
+
+```vhdl
+qnice_clk_sel <= C_VIDEO_MODES(video_mode_to_index(qnice_video_mode_i)).TIMING.CLK_SEL;
+```
+
 ### The last step to the HDMI pins
 
 `vga_to_hdmi.vhd` turns the picture and the sound into the code that HDMI uses on its wires, and four serializers send it with a clock of five times the pixel clock. It also sets the polarity of the sync signals that the mode wants. With `qnice_dvi_o` at `'1'` it leaves out the sound and all additional information. The result is a DVI signal, and some displays that stay black with HDMI show a picture then. The Amiga core has the menu line `DVI (no sound)` for it.
