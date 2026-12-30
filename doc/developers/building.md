@@ -546,7 +546,7 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 
 | You changed | Suite | Time | What it does |
 | --- | --- | --- | --- |
-| `CORE/build_all.sh` | `build-all` | 20 seconds | runs the script with a program that only acts like Vivado, compares every form of the summary, and stops the script in the middle of a build in every way that a user has |
+| `CORE/build_all.sh` | `build-all` | 12 seconds | runs the script with a program that only acts like Vivado, compares every form of the summary, and stops the script in the middle of a build in every way that a user has |
 | `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, `synth_pre.tcl`, a clock, a constraint file, the name of an instance or a register, an assertion about a signal | `build-tcl` | 10 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, compares the gates with the constraint files and with `CORE/vhdl/clk.vhd`, looks for every name of a constraint in the VHDL files, and finds assertions about signals, which must not reach the synthesis. It does not evaluate any assertion |
 | `make_release.py`, `CORE/release.toml` | `make-release` | 20 seconds | packs a release in a temporary folder, with small files as bitstreams and a stand-in for `coretool`, and tries every result of a build that the script has to refuse. It uses your `release.toml` and your `config.vhd`, but not your `release_hooks.py` |
 | `CORE_VERSION`, `CFG_FILE`, `[shell_config]` in `release.toml` | `release-names` | 3 seconds | packs small releases with names of the settings file that fit and with names that differ, and compares the two names of your core |
