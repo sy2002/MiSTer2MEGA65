@@ -34,7 +34,7 @@ You can also run less, or more:
 | --- | --- |
 | `python3 run_tests.py --list` | runs nothing and shows every suite: its name, its groups, what it checks, its folder, and the tools that are missing on this computer |
 | `python3 run_tests.py vdrives board-tops` | runs single suites |
-| `python3 run_tests.py long` | runs the group of the suites that take longer than about a minute each; an error with status 2 if no suite is in this group |
+| `python3 run_tests.py long` | runs the group of the suites that take longer than about a minute each, or that repeat a suite of the gate with a second simulator; an error with status 2 if no suite is in this group |
 | `python3 run_tests.py all` | runs everything |
 
 The list grows with the template and with your core, so `--list` is the place to look up what exists, and not this chapter.
@@ -65,16 +65,15 @@ A script or an agent reads the exit status of the command:
 
 **Status 0 does not mean that every suite ran.** A suite whose tools are missing is skipped, and the run still ends with status 0 if the others passed. Read the number in front of `skipped` before you write "the gate passed" anywhere.
 
-**A green gate does not mean that every file was tested.** Of the Verilog files only the filter stage of the sound has a suite, `audio_out` in the group `long`, and most VHDL files of `M2M/vhdl/` are not tested either. This is how deep the suites look:
+**A green gate does not mean that every file was tested.** The simulators read every VHDL and Verilog file of the Vivado projects, but most of them are never executed. This is how deep the suites look:
 
 | Depth | Which files |
 | --- | --- |
-| executed, and the result is checked | many routines of the firmware in `M2M/rom/`; the CPU of QNICE with its memories and `qnice.vhd` around it, with two small programs, one for the bits of the menu and one for the HDMI filters; in `M2M/vhdl/` the events and registers of `vdrives.vhd`, in `qnice_wrapper.vhd` the device with the facts about drives and ROMs and the way of the filter tables to the port of the scaler, `audio_volume.vhd` with volume and stereo mix, `qnice_csr.vhd`, the memory blocks `avm_cache`, `avm_decrease`, `avm_increase`, `avm_fifo` and the two arbiters; the way of QNICE to the HyperRAM with resets at many moments, in `qnice2hyperram.vhd` also with random instructions on the real CPU, and in `hyperram_mount_buffer.vhd`; the HyperRAM controller behind it, `hyperram_ctrl.vhd` with `hyperram_config.vhd` and `hyperram_errata.vhd`, in front of a model of the chip; the SDRAM controller `sdram.vhd`, also in front of a model of its chip, alone and behind the scaler; in `framework.vhd` and the four board tops, who gets which memory; the way of the picture to HDMI, from the ports of `framework.vhd` through `av_pipeline.vhd`, `crop.vhd` and `digital_pipeline.vhd` to the scaler: the timing of each mode, the place of the picture, the zoom window, the audio clock; the scaler `ascal.vhd` itself with small pictures, with and without interlace, and with a reset in the middle of a write (not its filters); the reset of `video_out_clock.vhd`; `reset_manager.vhd`; the inputs: `m2m_keyb.vhd` with the three files behind it that read the keyboard, `mouse_input.vhdl`, `cdc_stable.vhd`, `debouncer.vhd` and `amiga_mouse.vhd`, and the way of the joystick lines and the paddle values through `framework.vhd`; the real-time clock: `rtc_controller.vhd` and `rtc_master.vhd` with a model of the clock chips, and the way of the date and time through `framework.vhd`; and in the group `long` `audio_out.v` with `iir_filter.v`; in `CORE/vhdl/config.vhd` the menu tables and `RESET_KEEP`, as the firmware reads them; `CORE/build_all.sh` and the Tcl scripts next to it |
-| compiled, but not executed | the complete firmware, the other VHDL files of your core in `CORE/vhdl/`, the demo core, the rest of `framework.vhd` and of the four board tops, and a few files that use Xilinx parts, for example the clock generators and the parts of the HyperRAM controller at the pins |
-| only the ports, that is the names, types and widths of the inputs and outputs | what `framework.vhd`, `av_pipeline.vhd`, `digital_pipeline.vhd`, `qnice_wrapper.vhd` or a board top uses directly: the VGA path `analog_pipeline.vhd`, the stage that puts the menu into the picture, the HDMI encoder, `hyperram.vhd`, which connects the HyperRAM controller with the pins, `rtc_wrapper.vhd`, which connects the real-time clock to the I2C bus |
-| only that the file exists and is in the Vivado projects | everything below these: the parts of the HDMI encoder, `vga_osm.vhd`, which draws the menu, the SD card controller of QNICE, I2C, and all other Verilog files |
+| executed, and the result is checked | many routines of the firmware in `M2M/rom/`; the CPU of QNICE with its memories and `qnice.vhd` around it, with two small programs, one for the bits of the menu and one for the HDMI filters; in `M2M/vhdl/` `vdrives.vhd`, in `qnice_wrapper.vhd` the selection of the devices, the device with the facts about drives and ROMs and the way of the filter tables to the port of the scaler, `audio_volume.vhd` with volume and stereo mix, `qnice_csr.vhd`, the memory blocks `avm_cache`, `avm_decrease`, `avm_increase`, `avm_fifo` and the two arbiters; the way of QNICE to the HyperRAM with resets at many moments, in `qnice2hyperram.vhd` also with random instructions on the real CPU, and in `hyperram_mount_buffer.vhd`; the HyperRAM controller behind it, `hyperram_ctrl.vhd` with `hyperram_config.vhd` and `hyperram_errata.vhd`, in front of a model of the chip; the SDRAM controller `sdram.vhd`, also in front of a model of its chip, alone and behind the scaler; in `framework.vhd` and the four board tops, who gets which memory; the way of the picture to HDMI, from the ports of `framework.vhd` through `av_pipeline.vhd`, `crop.vhd` and `digital_pipeline.vhd` to the scaler: the timing of each mode, the place of the picture, the zoom window, the audio clock; the scaler `ascal.vhd` itself with small pictures, with and without interlace, and with a reset in the middle of a write (not its filters); the reset of `video_out_clock.vhd`; `reset_manager.vhd`; the inputs: `m2m_keyb.vhd` with the three files behind it that read the keyboard, `mouse_input.vhdl`, `cdc_stable.vhd`, `debouncer.vhd` and `amiga_mouse.vhd`, and the way of the joystick lines and the paddle values through `framework.vhd`; the real-time clock: `rtc_controller.vhd` and `rtc_master.vhd` with a model of the clock chips, and the way of the date and time through `framework.vhd`; and in the group `long` `audio_out.v` with `iir_filter.v`; in `CORE/vhdl/config.vhd` the menu tables and `RESET_KEEP`, as the firmware reads them; `CORE/build_all.sh` and the Tcl scripts next to it |
+| compiled, but not executed | the complete firmware, and all other VHDL and Verilog files of the Vivado projects: the VGA path, the drawing of the menu, the HDMI encoder, the parts of the HyperRAM controller at the pins, the SD card controller of QNICE, the I2C bus, the rest of `framework.vhd` and of the four board tops, the demo core and the other files of your core. The suite `project-vhdl` even puts the complete design of each board together |
+| only compared with the VHDL | the names in the constraint files, and the pins |
 
-In the last two rows not even a syntax error inside of a file is noticed. If you change such a file, the gate says nothing about your change, and only a build and a MEGA65 can judge it, or a test that you write.
+If you change a file of the second row, the gate finds a wrong name, type or width in it, but it says nothing about what your change does. Only a build and a MEGA65 can judge that, or a test that you write.
 
 Before every commit that changes code, run the suites that cover your change; the table "You changed X, run Y" below names them. Run the whole gate before you hand work over: before a push, before somebody starts Vivado, and before you say that something is done. A change can break something that you did not think of, and a build takes much longer than the gate and finds the same mistake later. The Amiga core works the same way with a script of its own, `AExp: CORE/sim/run_all.sh`: it takes about 6 minutes and has to pass before every synthesis.
 
@@ -102,7 +101,7 @@ A *bench*, short for test bench, is a program around a piece of a hardware desig
 | Python 3 | the test runner and all checkers; the standard library is enough | 3.9 | none, it is always needed |
 | [GHDL](https://github.com/ghdl/ghdl) | simulator for VHDL, runs most benches | 5.1.1 | `ghdl` |
 | [nvc](https://github.com/nickg/nvc) | a second simulator for VHDL, faster and in some points stricter | 1.21.0 | `nvc` |
-| [Icarus Verilog](https://github.com/steveicarus/iverilog) (`iverilog` and `vvp`) | simulator for Verilog, the other hardware language, which many MiSTer cores use. The suite `audio_out` needs it, and so do the benches that you write for the Verilog files of your core | 14.0 (devel) | `iverilog` |
+| [Icarus Verilog](https://github.com/steveicarus/iverilog) (`iverilog` and `vvp`) | simulator for Verilog, the other hardware language, which many MiSTer cores use. The suites `project-verilog` and `audio_out` need it, and so do the benches that you write for the Verilog files of your core | 14.0 (devel) | `iverilog` |
 | QNICE assembler and emulator | tests of the firmware | the ones in `M2M/QNICE` | `qnice` |
 | a C compiler, `cc` or `gcc` | builds the QNICE tools; its preprocessor also handles the `#include` lines of the firmware | any | `cc` |
 | `tclsh` | runs the build scripts of Vivado without Vivado | 8.5 | `tclsh` |
@@ -116,7 +115,7 @@ CORE/make_qasm.sh
 ( cd M2M/QNICE/emulator && bash make.bash )
 ```
 
-The runner looks for `ghdl` and `nvc` in the `PATH`. If yours are somewhere else, or if you have several versions, put the full names of the programs into the environment variables `GHDL` and `NVC`. The runner hands both to the suites. The script of the suite `vdrives` does not look at them and calls `ghdl` and `nvc` by name, so it needs the programs in the `PATH`.
+The runner looks for `ghdl` and `nvc` in the `PATH`. If yours are somewhere else, or if you have several versions, put the full names of the programs into the environment variables `GHDL` and `NVC`. The runner hands both to the suites.
 
 A missing tool shows up in two ways. In most cases the suite is skipped, and both the run and `--list` say why:
 
@@ -124,7 +123,7 @@ A missing tool shows up in two ways. In most cases the suite is skipped, and bot
 qnice-devices SKIP         missing: ghdl
 ```
 
-A missing nvc can be silent. Some suites use nvc in addition to GHDL when it is there, and `core-vhdl` prefers it and takes GHDL as a replacement that checks less. Without nvc these suites still say `PASS`. The other way around, `core-vhdl` is skipped if only nvc is there, because its `suite.json`, the file that describes a suite, names `ghdl` as a tool that it needs. Install both simulators if you want the full check.
+Some tests are there twice, once for each simulator: `core-vhdl` runs with nvc and belongs to the gate, and `core-vhdl-ghdl` does the same with GHDL. The versions for GHDL are in the group `long`, because they repeat the work and some of them find less. So install both simulators if you want the full check. On a computer with GHDL alone the gate skips the suites for nvc, and you see it. Then run the other versions by name: `python3 run_tests.py core-vhdl-ghdl project-vhdl-ghdl vdrives-ghdl vhdl-stubs-ghdl`.
 
 ## What a suite is
 
@@ -239,7 +238,21 @@ elaborate MEGA65_Core G_BOARD=MEGA65_R6
 Two limits:
 
 - **Verilog is invisible here.** GHDL and nvc read VHDL only. If your VHDL uses a Verilog module of a MiSTer core, declare a VHDL `component` for it and instantiate the component. The simulator then checks your port map against this declaration, but not the declaration against the Verilog file. Vivado also accepts `entity work.<name>` for a Verilog module. The check does not: it looks for a VHDL entity with this name and stops with `not found in library`.
-- **GHDL checks less than nvc.** With GHDL alone the check does not notice a wrong width in an assignment. The script prints this, but the runner shows no output of a suite that passes.
+- **GHDL checks less than nvc.** The suite `core-vhdl-ghdl` does not notice a wrong width in an assignment.
+
+### Every file of the Vivado projects
+
+`core-vhdl` answers in a second, but it only knows the files in its list. `M2M/tools/check_sources.py` takes the lists of the Vivado projects, so it reads every file that Vivado gets, also those of `M2M/`:
+
+| Suite | What it does |
+| --- | --- |
+| `project-vhdl` | nvc analyzes all VHDL files of each board and elaborates the complete design, from the board top down. Five seconds |
+| `project-vhdl-ghdl` | GHDL analyzes the same files. It finds less and takes half a minute, so it is not in the gate |
+| `project-verilog` | Icarus Verilog reads all Verilog files. It also notices a file that is missing in the projects, and a signal that a `generate` block uses above its declaration |
+
+Where VHDL uses a Verilog module or the other way round, the names of the ports are compared, and `entity work.<name>` works for a Verilog module as well.
+
+Vivado reads a few files that a simulator does not accept. They are in `CORE/tests/projects/unchecked.txt`, with the reason. The check fails if such a file is missing in the list, and also if a file in the list has become readable. So the list always says exactly which files nobody checks. A MiSTer core often has some of them.
 
 ### The wiring of the four board tops
 
@@ -325,11 +338,11 @@ The bench `M2M/vhdl/tests/vdrives_test.vhd` tests this through the ports of the 
 
 The second case shows what makes a bench good. Its author asked which wrong version of the code would pass the simple test. A version that changes the output in every cycle of the pulse passes a pulse of one cycle, and it fails a pulse of eight, because eight changes cancel each other. `python3 run_tests.py vdrives` runs the bench alone.
 
-It also shows how easily a pass is taken for more than it is. The bench tests the events, the unmounting after a reset, the register with the block count, and the default values of the ports. It never lets the core read or write a block, so a mistake in the transfer of the data or in the write-back cache passes, although it can cost the user a saved game. A suite with the name of a file does not test everything in the file.
+It also shows how easily a pass is taken for more than it is. This bench tests the events, the unmounting after a reset, the register with the block count, and the default values of the ports. It never lets the core read or write a block, so a mistake in the transfer of the data or in the write-back cache passes it, although it can cost the user a saved game. That is why the suite has a second bench, `vdrives_transfer_test.vhd`, with two drives that read and write. Before you trust a bench, look at the inputs that it never changes.
 
 Sometimes the interesting code sits in the middle of a big file and has no entity of its own. There are two ways to test the real code anyway:
 
-- **Take the big file as it is, and empty the entities below it.** `M2M/tools/cut_entity.py` cuts the declaration of an entity out of a source file and gives it an empty body, so the simulator accepts the instance without the files behind it. The suite `qnice-devices` tests `qnice_wrapper.vhd` this way, and it goes one step further: the entity `QNICE` inside of the wrapper gets a body that is the test. The test then sits where the processor sits. It selects one device, the one that tells the firmware about drives and ROMs, and puts every address of it on the bus.
+- **Take the big file as it is, and empty the entities below it.** `M2M/tools/cut_entity.py` cuts the declaration of an entity out of a source file and gives it an empty body, so the simulator accepts the instance without the files behind it. The suite `qnice-devices` tests `qnice_wrapper.vhd` this way, and it goes one step further: the entity `QNICE` inside of the wrapper gets a body that is the test. The test then sits where the processor sits. It selects every device by its number and looks who answers. Then it takes the device that tells the firmware about drives and ROMs, and puts every address of it on the bus.
 - **Copy the lines out of the file on every run.** A process in `main.vhd` between Verilog modules cannot be simulated in its place. The C64 core has a script that copies such pieces out of `main.vhd` into a bench before each simulation, so the bench never tests an old copy. Its folder [`C64MEGA65: CORE/vhdl/test/tb_drive_led/`](https://github.com/MJoergen/C64MEGA65/tree/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/CORE/vhdl/test/tb_drive_led) is a small example. Copy the part `wiring` without its comparison with an earlier commit, which a new core does not have.
 
 ### Random traffic, and an old version as the judge
@@ -348,7 +361,7 @@ Many files use parts that Xilinx delivers with Vivado: the clock generators and 
 
 A *stub* takes the place of such a part. In the simplest case it is only a declaration: the simulator knows the ports, accepts the instance, and nothing comes out of it. That is enough for the static chain and the board tops. A bench that needs an answer from the part needs a *model*, a stub with a behavior. `M2M/vhdl/tests/stubs/` has both: declarations for `unisim`, and models for three clock crossings and the FIFO `xpm_fifo_axis` of `xpm`. [Its README](../../M2M/vhdl/tests/stubs/README.md) shows how a bench compiles them.
 
-A model is somebody's idea of the real part, so a bench that passes proves your code only against this idea. The model of the FIFO was written from the documentation and never compared with the part of Xilinx in a simulation. It holds exactly `FIFO_DEPTH` words and delivers a word after a fixed number of clocks; the real one holds a few words more and takes a different time. What it does show is the behavior that a design has to survive: during and shortly after a reset the FIFO still accepts words and loses them, and the reading side still delivers old ones. Write your design so that it does not depend on the exact numbers. The models of the clock crossings have a limit, too: a bus that crosses in them always arrives in one piece, and real hardware does not promise that.
+A model is somebody's idea of the real part, so a bench that passes proves your code only against this idea. The model of the FIFO has the clock cycles of the Xilinx macro: it was compared in a simulation with a public translation of the macro into VHDL, which is not Xilinx's own code. It holds one or two words more than `FIFO_DEPTH`. And it shows the behavior that a design has to survive: during and shortly after a reset the FIFO still accepts words and loses them, the reading side still delivers old ones, and then a FIFO with two clocks accepts nothing for about 30 clocks or more. Write your design so that it does not depend on the exact numbers. The models of the clock crossings have a limit, too: a bus that crosses in them always arrives in one piece, and real hardware does not promise that.
 
 ### Build scripts with a fake Vivado
 
@@ -366,7 +379,7 @@ The suite `build-tcl` goes one level deeper. The scripts that run inside Vivado 
            "RESULT R3 FAILED synth_1: synth_design ERROR")
 ```
 
-The same suite checks an agreement between files that is easy to break. After a build, `CORE/signoff_gates.tcl` looks up the clocks and cells that the constraint files name, because a constraint for an object that does not exist has no effect ([Timing closure](timing-closure.md) explains these *sign-off gates*). The suite reads the constraint files, `clk.vhd` and `CORE_CLK_SPEED` in `globals.vhd`, and fails if they do not agree with the list in the script. So it is also the test for a new clock frequency.
+The same suite checks an agreement between files that is easy to break. After a build, `CORE/signoff_gates.tcl` looks up the clocks and cells that the constraint files name, because a constraint for an object that does not exist has no effect ([Timing closure](timing-closure.md) explains these *sign-off gates*). The suite reads the constraint files, `clk.vhd` and `CORE_CLK_SPEED` in `globals.vhd`, and fails if they do not agree with the list in the script. So it is also the test for a new clock frequency. It also walks through the VHDL files from the board top down and looks for every name of a constraint. An instance or a register with a new name shows up in seconds and not after the build.
 
 These tests show that the scripts take the right way through their own code. They do not show that Vivado accepts the commands.
 
@@ -381,6 +394,8 @@ The checkers of the template have suites that do this on every run:
 | `run-tests` | `run_tests.py` | suites that fail, hang, crash, print the wrong last line or leave a program behind |
 | `check-firmware` | `M2M/tools/check_firmware.py` | short pieces of assembler, right ones and wrong ones |
 | `check-xpr-test` | `M2M/tools/check_xpr.py` | four small projects, and a broken copy for each mistake |
+| `check-sources`, `check-sources-verilog`, `check-sources-ghdl` | `M2M/tools/check_sources.py` | a small repository with two projects, and a broken copy for each mistake |
+| `check-vhdl`, `check-vhdl-ghdl` | `M2M/tools/check_vhdl.py` | a small core, and a broken copy for each mistake |
 | `board-tops-test` | `M2M/vhdl/tests/board_tops/check.py` | a small design with four tops, and a broken copy for each mistake |
 | `mmcm-tables` | `M2M/tools/mmcm_tables.py`, and the real tables | copies of the table file, each with a typical copying mistake |
 
@@ -406,35 +421,35 @@ Find your change on the left. The third column is as important as the second: it
 | `llist.asm`, `dirbrowse.asm` or `selectfile.asm` in `M2M/rom/` | also `llist`, `dirbrowse` and `next-disk` | most keys and the drawing of the file browser; the order in a folder that mixes names that are numbers with other names, because there is no fixed rule for it |
 | `shell.asm`, `vdrives.asm`, `crts-and-roms.asm`, `gencfg.asm`, `tools.asm` or `strings.asm` in `M2M/rom/` | also `system-start main-loop handle-io mounting load-image next-disk crt-unload drive-block fatal polyphase hdmi-filters`. [The firmware](firmware.md#how-to-test-a-change) and [Drives and loading](drives.md#how-to-test-a-change) say which of them belong to which routine; `polyphase` and `hdmi-filters` test the loader of the HDMI filters | the devices behind the registers, and how fast the Shell answers a drive |
 | `filters.asm` in `M2M/rom/`, a table or `convert.py` in `M2M/video_filters/`, `M2M/tools/make_filter_rom.sh` | `hdmi-filters video-filters polyphase make-rom` | how the picture looks with a filter: the tests end at the port of the scaler |
-| the submodule `M2M/QNICE` | build the QNICE tools again, then `make-rom bank-depth menu-size menu-bits llist dirbrowse vivado-projects` | whether all of the QNICE hardware works: `menu-bits` runs one program on its CPU, and an empty body takes the place of the SD card controller |
-| `qnice.vhd` or `qnice_globals.vhd` in `M2M/vhdl/QNICE/` | `menu-bits`, `hdmi-filters`, `bank-depth`, `board-tops` | all registers except those of the menu bits, of the devices and of the scaler, and the timing: Vivado |
+| the submodule `M2M/QNICE` | build the QNICE tools again, then `make-rom bank-depth menu-size menu-bits llist dirbrowse vivado-projects project-vhdl` | whether all of the QNICE hardware works: `menu-bits` runs one program on its CPU, and the SD card controller is only compiled |
+| `qnice.vhd` or `qnice_globals.vhd` in `M2M/vhdl/QNICE/` | `menu-bits`, `hdmi-filters`, `bank-depth`, `board-tops`, `project-vhdl` | all registers except those of the menu bits, of the devices and of the scaler, and the timing: Vivado |
 | `CORE/vhdl/config.vhd` (the menu) | `core-vhdl config-menu make-rom` | whether the texts are right, whether the menu fits into its window, and whether the line numbers `C_MENU_...` in `mega65.vhd` still point to the right lines |
 | `main.vhd`, `keyboard.vhd` or another VHDL file of the core | `core-vhdl` | the behavior; that needs a bench of its own |
-| a Verilog file | `vivado-projects`, if the file is new or has a new name | everything inside. Only `audio_out.v` and `iir_filter.v` have a suite, `audio_out` |
+| a Verilog file | `project-verilog`, and `project-vhdl` if its ports changed; `vivado-projects`, if the file is new or has a new name | the behavior. Only `audio_out.v` and `iir_filter.v` have a bench, `audio_out` |
 | `CORE/vhdl/globals.vhd` | `core-vhdl`, `make-rom`, `qnice-devices`, `build-tcl`, and `framebuffer_budget` for the size of the picture and the map of the HyperRAM | whether the values are right, for example the size of the screen, the audio filter or the ids of the devices; only `CORE_CLK_SPEED` is compared with another file |
 | a clock: `clk.vhd`, `CORE_CLK_SPEED` | `core-vhdl`, `build-tcl` | whether the clock generator can make this frequency: Vivado. Further clocks of your own need an entry in `CORE/signoff_gates.tcl` |
 | `mega65.vhd`, or a port between it, `framework.vhd` and the tops | `board-tops`, `core-vhdl`, and `make-rom` for a constant `C_MENU_*` | whether the signal arrives at the right place: two swapped ports of the same type pass, except for the pins of the floppy drive, which `board-tops` compares by name |
-| `framework.vhd` or a board top | `board-tops input-path rtc-crossing reset-tops sdram` | the same: `input-path` follows the joystick lines, the paddle values and the reset button through `framework.vhd`, and `rtc-crossing` does the same with the date and time. `sdram` follows the requests of the scaler, the core and QNICE to the two memories, also through the tops. No suite follows another signal through the tops, and `reset-tops` looks at nothing but the two resets of the core. Also what the other blocks inside of `framework.vhd` do |
+| `framework.vhd` or a board top | `board-tops project-vhdl input-path rtc-crossing reset-tops sdram` | the same: `input-path` follows the joystick lines, the paddle values and the reset button through `framework.vhd`, and `rtc-crossing` does the same with the date and time. `sdram` follows the requests of the scaler, the core and QNICE to the two memories, also through the tops. No suite follows another signal through the tops, and `reset-tops` looks at nothing but the two resets of the core. Also what the other blocks inside of `framework.vhd` do |
 | `m2m_keyb.vhd`, or a file of the keyboard in `M2M/vhdl/controllers/M65/` | `keyboard shortcut-keys` | the wires between the keyboard and the core, and what your `keyboard.vhd` makes of the keys |
 | `debouncer.vhd`, `amiga_mouse.vhd` or `mouse_input.vhdl` | `joyports amiga-mouse paddles input-path`. [Inputs](inputs.md#how-to-test-a-change) says which of them belong to which file, and what the long versions are for | how fast a real line rises, and whether a real mouse or paddle behaves like the model |
 | `reset_manager.vhd` | `reset-manager input-path` | what the core does with its two resets |
 | `cdc_stable.vhd` | `cdc-stable input-path rtc-crossing` | the constraint that each crossing needs: Vivado |
 | `rtc_controller.vhd` or `rtc_master.vhd` in `M2M/vhdl/i2c/` | `rtc_controller` | the I2C bus and the real clock chips, because the bench plays both; whether day 0 of the week is a Monday in a real machine |
 | `audio_volume.vhd` | `audio-volume`, `core-vhdl` | whether `mega65.vhd` connects the right menu lines, and how it sounds |
-| `vdrives.vhd` | `vdrives`, `core-vhdl` | the transfer of blocks and the write-back cache: no suite tests them. Also the real SD card |
+| `vdrives.vhd` | `vdrives`, `core-vhdl` | the firmware on the other side, and the real SD card |
 | `avm_cache.vhd`, `avm_decrease.vhd` or `avm_increase.vhd` in `M2M/vhdl/memory/` | the suite with the same name | the timing of the real HyperRAM |
 | `qnice2hyperram.vhd` or `hyperram_mount_buffer.vhd`, or `avm_fifo.vhd` or `axi_fifo.vhd` in `M2M/vhdl/memory/` | `qnice2hyperram hyperram-mount-buffer`; for `qnice2hyperram.vhd` also `qnice2hyperram-long`, which takes about five minutes | the FIFO of Xilinx, because a model takes its place; whether every instance of the bridge gets the reset of the HyperRAM at `m_avm_rst_i`: no suite looks at this in `qnice_wrapper.vhd` or in your core |
 | `hyperram_ctrl.vhd`, `hyperram_config.vhd` or `hyperram_errata.vhd` in `M2M/vhdl/controllers/hyperram/`, or `avm_arbit.vhd` or `avm_arbit_general.vhd` in `M2M/vhdl/memory/` | `hyperram-ctrl qnice2hyperram ascal_reset sdram` | the parts at the pins, `hyperram_rx.vhd` and `hyperram_tx.vhd`, and the timing of the real chip |
 | `sdram.vhd` in `M2M/vhdl/controllers/SDRAM/` | `sdram`, and from the group `long` `sdram_full` (about 20 minutes) and `sdram_mutants` (about 3 minutes) | the times at the pins, which no constraint watches; the model was compared with the data sheet and not with a chip |
-| `qnice_wrapper.vhd` or `qnice_csr.vhd` | `qnice-devices`, `board-tops`, `hdmi-filters` for the tables of the HDMI filters and their way to the scaler, and `input-path` for the paddles | all other devices of the wrapper: the memory of the menu, HyperRAM, I2C, the clock |
+| `qnice_wrapper.vhd` or `qnice_csr.vhd` | `qnice-devices`, `board-tops`, `hdmi-filters` for the tables of the HDMI filters and their way to the scaler, and `input-path` for the paddles | what the other devices behind the wrapper do: the memory of the menu, HyperRAM, I2C, the clock. Of the system info device only the drives and the ROMs are compared, and not, for example, the size of the screen and the clock of HDMI |
 | `video_modes_pkg.vhd`, `av_pipeline.vhd`, `digital_pipeline.vhd` or `crop.vhd` | `hdmi-modes hdmi-audio-clock zoom-window interlace`; also `board-tops`, if a port changes | the menu in the picture, the filters, flicker-free, and whether a display accepts the mode |
 | `video_out_clock.vhd` | `mmcm-tables hdmi-modes hdmi-audio-clock` for the tables, `video_out_clock` for the code around them | whether a display accepts the picture |
 | `ascal.vhd` | `ascal_reset interlace sdram` | the filters: the pictures of `interlace` are small and use none |
-| any other VHDL file in `M2M/vhdl/` | `board-tops`, which checks the ports of the entities that `framework.vhd` and the tops use directly; `vhdl-stubs`, if `M2M/vhdl/tests/stubs/run.sh` names the file | everything inside. If no suite compiles the file, not even a syntax error is found |
-| a new, renamed or deleted source file | `vivado-projects`, and `core-vhdl` for a file in `CORE/vhdl` | whether a Verilog file that only Verilog files use, or a constraint file, is missing in all four projects |
-| a constraint file (`.xdc`) | `board-tops` (pins), `build-tcl` (the clocks and cells that the sign-off gates look up) | whether the names exist in the finished design, and timing: Vivado |
-| the name of an instance or a register | `git grep "<old name>" -- '*.xdc' '*.tcl'`, then `build-tcl` | `build-tcl` misses the source of a clock, a name that still occurs in another file, and every constraint without a sign-off gate. The search misses a constraint with a wildcard such as `dst_*_d_reg`. The gates after a build find the first two |
-| a file that uses a new part of `unisim` or `xpm` | add the part to the stubs, then `vhdl-stubs` | whether Vivado accepts its settings |
+| any other VHDL file in `M2M/vhdl/` | `project-vhdl`; `board-tops`, if its ports changed | the behavior. A file that no Vivado project lists is not read at all |
+| a new, renamed or deleted source file | `vivado-projects`, `project-vhdl` or `project-verilog`, and `core-vhdl` for a file in `CORE/vhdl` | whether a constraint file is missing in all four projects |
+| a constraint file (`.xdc`) | `board-tops` (pins), `build-tcl` (clocks, instances, registers) | whether Vivado keeps the registers, and timing. The test does not look into Verilog modules |
+| the name of an instance or a register | `build-tcl` | names inside of Verilog modules, and a constraint with a wildcard that still finds something else, but not your object |
+| a file that uses a new part of `unisim` or `xpm` | add the part to the stubs, then `vhdl-stubs` and `vhdl-stubs-ghdl` | whether Vivado accepts its settings |
 | `CORE/build_all.sh`, `CORE/m2m-rom/make_rom.sh` or a `.tcl` file in `CORE/` | `build-all`, `make-rom`, `build-tcl` | whether Vivado accepts the commands. `CORE/make_qasm.sh` and `CORE/m2m-rom/synth_pre.tcl` have no test |
 | `run_tests.py`, a checker or a bench | its own test (table above), and a mutant | whether the rule in the checker is the right one |
 
@@ -448,9 +463,10 @@ M2M/vhdl/tests/run_vdrives_test.sh
 M2M/vhdl/tests/stubs/run.sh
 M2M/vhdl/tests/suite.json
 M2M/vhdl/tests/vdrives_test.vhd
+M2M/vhdl/tests/vdrives_transfer_test.vhd
 ```
 
-The search misses the suites that take whole folders: `make-rom`, `bank-depth` and `firmware-carry` (the firmware), `board-tops` (the ports) and `vivado-projects` (the lists of files). It also misses the suites in `M2M/vhdl/tests/hdmi/`, which find their files by the names of the entities: they execute `av_pipeline.vhd`, `crop.vhd`, `digital_pipeline.vhd` and `ascal.vhd`. For all other files: if the search prints nothing, the suites named first are the only ones that can notice your change, and none of them executes the file. If it prints only `files.txt` or `stubs/run.sh`, your file is compiled as well, and still not executed. In both cases the gate says nothing about the behavior of your change. Write a test, or say in your report that the behavior is not tested.
+The search misses the suites that take whole folders or lists: `make-rom`, `bank-depth` and `firmware-carry` (the firmware), `board-tops` (the ports), `vivado-projects` (the lists of files), `project-vhdl` and `project-verilog` (the files themselves). It also misses the suites in `M2M/vhdl/tests/hdmi/`, which find their files by the names of the entities: they execute `av_pipeline.vhd`, `crop.vhd`, `digital_pipeline.vhd` and `ascal.vhd`. For all other files: if the search prints nothing, or only `files.txt` or `stubs/run.sh`, the suites named first are the only ones that can notice your change, and none of them executes the file. Then the gate says nothing about the behavior of your change. Write a test, or say in your report that the behavior is not tested.
 
 ## What simulation cannot tell
 
@@ -459,12 +475,12 @@ A bench proves that the VHDL means what you think. It does not prove that Vivado
 **What only a Vivado build shows:**
 
 - **Timing.** A signal needs time to travel through the FPGA, and it has to arrive before the next clock edge. In a simulation every path takes no time at all. Only the timing report of the build knows the slowest path.
-- **Constraints that hit nothing.** Constraints tell Vivado about clocks, pins and paths that need special care. If you rename an instance, a constraint with the old name applies to nothing, and Vivado prints a warning and goes on. The design meets timing on paper and fails on the machine, maybe only now and then. The sign-off gates look for the important ones after a build ([Timing closure](timing-closure.md)).
-- **Code that Vivado understands in another way.** The C64 core had a one-bit signal in a Verilog file that was declared below the `generate` block that used it. Icarus Verilog accepts such a file too, and warns only with the option `-Wimplicit`. Vivado accepted it, made a new signal with the same name inside of the block, which nothing drives, and warned: `Net fdd[0].fd_any does not have driver`. Because of this, D81 files, the disk images of the 1581 drive, did not work on the machine. When a MiSTer file is right in the simulation and wrong on the hardware, search the synthesis log for `does not have driver` first.
+- **Constraints that hit nothing.** Constraints tell Vivado about clocks, pins and paths that need special care. If you rename an instance, a constraint with the old name applies to nothing, and Vivado prints a warning and goes on. The design meets timing on paper and fails on the machine, maybe only now and then. `build-tcl` compares the names with the VHDL files, but it cannot know whether Vivado merges or removes a register. The sign-off gates look for the important ones after a build ([Timing closure](timing-closure.md)).
+- **Code that Vivado understands in another way.** The C64 core had a one-bit signal in a Verilog file that was declared below the `generate` block that used it. Vivado accepted the file, made a new signal with the same name inside of the block, which nothing drives, and warned: `Net fdd[0].fd_any does not have driver`. Because of this, D81 files, the disk images of the 1581 drive, did not work on the machine. The suite `project-verilog` finds this mistake. When a MiSTer file is right in the simulation and wrong on the hardware, search the synthesis log for `does not have driver` first.
 - **The border between VHDL and Verilog.** GHDL and nvc read VHDL, Icarus Verilog reads Verilog, and none of them simulates both together. The C64 core has two drives and hands an array with one entry for each drive from VHDL to SystemVerilog. The array counts down on one side (`downto`) and up on the other, and Vivado matched the elements from the left: drive 8 got the requests of drive 9. Look at such a place with two different values, on the machine.
 - **Memories.** Vivado puts an array into the memory blocks of the FPGA only if the VHDL follows a pattern that it knows. Otherwise it builds the memory from thousands of flip-flops, or fails. The simulator is happy with both. Look at the RAM tables of the synthesis report and compare the size of the design with the last build.
 - **Pins and cells that do not exist.** The `board-tops` check knows the names of the ports, and not which pins the package of the FPGA has.
-- **The files that no suite compiles.** That is a large part of `M2M/vhdl/`, as the table at the beginning of this chapter shows. Vivado is the first program that reads them after your change, and it finds even a missing semicolon. One file cannot be compiled here as it is: `analog_pipeline.vhd` uses the Verilog module `csync` with `entity work.csync`. Vivado accepts this, but GHDL and nvc look for a VHDL entity with this name.
+- **The files that a simulator cannot read.** `CORE/tests/projects/unchecked.txt` names them for each tool. If all tools have the same file in the list, Vivado is the first program that reads it after your change.
 
 So read the log of a build after a change: the `RESULT` line of `CORE/build_all.sh`, the critical warnings compared with the last build, `does not have driver`, signals with several drivers, and the size of the design. The chapter [Building](building.md) says how to get these lines when the build runs on another machine.
 
@@ -550,11 +566,11 @@ This section is about the test tools themselves. For a change of anything else, 
 | --- | --- | --- |
 | `run_tests.py` | `python3 run_tests.py run-tests` | 6 s |
 | `check_firmware.py`, `check_xpr.py` or `mmcm_tables.py` in `M2M/tools/` | `python3 run_tests.py check-firmware firmware-carry check-xpr-test vivado-projects mmcm-tables` | 10 s |
-| `M2M/vhdl/tests/board_tops/check.py` | `python3 run_tests.py board-tops board-tops-test` | 45 s |
-| `vhdl_reader.py` or `cut_entity.py` in `M2M/tools/` | the suites of both rows above, and `qnice-devices` | 1 min |
+| `M2M/vhdl/tests/board_tops/check.py` | `python3 run_tests.py board-tops board-tops-test` | 30 s |
+| `check_sources.py` or `check_vhdl.py` in `M2M/tools/` | `python3 run_tests.py check-sources check-sources-verilog check-sources-ghdl project-vhdl project-vhdl-ghdl project-verilog check-vhdl check-vhdl-ghdl core-vhdl core-vhdl-ghdl` | 1 min |
+| `CORE/tests/build_scripts/design_names.py` | `python3 run_tests.py build-tcl` | 10 s |
+| `vhdl_reader.py` or `cut_entity.py` in `M2M/tools/` | all suites above, `build-tcl` and `qnice-devices` | 2 min |
 | a stub in `M2M/vhdl/tests/stubs/` | the complete gate, because other suites compile the stubs as well | several minutes |
-
-`M2M/tools/check_vhdl.py` has no test of its own. After a change, put a wrong width into a file of `CORE/vhdl` by hand, once with `--tool nvc` and once with `--tool ghdl`, and see what each of them says.
 
 ## Where to read next
 
