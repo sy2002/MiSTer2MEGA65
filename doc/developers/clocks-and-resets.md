@@ -478,7 +478,7 @@ _RC_DELAY       SUB     1, R1                   ; cycles after the 2-FF CDC
                 RET
 ```
 
-Copy it into your core if a menu line has to restart the machine, and call it from `OSM_SEL_POST`, the function that the Shell calls after the user has selected a line. Use `OR` and `AND` with the constants from `M2M/rom/sysdef.asm`, as the routine does. A plain write to `M2M$CSR` replaces the whole register, and the other bits of it switch the menu, the keyboard and the joysticks.
+Copy it into your core if a menu line has to restart the machine, and call it from `OSM_SEL_POST`, the function that the Shell calls after the user has selected a line. That holds for a setting. After a line that loads a cartridge or a ROM, the machine has to be reset earlier: [Drives and loading](drives.md#a-load-that-resets-the-machine) says where. Use `OR` and `AND` with the constants from `M2M/rom/sysdef.asm`, as the routine does. A plain write to `M2M$CSR` replaces the whole register, and the other bits of it switch the menu, the keyboard and the joysticks.
 
 ### Unsaved data
 
@@ -488,7 +488,7 @@ Copy it into your core if a menu line has to restart the machine, and call it fr
         reset_core_int_n <= prevent_reset and (not reset_hard_i);
 ```
 
-Give the same guarded reset to `reset_core_i` of `vdrives.vhd`, because this input unmounts all disks and forgets the unsaved data. And if a menu line restarts the machine, let the firmware wait first until the drives have saved. Otherwise the core drops the reset, and the user sees a setting that does nothing. [Drives and loading](drives.md) describes how the Shell saves.
+Give the same guarded reset to `reset_core_i` of `vdrives.vhd`, because this input unmounts all disks and forgets the unsaved data. And if a menu line restarts the machine, let the firmware wait first until the drives have saved. Otherwise the core drops the reset, and the user sees a setting that does nothing. `WARN$CONFIRM` does this in `OSM_SEL_PRE`, before the selection takes effect, if its input `R10` is 1 ([Warning windows](menu.md#warning-windows)). [Drives and loading](drives.md) describes how the Shell saves.
 
 ### A reset that the core makes itself
 

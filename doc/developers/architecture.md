@@ -379,6 +379,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 | Behavior of the Shell, callbacks | `CORE/m2m-rom/m2m-rom.asm`, `M2M/rom/shell.asm` | [The firmware](firmware.md) |
 | Messages of the firmware | `M2M/rom/strings.asm`, `M2M/rom/strrom.asm`, `M2M/tools/asm_strrom.sh` | [The firmware](firmware.md#the-string-rom) |
 | Keyboard shortcuts F9 to F14 | `CORE/m2m-rom/shortcut_keys.asm`, `M2M/rom/shortcuts.asm` | [The on-screen menu](menu.md#keyboard-shortcuts) |
+| Warning windows | `CORE/m2m-rom/warning_windows.asm`, `M2M/rom/warnings.asm` | [The on-screen menu](menu.md#warning-windows) |
 | Registers and devices of QNICE | `M2M/rom/sysdef.asm`, `M2M/vhdl/QNICE/qnice.vhd`, `M2M/vhdl/qnice_wrapper.vhd` | this chapter, [The firmware](firmware.md) |
 | Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
 | Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |

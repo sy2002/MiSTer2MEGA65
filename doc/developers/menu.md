@@ -363,6 +363,78 @@ The firmware reads and writes a flag with the same routines as a menu line. They
 
 `M2M$SET_SETTING` writes a flag in the same way. For a flag this is right while the menu is open as well, because a selection writes only the bits of the menu lines. When the menu closes, the Shell saves a changed flag like any other setting. If your firmware changes a flag while the menu is closed, call `SC$SAVE_LATER` (see [Reading and changing a setting in the firmware](#reading-and-changing-a-setting-in-the-firmware)). The C64 core has seven flags, one for each warning that the user can switch off.
 
+### Warning windows
+
+Some settings surprise people: a memory expansion that most programs do not expect, a picture that not every monitor shows, a switch that resets the machine. For such a line the core can open a window that explains what can happen, before anything has changed. The machine keeps running behind it, unless `OPTM_PAUSE` stops it. This is the window of "Item A.4" in the demo core, without some empty lines:
+
+```
++-------------------------------------------+
+|                                           |
+| Demo Item A.4                             |
+|                                           |
+| This is the example of a warning window.  |
+| A core shows it before a setting with     |
+| side effects is switched on.              |
+|                                           |
+| Nothing has changed until now: The menu   |
+| waits for your decision, and the core is  |
+| still running.                            |
+|                                           |
+| In the demo core, this item does nothing  |
+| at all.                                   |
+|                                           |
+|-------------------------------------------|
+|                                           |
+| To continue, press these cursor keys one  |
+| after the other:                          |
+|                                           |
+|     Left     Right     Up     Down        |
+|                                           |
+| Space, Run/Stop or Enter: Go back without |
+| changing anything.                        |
+|                                           |
+| [ ] Do not show this warning again        |
+|     (press F13 and then Enter)            |
+|                                           |
++-------------------------------------------+
+```
+
+The user has to press four cursor keys one after the other, so nobody goes on by accident. Space, Run/Stop and Return, which the window calls Enter, leave it, and the selection is [refused](#refusing-a-selection). The tick in the box is a [setting without a menu line](#settings-without-a-menu-line).
+
+The window with its keys and its box is in `M2M/rom/warnings.asm`. Which line needs a warning, and what the window says, is in `CORE/m2m-rom/warning_windows.asm`. `OSM_SEL_PRE` calls the routine `WARN_PRE` in there before it does anything else. In the demo core this is its main part:
+
+```
+                CMP     OPTM_G_Demo_A, R8       ; "Item A.4" is the item 3 of..
+                RBRA    _WARN_PRE_GO, !Z        ; ..its group
+                CMP     3, R9
+                RBRA    _WARN_PRE_GO, !Z
+
+                MOVE    WRN_ITEM_A4, R8         ; R8: text
+                MOVE    OPTM_FLAG_WARN_A4, R9   ; R9: flag of the box
+                XOR     R10, R10                ; R10: this does not reset
+                RSUB    WARN$CONFIRM, 1         ; ..the machine
+                RBRA    _WARN_PRE_CNCL, C
+```
+
+`WARN$CONFIRM` does the rest. It shows no window if the user has ticked the box before. Otherwise it waits for the decision, stores the tick and brings the menu back. The carry flag is 1 if the user has left the window, and then `OSM_SEL_PRE` returns `OSM_SEL_CANCEL`.
+
+A warning of your own takes four steps:
+
+1. Add a flag `OPTM_FLAG_WARN_<name>` to `config.vhd`, and increase `OPTM_FLAGS`.
+2. Write the text between the string ROM markers of `warning_windows.asm`. Begin it with `\n`, because line 1 of the window stays empty. Line 2 is the title, and the lines 4 to 17 are for the text. A line has at most 42 characters with its leading space.
+3. Compare the group and the item in `WARN_PRE` and call `WARN$CONFIRM`. Warn only when something is switched on: for a switch, look whether `R9` is 1. For a choice there is nothing to do, because the menu ignores an item that is selected already.
+4. Make a new [settings file](#making-the-file). It is one byte longer.
+
+**If the setting resets the machine, put 1 into `R10`.** A reset takes away what the virtual drives have not saved yet. So `WARN$CONFIRM` then also waits until every drive has written its data to the SD card, with a second window "Please wait" that closes by itself. It asks the drives as its last step, also when the box is ticked. Do nothing slow between its return and the reset, because a drive can hand in a new block at any time, and the reset would lose it. If a setting resets the machine but needs no warning, copy the steps of `WARN$CONFIRM` from the label `_WARNC_WAIT` on.
+
+What else to know:
+
+- **The window needs a screen of 45 by 33 characters,** and these are `VGA_DX / 16` and `VGA_DY / 16`. The demo core has 45 by 36. The picture of the Game Boy core, 32 by 28, is too small. On such a screen the Shell stops with `Warning window: The screen is too small.` when a window opens. Then change the positions at the beginning of `warnings.asm` and the texts at its end. The suite `warnings` compares the size with your `globals.vhd` and measures your texts.
+- **A keyboard shortcut shows the window only if it selects the line** with `SC$PRESS`. A shortcut that writes the setting itself with `M2M$SET_SETTING` shows none.
+- **The drives keep working while a window is open,** because the window calls `HANDLE_IO`.
+- **There are no windows in a firmware that [runs in RAM](firmware.md#firmware-in-ram).** Each selection takes effect at once there.
+- **A core without warnings** leaves out the call of `WARN_PRE` and its `#include` in `m2m-rom.asm`, the file `warning_windows.asm`, and the flag: `OPTM_FLAGS` becomes 0. `warnings.asm` stays, because the Shell uses "Please wait" itself, [before it loads a cartridge or a ROM](drives.md#a-load-that-resets-the-machine).
+
 ## From a menu bit to the hardware
 
 ### Which vector to read
@@ -669,7 +741,7 @@ When the core starts, the Shell looks at the menu and stops with a message on th
 
 If the message ends with `Item index = error code.`, the error code is the index of the wrong line. All error codes are hexadecimal.
 
-Some mistakes show only when the menu is opened or drawn. A scenario of the same simulation that opens your menu finds them, too:
+Some mistakes show only when the menu is opened or drawn, or when a line is selected. The suite `shell-session` starts the complete firmware with your menu in the emulator and opens the menu once. A scenario of the simulation can go further:
 
 | Message | What is wrong |
 | --- | --- |
@@ -678,6 +750,7 @@ Some mistakes show only when the menu is opened or drawn. A scenario of the same
 | `No selected menu group item found within submenu` | a `%s` in the line of a submenu that has no choice, or a choice without a default |
 | `More menu items have the attribute OPTM_G_MOUNT_DRV than there are virtual drives` | a mount line too many, or `C_VDNUM` is too small |
 | `The active menu level contains more visible items` | a view is too high, but only in a combination of dependent lines that the check at the start does not count exactly |
+| `Warning window: The screen is too small.` | the picture of the core has fewer than 45 by 33 characters, see [Warning windows](#warning-windows) |
 
 ### What only you can find
 
