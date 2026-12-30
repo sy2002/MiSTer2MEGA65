@@ -196,7 +196,7 @@ A reset of the core unmounts all drives (input `reset_core_i`). The second group
 
 A menu line becomes a mount line by the attribute `OPTM_G_MOUNT_DRV`. In the demo core the text of the first drive is `" Drive X:%s\n"` in `OPTM_ITEMS`, and its entry in `OPTM_GROUPS` is `OPTM_G_Drive_X + OPTM_G_MOUNT_DRV`.
 
-The Shell replaces `%s` with `<Mount Drive>`, with the name of the mounted file, or with `<Saving>` while the drive holds data that is not on the SD card yet. The first and the last of these texts are the constants `OPTM_S_MOUNT` and `OPTM_S_SAVING` in `config.vhd`.
+The Shell replaces `%s` with `<Mount Drive>`, with the name of the mounted file, or with `<Saving>` while the drive holds data that is not on the SD card yet. The first and the last of these texts are the constants `OPTM_S_MOUNT` and `OPTM_S_SAVING` in `config.vhd`. When everything is saved, the name comes back. The Shell keeps it in a buffer of its own for each drive, so several drives can save at the same time.
 
 The first line with this attribute is drive 0, the second is drive 1. The position alone decides, so exchanging two lines exchanges the drives. Every drive needs its line, and every line needs its drive. With more lines than `C_VDNUM`, the Shell stops with a fatal error as soon as it draws the menu. With fewer lines the error comes later: when a reset unmounts a drive while the menu is open, or after a ROM was loaded. A short test does not find it, so count the lines. How menu lines and groups work is explained in [The on-screen menu](menu.md).
 
@@ -366,7 +366,7 @@ A long press of the reset button (1.5 seconds) still goes through, as an emergen
 
 ## More than one drive
 
-All drives share one instance of `vdrives.vhd`. Set `C_VDNUM`, list one buffer per drive in `C_VD_BUFFER`, and add one menu line per drive. Two points need care.
+All drives share one instance of `vdrives.vhd`. Set `C_VDNUM`, list one buffer per drive in `C_VD_BUFFER`, and add one menu line per drive. Each drive also takes two buffers of `OPTM_DX + 2` words from the memory of the menu, one for the text of its line and one for the name behind `<Saving>`: `python3 run_tests.py menu-heap` says whether they fit ([The firmware](firmware.md#the-menu-heap)). Two more points need care.
 
 ### The order of SystemVerilog arrays
 
@@ -606,6 +606,7 @@ Run these suites from the root of the repository. All of them belong to the grou
 | `vdrives.vhd` | `python3 run_tests.py vdrives` | mount toggle, unmount after a reset at every moment around the strobe, block counts for all block sizes (simulated with GHDL, and with nvc if it is installed) |
 | `hyperram_mount_buffer.vhd` | `python3 run_tests.py hyperram-mount-buffer` | loads an image byte by byte as the Shell does, reads it back, and reads and writes single bytes in random order. Resets of the HyperRAM come in between, and the words around the region have to stay as they are |
 | `HANDLE_MOUNTING` | `python3 run_tests.py mounting` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file and the name in the menu line after it, an empty folder, a new SD card, loading a ROM, and Space on a loaded one |
+| `OPTM_CB_SHOW` in `options.asm`, which writes the text of a mount line | `python3 run_tests.py drive-lines` | three drives save in every order, with short and long names, and each line gets its own name back |
 | `VD_NEXT_DISK`, the file browser | `python3 run_tests.py next-disk` | a user mounts images from an SD card and asks for the next one, with the real file browser, loader and FAT32 library |
 | `CRTROM_M_UNLD`, `CRTROM_G_ID` | `python3 run_tests.py crt-unload` | the unload, also with a device that never answers |
 | `LOAD_IMAGE` | `python3 run_tests.py load-image` | an image arrives completely in the buffer, and its type at the drive; a file that the core refuses touches neither the file handle of the drive nor the ROM that is loaded |

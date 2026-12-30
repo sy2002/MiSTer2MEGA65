@@ -172,7 +172,7 @@ A fatal error is good news on the first day: the firmware runs and HDMI works. T
 | begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong, or there are more entries than the firmware has room for |
 | a file name, then `File not found or file read error.` | a ROM without which the machine cannot start is not on the SD card. The error code `EE20` means that the file or its folder is missing |
 | `This core needs to load one or more mandatory ROMs from SD card. But no SD card can be mounted.` | there is no card, or it is not formatted as FAT32 |
-| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory than it has. The error code is the number of missing words. Enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`. This error comes when the menu is opened for the first time, and not at the start |
+| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory than it has. The error code is the number of missing words. Enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`. This error comes when the menu is opened for the first time, and not at the start. `python3 run_tests.py menu-heap` finds it without a MEGA65 |
 | `Stack overflow: Hint: B_STACK_SIZE` | the file browser has used more stack than it has. See [The firmware](firmware.md) |
 | `Too many virtual drives: Hint: VDRIVES_MAX` or `Not enough buffers for virtual drives.` | `C_VDNUM` and `C_VD_BUFFER` in `CORE/vhdl/globals.vhd` do not fit together, or the firmware was built before you changed them, see [Drives and loading](drives.md) |
 | begins with `SD Card:`, or an error code beside `Cannot mount SD card!` | see the next table |

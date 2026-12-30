@@ -452,7 +452,7 @@ A core grows: more menu lines, more texts, a callback that does more. The firmwa
 | --- | --- | --- |
 | Firmware ROM | 28,672 words | **the build**: `make_rom.sh` stops |
 | String ROM | 16,384 characters | **the build**: `make_rom.sh` stops |
-| Menu heap | `MENU_HEAP_SIZE` | **the Shell**, when the menu opens for the first time: a fatal error |
+| Menu heap | `MENU_HEAP_SIZE` | **a test**: `menu-heap`. If nobody runs it, **the Shell**, when the menu opens for the first time: a fatal error |
 | Heap of the file browser | `HEAP_SIZE` | **the Shell**: a warning, and the user sees only a part of the folder |
 | Register banks | 64 | **a test**: `bank-depth`. The hardware says nothing |
 | General stack | `STACK_SIZE - B_STACK_SIZE` | **a test**: `stack_room_test.py`. The hardware says nothing |
@@ -461,7 +461,7 @@ A core grows: more menu lines, more texts, a callback that does more. The firmwa
 
 The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. They are yours to change.
 
-**Why the emulator does not show the silent ones.** The QNICE emulator has 256 register banks where the FPGA has 64. And a firmware test runs one part of the Shell alone, with a stack that is nearly empty. So a firmware can pass every test that runs it and still overflow on the MEGA65. The two tests in the table work in another way: they read the sources and the listing, and calculate.
+**Why the emulator does not show the silent ones.** The QNICE emulator has 256 register banks where the FPGA has 64. And a firmware test runs one part of the Shell alone, with a stack that is nearly empty. So a firmware can pass every test that runs it and still overflow on the MEGA65. The tests in the table work in another way: they read the sources or the listing, and calculate.
 
 ### The ROMs
 
@@ -471,9 +471,23 @@ When it gets tight, look for texts first. Move them between the markers of the s
 
 ### The menu heap
 
-When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: file names and the items that a submenu line shows. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take about 700 of 1,024 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
+When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: one buffer for each submenu, each virtual drive and each line that loads a file, and a second one for each drive, which keeps the name of the image while the line shows `<Saving>`. A buffer has `OPTM_DX + 2` words. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take 744 of 1,024 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
 
-If the heap is too small, the Shell stops with `Heap corruption: Hint: MENU_HEAP_SIZE` or `Heap corruption: Hint: OPTM_HEAP_SIZE`. In both cases `MENU_HEAP_SIZE` is the constant to raise, because the second heap is what is left of the first. The error code is the number of missing words. Take the same number of words away from `HEAP_SIZE`, since both share the same RAM. [The on-screen menu](menu.md) shows how to calculate the need before the first start.
+If the heap is too small, the Shell stops with `Heap corruption: Hint: MENU_HEAP_SIZE` or `Heap corruption: Hint: OPTM_HEAP_SIZE`. In both cases `MENU_HEAP_SIZE` is the constant to raise, because the second heap is what is left of the first. The error code is the number of missing words. Take the same number of words away from `HEAP_SIZE`, since both share the same RAM.
+
+You do not have to wait for this error. The suite `menu-heap` calculates the need from `config.vhd` and `globals.vhd` in less than a second, and it fails when the menu does not fit, or when `HEAP_SIZE` was not made smaller. For the second check it compares `HEAP_SIZE` with the calculation in the comment behind it, so change that comment, too. Started directly, it prints the numbers, here for the demo core:
+
+```
+$ python3 M2M/rom/tests/menu_heap_test.py
+  569 words: the menu with 35 lines and 407 characters
+  175 words: 7 texts for the lines with %s
+ 1024 words: MENU_HEAP_SIZE, 280 are free
+ 6144 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
+28672 words: HEAP_SIZE, 29696 together with MENU_HEAP_SIZE
+RESULT: PASS
+```
+
+The seven texts are two for each of the three drives and one for the submenu. `HEAP_SIZE` stands in `m2m-rom.asm` twice, the first time for a firmware that runs in RAM.
 
 ### Register banks
 
@@ -609,6 +623,7 @@ Everything here runs without a MEGA65. The suites of the firmware take from less
 | any `.asm` file | `( cd CORE/m2m-rom && ./make_rom.sh )`, then `python3 run_tests.py make-rom bank-depth firmware-carry` | it assembles and fits, the calls do not nest too deep, no carry is lost |
 | a text, or where it is used | `python3 M2M/rom/tests/strrom_test.py`, which builds the firmware first | every handle reaches a routine that understands it |
 | a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 M2M/rom/tests/stack_room_test.py`, which reads the listing | the layout of the RAM, both stacks |
+| the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-heap` | the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
 | `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop |
 | `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io` | the SD card, the call of the core, the requests of several drives |
 | `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting next-disk crt-unload` | the file, the image type, all errors on the way, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own |

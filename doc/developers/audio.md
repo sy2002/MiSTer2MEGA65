@@ -244,7 +244,7 @@ Take `main_osm_control_i` and not `qnice_osm_control_i`, because the entity runs
 
 The submenu "Volume" is high: 21 steps, a headline, two separator lines and the line that leads back are 25 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the highest submenu. If it is not, the Shell stops with a fatal error when it starts. There is an upper limit as well: 25 lines and the two of the frame are 27 rows of 16 pixels, so the picture of your core needs at least 432 lines (`VGA_DY` in `globals.vhd`). With fewer, the Shell stops with another fatal error. Then use steps of 10%: connect the even bits of `volume_menu_i` to your 11 lines and the odd bits to `'0'`.
 
-The menu also takes more memory, about 300 words for the volume and 160 for the Stereo Mix. If `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` is too small for it, everything builds, and the Shell stops when the user opens the menu for the first time. [The on-screen menu](menu.md#things-that-break-easily) has the rule for this size and says what to change together with it.
+The menu also takes more memory, about 300 words for the volume and 160 for the Stereo Mix. If `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` is too small for it, everything builds, and the Shell stops when the user opens the menu for the first time. `python3 run_tests.py menu-heap` finds this before. [The on-screen menu](menu.md#things-that-break-easily) has the rule for this size and says what to change together with it.
 
 ### Why the decoder is a register
 

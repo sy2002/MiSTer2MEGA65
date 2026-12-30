@@ -647,7 +647,7 @@ Some mistakes show only when the menu is opened or drawn:
 
 | Message | What is wrong |
 | --- | --- |
-| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory, see [Things that break easily](#things-that-break-easily) |
+| `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory, see [Things that break easily](#things-that-break-easily). The suite `menu-heap` finds it before you build |
 | `Each line in OPTM_ITEMS needs to be terminated by a newline character` | `OPTM_ITEMS` has fewer lines than `OPTM_SIZE` |
 | `No selected menu group item found within submenu` | a `%s` in the line of a submenu that has no choice, or a choice without a default |
 | `More menu items have the attribute OPTM_G_MOUNT_DRV than there are virtual drives` | a mount line too many, or `C_VDNUM` is too small |
@@ -671,7 +671,7 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 - **Do not use `M2M$SET_SETTING` while the menu is open.** The next selection writes the menu's own copy over it. Use `M2M$FORCE_MENU`.
 - **Do not use `M2M$FORCE_MENU` while the file browser is open or the menu is closed.** With the file browser open, the Shell stops with a fatal error. With the menu closed, a choice can end up with two selected items. A job in `HANDLE_CORE_IO` calls it only while `OPTM_FOREGROUND` is 1, and only when something has changed.
 - **Hiding a line never changes a selection.** If a choice loses its selected item, select another one in `OSM_SEL_POST`.
-- **The memory of the menu grows with the menu.** Each line needs 4 words and its text, and each submenu, mount line and load line needs a buffer that is as wide as the window. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. If you make it larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. The second constant, in the `#else` branch, is the one of the normal build. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
+- **The memory of the menu grows with the menu.** Each line needs 4 words and its text. Each submenu and each load line needs a buffer that is as wide as the window with its frame, and each mount line needs two. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. `python3 run_tests.py menu-heap` does this calculation for your menu ([The firmware](firmware.md#the-menu-heap)). If you make `MENU_HEAP_SIZE` larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. The second constant, in the `#else` branch, is the one of the normal build. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
 - **The open menu keeps one word per line on the stack, and a second one while it is drawn.** With some hundred lines this is a large part of the stack. [The firmware](firmware.md) explains how to check it.
 - **A changed menu needs a new settings file.** With the old one the core starts with the default settings and saves nothing, and only the serial console says why.
 - **The part of `config.vhd` below "DO NOT TOUCH ANYTHING BELOW THIS LINE" belongs to the Shell.** It hands your lists to the firmware in a fixed format. A change there needs the same change in `M2M/rom/`.
@@ -682,11 +682,11 @@ Run the menu checker first. Then run the suites that fit your change, from the r
 
 | You changed | Run |
 | --- | --- |
-| the menu in `config.vhd` | `python3 run_tests.py core-vhdl config-menu make-rom` |
+| the menu in `config.vhd` | `python3 run_tests.py core-vhdl config-menu menu-heap make-rom` |
 | a `C_MENU_*` constant or a group number | `python3 run_tests.py make-rom core-vhdl` |
 | the lower part of `config.vhd` | `python3 run_tests.py config-menu` |
 | `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start help-menu optm-deps optm-live shortcuts` |
-| `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits rosm-save shortcuts` |
+| `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits drive-lines rosm-save shortcuts` |
 | `M2M/rom/shortcuts.asm`, or `HANDLE_HELP` in `M2M/rom/whs.asm` | `python3 run_tests.py shortcuts main-loop` |
 | the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys |
 | `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits` |
