@@ -6,7 +6,7 @@
 
 ## What you get
 
-The Shell calls the routine `HANDLE_CORE_IO` of your core all the time: in its main loop, and also while it waits for a key in the menu, in the file browser and on a help screen. The only exception is the message that the SD card cannot be read (`_HM_KEYLOOP` in `shell.asm`): while it waits for Return, there are no calls. In `HANDLE_CORE_IO` your firmware can do work that must not stop while the menu is open. The Amiga core uses it to write changed floppy tracks back to the SD card, the C64 core to show in the menu what its internal disk drive is doing.
+The Shell calls the routine `HANDLE_CORE_IO` of your core all the time: in its main loop, and also while it waits for a key in the menu, in the file browser and on a help screen. There are no calls during three kinds of waiting: while the message that the SD card cannot be read waits for Return (`_HM_KEYLOOP` in `shell.asm`), during the fixed pauses of up to two seconds (`WAIT1SEC`, `WAIT333MS` and `WAIT_FOR_SD` in `tools.asm`), and while the Shell waits for the answer of the device after it has copied a ROM or a cartridge from the menu. In `HANDLE_CORE_IO` your firmware can do work that must not stop while the menu is open. The Amiga core uses it to write changed floppy tracks back to the SD card, the C64 core to show in the menu what its internal disk drive is doing.
 
 ## Who needs it
 
