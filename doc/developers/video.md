@@ -572,7 +572,8 @@ First look at both connectors and at the menu. The menu is added late in both pa
 
 | What you see | Where to look first |
 | --- | --- |
-| Wrong on both connectors, menu fine | the signals of the core: polarity of sync and blanking, `video_ce_o` |
+| Wrong on both connectors, menu fine | the signals of the core: the colors, the blanking and its polarity, `video_ce_o` |
+| Shifted, rolling or torn to the side on VGA, HDMI fine | the polarity and the length of the sync signals. The scaler finds the picture by the blanking, so HDMI does not show this mistake |
 | HDMI black with a menu, VGA fine | the horizontal blanking: if it is always `'0'`, the scaler finds no lines. A blanking signal that is always `'1'` makes both outputs black |
 | HDMI without a signal, VGA fine | the HDMI mode and the display. Try another mode, then `qnice_dvi_o` |
 | VGA without a signal in `Standard`, fine at 15 kHz | the scandoubler and `video_ce_ovl_o`, then the sync pulses (`VGA_STD_SYNC`) |
