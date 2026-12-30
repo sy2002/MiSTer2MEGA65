@@ -40,7 +40,7 @@ A core that counts the lines of `m2m-rom.rom` to find the size, as the Game Boy 
 
 ## Test
 
-`python3 M2M/rom/tests/make_rom_test.py` builds the firmware of your core and then small ones that are too large, have a gap, have code behind `END_OF_ROM` or do not assemble. It takes about ten seconds and needs the QNICE assembler (`CORE/make_qasm.sh`).
+`python3 M2M/rom/tests/make_rom_test.py` builds the firmware of your core and then small ones that are too large, have a gap, have code behind `END_OF_ROM` or do not assemble. It takes 20 to 40 seconds and needs the QNICE assembler (`CORE/make_qasm.sh`).
 
 ## Origin
 
