@@ -251,6 +251,7 @@ FATAL           SYSCALL(puts, 1)
 CRTROM_M_GI
 UNLOAD_CRTROM
 CRTROM_CSR_W
+VD_ANY_DIRTY
 HANDLE_CRTROM_M HALT                            ; only for ROMs
 OPTM_SET
 OPTM_SHOW

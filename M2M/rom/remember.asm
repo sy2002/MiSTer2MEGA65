@@ -784,8 +784,10 @@ _RMBT_RET       SYSCALL(leave, 1)
 ; Restore one slot automatically: SD card, folder, check of the file as in
 ; VD_NEXT_DISK, then the mount or load with HM_PRESELECT. HANDLE_MOUNTING has
 ; to find the card mounted and SD_CHANGED clear: with a preselected file its
-; own mount would lose the folder. And LOAD_IMAGE stops with a fatal error if
-; it cannot open the file, so everything that we can catch is caught here.
+; own mount would lose the folder. Before a CRT/ROM it calls HANDLE_IO and maybe
+; WARN$WAIT itself, but only after HM_PRESELECT is used up: a new card found
+; there opens the file browser. And LOAD_IMAGE stops with a fatal error if it
+; cannot open the file, so everything that we can catch is caught here.
 ; Input:  R8: slot, its record is not empty
 ; Output: R8: reason (RMB_R_*), RMB_R_OK if the slot is filled
 ;         R9: error code of the FAT32 library for RMB_R_SD
@@ -875,7 +877,7 @@ _RMBA_CTX       MOVE    R7, R8
 
                 ; mount or load it as the user would, but with this file
                 ; instead of the file browser and without a warning window
-                ; (RMB$IS_AUTO)
+                ; (RMB$IS_AUTO); the wait for the drives before a CRT/ROM stays
                 MOVE    HM_PRESELECT, R1
                 MOVE    R2, @R1
                 MOVE    RMB_PRESEL, R1

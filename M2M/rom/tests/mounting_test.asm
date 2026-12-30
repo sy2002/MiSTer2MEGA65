@@ -344,6 +344,10 @@ KEYB$SCAN       RET
 SAVE_DEVSEL     RET
 RESTORE_DEVSEL  RET
 
+                ; no unsaved data before a load: load_wait_test.py has some
+VD_ANY_DIRTY    AND     0xFFFB, SR
+                RET
+
                 ; remembered files: remember_test.py looks at them
 RMB$ROOT
 RMB$NOTE

@@ -567,6 +567,11 @@ HANDLE_CRTROM_M INCRB
                 MOVE    1, @R8
 
                 ; wait until parsing is done and retrieve status
+                ;
+                ; Do not call HANDLE_IO in this loop, although it waits: the
+                ; machine may be reset when the parser is done, and a drive
+                ; that gets unsaved data now would lose it (see _HM_SDMOUNTED3
+                ; in HANDLE_MOUNTING, shell.asm)
                 MOVE    R0, R8
                 MOVE    CRTROM_CSR_PARSEST, R9
 _HNDLCRTROM_1   RSUB    CRTROM_CSR_R, 1

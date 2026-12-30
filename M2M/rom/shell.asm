@@ -481,8 +481,38 @@ _HM_SDMOUNTED3  MOVE    R8, R0                  ; R8: selected file name
                 SYSCALL(crlf, 1)
                 MOVE    R8, R2                  ; R2: file name
 
+                ; A cartridge or ROM resets the machine when it is loaded:
+                ; either the core does so in PREP_LOAD_IMAGE, or the device
+                ; when it has parsed the file. A drive that holds unsaved data
+                ; would lose it. So wait until everything is saved. From here
+                ; to the end of LOAD_IMAGE nobody calls HANDLE_IO: no drive
+                ; gets the answer that a block was taken and then loses it.
+                CMP     1, R5                   ; CRT/ROM mode?
+                RBRA    _HM_SDMOUNTED3L, !Z     ; no: virtual drive
+                RSUB    HANDLE_IO, 1            ; a write that a drive has..
+                RSUB    VD_ANY_DIRTY, 1         ; ..handed in counts, too
+                RBRA    _HM_SDMOUNTED3S, !C     ; everything is saved
+#ifdef RELEASE
+                MOVE    WRN_WAIT_LOAD, R8
+                RSUB    WARN$WAIT, 1
+                RBRA    _HM_SDMOUNTED2E, !C     ; user left: like Run/Stop
+                RSUB    FRAME_FULLSCR, 1        ; empty window for the..
+                RSUB    SCR$OSM_M_ON, 1         ; ..progress bar
+#else
+                ; firmware in RAM: it has no windows (RELEASE in m2m-rom.asm)
+_HM_SDMOUNTED3W RSUB    HANDLE_IO, 1
+                RSUB    VD_ANY_DIRTY, 1
+                RBRA    _HM_SDMOUNTED3W, C
+#endif
+
+                ; HANDLE_IO also notices a new SD card. Then the file name in
+                ; R2 belongs to the old card: mount the new one and browse.
+_HM_SDMOUNTED3S MOVE    SD_CHANGED, R8
+                CMP     1, @R8
+                RBRA    _HM_SDCHANGED, Z
+
                 ; load the disk image to the mount buffer
-                MOVE    SP, R6                  ; remember stack pointer
+_HM_SDMOUNTED3L MOVE    SP, R6                  ; remember stack pointer
                 MOVE    R7, R8                  ; R8: drive ID to be mounted
                 MOVE    R2, R9                  ; R9: file name of disk image
                 MOVE    R5, R10                 ; R10: mode: vdrive or CRT/ROM

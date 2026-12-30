@@ -30,6 +30,8 @@
 **    settings              print the bits of the menu
 **    wait <ms>             let time go by
 **    write <drive> <byte>  the core writes a block full of this byte
+**    late <command> ...    execute this command at the moment when the Shell
+**                          sees the next key, too late for its last HANDLE_IO
 **    at <address> <command> ...  execute this command when the CPU comes to this
 **                          address of the firmware the next time
 **    restart               a long press of the reset button: QNICE starts
@@ -77,7 +79,8 @@ static int back_card, attached = -1;
 static unsigned long long now, last_poll, due;
 static unsigned keys_down;
 static unsigned long long key_down;                     /* when the last key went down */
-static char at_command[200];                            /* the command that waits for an address */
+static char late[200];                                  /* the command that waits for the next key */
+static char at_command[200];                            /* and the one that waits for an address */
 static unsigned at_address;
 static int polls;
 static int column;                                      /* of the serial console */
@@ -208,6 +211,8 @@ static int active_card(void) {
 
 /* ---- all accesses of the CPU to the memory ------------------------------ */
 
+static int execute_command(const char *line);
+
 static int m2m_access(unsigned address, int write, unsigned value) {
   unsigned short *reg = &registers[address & 0x1F];
   unsigned old, offset = address & 0xFFF;
@@ -238,6 +243,7 @@ static int m2m_access(unsigned address, int write, unsigned value) {
       if (write) return value;
       last_poll = now;
       polls++;
+      if (keys_down && *late) { execute_command(late); *late = 0; }
       return ~keys_down & 0xFFFF;
     case CSR:
       if (!write) return (*reg & ~CSR_SD_ACTIVE) | (active_card() ? CSR_SD_ACTIVE : 0);
@@ -352,6 +358,7 @@ static int execute_command(const char *line) {
     own[VD_DIN] = b;
     own[VD_WR] = 1;
   }
+  else if (!strcmp(name, "late")) strcpy(late, line + 5);
   else if (!strcmp(name, "at")) { at_address = a; strcpy(at_command, strchr(line + 3, ' ') + 1); }
   else if (!strcmp(name, "restart")) restart();
   else if (!strcmp(name, "card")) back_card = a;

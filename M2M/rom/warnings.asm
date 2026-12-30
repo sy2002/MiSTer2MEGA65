@@ -21,8 +21,9 @@
 ;   3. WARN$ASK         Prints the instructions, shows the window and waits
 ;
 ; WARN$WAIT is a window of its own: a virtual drive loses its unsaved data when
-; the machine is reset, so it waits until everything is on the SD card. All
-; windows call HANDLE_IO while they wait, so the drives keep working.
+; the machine is reset, so it waits until everything is on the SD card.
+; HANDLE_MOUNTING (shell.asm) uses it, too, before it loads a cartridge or ROM.
+; All windows call HANDLE_IO while they wait, so the drives keep working.
 ;
 ; done by sy2002 in 2026 and licensed under GPL v3
 ; ****************************************************************************
@@ -329,8 +330,8 @@ _WARNA_LEAVE    RSUB    _WARN_KEYS_DONE, 1
 ; Call it if something is going to reset the machine and VD_ANY_DIRTY
 ; (vdrives.asm) reports unsaved data.
 ;
-; Input:  R8: text of the window, for example WRN_WAIT (a setting resets the
-;             machine)
+; Input:  R8: text of the window: WRN_WAIT (a setting resets the machine) or
+;             WRN_WAIT_LOAD (loading a file resets the machine)
 ; Output: Carry=1: Everything is saved that the drives have handed in until now.
 ;                  If something slow comes between this routine and the reset,
 ;                  then call HANDLE_IO and VD_ANY_DIRTY again (WARN$CONFIRM)
@@ -503,6 +504,15 @@ WRN_WAIT        .ASCII_P "\n Please wait\n\n"
                 .ASCII_P " changed as soon as it is done.\n\n"
                 .ASCII_P " Space, Run/Stop or Enter: Go back without\n"
                 .ASCII_W " changing anything."
+WRN_WAIT_LOAD   .ASCII_P "\n Please wait\n\n"
+                .ASCII_P " Loading this file resets the machine, but\n"
+                .ASCII_P " a drive is still saving its disk image to\n"
+                .ASCII_P " the SD card. A reset is only possible\n"
+                .ASCII_P " when everything is saved.\n\n"
+                .ASCII_P " This takes a few seconds. The file is\n"
+                .ASCII_P " loaded as soon as it is done.\n\n"
+                .ASCII_P " Space, Run/Stop or Enter: Go back without\n"
+                .ASCII_W " loading the file."
 ERR_WARN_SCREEN .ASCII_P "Warning window: The screen is too small.\n"
                 .ASCII_W "See WARN_DX in warnings.asm.\n"
 ;STRROM_END
