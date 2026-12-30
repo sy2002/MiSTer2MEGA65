@@ -11,7 +11,7 @@ Three terms first. *Block RAM* is memory inside the FPGA, the programmable chip 
 | Boards | all | all | R4, R5, R6 |
 | Size | 365 blocks of 4 KB, together 1,460 KB | 8 MB | 64 MB |
 | Data width | what you like, up to 36 bits per port of a block | 16 bits | 16 bits |
-| First word of a read | one clock after the address, always | 0.1 to 0.2 microseconds if nobody else uses it, up to about 2 microseconds if others do (calculated for R3) | about 0.12 microseconds |
+| First word of a read | one clock after the address, always | 0.1 to 0.2 microseconds if nobody else uses it, up to about 2 microseconds if others do (calculated for R3) | about 0.1 microseconds |
 | Further words | one per clock, any address | one per clock of 100 MHz, if they follow each other | one per clock of 100 MHz, if they follow each other |
 | Who uses it | QNICE, the menu, the video path, the core | the core, QNICE, and on R3 the HDMI scaler | the HDMI scaler alone |
 | Good for | everything that the machine reads or writes in its own rhythm | large things that can wait: disk images, cartridges, memory expansions | the frame buffer of HDMI |
@@ -24,7 +24,7 @@ The large difference is in the row "First word of a read". The CPU of an old com
 
 ## How much block RAM is free
 
-The template itself needs about 60 of the 365 blocks: 32 for the ROM, the string ROM and the RAM of QNICE, the others for the text of the menu, the tables of the HDMI filters and the buffers of the video path. The font of the menu and the two lines that the scandoubler stores are in *LUTs*, the small logic cells of the FPGA. With `VGA_LINEDOUBLER` at `false` in `CORE/vhdl/globals.vhd`, the scandoubler of MiSTer takes five to eight blocks more ([Video](video.md#the-scandoubler)). So about 300 blocks, 1.2 MB, are free for your core. More is possible, but tight, as the Amiga core below shows. The exact number is in the report of a build. Build the demo core first, the small game that the template contains in the place of a real machine: it has no block RAM of its own, so this line of the report shows what the template takes:
+The template itself needs at most about 60 of the 365 blocks. The sources show the large parts: 16 blocks for the RAM of QNICE, up to 16 for its ROM, 4 for the *string ROM*, which holds the messages of the firmware ([The firmware](firmware.md#the-string-rom)), and 6 for the four lines of the picture that the HDMI scaler keeps at hand. The text of the menu, the tables of the HDMI filters and a buffer for the SD card need 3 or 4 together. The rest of the 60 is a reserve, because Vivado decides how it packs a memory into blocks. The font of the menu is in *LUTs*, the small logic cells of the FPGA, and so are the two lines that the *scandoubler* stores, the block that sends each line of the machine twice so that a VGA monitor can show the picture. With `VGA_LINEDOUBLER` at `false` in `CORE/vhdl/globals.vhd`, the scandoubler of MiSTer takes five to eight blocks more ([Video](video.md#the-scandoubler)). So about 300 blocks, 1.2 MB, are free for your core. More is possible, but tight, as the Amiga core below shows. Only the report of a build has the exact number. Build the demo core first, the small game that the template contains in the place of a real machine: it has no block RAM of its own, so this line of the report shows what the template takes:
 
 ```
 grep "Block RAM Tile" CORE/CORE-R3.runs/impl_1/mega65_r3_utilization_placed.rpt
@@ -87,7 +87,7 @@ Port A belongs to the machine, port B to QNICE. Unused inputs have default value
 | `RAM_STYLE_SELECT` | what Vivado builds the RAM from: `"block"` for block RAM, `"distributed"` for LUTs, as for the font of the menu, or `"auto"`, the default, with which Vivado decides. A small RAM between two clocks has to be `"block"` ([From Quartus to Vivado](quartus-to-vivado.md#block-ram-turns-into-logic) has the reason) |
 | `MAXIMUM_SIZE` | nothing reads it. A ROM of 40 KB takes the blocks of 64 KB, unless you build it from two RAMs |
 
-A path that starts with `../../` as seen from `M2M/vhdl/`, the folder of the file that opens it, begins in the root of the repository: `../../BootROMs/cgb_boot.rom` above, or `../../CORE/ram_init.hex` in the C64 core. The ROMs of the C64's disk drives have paths of a second kind, which fit the folder of the synthesis run, `CORE/CORE-R3.runs/synth_1`: `../../C64_MiSTerMEGA65/rtl/iec_drive/c1541_rom.mif.hex`. Both kinds are in use on hardware. After the first build look in the log whether the file was found, because a ROM full of zeros looks like a dead machine.
+A path that starts with `../../` as seen from `M2M/vhdl/`, the folder of the file that opens it, begins in the root of the repository: `../../BootROMs/cgb_boot.rom` above, or `../../CORE/ram_init.hex` in the C64 core. The ROMs of the C64's disk drives have paths of a second kind, which fit the folder of the synthesis run, `CORE/CORE-R3.runs/synth_1`: `../../C64_MiSTerMEGA65/rtl/iec_drive/c1541_rom.mif.hex`. Both kinds are in use on hardware. The log of Vivado has no line about these files: if one is missing, the synthesis stops, and if it is there, Vivado says nothing. The suite `project-vhdl` opens the files of all RAMs that a VHDL file instantiates, so it finds a wrong path there in seconds and without Vivado. It does not see a RAM inside of a Verilog module, like those of the C64's disk drives. A ROM full of zeros, which looks like a dead machine, has another reason: `ROM_PRELOAD` is not `true`, and then nobody opens the file ([Did Vivado read the file?](quartus-to-vivado.md#did-vivado-read-the-file)).
 
 For words that are written byte by byte there is `dualport_2clk_ram_byteenable` in `M2M/vhdl/2port2clk_ram_byteenable.vhd`, one RAM of 8 bits for each byte of the word. Its generics are called `G_FALLING_A` and `G_FALLING_B`. A machine with 16 bits can also use two RAMs of 8 bits directly. The Amiga core does it for its Kickstart ROM, because then the even byte of the file goes into the upper half and the odd byte into the lower half, and the file needs no conversion.
 
@@ -158,7 +158,7 @@ readdatavalid  _________________________-----_____---------------
 readdata       .........................< D0>.....< D1>< D2>< D3>
 ```
 
-The request is taken in clock 3, the first word comes in clock 6, and the gap after it is allowed. So a master counts the words and never the clocks. In a write burst each word is taken in a clock in which `write` is `'1'` and `waitrequest` is `'0'`. Hold the address and the number of words unchanged until the last word is taken, and do not count them up or down. The memory uses the address of the first word for the whole burst, but `avm_cache` and the controller look at both signals with every word. If the number has gone down to 1 at the last word, the controller takes this word for a write of its own and adds a request that nobody asked for (`hyperram_errata.vhd`). A write has no answer: it is done, from the view of the master, when the last word was taken.
+The request is taken in clock 3, the first word comes in clock 6, and the gap after it is allowed. So a master counts the words and never the clocks. In a write burst each word is taken in a clock in which `write` is `'1'` and `waitrequest` is `'0'`. Hold the address and the number of words unchanged until the last word is taken, and do not count them up or down. The memory uses the address of the first word for the whole burst, but `avm_cache` looks at both signals with every word, and the controller at the number. If the number has gone down to 1 at the last word, the controller takes this word for a write of its own and adds a request that nobody asked for (`hyperram_errata.vhd`). A write has no answer: it is done, from the view of the master, when the last word was taken.
 
 The demo core does not use the HyperRAM. It drives all these outputs with zeros at the top of the architecture in `CORE/vhdl/mega65.vhd`. Replace these lines when your core gets its first user.
 
@@ -194,13 +194,13 @@ Your core sees the same port on all four boards. What differs is how long it wai
 
 - No master has priority. On R3 the scaler gets every second turn while it wants the memory. The core and QNICE share the other turns.
 - A turn is a whole request. The scaler asks for 64 words at a time, about 0.8 microseconds. If your request comes just after that, it waits until the burst is over. In the other direction your own long bursts hold up the others. Do not ask for more than about 128 words at once: that is the size of the bursts with which the C64 core copies cartridge banks on R3, next to the scaler.
-- The scaler needs much of the bandwidth on R3. The picture of the demo core has 720 x 576 pixels of 3 bytes, 50 times per second. That is 62 MB per second to write and about as much to read, together more than half of what the chip can deliver.
+- The scaler needs much of the bandwidth on R3. A machine that sends 720 x 576 pixels of 3 bytes, 50 times per second, needs 62 MB per second to write them and about as much to read them, together more than half of what the chip can deliver.
 
 A real number: when the C64 core switches to a cartridge bank that is not in its cache, it reads 16 KB from the HyperRAM. This takes about 90 microseconds if the memory is free, and 100 to 115 on R3 with the scaler running. So design for R3, even if your own machine is an R6, and ask somebody with an R3 to test the part of your core that has the least time to wait.
 
 ### The map
 
-`CORE/vhdl/globals.vhd` divides the 8 MB between the users. The unit is 4,096 words, which is 8 KB. It is also the size of one window of QNICE, so the same number works for both:
+`CORE/vhdl/globals.vhd` divides the 8 MB between the users. The unit is 4,096 words, which is 8 KB. It is also the size of one window of [device `0x0004`](#device-0x0004-the-whole-chip), through which QNICE sees the HyperRAM word by word, so the same number works for both. A device with one byte per address, like the [mount buffer](#a-region-of-the-hyperram-as-a-target), needs two windows for each unit.
 
 ```vhdl
 constant C_HMAP_M2M           : std_logic_vector(15 downto 0) := x"0000";     -- Reserved for the M2M framework
@@ -225,13 +225,13 @@ This is the map of the C64 core. It shows two habits worth copying:
  0x800000       x"0400"               C_HMAP_SIZE        end of the chip
 ```
 
-**A guard behind every region.** One unit of 8 KB behind each region belongs to nobody. The reason is that an access can touch more words than you asked for. The read-ahead cache of the next section fetches up to eight words behind the one that its reader wanted, and the controller turns a write of one word into a write of two words, of which the second one changes nothing (`hyperram_errata.vhd`, needed for one revision of the chip). So the last word of a region reaches a few words into the next one. In the C64 core without the last guard, a game crashed after a cartridge had saved a part of the C64's memory at the very end of the memory expansion and loaded it back. With the guard it works. What exactly happens there is an open question ([issue #218 of C64MEGA65](https://github.com/MJoergen/C64MEGA65/issues/218)), so keep the guards. The one at the top of the chip matters most, because what follows it is address 0.
+**A guard behind every region.** One unit of 8 KB behind each region belongs to nobody. In the C64 core without the last guard, a game crashed after a cartridge had saved a part of the C64's memory at the very end of the memory expansion and loaded it back. With the guard it works. Why the core needs it is not proven, and its `globals.vhd` says so ([issue #218 of C64MEGA65](https://github.com/MJoergen/C64MEGA65/issues/218) is open). The theory is that an access can touch more words than you asked for. The read-ahead cache of the next section fetches up to eight words behind the one that its reader wanted, and the controller turns a write of one word into a write of two words, of which the second one changes nothing (`hyperram_errata.vhd`, needed for one revision of the chip). So an access to the last word of a region can reach a few words into the next one. If the theory is right, the guard at the top of the chip matters most, because what follows it is address 0. A guard costs 8 KB, so copy the guards together with the map.
 
 **Sizes that are calculated.** The largest cartridge file that the C64 core accepts is the difference of two of these constants times 8,192. The build script hands this number to the firmware, and the firmware refuses a file that is too large. A limit that is written down in two places will one day differ.
 
 ### The frame buffer of the HDMI scaler
 
-The scaler keeps one picture of the core in its frame buffer. The buffer starts at address 0, and its size is a power of two: `VGA_DX` times `VGA_DY` times 3 bytes, rounded up (`RAMSIZE` in `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd`).
+The scaler keeps one picture of the core in its frame buffer. The buffer starts at address 0, and its size is a power of two: `VGA_DX` times `VGA_DY`, the columns and lines of the picture, times 3 bytes, rounded up (`RAMSIZE` in `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd`).
 
 | Picture | Bytes | Frame buffer |
 | --- | --- | --- |
@@ -240,11 +240,11 @@ The scaler keeps one picture of the core in its frame buffer. The buffer starts 
 | C64 core, 720 x 540 | 1,166,400 | 2 MB |
 | more than 699,050 pixels, for example 1024 x 768 | 2,359,296 | 4 MB |
 
-Because of the rounding, a slightly larger picture can double the buffer. On R3 it lies in the HyperRAM, and if it grows into the region of the core, the scaler overwrites the core's data 50 times per second, without any message. So two assertions in `CORE/vhdl/mega65.vhd` stop the build. The first one compares the size with `C_HMAP_DEMO`, the start of the core's memory, and counts on R3 only. The second one stops a frame buffer of more than 8 MB on all boards, because the scaler cannot address more.
+Because of the rounding, a slightly larger picture can double the buffer. On R3 it lies in the HyperRAM, and if it grows into the region of the core, the scaler overwrites the core's data 50 times per second, without any message. So two *assertions* in `CORE/vhdl/mega65.vhd`, conditions that have to be true, watch the size. The first one compares it with `C_HMAP_DEMO`, the start of the core's memory, and counts on R3 only. The second one forbids a frame buffer of more than 8 MB on all boards, because the scaler cannot address more.
 
-**Vivado looks at assertions only if `synth_design` runs with the option `-assert`.** Without it the build goes on as if they were not there. The suite `framebuffer_budget` checks the same two rules without Vivado in a few seconds, so run it after each change of the picture or of the map.
+**A build does not stop at these assertions.** Vivado looks at assertions only if `synth_design` runs with the option `-assert`, and the projects of the template do not set it. The suites that compile your VHDL, for example `core-vhdl`, do not evaluate them either. The suite `framebuffer_budget` does: it checks the two rules without Vivado in a few seconds, so run it after each change of the picture or of the map. The command `set_property STEPS.SYNTH_DESIGN.ARGS.ASSERT true [get_runs synth_1]` switches the option on in a project. It is from the documentation of Vivado and was not tried with the template. Vivado then evaluates all assertions of the design, also those of other files.
 
-One switch changes this calculation. With `qnice_ascal_triplebuf_o` at `'1'` the scaler uses three buffers one after the other, 6 MB for the demo core. The demo core and all three reference cores leave it at `'0'`. The assertions count one buffer only, so the build does not stop if you switch it on and the three buffers reach into the memory of your core. On R3 the demo core has 4 MB in front of `C_HMAP_DEMO`, which is too little for its 6 MB.
+One switch changes this calculation. With `qnice_ascal_triplebuf_o` at `'1'` the scaler uses three buffers one after the other, 6 MB for the demo core. The demo core and all three reference cores leave it at `'0'`. The assertions count one buffer only, so nothing warns you if you switch it on and the three buffers reach into the memory of your core. On R3 the demo core has 4 MB in front of `C_HMAP_DEMO`, which is too little for its 6 MB. On R4 to R6 the three buffers fit as long as one of them has at most 2 MB, because the scaler can address only 8 MB of the SDRAM and puts the third buffer at twice the size of one.
 
 On R4, R5 and R6 the first 4 MB of the HyperRAM stay empty, because the frame buffer is in the SDRAM. Do not use them if your core is built for R3 as well. If 4 MB are too little for you, look at the size of your frame buffer first: the C64 core starts its own memory at 3 MB, and with a buffer of 2 MB you can start at `x"0100"`.
 
@@ -264,7 +264,7 @@ The port of the HyperRAM runs at 100 MHz, your machine runs at a clock of its ow
 | --- | --- | --- |
 | an adapter of your own | turns the memory signals of the machine into the bus and adds the start of the region | always |
 | `avm_cache` | keeps the last words and reads ahead | when the machine reads address after address |
-| `avm_fifo` | carries requests and answers between two clocks | always, unless your logic runs on `hr_clk_i` |
+| `avm_fifo` | carries requests and answers between two clocks. Its words have at least 16 bits | always, unless your logic runs on `hr_clk_i` |
 | `avm_arbit`, `avm_arbit_general` | two, or up to four, masters share one port | when several parts of your core use the HyperRAM |
 | `avm_decrease` | from wide words to narrow ones. The scaler reads 128 bits at a time, and this block makes eight words of 16 bits of it | when your master has words of 32, 64 or 128 bits |
 | `avm_increase` | from narrow words to wide ones | when you connect a memory of your own that is wider than your master |
@@ -321,7 +321,7 @@ The cache makes five demands on what is around it. The header of the file explai
 1. The FIFO behind it has twice its size. With 8 words in the cache, `G_RD_DEPTH` is at least 16. With a smaller FIFO a word of the line is lost, and the cache waits forever.
 2. Nobody else writes to its region. The cache cannot know that the memory has changed. The Amiga core has the case: the firmware loads a new disk image while the cache still holds words of the old one. The core resets the cache after each change of a disk, and only when no read and no write is on its way.
 3. The reader takes the high byte last. The line moves forward when the reader takes a word with the highest byte enable set, because a machine that reads bytes asks for each word twice, low byte first. A reader that only ever sets the low byte enable gets correct data, but no read-ahead. Let it set all byte enables when it reads; the cache returns the whole word in any case.
-4. `G_CACHE_SIZE` is an even number, because the line moves by half. The build stops otherwise.
+4. `G_CACHE_SIZE` is an even number, because the line moves by half. An assertion in the file says so, but neither the quick check nor a build looks at it ([The frame buffer of the HDMI scaler](#the-frame-buffer-of-the-hdmi-scaler) has the reason).
 5. It does not belong behind `qnice2hyperram`, the bridge from QNICE to the HyperRAM. A short press of the reset button resets the HyperRAM, but not QNICE. If it comes in the middle of a line, the cache waits forever for the rest of the line and takes no other request. The watchdog of the bridge cannot help then, and QNICE stands still.
 
 ### An arbiter of your own
@@ -364,7 +364,7 @@ The files: `C64MEGA65: CORE/vhdl/reu_mapper.vhd`, `reu_mapper_inst` and `avm_cac
 
 ### When the reader jumps
 
-An EasyFlash cartridge of the C64 has 1 MB of ROM in banks of 8 KB, and the CPU executes code from it. It jumps, and it needs each byte within half a microsecond. A read-ahead cache does not help here. The C64 core therefore copies whole banks into block RAM: 32 banks for each of the two ROM windows of the cartridge port. A switch to a bank that is in block RAM costs nothing. For another one the core stops the CPU for about 90 microseconds, copies the bank from the HyperRAM and lets the CPU go on.
+An EasyFlash cartridge of the C64 has 1 MB of ROM in 64 banks of 16 KB, 8 KB for each of the two ROM windows of the cartridge port, and the CPU executes code from it. It jumps, and it needs each byte within half a microsecond. A read-ahead cache does not help here. The C64 core therefore copies whole banks into block RAM: 32 banks for each of the two windows. A switch to a bank that is in block RAM costs nothing. For another one the core stops the CPU for about 90 microseconds, copies the bank from the HyperRAM and lets the CPU go on.
 
 The pattern fits every memory that is too large for block RAM and is read in jumps, for example the graphics ROM of an arcade machine:
 
@@ -398,7 +398,7 @@ R3 and R3A have no SDRAM. A core that needs the shorter waiting times of the new
 - A read has at most 252 words, a longer one gets no data. A write has at most 255 words.
 - A reset lasts at least 256 clocks. The reset button gives 50 ms.
 
-The controller does not check these rules. [The README of its benches](../../M2M/vhdl/tests/sdram/README.md) explains them and says what is known about the times at the pins.
+The controller does not check these rules. [The README of its benches](../../M2M/vhdl/tests/sdram/README.md) explains them and says what is known about the times at the pins. The C64 core runs this controller on hardware with a wait after each write that is one clock shorter. The version of the template, with the longer wait that the data sheet of the chip asks for, is simulated and has not run on a board.
 
 ## How the firmware loads a file into memory
 
@@ -428,8 +428,8 @@ So the first byte of the file is in bits 7 to 0 of the first word, the second by
 
 1. a region in the map, large enough for the largest file, with its guard;
 2. a device number from `0x0100` up and a branch for it in `core_specific_devices`. The branch also has to pass on the wait signal of the block to `qnice_dev_wait_o`, because QNICE has to stand still until the HyperRAM answers;
-3. an instance of the mount buffer, connected to your arbiter, and its files in the [two lists of files](#from-the-clock-of-the-core-to-the-hyperram);
-4. a check of the size in `PREP_LOAD_IMAGE` in `CORE/m2m-rom/m2m-rom.asm`. This is a *callback*: a routine of your core that the Shell calls, here before it loads a disk image or a file from the menu. The block does not know where its region ends. A file that is too large runs through the guard into the next region. For a ROM that is loaded at the start the Shell does not call it: there the branch in `core_specific_devices` has to ignore the windows behind the end of the region;
+3. an instance of the mount buffer, connected to your arbiter, and its files in the [two lists of files](#from-the-clock-of-the-core-to-the-hyperram). The header of `hyperram_mount_buffer.vhd` has the lines for `globals.vhd` and `mega65.vhd`;
+4. a check of the size in `PREP_LOAD_IMAGE` in `CORE/m2m-rom/m2m-rom.asm`. This is a *callback*: a routine of your core that the Shell calls, here before it loads a disk image or a file from the menu. The block does not know where its region ends. A file that is too large runs through the guard into the next region. For a ROM that is loaded at the start the Shell does not call it: there the branch in `core_specific_devices` has to ignore the windows behind the end of the region (it has two windows for each unit of the map);
 5. for a file from the menu, an answer in window `0xFFFF`. The mount buffer has none, see the next section. A disk image of a virtual drive does not need it.
 
 **Each region needs its own device number.** The Shell always starts at window 0 of the device, for ROMs as well as for drives. Two drives cannot share one device and use different windows of it.
@@ -464,6 +464,8 @@ Device `0x0004` and the mount buffer reach the HyperRAM through the same small b
 
 So the bridge has a *watchdog*. It counts the clocks while QNICE waits, and if no answer has come after 32,768 of them (0.65 ms, far longer than any real access takes), it sends the read again. While the HyperRAM is in reset it does not count. This detail matters: a read that still stands in the queue of `avm_fifo` is not lost, it runs after the reset. A second copy of it would bring a second answer, and QNICE could take that one for the answer to its next read. It would be wrong data without any sign. [Clocks and resets](clocks-and-resets.md#qnice-asks-again-when-an-answer-is-lost) has the details.
 
+The watchdog does not help a write, because QNICE has not waited for it. A write that still stands in the queue runs after the reset, but the last one that had left the queue can be lost, and nobody repeats it. So load a file again if there was a reset while it was loading ([Drives and loading](drives.md#the-mount-buffer)).
+
 If you use `qnice2hyperram` in a block of your own, connect it in the same way as the mount buffer does: `avm_fifo` with `qnice_rst_i` at `s_rst_i` and `hr_rst_i` at `m_rst_i`, and `hr_rst_i` once more, brought into the clock of QNICE with an `xpm_cdc_single`, at the input `m_avm_rst_i` of the bridge. The header of `qnice2hyperram.vhd` has the rules.
 
 ## Models for simulation
@@ -489,8 +491,8 @@ If the real controller belongs into your bench, `M2M/vhdl/tests/hyperram/hyperra
 - The bus counts words. A byte address on `hr_core_address_o` puts everything at twice its place.
 - Give each instance of `qnice2hyperram` the reset of the HyperRAM at `m_avm_rst_i`. The input has a default value, so nothing reports a missing line, and a press of the reset button can then give QNICE wrong data.
 - Hold address and burst count during a whole write burst. The controller looks at the count with every word.
-- Keep the guards in the map. The cache and the controller touch words behind the one that you asked for.
-- Keep the picture below the memory of the core. A larger `VGA_DX` or `VGA_DY` can double the frame buffer. The assertion in `mega65.vhd` and the suite `framebuffer_budget` check this against `C_HMAP_DEMO`, so when you rename this constant, change the assertion and `REGION` at the beginning of the script of the suite in the same step. They do not check triple buffering, which needs three times the size.
+- Keep the guards in the map. The cache and the controller can touch words behind the one that you asked for, and the C64 core crashed without its last guard.
+- Keep the picture below the memory of the core. A larger `VGA_DX` or `VGA_DY` can double the frame buffer. Only the suite `framebuffer_budget` tells you. It evaluates the assertion in `mega65.vhd`, which compares the size with `C_HMAP_DEMO`, so when you rename this constant, change the assertion and `REGION` at the beginning of the script of the suite in the same step. The two do not check triple buffering, which needs three times the size.
 - `G_RD_DEPTH` of the FIFO behind a cache is at least twice `G_CACHE_SIZE`. A smaller FIFO loses words, and the reader waits forever.
 - Do not separate the reset of the HyperRAM from the reset of the core. The scaler, the arbiter and the controller each remember who is in the middle of a burst. If only one of them is reset, the others wait for the rest of it ([Clocks and resets](clocks-and-resets.md)).
 - A QNICE port works on the falling edge. Without `FALLING_B => true` the firmware reads the data of the address before.
@@ -503,7 +505,7 @@ If the real controller belongs into your bench, `M2M/vhdl/tests/hyperram/hyperra
 
 ## How to test a change
 
-All commands run in the root of the repository. Most of them need GHDL, a free VHDL simulator. [Testing](testing.md) explains the runner.
+All commands run in the root of the repository. Most of them need GHDL, a free simulator for VHDL, and some need nvc, another one. [Testing](testing.md) explains the runner.
 
 | Command | What it proves | Time |
 | --- | --- | --- |
@@ -513,9 +515,9 @@ All commands run in the root of the repository. Most of them need GHDL, a free V
 | `python3 run_tests.py qnice2hyperram hyperram-mount-buffer` | QNICE works with the HyperRAM through the bridge and through the mount buffer: the right data, the right half of each word, and no hang after resets at many moments. The first suite also runs random instructions on the real CPU of QNICE | one and a half to two minutes |
 | `python3 run_tests.py qnice2hyperram-long` | the same for the bridge, with the start time of the real controller, the real watchdog and more random runs. For a change of `qnice2hyperram.vhd` | about 5 minutes |
 | `python3 run_tests.py hyperram-ctrl` | the controller writes and reads the right words in front of a model of the chip, and in a write burst each word has its own byte enables | about 15 seconds |
-| `python3 run_tests.py ascal_reset sdram` | the scaler and its frame buffer, in the HyperRAM and in the SDRAM, survive a reset in the middle of a burst. `sdram` also tests the SDRAM controller alone, and on each of the four boards who gets which memory. Needs the simulator nvc | one to two minutes |
+| `python3 run_tests.py ascal_reset sdram` | the scaler and its frame buffer, in the HyperRAM and in the SDRAM, survive a reset in the middle of a burst. `sdram` also tests the SDRAM controller alone, and on each of the four boards who gets which memory. Needs nvc | one to two minutes |
 | `python3 run_tests.py framebuffer_budget` | the assertions about the frame buffer, with your `globals.vhd` and with pictures and maps at the edge of what fits, for R3 and R6. Needs nvc | a few seconds |
-| `python3 run_tests.py core-vhdl board-tops vivado-projects` | your VHDL compiles, the memory ports are connected on all four boards, and the four Vivado projects list the same files | under a minute |
+| `python3 run_tests.py core-vhdl board-tops vivado-projects` | your VHDL compiles, the memory ports are connected on all four boards, and the four Vivado projects list the same files. `core-vhdl` needs nvc; with GHDL alone run `core-vhdl-ghdl` in its place | under a minute |
 | `python3 run_tests.py gate` | all quick suites together, before you hand work over. Start it in the background, as [Testing](testing.md#the-short-answer) shows | a quarter of an hour or more |
 
 What no simulation shows: whether Vivado builds block RAM or LUTs from your memory, whether the paths to a large block RAM meet their timing, and how the real chip behaves. Read the lines about `Block RAM Tile` and `Synth 8-5835` after a build. If the read path of the HyperRAM misses its timing by a few hundredths of a nanosecond, the reason is not your code: see [Timing closure](timing-closure.md). For a test on the machine, let the core work with the HyperRAM for a while on an R3, with HDMI switched on, and press the reset button many times while it does. Most faults in this area need a reset at the wrong moment to show themselves.
