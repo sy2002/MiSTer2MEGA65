@@ -368,7 +368,8 @@ SDG$CHECK       INCRB
                 DECRB
                 RBRA    TB_CARRY_1, Z
                 RBRA    TB_CARRY_0, 1
-SDG$TELL        AND     0xFFFB, SR
+SDG$TELL
+SDG$REFUSED     AND     0xFFFB, SR              ; remember_test.py has the error
                 RET
 
                 ; mount_wait_test.py looks at the blocks of the old disk, and

@@ -11,7 +11,8 @@ It may also write while the Shell copies the new image. Then the block arrives i
 the old file, because it belongs to the old disk (SAVE_OLD_DISK).
 
 And the core may look at the new image before it is mounted. When the SD card spoils
-what it sees, a good file is not refused (asked).
+what it sees, a good file is not refused, and after an error the drive keeps its old
+disk with everything that belongs to it (asked).
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
@@ -259,7 +260,8 @@ def while_copying(shell, run, results):
 
 def asked():
     """The core looks at the header of a disk image and refuses a file that has none. The slot changes for a moment while it looks, so
-    it gets wrong bytes."""
+    it gets wrong bytes, or the SD card has an error. LOAD_IMAGE asks the core twice: the second time the file is open with the handle
+    of the drive. If only this answer is a no, the drive must not save its old disk through this handle."""
     results = []
     disk = lambda sign: sign + b"D" + sign * 1098 + b"D" + sign * (SIZE - 1101)
     old = {name: disk(content[:1]) for name, content in FILES.items()}
@@ -296,6 +298,32 @@ def asked():
                     [MOUNT_A, "UNMOUNT DRIVE 0 SIZE 0 TYPE 0"], [], [], [], back=Card(fat))
         results.append(compare("the message, then the menu", ["Error code: 0001", " A:<Mount Drive>"],
                                [screen and screen.lines[0] for screen in trace.screens]))
+
+        # The second question
+        user = change().at(shell.labels["_LI_FOPEN_OK"], "bounce", 3).press("RETURN").wait(3000).screen()
+        trace = run("a reset while the core looks a second time", write(user), "END", [MOUNT_A, MOUNT_A, saved], [], [0], [])
+        results.append(compare("no message", ["=A:b.d64"] * 2, [screen and screen.lines[0] for screen in trace.screens]))
+
+        # An error of the card, or a reset right between the read of the FAT and its use: the place of the next cluster is wrong then, and
+        # the card does not have it. The user sees a message, and the old disk stays
+        wrong_entry = "at %X bounce 3" % shell.labels["_F32_RFDH_INCC4"]
+        for what, label, command in (("an error of the card while the core looks a second time", "_LI_FOPEN_OK", "sd 1 0"),
+                                     ("a wrong entry of the FAT while the core looks a second time", "_LI_FOPEN_OK", wrong_entry),
+                                     ("a wrong entry of the FAT while the core looks for the first time", "_LI_ASK_OK", wrong_entry)):
+            user = change().at(shell.labels[label], command).press("RETURN").wait(3000).screen().press("SPACE").wait(500).press("RUNSTOP").wait(500)
+            trace = run(what, write(user), "END", [MOUNT_A, saved], [0], [], [])
+            results.append(compare("the message, then the old disk", ["Error code: 0001", "=A:a.d64"],
+                                   [screen and screen.lines[0] for screen in trace.screens]))
+        user = mounted().press("HELP").at(shell.labels["PREP_LOAD_IMAGE"], wrong_entry).press("F9").wait(3000)
+        trace = run("a wrong entry of the FAT while the core looks at the next disk", write(user), "END", [MOUNT_A, saved], [0], [], [])
+        results.append(compare("its answer: an error of the card", True, "0004" in trace.console))
+
+        # The reset comes while the image is copied, so the Shell opens the file again, and now the card fails. The buffer has the new
+        # image already. It must not go into the old file: the core stops, as after any other error in the middle of the copy
+        again = "bounce 3; at %X sd 1 0" % shell.labels["_LI_FOPEN_OK"]
+        user = change().at(shell.labels["_LI_FREAD_CONT2"], again).press("RETURN").wait(6000).press("SPACE").wait(500).press("RUNSTOP").wait(500)
+        trace = run("a reset during the copy, then an error of the card", write(user), "MONITOR", [MOUNT_A], [], [], [])
+        results.append(compare("the fatal error", True, "error while loading disk image" in trace.console))
     return results
 
 

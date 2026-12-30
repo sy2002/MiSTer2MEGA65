@@ -666,7 +666,10 @@ VD_DRV_WRITE    INCRB
 ;       1 = No disk image is mounted on this drive
 ;       2 = There is no other (valid) disk image in the folder
 ;       3 = The write cache of the drive is dirty (saving is pending)
-;       4 = SD card changed since the mount or folder is not readable
+;       4 = SD card changed since the mount or folder is not readable, or the
+;           SD card has failed while we looked for the next image. If one file
+;           cannot be read, then this is the answer each time: only the file
+;           browser gets past it.
 ;       5 = Any other error (reserved: currently not returned)
 ;       In all cases but 0 the drive and its disk image did not change. The
 ;       file browser state may have changed (it is always consistent).
@@ -810,6 +813,9 @@ _VDNX_ASK       RSUB    SDG$BEGIN, 1
                 RBRA    _VDNX_LOAD, Z
 _VDNX_SKIP      RSUB    SDG$WAS_RESET, 1        ; has it seen wrong bytes?
                 RBRA    _VDNX_ASK, C            ; yes: once more
+                MOVE    4, R6                   ; status: the SD card has failed
+                RSUB    SDG$REFUSED, 1
+                RBRA    _VDNX_RET, C
                 MOVE    R2, R10                 ; continue after the candidate:
                 ADD     SLL$DATA_SIZE, R10      ; its start cluster is at the..
                 ADD     @R10, R10               ; ..end of its data blob

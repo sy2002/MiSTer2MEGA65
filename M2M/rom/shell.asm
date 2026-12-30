@@ -590,6 +590,7 @@ _HM_SDMOUNTED3L MOVE    SP, R6                  ; remember stack pointer
                 ; none of the errors that LOAD_IMAGE returns is fatal, so we
                 ; will show an error message to the user and then we will
                 ; let him chose another file
+                RSUB    SDG$REFUSED, 1          ; was it the SD card?
                 RSUB    SCR$CLRINNER, 1         ; print error message
                 MOVE    R8, R0
                 MOVE    R9, R1
@@ -961,6 +962,7 @@ LOAD_IMAGE      SYSCALL(enter, 1)
                 MOVE    R10, R4                 ; R4: mode (0=vdrv, 1=crt/rom)
                 MOVE    LOAD_IMAGE_NAME, R3
                 MOVE    R2, @R3
+                XOR     R3, R3                  ; R3: 0 until the copy begins
 
                 CMP     0, R4                   ; mode = vdrives?
                 RBRA    _LI_CRTROM, !Z          ; no
@@ -1063,11 +1065,34 @@ _LI_FOPEN_OK    MOVE    R5, R8
                 MOVE    SF_CONTEXT_DATA, R10
                 MOVE    @R10, R10
                 RSUB    PREP_LOAD_IMAGE, 1
-                MOVE    R8, R6                  ; R6: error code=0 (means OK)
+                RSUB    SDG$WAS_RESET, 1        ; wrong bytes? See _LI_ASK_OK
+                RBRA    _LI_ANSWER, !C
+                RSUB    SDG$CHECK, 1
+                RBRA    _LI_AGAIN, C
+_LI_ANSWER      MOVE    R8, R6                  ; R6: error code=0 (means OK)
                 MOVE    R9, R7                  ; R7: img type or error msg
                 CMP     0, R6                   ; everything OK?
+                RBRA    _LI_ACCEPTED, Z         ; yes
+                CMP     0, R4                   ; disk image mode?
                 RBRA    _LI_FREAD_RET, !Z       ; no
-                MOVE    LOAD_IMAGE_TYPE, R8
+
+                ; A moment ago the core has accepted this disk image, so the SD
+                ; card has failed now. The drive keeps its old disk, and it has
+                ; to get the handle of the old file back. Otherwise the next save
+                ; writes the old disk over the new file.
+                ; But if the copy had begun before _LI_AGAIN, the buffer has bytes
+                ; of the new image, and they must not get into the old file. So
+                ; this ends like a read error in the middle of the copy.
+                MOVE    R6, R10
+                CMP     0, R3
+                RBRA    _LI_COPYFATAL, !Z
+                MOVE    _DIRBR_FH, R8
+                MOVE    R5, R9
+                MOVE    FAT32$FDH_STRUCT_SIZE, R10
+                SYSCALL(memcpy, 1)
+                RBRA    _LI_FREAD_RET, 1
+
+_LI_ACCEPTED    MOVE    LOAD_IMAGE_TYPE, R8
                 MOVE    R9, @R8                 ; R7 will be used as a counter
 
                 ; CRT/ROM: set the CSR to "loading" only now, right before the
@@ -1165,7 +1190,7 @@ _LI_PROGRESS    MOVE    SCRATCH_HEX, R8
 
 _LI_FREAD_S     XOR     R2, R2                  ; R2=start address in window
                 ADD     M2M$RAMROM_DATA, R2
-                MOVE    M2M$RAMROM_DATA, R3     ; R3=end of 4k page reached
+                MOVE    M2M$RAMROM_DATA, R3     ; R3=end of 4k page, never 0
                 ADD     0x1000, R3
 
                 MOVE    M2M$RAMROM_DEV, R8
@@ -1182,7 +1207,7 @@ _LI_FREAD_NXTB  MOVE    R5, R8                  ; read next byte to R9
                 RBRA    _LI_FREAD_CONT, Z
                 RSUB    SDG$WAS_RESET, 1
                 RBRA    _LI_AGAIN, C
-                MOVE    ERR_FATAL_LOAD, R8
+_LI_COPYFATAL   MOVE    ERR_FATAL_LOAD, R8
                 MOVE    R10, R9
                 RBRA    FATAL, 1
 

@@ -227,10 +227,24 @@ PINS = {
         "MOVE SF_CONTEXT_DATA, R10",
         "MOVE @R10, R10",
         "RSUB PREP_LOAD_IMAGE, 1",
-        "MOVE R8, R6",
+        "RSUB SDG$WAS_RESET, 1",
+        "RBRA _LI_ANSWER, !C",
+        "RSUB SDG$CHECK, 1",
+        "RBRA _LI_AGAIN, C",
+        "_LI_ANSWER MOVE R8, R6",
         "MOVE R9, R7",
         "CMP 0, R6",
+        "RBRA _LI_ACCEPTED, Z",
+        "CMP 0, R4",
         "RBRA _LI_FREAD_RET, !Z",
+        "MOVE R6, R10",
+        "CMP 0, R3",
+        "RBRA _LI_COPYFATAL, !Z",
+        "MOVE _DIRBR_FH, R8",
+        "MOVE R5, R9",
+        "MOVE FAT32$FDH_STRUCT_SIZE, R10",
+        "ASUB memcpy, 1",
+        "RBRA _LI_FREAD_RET, 1",
     ]),
     "load_image_ret": ("M2M/rom/shell.asm", [
         "_LI_FREAD_RET MOVE R6, @--R13",
@@ -244,11 +258,12 @@ PINS = {
     # the error string of the CRT/ROM device (address CRTROM_CSR_ERR_STRT) is
     # copied with strlen and strcpy; everything else goes directly to
     # SCR$PRINTSTR. SCR$CLRINNER does not touch R8 and R9 (see
-    # check_aware_routines).
+    # check_aware_routines), and SDG$REFUSED keeps all registers.
     "handle_mounting": ("M2M/rom/shell.asm", [
         "RSUB LOAD_IMAGE, 1",
         "CMP 0, R8",
         "RBRA _HM_SDMOUNTED6A, Z",
+        "RSUB SDG$REFUSED, 1",
         "RSUB SCR$CLRINNER, 1",
         "MOVE R8, R0",
         "MOVE R9, R1",

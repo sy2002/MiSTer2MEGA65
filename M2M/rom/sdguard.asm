@@ -186,7 +186,7 @@ _SDGM_CFG       MOVE    SDG_FLAGS, R0
 _SDGM_RET       DECRB
                 RET
 
-#if defined(RELEASE) && defined(REMEMBER_FILES)
+#ifdef RELEASE
 
 ; ----------------------------------------------------------------------------
 ; SDG$AGAIN: Mount the same SD card again
@@ -271,6 +271,40 @@ _SDGAG_FAILED   CMP     0, R1                   ; there was no card before
                 RBRA    _SDGAG_SAME, 1
 
 #endif
+
+; ----------------------------------------------------------------------------
+; SDG$REFUSED: The core has refused a file. Was it because of the SD card?
+;
+; PREP_LOAD_IMAGE reads the file, but it cannot say that the SD card did not answer.
+; After such an error the controller ignores all commands until a mount resets it, and
+; for SDG_BLOCK the card is gone. Then one file that cannot be read would cost all
+; drives their disks. So ask the controller, as _RMB_AUTO does, and mount the card
+; again: if it is still the same one, the drives keep their disks.
+;
+; Call it right behind the refusal, without a HANDLE_IO in between: HANDLE_IO unmounts
+; the drives that have lost their card. After an error the active folder is the root
+; folder, and the file browser starts anew.
+;
+; Output: Carry=1: the SD card has failed, else Carry=0; all registers stay unchanged
+; ----------------------------------------------------------------------------
+
+SDG$REFUSED     SYSCALL(enter, 1)
+#ifdef RELEASE
+                RSUB    SD$WAIT_BUSY, 1         ; R8: error of the last command..
+                CMP     0, R8                   ; ..or a timeout
+                RBRA    _SDGR_NO, Z
+                MOVE    HANDLE_DEV, R8          ; the sector buffer belongs to..
+                ADD     FAT32$DEV_BUFFERED_FDH, R8      ; ..nobody, see SDG$AGAIN
+                MOVE    0, @R8
+                RSUB    SDG$AGAIN, 1
+                RSUB    FB_RE_INIT, 1
+                SYSCALL(leave, 1)
+                OR      0x0004, SR              ; set Carry
+                RET
+#endif
+_SDGR_NO        SYSCALL(leave, 1)
+                AND     0xFFFB, SR              ; clear Carry
+                RET
 
 ; ----------------------------------------------------------------------------
 ; SDG$INSTALL: Guard a device handle from now on

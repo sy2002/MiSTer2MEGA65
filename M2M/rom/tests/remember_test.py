@@ -415,6 +415,49 @@ class Test:
                    ([[" A:<Mount Drive>", " B:<Mount Drive>", " ROM:<Load>", " Keep A", " Keep B", " Keep ROM"]], menu(trace)))
         self.check("the settings file stays as it was", ((ON, [ONE, "/root.d64", GAME]), saved(card)))
 
+    def picked_file(self):
+        """The core cannot read a file that the user picks, or the next disk, while the other drive is being saved. Only this file is
+        bad: the drives keep their disks, and nothing is lost."""
+        lines = lambda trace, i, count: trace.screens[i].lines[:count] if len(trace.screens) > i and trace.screens[i] else None
+        events = lambda trace: trace.of("MOUNT", "UNMOUNT", "SAVED", "DROPPED", "LOST", "MONITOR")
+        saving, prepare = self.shell.labels["_FC_CONT"], self.shell.labels["PREP_LOAD_IMAGE"]
+        new_disk = lambda card, name: [(byte, len(list(same))) for byte, same in itertools.groupby(card.read(name))]
+
+        card = self.broken_card("", "/good.d64", 1)
+        user = User().press("HELP", "RETURN").do("write", 1, 0x41).at(saving, "key", KEYS["RETURN"], 0).wait(4000).screen()
+        trace = self.run(user.press("SPACE").wait(5000).screen().press("DOWN", "RETURN").wait(500).screen(), card)
+        self.check("a file from the browser cannot be read: the message, the browser, the menu",
+                   (True, " 0001" in "".join(lines(trace, 0, 9) or [])), (["bad.d64", "good.d64", "settings"], lines(trace, 1, 3)),
+                   (["=A:good.d64", "=B:good.d64"], lines(trace, 2, 2)))
+        self.check("the other drive saves everything, and another file can be mounted",
+                   (["MOUNT DRIVE 1 SIZE 1024 TYPE 1", "SAVED DRIVE 1", "MOUNT DRIVE 0 SIZE 1024 TYPE 1"], events(trace)),
+                   ([(0x41, 512), (ord("1"), 512)], new_disk(card, "/good.d64")))
+
+        card = card_with(ON + record(ONE) + record("/root.d64") + record())
+        user = User().do("write", 1, 0x41).at(saving, "key %X 0; at %X sd 1 0" % (KEYS["F11"], prepare)).wait(9000)
+        trace = self.run(user.press("F11").wait(5000).press("HELP").screen(), card)
+        self.check("the next disk cannot be read: the drive keeps its disk, and the second try works",
+                   (["MOUNT DRIVE 1 SIZE 1024 TYPE 1", "MOUNT DRIVE 0 SIZE 1024 TYPE 1", "MOUNT DRIVE 0 SIZE 1024 TYPE 2", "SAVED DRIVE 1"], events(trace)),
+                   (["=A:two.d64", "=B:root.d64"], lines(trace, 0, 2)),
+                   ([(0x41, 512), (ord("5"), 512)], new_disk(card, "/root.d64")))
+
+        # The core has seen the file already, and the card fails when it looks at it once more: now the file is open with the handle of the
+        # drive. The drive keeps its old disk, so what the machine writes next belongs into the old file
+        card = self.broken_card("", "", 2)                                              # here bad.d64 is complete
+        user = User().press("HELP", "RETURN", "DOWN", "RETURN", "RETURN", "UP").at(self.shell.labels["_LI_FOPEN_OK"], "sd", 1, 0)
+        user.press("RETURN").wait(3000).screen().press("SPACE").wait(500).press("RUNSTOP").screen().press("HELP")
+        trace = self.run(user.do("write", 0, 0x41).wait(9000), card)
+        self.check("the card fails when the file is open for the drive: the message, the menu",
+                   (True, " 0001" in "".join(lines(trace, 0, 9) or [])), (["=A:good.d64"], lines(trace, 1, 1)))
+        self.check("the drive saves into the old file, and the new one stays as it is",
+                   (["MOUNT DRIVE 0 SIZE 1024 TYPE 1", "SAVED DRIVE 0"], events(trace)),
+                   ([(0x41, 512), (ord("1"), 512)], new_disk(card, "/good.d64")), ([(ord("2"), 1024)], new_disk(card, "/bad.d64")))
+
+        # A file that can be read, but the core does not want it: nobody mounts the card, and the browser stays in its folder
+        user = User().press("HELP", "RETURN", "DOWN", "RETURN", "DOWN", "RETURN", "DOWN", "DOWN", "DOWN", "RETURN", "SPACE").screen()
+        trace = self.run(user, card_with([0] * (len(ON) + 3 * SIZE)))
+        self.check("a file that the core refuses", ("xbad.d64", trace.screens[0] and trace.screens[0].selected), ([], events(trace)))
+
     def unreadable(self):
         """The first sector of a file cannot be read. After such an error the SD
         card controller ignores all commands until it gets a reset."""
@@ -622,6 +665,7 @@ def test(full):
         t.other_folder()
         t.sd_error()
         t.reset_at_start(full)
+        t.picked_file()
         if not full:
             return t.results
         t.life()

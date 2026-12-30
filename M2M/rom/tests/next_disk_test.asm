@@ -269,7 +269,8 @@ SDG$CHECK       INCRB
                 DECRB
                 RBRA    TB_CARRY_1, Z
                 RBRA    TB_CARRY_0, 1
-SDG$TELL        AND     0xFFFB, SR
+SDG$TELL
+SDG$REFUSED     AND     0xFFFB, SR              ; remember_test.py has the error
                 RET
 SDG$BEGIN       RET                             ; no reset of the SD card..
 SDG$WAS_RESET   AND     0xFFFB, SR              ; ..controller: sd_guard_test.py
