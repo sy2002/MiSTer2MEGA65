@@ -26,7 +26,7 @@ hr_rwds_io  --> IBUF --> IDELAYE2 (FIXED, 20 taps) --> fabric --> IDDR C
                                                        route   \-> receive FIFO
 ```
 
-`IBUF` is the input buffer of a pin. `IDELAYE2` is a delay element next to it, and a *tap* is one step of its delay, about 0.16 ns. The *fabric* is the general wiring of the FPGA, and the receive FIFO is a small queue that hands the data over to the clock of the HyperRAM controller.
+`IBUF` is the input buffer of a pin. `IDELAYE2` is a delay element next to it, and a *tap* is one step of its delay, about 0.08 ns. The *fabric* is the general wiring of the FPGA, and the receive FIFO is a small queue that hands the data over to the clock of the HyperRAM controller.
 
 Everything in this picture is fixed silicon on fixed sites, except the receive FIFO and the route of the strobe through the fabric. The placer chooses the place of the FIFO, so the route changes by a few tenths of a nanosecond from build to build. The longer it is, the closer the sampling edge comes to the end of the data window, and that end is the hold check. In the C64 core a route of 1.60 ns missed by 0.055 ns, and one of 1.31 ns passed with 0.24 ns to spare.
 
@@ -56,7 +56,7 @@ mega65_r3_postroute_physopt.dcp  --> phys_opt_design AggressiveExplore
 
 `phys_opt` in the picture is the command `phys_opt_design`, the *physical optimization*: it improves the slow paths of a design that is already placed or routed.
 
-Before the first attempt the script checks the sign-off gates (next section) on the first of these checkpoints, because no new placement can repair a constraint that has lost its object. If one fails, the board ends with `SIGNOFF-FAILED before the first re-roll attempt`. The summary shows no attempt then, but the line `first pass` still shows the miss.
+Before the first attempt the script checks the sign-off gates (next section) on the first of these checkpoints, all except the one for the bus skew, which needs a routed design. No new placement can repair a constraint that has lost its object. If a gate fails, the board ends with `SIGNOFF-FAILED before the first re-roll attempt`. The summary shows no attempt then, but the line `first pass` still shows the miss.
 
 After a hold miss the script tries new placements first and then new routes. After a setup miss alone the order is the last line of the picture, the routes, the placements. If a new placement or a new route meets the hold check and misses only setup, the attempt gets one more, harder `phys_opt_design`. The directives that the project itself uses are left out, because the failed build had them. With the settings of the four projects this makes 15 attempts after a hold miss and 16 after a setup miss. An attempt with a new placement takes about as long as the implementation part of a normal build, so a board that never fits costs several hours.
 
@@ -123,7 +123,7 @@ To re-roll a board that missed timing in the IDE, call the script in the folder 
 vivado -mode batch -source reroll_bitstream.tcl -tclargs R3 4 0.345 -0.055
 ```
 
-The two slacks decide the order of the attempts. If one succeeds, `make_release.py` accepts the bitstream without a warning, because it finds `mega65_r3_reroll.txt` next to it.
+The two slacks decide the order of the attempts. If an attempt succeeds, `make_release.py` accepts the bitstream without a warning, because it finds `mega65_r3_reroll.txt` next to it.
 
 ## When a board misses timing for another reason
 
