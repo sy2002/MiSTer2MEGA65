@@ -43,7 +43,7 @@ Steps 1 and 2 need these answers. Ask them now, all at once, and leave out what 
 - **Q1.** Which machine do you want to bring to the MEGA65, and what do you want to see first: a start screen, a game, a test picture?
 - **Q2.** Which MiSTer core do we use? Please give me the link. I read its license in the files and tell you whether it allows the port.
 - **Q3.** In which GitHub repository do we work? May I commit there, and may I push?
-- **Q4.** Which MEGA65 do you have: R3, R3A, R4, R5 or R6? And do you have a JTAG adapter, the small board that connects the FPGA with the USB port of a computer? Without one, every test means writing a file to an SD card and flashing it.
+- **Q4.** Which MEGA65 do you have: R3, R3A, R4, R5, R6 or R6A? And do you have a JTAG adapter, the small board that connects the FPGA with the USB port of a computer? Without one, every test means writing a file to an SD card and flashing it.
 - **Q5.** Where does Vivado run, which version, and who starts a build there? The projects need Vivado 2022.2 or newer, on Linux or Windows.
 
 ## Step 1: prove the untouched template
@@ -87,7 +87,7 @@ python3 run_tests.py gate
 
 This is the *gate*: every test that takes up to about a minute. All of them together take a quarter of an hour or more. Many tools stop a command after ten minutes, so start the gate in the background, as [Testing](developers/testing.md#the-short-answer) shows. It needs Python 3.9 or newer, and many of its tests need the VHDL simulators GHDL and nvc, the Verilog simulator Icarus Verilog, the QNICE tools of point 2 or `tclsh`. The last line has to read like `82 passed, 0 failed, 0 skipped`, with whatever number of tests the template has. **Look at the last number.** A test whose tool is missing is skipped, and the status is still 0. `python3 run_tests.py --list` shows which tool is missing. [Testing](developers/testing.md) explains what each test proves.
 
-**5. Have one board built.** Take the board that the porter owns: R3, R4, R5 or R6. An R3A uses the build for R3. In most cases Vivado is on another computer than you are, and the porter starts the build there. Send him the commands ready to copy, with the real names in them. He makes a clone with the three lines of point 1, and then he runs this:
+**5. Have one board built.** Take the board that the porter owns: R3, R4, R5 or R6. An R3A uses the build for R3, and an R6A the one for R6. In most cases Vivado is on another computer than you are, and the porter starts the build there. Send him the commands ready to copy, with the real names in them. He makes a clone with the three lines of point 1, and then he runs this:
 
 ```
 cd <core>/CORE

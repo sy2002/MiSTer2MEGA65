@@ -8,7 +8,7 @@ A MiSTer core is the description of an old machine for an *FPGA*, a chip that be
 
 The MEGA65 has the FPGA and no such computer next to it. So this template brings the services of Linux into the FPGA, next to your machine, in two forms. One part is hardware, written in VHDL and Verilog, the two common languages for it: the way of the picture to HDMI and VGA, the sound, the keyboard, the controllers of the memory chips. The other part is a program. It runs on *QNICE*, a small 16-bit CPU that the template puts into the FPGA as well, and it is called the *Shell*. The Shell draws the menu, reads the SD card, mounts disks and loads ROMs.
 
-The MEGA65 exists in several board revisions: R3, R3A, R4, R5 and R6. Each has its own outermost VHDL file, the *board top*, which owns the pins of the FPGA (R3A uses the one of R3). A board top contains two large blocks side by side, and this is the hierarchy below it, with the names of the entities:
+The MEGA65 exists in several board revisions: R3, R3A, R4, R5, R6 and R6A. Four files, the *board tops*, are the outermost VHDL files of the design and own the pins of the FPGA: one each for R3, R4, R5 and R6. R3A uses the one of R3, and R6A the one of R6. A board top contains two large blocks side by side, and this is the hierarchy below it, with the names of the entities:
 
 ```
 M2M/vhdl/top_mega65-r3.vhd to -r6.vhd    the board top: the pins of one board
@@ -317,7 +317,7 @@ The FPGA is the same chip on every board (`xc7a200tfbg484-2`), and so is the siz
 | Expansion port, `/GAME`, `/EXROM`, `/NMI`, `/IRQ` | input only | input only | both directions |
 | Clock chip | ISL12020MIRZ | RV-3032-C7 | RV-3032-C7 |
 
-R3A runs the same bitstream as R3 (the *bitstream* is the file that configures the FPGA). A difference that you may meet is the SD card in the tray at the bottom: R3 cannot detect whether a card is in it, and R3A can.
+R3A runs the same bitstream as R3, and R6A the same as R6 (the *bitstream* is the file that configures the FPGA). A difference between R3 and R3A that you may meet is the SD card in the tray at the bottom: R3 cannot detect whether a card is in it, and R3A can.
 
 A core does not see these differences in its port list. Where a board lacks something, its top leaves the output of the core open and gives the input a constant, for example `cart_reset_i => '1'` on R3 and R4. So a feature of a core can be silent on one board without any error, and a core that needs one of these lines has to tell its users which boards it supports.
 
