@@ -208,6 +208,14 @@
     "timeout": 60
   },
   {
+    "name": "menu-close",
+    "about": "The drives of the machine work while the menu closes",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 menu_close_test.py",
+    "timeout": 180
+  },
+  {
     "name": "menu-action",
     "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
     "groups": ["gate"],

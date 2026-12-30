@@ -229,7 +229,7 @@ ROSM_SAVE       SYSCALL(enter, 1)
 ROSM_SAVE_RET   SYSCALL(leave, 1)
                 RET
 
-WAIT333MS       INCRB
+WAIT333MS_IO    INCRB
                 MOVE    STR_WAIT, R0
                 RBRA    TB_NAME, 1
 

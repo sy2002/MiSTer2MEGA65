@@ -319,6 +319,9 @@ _M2M$FRCMN_RET  SYSCALL(leave, 1)
 ; WAIT_PULSE
 ;   Waits 1.3 to 2.6 ms. A bit that QNICE sets for this time is seen in every
 ;   clock above 10 kHz, also behind a clock domain crossing.
+; WAIT333MS_IO
+;   Waits about 1/3 second as well, and calls HANDLE_IO all the time, so that the
+;   virtual drives keep working
 ; ----------------------------------------------------------------------------
 
 WAIT1SEC        INCRB
@@ -350,6 +353,17 @@ _WPULSE_L       MOVE    @R0, R2
                 SUB     R1, R2                  ; R2: ticks since then
                 CMP     WAIT_PULSE_T, R2
                 RBRA    _WPULSE_L, N
+                DECRB
+                RET
+
+WAIT333MS_IO    INCRB
+                MOVE    IO$CYC_MID, R0          ; one tick is 1.31 ms
+                MOVE    @R0, R1                 ; R1: start
+_W333IO_L       RSUB    HANDLE_IO, 1
+                MOVE    @R0, R2
+                SUB     R1, R2                  ; R2: ticks since then
+                CMP     257, R2                 ; at least 256 complete ticks
+                RBRA    _W333IO_L, N
                 DECRB
                 RET
 

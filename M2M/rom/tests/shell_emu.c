@@ -32,6 +32,10 @@
 **                          the power-on: "@BIT <bit> <value> <microseconds>"
 **    wait <ms>             let time go by
 **    write <drive> <byte>  the core writes a block full of this byte
+**    read <drive>          the core reads a block: "@READ DRIVE" now, and
+**                          "@SERVED DRIVE" when it has the data
+**    stamp                 from now on, a line "@AT <microseconds>" follows the
+**                          events KEY, READ, SERVED and CONNECTED
 **    late <command> ...    execute this command at the moment when the Shell
 **                          sees the next key, too late for its last HANDLE_IO
 **    at <address> <command> ...  execute this command when the CPU comes to this
@@ -45,10 +49,10 @@
 ** Lines that begin with "@" come from this file, all others are the serial
 ** console of the Shell.
 **
-** What the core does here is less than on the hardware: it never asks for a block
-** (VD_RD), and it always writes the first block of the image. The suite
-** drive-block tests the two routines that copy a block. And there is no short
-** press of the reset button, which unmounts the drives while the Shell runs on.
+** What the core does here is less than on the hardware: it always reads and
+** writes the first block of the image. The suite drive-block tests the two
+** routines that copy a block. And there is no short press of the reset button,
+** which unmounts the drives while the Shell runs on.
 **
 ** done by sy2002 in 2026 and licensed under GPL v3
 */
@@ -65,7 +69,7 @@ enum { CSR_RESET = 0x0001, CSR_OSM = 0x0004, CSR_CONNECT = 0x0038, CSR_SD_MODE =
        CSR_SD_ACTIVE = 0x0100, CSR_START = 0x0839 };
 /* window 0 of vdrives.vhd, and the windows of the drives */
 enum { VD_MOUNT = 0, VD_SIZE_L = 2, VD_SIZE_H = 3, VD_TYPE = 4, VD_MOUNTED = 0xA };
-enum { VD_BLOCKS = 2, VD_BYTES = 5, VD_WR = 9, VD_ACK = 0xA, VD_DIN = 0xB, VD_DIRTY = 0xC, VD_FLUSHING = 0xD,
+enum { VD_BLOCKS = 2, VD_BYTES = 5, VD_RD = 8, VD_WR = 9, VD_ACK = 0xA, VD_DIN = 0xB, VD_DIRTY = 0xC, VD_FLUSHING = 0xD,
        VD_FLUSH = 0xE, VD_DELAY = 0xF };
 enum { ROM_WINDOW = 0xFFFF, ROM_STATUS = 0, ROM_PARSER = 0x10, ROM_ERROR = 0x11, ROM_TEXT = 0x100 };
 
@@ -88,6 +92,7 @@ static unsigned at_address;
 static int polls;
 static int column;                                      /* of the serial console */
 static int uart_polls;
+static int stamps;
 static const char *stopped;
 
 static void say(const char *format, ...) {
@@ -99,6 +104,8 @@ static void say(const char *format, ...) {
   va_end(arguments);
   putchar('\n');
 }
+
+static void stamp(void) { if (stamps) say("@AT %llu", now / 50); }
 
 /* ---- the serial console ------------------------------------------------- */
 
@@ -170,7 +177,7 @@ static void reset_drives(void) {
   for (drive = 0; drive < drives; drive++) {
     unsigned short *own = find_window(drives_device, drive + 1)->word;
     if (own[VD_DIRTY] || own[VD_WR]) say("@LOST DRIVE %d", drive);
-    own[VD_WR] = own[VD_ACK] = own[VD_DIRTY] = own[VD_FLUSHING] = own[VD_FLUSH] = 0;
+    own[VD_RD] = own[VD_WR] = own[VD_ACK] = own[VD_DIRTY] = own[VD_FLUSHING] = own[VD_FLUSH] = 0;
     own[VD_DELAY] = 2000;
     flush_at[drive] = 0;
   }
@@ -192,6 +199,11 @@ static void drive_written(unsigned number, unsigned offset, unsigned value) {
   if (number >= 1 && number <= drives) {
     unsigned short *own = find_window(drives_device, number)->word;
     drive = number - 1;
+    if (offset == VD_ACK && own[VD_RD] && !value) {             /* the drive has the block */
+      own[VD_RD] = 0;
+      say("@SERVED DRIVE %d", drive);
+      stamp();
+    }
     if (offset == VD_ACK && value && own[VD_WR]) {              /* the block arrived in the buffer */
       own[VD_WR] = 0;
       own[VD_DIRTY] = 1;
@@ -276,8 +288,11 @@ static int m2m_access(unsigned address, int write, unsigned value) {
         if (value & CSR_RESET) reset_drives();
       }
       if ((old ^ value) & CSR_CONNECT)
+      {
         say("@CONNECTED %s %d MS AFTER THE LAST KEY", (value & CSR_CONNECT) == CSR_CONNECT ? "ALL" :
             value & CSR_CONNECT ? "SOME" : "NONE", (int)((now - key_down) / CYCLES_PER_MS));
+        stamp();
+      }
       if (~old & value & CSR_OSM)
         say("@OPEN %dx%d", registers[OSM_DXDY - 0xFFE0] >> 8, registers[OSM_DXDY - 0xFFE0] & 0xFF);
       active_card();
@@ -363,6 +378,7 @@ static int execute_command(const char *line) {
   sscanf(line, "%19s %x %x", name, &a, &b);
   if (!strcmp(name, "key") || !strcmp(name, "hold")) {
     say("@KEY %04X", a);
+    stamp();
     keys_down = a;
     key_down = now;
     polls = -4;                                         /* a round of a loop may ask more than once */
@@ -382,6 +398,15 @@ static int execute_command(const char *line) {
     own[VD_DIN] = b;
     own[VD_WR] = 1;
   }
+  else if (!strcmp(name, "read")) {
+    unsigned short *own = find_window(drives_device, a + 1)->word;
+    own[VD_BLOCKS] = 1;
+    own[VD_BYTES] = 512;
+    own[VD_RD] = 1;
+    say("@READ DRIVE %d", a);
+    stamp();
+  }
+  else if (!strcmp(name, "stamp")) stamps = 1;
   else if (!strcmp(name, "late")) strcpy(late, line + 5);
   else if (!strcmp(name, "at")) { at_address = a; strcpy(at_command, strchr(line + 3, ' ') + 1); }
   else if (!strcmp(name, "restart")) restart();

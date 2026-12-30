@@ -67,6 +67,7 @@ python3 run_tests.py --list           # what there is
 | `menu-shared` | `menu_shared_test.py` | switches that share a menu group: each keeps its own mark, bit and byte in the settings file, also after the next start and when they are visible at different times |
 | `select-post` | `select_post_test.py` | what `OSM_SEL_PRE` and `OSM_SEL_POST` get in `R8`, `R9` and `R10` for each kind of line, with both keys and by a keyboard shortcut |
 | `chk-ext` | `chk_ext_test.asm`, `chk_ext_test.py` | `M2M$CHK_EXT` of `tools.asm`, which `FILTER_FILES` of a core uses, finds the extension at the end of a file name, also when the name contains it twice |
+| `menu-close` | `menu_close_test.py` | the user closes the menu while the machine reads from a disk image: the blocks come at once, and the core does not see the key |
 | `crt-unload` | `crt_unload_test.asm`, `crt_unload_test.py` | `CRTROM_M_UNLD` and `CRTROM_G_ID` of `crts-and-roms.asm`: unload a cartridge or ROM, also when its device has no parser, and find the one of a menu group |
 | `next-disk` | `next_disk_test.asm`, `next_disk_test.py` | `VD_NEXT_DISK` of `vdrives.asm` together with the real file browser, mounting code, loader and file system: a user mounts images from an SD card and asks for the next one |
 | `load-image` | `load_image_test.asm`, `load_image_test.py` | `LOAD_IMAGE` of `shell.asm` loads a file from an SD card and returns the image type of the core. A file that the core refuses does not touch the file handle of the drive or the ROM that is loaded |

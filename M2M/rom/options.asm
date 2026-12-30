@@ -271,8 +271,9 @@ _HLP_DIRECT     RSUB    SC$IN_SESSION, 1
 
                 ; when the menu was exited via "Close" + Return or via
                 ; Run/Stop, make sure that the Return key press is not
-                ; registered by the core
-_HLP_RET        RSUB    WAIT333MS, 1
+                ; registered by the core. The core may read from a drive
+                ; meanwhile.
+_HLP_RET        RSUB    WAIT333MS_IO, 1
 
                 ; Unpause (in case the core was at pause state due to
                 ; OPTM_PAUSE in config.vhd) and reactivate keyboard and

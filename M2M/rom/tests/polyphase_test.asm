@@ -155,6 +155,7 @@ M2M$CFM_DATA        .EQU 0xFFF1
 ; Stand-ins for the parts of the Shell that tools.asm needs
 FATAL           HALT
 OPTM_SET        HALT
+HANDLE_IO       HALT
 FN_ELLIPSIS     .DW 0
 ERR_F_NO_S      .DW 0
 ERR_FATAL_TS    .DW 0
