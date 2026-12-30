@@ -46,7 +46,6 @@ The last column names the issue of the template that the recipe answers.
 | [Ethernet](#ethernet) | C64 core | #47 |
 | [a picture that the user can move and crop, with values from a file](#a-picture-that-the-user-can-move-and-crop) | Amiga core | #43 |
 | [the audio filters of the machine](#the-audio-filters-of-the-machine) | Amiga core | - |
-| [HDMI at the frame rate of the machine](#hdmi-at-the-frame-rate-of-the-machine) | C64 core | #80 |
 | [the real floppy drive of the MEGA65](#the-real-floppy-drive-of-the-mega65) | C64 core, Amiga core | - |
 | [the date and the time](#the-real-time-clock) | Amiga core, C64 core | #30 |
 | [a logic analyzer inside the FPGA](#a-build-with-logic-analyzers) | C64 core | - |
@@ -407,43 +406,6 @@ Both filters run all the time, and a multiplexer behind each of them selects the
 5. Decide about `Audio improvements`. The Amiga core has no such line and sets `qnice_audio_filter_o` to `'0'`, because a second filter over the first one changes little and confuses the user. The constants `audio_cx`, `audio_cx0` and so on in `globals.vhd` belong to this general filter and are not the filters of the machine.
 
 **Trap.** Filters of this kind can make the sound a little louder. The two of the Amiga have a gain of 0.5 dB and 1.1 dB at low frequencies, and a very loud sound is cut at the limit of 16 bits inside the filter. MiSTer does the same.
-
-## HDMI at the frame rate of the machine
-
-A PAL C64 makes 50.124 frames per second, and HDMI wants 50. The template has two answers to this. The scaler writes the picture of the machine into a frame buffer and reads it out again with the timing of HDMI. Without any correction, one side overtakes the other every few seconds, and a tear line runs through the picture: above it is one frame, below it another. With `Flicker-free` the core switches between two clocks, so that the *machine* runs at 50 frames on average: a smooth picture, but the machine is 0.25 percent too slow. The C64 core has a third answer, `Raw`: the machine keeps its exact speed, and *HDMI* follows it. The picture is smooth and 1 to 4 milliseconds behind the machine. The price is that HDMI runs at 50.12 Hz, and a display does not have to accept that.
-
-**It works only for a frame rate that is constant.** A machine whose frame rate changes while it runs, or from game to game, needs something else: three frame buffers, which cost one to two frames of delay, or a display with a variable refresh rate. No core has that.
-
-**Where** (C64 core)
-
-- [`C64MEGA65: doc/developers/hdmi-frame-sync.md`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/doc/developers/hdmi-frame-sync.md) explains all three ways, 600 lines with tables of all clocks. Read it first.
-- [`C64MEGA65: M2M/vhdl/av_pipeline/hdmi_genlock.vhd`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/M2M/vhdl/av_pipeline/hdmi_genlock.vhd), 181 lines: the part that follows the machine. It knows nothing about a C64.
-- [`C64MEGA65: M2M/vhdl/av_pipeline/digital_pipeline.vhd`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/M2M/vhdl/av_pipeline/digital_pipeline.vhd): the process `p_video_ref`, the instance `i_hdmi_genlock`, and the signal `hdmi_ascal_htotal`.
-- [`C64MEGA65: M2M/vhdl/av_pipeline/video_modes_pkg.vhd`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/M2M/vhdl/av_pipeline/video_modes_pkg.vhd): the records whose names end with `_RAW`, and `video_mode_is_raw`.
-- [`C64MEGA65: M2M/vhdl/controllers/HDMI/video_out_clock.vhd`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/M2M/vhdl/controllers/HDMI/video_out_clock.vhd): three more pixel clocks (`cfg_tbl_raw`).
-- [`C64MEGA65: M2M/common.xdc`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/M2M/common.xdc): `set_clock_uncertainty` on `hdmi_clk`.
-- [`C64MEGA65: CORE/vhdl/mega65.vhd`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/CORE/vhdl/mega65.vhd): `main_hdmi_ff` and `qnice_video_mode_o`; [`C64MEGA65: CORE/vhdl/config.vhd`](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/CORE/vhdl/config.vhd): the group `HDMI Frame Sync` with `Raw 50.1 Hz` and `Raw 59.8 Hz`.
-
-**How it works.** Two steps bring HDMI to the rate of the machine. First, a pixel clock and a number of lines that come close: for PAL in 576p the C64 core sends 624 lines instead of 625 at 27.0238 MHz, and that is exactly the frame rate of the machine. In 720p no clock fits. The nearest one that the FPGA can make is 74.4444 MHz, and with it a frame is 197 pixel clocks too short. The second step fills this gap: the genlock makes 16 lines of the vertical blanking a few pixels longer, in every frame anew. ("Genlock" is the word of the TV studios for a picture generator that follows another one.)
-
-The genlock measures once per frame how long after the machine the HDMI picture starts, and steers this distance to 2.0 ms. So HDMI reads every line of the frame buffer a little after the machine has written it, and no tear line can appear.
-
-**To copy it**
-
-1. Calculate your frame rate: core clock divided by the clock cycles of one frame. It must not change while the machine runs.
-2. Find pixel clock and totals for each HDMI mode that you want to offer. The HDMI frame has to be equal to the frame of the machine or slightly shorter, because the genlock can only make a frame longer, by up to 4080 pixel clocks. The template has a tool for the clocks, `M2M/tools/mmcm_tables.py`: `find` shows what the FPGA can make close to a wanted frequency, `gen` makes the register table for `video_out_clock.vhd`, `check` tests all tables in that file. The clock selector `CLK_SEL` has three bits, and all eight places are in use. The C64 core made it four bits wide to get room for its three tables.
-3. Write one mode record per mode, and add it to the table of the modes as [Adding a mode](video.md#adding-a-mode) shows. It keeps the sync widths and the video code of the standard mode that it comes from. If the pixel clock is not a whole number of kHz, the rest goes into the fields `CTS_FRAC_N` and `CTS_FRAC_D` as a fraction, because the display makes its audio clock from this number.
-4. Copy `hdmi_genlock.vhd` unchanged, and move three things over into your `digital_pipeline.vhd`: the reference pulse, the instance and the line length.
-5. Tell Vivado about the faster clock. It times `hdmi_clk` at 74.25 MHz; the extra uncertainty covers a mode at 74.44 MHz.
-6. In `mega65.vhd`, a selected raw line switches the core to its original clock *and* selects the raw mode. If you do only one of the two, both sides correct the same error.
-
-**Traps**
-
-- **The audio.** The display makes its audio clock from the pixel clock with a number that the core sends (CTS). If this number is rounded, the sound clicks every few seconds. The process `p_pcm_acr` in `digital_pipeline.vhd` sends two values in turns for a clock that is not a whole number of kHz, but only if the record of the mode has the fraction. The suite `hdmi-audio-clock` finds a wrong one.
-- **Interlace.** An interlaced picture sends its odd and its even lines in turns, as two fields with 312 and 313 lines, so the reference moves by one line from field to field. In 720p that is about 4,750 pixel clocks, more than the genlock can make good in one frame. This was calculated and never tried. Switch the raw mode off while the machine shows an interlaced picture.
-- **A crop at the top of the picture.** The reference is the first visible pixel. If a large part above it is cut off before the scaler (see [the previous recipe on cropping](#a-picture-that-the-user-can-move-and-crop)), the writer starts later than the genlock believes. More than about 31 lines use up the 2.0 ms. This, too, was calculated and not tried.
-- **After a switch it takes time.** Up to 7 seconds pass until the picture has found its place, and a tear line can run through it once in this time.
-- **The display.** Which displays accept a raw mode is not known. One tester confirmed it on hardware. Keep a standard mode as the default, and explain the setting in the menu: the C64 core shows a warning before it switches.
 
 ## The real floppy drive of the MEGA65
 

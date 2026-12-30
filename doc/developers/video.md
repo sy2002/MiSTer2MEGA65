@@ -479,9 +479,11 @@ An HDMI mode is one row in the table `C_VIDEO_MODES` in `M2M/vhdl/av_pipeline/vi
 
 The frame rate is the pixel clock divided by the size of the whole raster, the blanking included. The official clock for 720p at 59.94 Hz is 74.176 MHz. The clock generator of the FPGA cannot make this exactly, and 74.1667 MHz is close enough for a display.
 
+`C_VIDEO_MODES` has six more rows, the *raw modes*. Each has the name of a mode above with `_RAW` at its end, shows the same picture on the same display, and sends the frame rate of the machine instead of a fixed one. [HDMI follows the machine](#hdmi-follows-the-machine) has them in a table and says when a core may offer them.
+
 **Offer the modes that fit the frame rate of your machine.** A PAL machine gets the modes with 50 Hz, an NTSC machine those with 59.94 or 60 Hz. The C64 core shows only the three modes of the standard that is selected. The reason is in the next section.
 
-**720p with 59.94 or 60 Hz is too fast for a machine that sends 720 pixels per line at 31 kHz.** The demo core is one: it sends 31,250 lines per second. In these two modes a line of HDMI lasts 22.2 microseconds, that is 2,222 clocks of the memory with the frame buffer, which runs at 100 MHz. In this time the scaler reads a line of the machine, 17 blocks of 64 words for 720 pixels, and it also stores up to 15 blocks of the new picture. With the SDRAM a block takes 76 clocks to read and 73 to write, because the memory has to open and close a row for each one. Together this can be almost 2,400 clocks. In the simulation about every fifth line comes too late, and up to 110 pixels at its right edge show what belongs four lines higher. These are about 7,900 of the 691,200 pixels of a picture, a little more than 1 percent, and about 10,000 with the HyperRAM of R3. In 720p with 50 Hz, in 576 lines with 50 Hz and in 800x600 no pixel is wrong. A machine with 15,625 lines per second, such as the C64 or the Amiga, stores half as much in the same time. By the same calculation it stays below the limit. If your machine is above it, leave the two modes out of the menu. The suite `sdram_full` counts the wrong pixels.
+**720p with 59.94 or 60 Hz is too fast for a machine that sends 720 pixels per line at 31 kHz.** The demo core is one: it sends 31,250 lines per second. In these two modes a line of HDMI lasts 22.2 microseconds, that is 2,222 clocks of the memory with the frame buffer, which runs at 100 MHz. In this time the scaler reads a line of the machine, 17 blocks of 64 words for 720 pixels, and it also stores up to 15 blocks of the new picture. With the SDRAM a block takes 76 clocks to read and 73 to write, because the memory has to open and close a row for each one. Together this can be almost 2,400 clocks. In the simulation about every fifth line comes too late, and up to 110 pixels at its right edge show what belongs four lines higher. These are about 7,900 of the 691,200 pixels of a picture, a little more than 1 percent, and about 10,000 with the HyperRAM of R3. In 720p with 50 Hz, in 576 lines with 50 Hz and in 800x600 no pixel is wrong. A machine with 15,625 lines per second, such as the C64 or the Amiga, stores half as much in the same time. By the same calculation it stays below the limit. The raw mode `C_VIDEO_HDMI_16_9_5994_RAW` has lines of the same length as these two modes. If your machine is above the limit, leave all three out of the menu. The suite `sdram_full` counts the wrong pixels.
 
 **4:3 and 5:4 send the same signal.** The last column says for which display a mode is made. HDMI has no code for a 5:4 display, so both modes announce 4:3. A television obeys and shows the frame as 4:3. Many monitors with 1280 x 1024 pixels are 5:4 and stretch the frame over their whole screen. For them the picture has to be drawn a little flatter: a 4:3 picture has 540 of the 576 lines in the 5:4 mode, with narrow bars above and below, and on this monitor a circle is round again. So the names tell the user which monitor he should have. They do not describe the picture grid.
 
@@ -490,10 +492,10 @@ The frame rate is the pixel clock divided by the size of the whole raster, the b
 ### Adding a mode
 
 1. Write a record of the type `video_modes_t` with the timing: the visible size, the lengths of the pauses and pulses, the polarity of the sync signals, and the number that the standard CTA-861 gives to the mode (`CEA_CTA_VIC`). `CLK_KHZ` is the pixel clock that the FPGA really makes, not the one of the standard, because the display makes its audio clock from this number. Round it down to whole kHz and write the rest as a fraction into `CTS_FRAC_N` and `CTS_FRAC_D`: 2 and 3 for a clock of 74,166 2/3 kHz, 0 and 1 for a whole number. [Audio](audio.md#hdmi-and-the-35-mm-jack) says what happens without the fraction.
-2. Add a name at the end of `video_mode_type`, and a row for it at the end of `C_VIDEO_MODES` with the name (`MODE`), the record (`TIMING`) and the display (`DISPLAY`). The rows have the order of the names. A name without a row does not compile, and the suite `hdmi-modes` finds a row at the wrong place. There is room for 16 modes.
-3. If the mode needs a pixel clock that is not there, make a table for the clock generator with `M2M/tools/mmcm_tables.py`: `find` shows what the FPGA can make, `gen` writes the table for `video_out_clock.vhd`, `check` tests all tables in the file. All eight places are in use, so a new clock replaces one or needs a wider selector, see the card [`tool-mmcm-tables.md`](../upgrading/tool-mmcm-tables.md). A clock faster than 74.25 MHz needs two more changes. Vivado checks the timing with the setting that stands in the `generic map` of the clock generator (`MMCM`) at the end of `video_out_clock.vhd`, so the fastest clock has to stand there. And the limit of 13.4 ns in `M2M/common.xdc`, which belongs to the second buffer of the scaler, has to become as short as a cycle of the new clock. If you forget this, the build ends without an error, but nobody has checked the faster clock.
+2. Add a name at the end of `video_mode_type`, and a row for it at the end of `C_VIDEO_MODES` with the name (`MODE`), the record (`TIMING`), the display (`DISPLAY`) and `GENLOCK`, which is `true` only for a [raw mode](#hdmi-follows-the-machine). The rows have the order of the names. A name without a row does not compile, and the suite `hdmi-modes` finds a row at the wrong place. The table has 15 rows, and there is room for 16, because a mode crosses into the clock of HDMI as a code of 4 bits (`video_mode_code_t`, and the port `qnice_video_mode_i` of `av_pipeline.vhd`). If you need more, replace the modes that your core does not offer.
+3. If the mode needs a pixel clock that is not there, make a table for the clock generator with `M2M/tools/mmcm_tables.py`: `find` shows what the FPGA can make, `gen` writes the table for `video_out_clock.vhd`, `check` tests all tables in the file. The field `CLK_SEL` of the record selects the table. Its codes `1011` to `1111` are free: write the new table behind the last one in the function `cfg_tbl_raw`, and raise the limit in the function `tbl_sel` by one. If you forget the limit, the core builds, and the mode runs at 74.25 MHz. The suite `pixel-clock-tables` finds this. The card [`tool-mmcm-tables.md`](../upgrading/tool-mmcm-tables.md) has the calls of the tool. A clock faster than 74.444 MHz needs two more changes. Vivado checks the timing with the setting that stands in the `generic map` of the clock generator (`MMCM`) at the end of `video_out_clock.vhd`. This is 74.25 MHz, and the line with `set_clock_uncertainty` in `M2M/common.xdc` covers the clocks up to 74.444 MHz. So a faster clock has to stand in the `generic map`. And the limit of 13.4 ns in `M2M/common.xdc`, which belongs to the second buffer of the scaler, has to become as short as a cycle of the new clock. If you forget this, the build ends without an error, but nobody has checked the faster clock.
 4. Add a line to the menu and a line to the assignment of `qnice_video_mode_o` in `CORE/vhdl/mega65.vhd`.
-5. Add the display and the frame rate of the mode to the list `MODES` in `M2M/vhdl/tests/hdmi/test_modes.py` and run the suite `hdmi-modes`. It checks the frame rate, `CLK_KHZ` and the shape of the picture. It also compares each mode with two lists next to the script, `modes_default.txt` and `modes_aspect.txt`, and fails as long as the new mode is not in them. For each list it prints the missing line after the word `now:`. Look at the numbers, copy the two lines into the lists, and run the suite again. Then run `hdmi-audio-clock`, which checks the fraction, and `mmcm-tables` if you made a table for the clock.
+5. Add the display and the frame rate of the mode to the list `MODES` in `M2M/vhdl/tests/hdmi/test_modes.py` and run the suite `hdmi-modes`. For a raw mode this is the frame rate of the machine. It checks the frame rate, `CLK_KHZ` and the shape of the picture. It also compares each mode with two lists next to the script, `modes_default.txt` and `modes_aspect.txt`, and fails as long as the new mode is not in them. For each list it prints the missing line after the word `now:`. Look at the numbers, copy the two lines into the lists, and run the suite again. Then run `hdmi-audio-clock`, which checks the fraction, and `mmcm-tables` and `pixel-clock-tables` if you made a table for the clock.
 
 Everything else follows from the row: the pixel clock, the timing of the scaler, the rectangle of the picture, the audio clock and the place of the menu.
 
@@ -511,7 +513,7 @@ qnice_clk_sel <= C_VIDEO_MODES(video_mode_to_index(qnice_video_mode_i)).TIMING.C
 
 ## A frame rate that does not fit
 
-HDMI sends exactly 50 frames per second, or 59.94, or 60. An old machine almost never does. A PAL C64 makes 50.124 frames per second, an Amiga 49.920, a Game Boy 59.73. A tube follows the machine, so nobody noticed. HDMI does not follow.
+HDMI sends exactly 50 frames per second, or 59.94, or 60. An old machine almost never does. A PAL C64 makes 50.124 frames per second, an Amiga 49.920, a Game Boy 59.73. A tube follows the machine, so nobody noticed. HDMI does not follow by itself. There are two cures: *flicker-free* makes the machine follow HDMI, and a *raw mode* makes HDMI follow the machine.
 
 ### The tear line
 
@@ -616,11 +618,72 @@ Do this calculation for each mode before you offer it. If HDMI gains more than t
 
 ### HDMI follows the machine
 
-The other way round is possible too. The machine keeps its exact speed, and HDMI sends 50.124 frames per second instead of 50. This takes two steps. First, each HDMI mode gets a slightly different pixel clock, or one line more or less, so that an HDMI frame lasts as long as a frame of the machine or a little shorter. For the C64 in PAL, 720p runs at 74.444 MHz instead of 74.25, and 576p has 624 lines instead of 625. Then a block that measures the distance once per frame makes the vertical pause of the HDMI picture longer by the few pixels that are still missing. It can only make a frame longer, so the first step must never leave the frame too long. Such a block is called a *genlock*. The C64 core offers this as `Raw 50.1 Hz` and `Raw 59.8 Hz`. Its sound and its speed are those of the original, and VGA users get a steady signal. The price is a frame rate that no standard names, and a display may refuse it. The recipe [HDMI at the frame rate of the machine](recipes.md#hdmi-at-the-frame-rate-of-the-machine) says what to copy and which numbers belong to the C64.
+The other way round is possible too: the machine keeps its exact speed, and HDMI sends as many frames per second as the machine makes. The HDMI modes that do this are the *raw modes*, and the part that does the work is the *genlock*, a word of the TV studios for a picture generator that follows another one. There is no tear line, the machine has the speed and the sound of the original, the VGA signal is steady, and the core needs only one clock. The price is a frame rate that no standard names, and a display may refuse it. So a raw mode is an offer in the menu and never the default.
+
+**How it works.** The genlock does not touch the pixel clock. It changes the length of some lines of the HDMI frame. `hdmi_genlock_ref.vhd` notices when the machine sends the first visible pixel of a picture. Once per frame, `hdmi_genlock.vhd` counts how many pixel clocks later HDMI begins with its picture. This distance should be 2.0 milliseconds. If it is smaller, the genlock makes 16 lines longer, as much as HDMI has to fall back. They lie in the pause between the vertical sync and the picture, the *vertical back porch*, where nobody sees them:
+
+```
+   machine   |######## frame n ########|.....|####### frame n+1 #######|.....
+             |<- 2.0 ms ->|                  |<- 2.0 ms ->|
+   HDMI                   |##### frame n #####|...======|#### frame n+1 ####|..
+
+             "=" are the 16 longer lines
+```
+
+So HDMI reads every line of the frame buffer a little after the machine has written it. The distance may also be up to 2.5 milliseconds larger, and then the genlock leaves the lines alone.
+
+The genlock can only make a frame longer, by 4,080 pixel clocks at most. This gives the rule for the timing of a raw mode: **its frame is as long as a frame of the machine or a little shorter, by up to about 3,000 pixel clocks, and never longer.** What the genlock does not need for this difference is the speed at which the picture finds its place. The raw modes of the template have the timing of standard modes, which fits these machines:
+
+| Name | Signal | Whole raster | Pixel clock | Frame rate of the machine |
+| --- | --- | --- | --- | --- |
+| `C_VIDEO_HDMI_16_9_50_RAW` | 1280x720 | 1980 x 750 | 74.25 MHz | 49.90 to 50.00 Hz |
+| `C_VIDEO_HDMI_4_3_50_RAW`, `C_VIDEO_HDMI_5_4_50_RAW` | 720x576 | 864 x 625 | 27.00 MHz | 49.73 to 50.00 Hz |
+| `C_VIDEO_HDMI_16_9_5994_RAW` | 1280x720 | 1650 x 750 | 74.25 MHz | 59.86 to 60.00 Hz |
+| `C_VIDEO_HDMI_720_5994_RAW`, `C_VIDEO_HDMI_5_4_5994_RAW` | 720x480 | 858 x 525 | 27.00 MHz | 59.55 to 59.94 Hz |
+
+**Offer a raw mode only for a frame rate that your machine really has.** Nothing refuses the others. If a machine with 50 frames per second runs in a raw mode for 59.94, the genlock stretches every frame by another amount, and a display may lose the signal. The demo core makes exactly 50 frames per second, so only the three modes for 50 Hz are right for it.
+
+Two of the three cores are inside of a range. The 49.920 frames per second of the Amiga fit the modes for 50 Hz as they are: the genlock would add 2,376 pixel clocks to each frame in 720p and 864 in 576p. The 59.731 of the Game Boy core fit only the two modes with 480 lines.
+
+**A machine outside of these ranges** needs a timing of its own. In 576p and 480p, add or remove a line of the vertical pause. This often fits exactly, because a line of these modes is half as long as a line of a machine with 15 kHz. In 720p, take a pixel clock that is a little faster than the exact one. These are the numbers of the C64 core:
+
+| C64 | Signal | Whole raster | Pixel clock | The genlock adds to each frame |
+| --- | --- | --- | --- | --- |
+| PAL, 50.124 Hz | 720x576 | 864 x 624 | 27.0238 MHz | nothing |
+| PAL, 50.124 Hz | 1280x720 | 1980 x 750 | 74.4444 MHz | 197 pixel clocks |
+| NTSC, 59.826 Hz | 720x480 | 858 x 526 | 27.0000 MHz | nothing |
+| NTSC, 59.826 Hz | 1280x720 | 1650 x 750 | 74.0625 MHz | 463 pixel clocks |
+
+The tables for its three special clocks are in `video_out_clock.vhd` (`CLK_SEL` `1000`, `1001` and `1010`), but no mode of the template uses them. The steps are those of [Adding a mode](#adding-a-mode), and the card [`feature-hdmi-genlock.md`](../upgrading/feature-hdmi-genlock.md) has the calculation. The vertical back porch needs at least 20 lines, because the 16 longer ones have to be over before the scaler gets the first lines of the next picture. A mode with fewer stops the build. The name of a raw mode ends with `_RAW`, and the suite `hdmi-modes` checks that the numbers fit the machine.
+
+**How to connect it.** The raw mode is chosen in `CORE/vhdl/mega65.vhd`, where the menu selects the HDMI mode. The function `video_mode_raw` finds the raw mode for the same display. In the demo core, which has no such line in its menu, it would look like this. `qnice_video_mode` is a new signal of the type `video_mode_type` that gets the mode from the menu, and `C_MENU_HDMI_RAW` is the new line:
+
+```vhdl
+qnice_video_mode_o <= video_mode_raw(qnice_video_mode)
+                         when qnice_osm_control_i(C_MENU_HDMI_RAW) = '1' and
+                              (qnice_video_mode = C_VIDEO_HDMI_16_9_50 or
+                               qnice_video_mode = C_VIDEO_HDMI_4_3_50  or
+                               qnice_video_mode = C_VIDEO_HDMI_5_4_50) else
+                      qnice_video_mode;
+```
+
+The condition names the modes with 50 Hz, because the function also finds the raw modes with 59.94 Hz. 640x480 and 800x600 have no raw mode, and the function gives them back as they are. Three more things belong to the menu:
+
+- If the core has flicker-free, make one choice of the three: "Off", "Flicker-free" and "Raw". With "Raw" the core has to stay on its original clock. Otherwise the machine and HDMI both correct the same distance. The Shell changes the menu bits one after the other, so for a moment two of them can be `'1'`. Let "Raw" win then, for the clock and for the mode.
+- Tell the user what can happen. The C64 core calls its lines `Raw 50.1 Hz` and `Raw 59.8 Hz`, and it opens a [warning window](menu.md#warning-windows) before it switches, because the screen can stay black.
+- If the machine knows two frame rates, such as PAL and NTSC, each one needs its own raw modes and its own condition.
+
+**After a change it takes time.** When the user has selected a raw mode, and also when a reset starts the picture of the machine anew, HDMI has to find its place behind the machine, and a tear line can wander through the picture once. This takes up to 6.5 seconds in 720p and up to 2.5 seconds in 576p, if the two frames are almost equally long. The more the genlock has to add to each frame, the less is left for this: for the Amiga in 720p it is up to 15.5 seconds.
+
+**Interlace works.** The two fields of an interlaced picture do not have the same length, for example 312 and 313 lines. If HDMI followed both, each frame would need another length than the one before. So the genlock follows every second field only and spreads the correction over two HDMI frames. If a machine switches between interlaced and normal pictures, its frame rate changes by half a line. The raw mode has to fit both.
+
+**A small picture works, too.** "The bottom of the screen" is no problem here, because the genlock knows it: it measures how long the machine writes, and it makes the distance at the top larger until HDMI ends at least 0.75 milliseconds after the machine. For this it has to see the picture that the scaler gets. "Zoom-in" is right by itself. If your core crops the picture with the inputs `vimin` and `vimax` of the scaler, as the Amiga core does, the process `p_video_from_core` in `digital_pipeline.vhd` has to see the cropped picture as well.
+
+**What is proven.** One tester has confirmed the raw modes of the C64 core on hardware. The genlock of the template does more than the one of that core: interlace and small pictures have only been simulated. Nobody knows which displays accept a raw mode, so try each one on more than one display.
 
 ### What neither can do
 
-Both ways need a frame rate that is known when the core is built. A machine that can switch between PAL and NTSC has two such rates, and the C64 core has two clocks for each of them. But a machine whose programs set the frame rate while they run, for example one with the programmable video chip 6845, fits neither. For such a machine there would have to be three frame buffers, with one to two frames of delay and a frame that is shown twice or left out now and then, or a display with a variable frame rate. No core has either. Such a machine has to live with the tear line on HDMI. On VGA it has none.
+Both ways need a frame rate that is known when the core is built. A machine that can switch between PAL and NTSC has two such rates, and the C64 core has two clocks and its own raw modes for each of them. The genlock accepts small differences, the ranges of the table above. But a machine whose programs set the frame rate while they run, for example one with the programmable video chip 6845, fits neither. For such a machine there would have to be three frame buffers, with one to two frames of delay and a frame that is shown twice or left out now and then, or a display with a variable frame rate. No core has either. Such a machine has to live with the tear line on HDMI. On VGA it has none.
 
 ## The menu in both pictures
 
@@ -682,10 +745,12 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | The right part of the picture is wrong in `Standard`, fine at 15 kHz | a line has more visible pixels than the scandoubler can store, see [The scandoubler](#the-scandoubler) |
 | A comb pattern in `Standard`, lines displaced to the side | `video_ce_ovl_o` does not hit the pixels of the scandoubler always at the same place |
 | The menu on VGA has the wrong size or ends far away from the right edge, on HDMI it is fine | the number of pulses of `video_ce_ovl_o` per line, `VGA_DX`, `VGA_DY` |
-| A line wanders through the picture on HDMI every few seconds | the frame rates differ: flicker-free is off, or it is not connected |
+| A line wanders through the picture on HDMI every few seconds | the frame rates differ: flicker-free is off, or it is not connected, and the mode is no raw mode |
 | The same although flicker-free is on | the frame rate of the HDMI mode is not between the two clocks |
+| The same in a raw mode | in the first seconds after a change this is normal. If it stays, the raw mode does not fit the frame rate of the machine, see [HDMI follows the machine](#hdmi-follows-the-machine) |
 | A tear line that stays in the same part of the screen | HDMI needs less time for the picture than the machine: see [Flicker-free](#flicker-free-the-machine-follows-hdmi), "The bottom of the screen" |
-| VGA flickers now and then | flicker-free changes the clock. Switch it off for VGA |
+| VGA flickers now and then | flicker-free changes the clock. Switch it off for VGA, or use a raw mode |
+| HDMI without a signal in a raw mode only | the display does not accept the frame rate, or the raw mode is one for another machine |
 | Too wide or too high on HDMI | the shape in `HDMI_VIEW`, or the display stretches the picture itself |
 | The right end of some lines is wrong on HDMI, only in 720p with 59.94 or 60 Hz | the lines come too late from the frame buffer, see [The HDMI modes](#the-hdmi-modes) |
 | Lines are missing all over the picture on HDMI, or its right edge is cut off | more lines or columns than the HDMI rectangle has: the scaler only enlarges |
@@ -698,7 +763,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 
 - `video_ce_o` counts the pixels of the machine, `video_ce_ovl_o` those of the output after the scandoubler. If the second one does not fit `VGA_DX`, the menu on VGA has the wrong size, and if it does not keep step with the scandoubler, monitors lose the signal.
 - Sync and blanking are active high. The scaler takes everything outside of the blanking for the picture, and an inverted blanking signal gives it the border instead.
-- The HDMI mode has to fit the frame rate of the machine. Flicker-free can only reach rates between the two clocks of the core, and a 50 Hz machine in a 60 Hz mode has a tear line ten times per second. HDMI also has to need enough time for the picture, see "The bottom of the screen" in [Flicker-free](#flicker-free-the-machine-follows-hdmi).
+- The HDMI mode has to fit the frame rate of the machine. Flicker-free can only reach rates between the two clocks of the core, and a 50 Hz machine in a 60 Hz mode has a tear line ten times per second. A raw mode accepts only a small range of frame rates, and nothing refuses a wrong one. HDMI also has to need enough time for the picture, see "The bottom of the screen" in [Flicker-free](#flicker-free-the-machine-follows-hdmi).
 - `VGA_DX` and `VGA_DY` decide three things at once: the canvas of the menu, the largest menu window and the size of the frame buffer. After a change look at all three.
 - Leave the two assertions for the size of the frame buffer in `mega65.vhd` in place, and change the constant that the first one compares with when you rename the regions of the memory. Without them a larger picture can overwrite the memory of the core on R3, and nothing warns you.
 - The two small buffers of the scaler need their constraints. `i_dpram` and `o_dpram` in `ascal.vhd` are written with one clock and read with another. Two lines in `M2M/common.xdc` give Vivado a sensible limit for these paths, and the attribute `ram_style` keeps the buffers in LUTs, where the lines find them. If one half is missing, a build misses its timing by several nanoseconds without any visible reason.
@@ -712,8 +777,11 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | Suite | What it checks | Time |
 | --- | --- | --- |
 | `hdmi-modes` | selects every HDMI mode and compares clock, timing, rectangle and place of the menu with a list. It also calculates the frame rate and the shape of the picture on the display | seconds |
+| `genlock-picture` | the raw modes: each HDMI frame shows exactly one picture of the machine, also with an interlaced, a cropped and a small one. The pictures go through `framework.vhd` and the real scaler in a small HDMI mode. `genlock-picture-real` does it with the real timings and takes half an hour | about a minute |
+| `hdmi-genlock` | the genlock against a model of its control law, in 480p, and that its division needs no divider. `hdmi-genlock-full` has all timings and takes more than three hours | 1 to 2 minutes |
 | `hdmi-audio-clock` | the number from which the display makes its audio clock is exact on average, in every HDMI mode and after each change of the mode | seconds |
 | `mmcm-tables` | the tables of the pixel clocks | seconds |
+| `pixel-clock-tables` | each value of `CLK_SEL` loads its table, also when its bits arrive one after the other | half a minute |
 | `zoom-window` | which pixels reach the scaler with your numbers in `HDMI_ZOOM_WINDOWS` | seconds |
 | `hdmi-filters` | each of the eight filters, by its number and by its menu line, brings the right mode and the right tables to the scaler, and so do tables of a core. The routines of the Shell run on the simulated QNICE with the real block RAM | about half a minute |
 | `video-filters` | `convert.py` makes the tables of the folder again, and both tools refuse wrong tables | seconds |
@@ -731,12 +799,12 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | `sdram` | the scaler with its frame buffer in the SDRAM and a small picture, also after resets, and who gets which memory on all four boards | about a minute |
 | `framebuffer_budget` | the frame buffer of your picture fits in front of the memory of the core, and the assertions stop pictures that are too large | seconds |
 
-Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock` and `mmcm-tables`, a new window needs `zoom-window`, a change of the code that loads the filters needs `hdmi-filters` and `polyphase`, a new table or a change of the tools for the tables needs `video-filters`, `hdmi-filters` and `make-rom`, a change of `video_fl_o` needs `interlace` and `av-wiring`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust`, `analog-overscan`, `analog-pins` and `osm`, the renderer of the menu (`video_overlay.vhd`, `vga_osm.vhd`) and its font need `osm`, a setting on its way through `av_pipeline.vhd` needs `av-wiring`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer. The other suites with `-full` in their names have more sizes, rasters and pixel rates than the short ones.
+Which suite for which change: a new HDMI mode needs `hdmi-modes`, `hdmi-audio-clock`, `mmcm-tables` and `pixel-clock-tables`, a change of `hdmi_genlock.vhd` or `hdmi_genlock_ref.vhd` needs `genlock-picture` and `hdmi-genlock`, and then `hdmi-genlock-full` once before a release, a new window needs `zoom-window`, a change of the code that loads the filters needs `hdmi-filters` and `polyphase`, a new table or a change of the tools for the tables needs `video-filters`, `hdmi-filters` and `make-rom`, a change of `video_fl_o` needs `interlace` and `av-wiring`, everything in `analog_pipeline.vhd` needs `scandoubler`, `analog-adjust`, `analog-overscan`, `analog-pins` and `osm`, the renderer of the menu (`video_overlay.vhd`, `vga_osm.vhd`) and its font need `osm`, a setting on its way through `av_pipeline.vhd` needs `av-wiring`, and a newer `ascal.vhd` needs `ascal_reset`, `sdram`, `interlace` and a long look at real displays. `scandoubler-full` and `sdram_full` run the same benches with full-size pictures and take much longer. The other suites with `-full` in their names have more sizes, rasters and pixel rates than the short ones.
 
 What no suite covers: the picture behind a filter, the composite sync of the 15 kHz mode (`csync.sv`, the benches have a simple model of it), the loop of flicker-free with the clocks of a core, and how a real display reacts. On the hardware look at these:
 
 - every HDMI mode that the menu offers, on more than one display,
-- a picture that scrolls sideways for a few minutes with flicker-free on. A tear line or a jump shows at once,
+- a picture that scrolls sideways for a few minutes, once with flicker-free and once in each raw mode. A tear line or a jump shows at once,
 - the three VGA modes, `Standard` on a PC monitor and the others on a tube if somebody has one,
 - the file browser in every mode, because it uses the whole canvas,
 - ten short and ten long presses of the reset button.
@@ -746,7 +814,7 @@ What no suite covers: the picture behind a filter, the composite sync of the 15 
 - [Clocks and resets](clocks-and-resets.md): the clock of the core, the second clock for flicker-free, the chain of resets.
 - [Memory](memory.md): the HyperRAM, the SDRAM and the frame buffer.
 - [The on-screen menu](menu.md): how to add lines and read them in `mega65.vhd`.
-- [Recipes](recipes.md): blanking for a core that has only sync, a picture that the user can move, HDMI at the rate of the machine.
+- [Recipes](recipes.md): blanking for a core that has only sync, a picture that the user can move.
 - [Timing closure](timing-closure.md): constraints and what to do when a build misses its timing.
 
 The files to open first:
@@ -761,4 +829,5 @@ The files to open first:
 | `M2M/vhdl/av_pipeline/digital_pipeline.vhd` | the scaler with all its settings, the rectangle, the encoder |
 | `M2M/rom/filters.asm` | the eight HDMI filters with their tables, and the routines that switch between them |
 | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` | the whole VGA path |
-| `M2M/vhdl/hdmi_flicker_free.vhd` | the measurement of the distance |
+| `M2M/vhdl/hdmi_flicker_free.vhd` | the measurement of the distance for flicker-free |
+| `M2M/vhdl/av_pipeline/hdmi_genlock_ref.vhd`, `M2M/vhdl/av_pipeline/hdmi_genlock.vhd` | the raw modes: what has to be known about the picture of the machine, and the control loop |
