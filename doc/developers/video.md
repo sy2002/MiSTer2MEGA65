@@ -190,9 +190,9 @@ The scandoubler stores a line of the core and sends it twice in the time of one 
 | Video clock | at least 2 cycles per pixel | at least 4 cycles per pixel |
 | Visible pixels in a line | at most 1,023 | at most 768 |
 | Memory | LUTs, the small memory cells of the logic | five to eight block RAMs, the large memory cells of the FPGA (see [Memory](memory.md)) |
-| What it can do in addition | nothing | a filter that smooths edges. It is switched off (`hq2x => '0'` in `analog_pipeline.vhd`) |
+| What it can do in addition | nothing | a filter that smooths edges. It is switched off (`hq2x => '0'` in `analog_pipeline.vhd`). A core that wants it changes this line as well |
 
-As long as the filter is off, both show the same picture. The difference matters for a machine with fast pixels. The Amiga has a clock of 28.4 MHz, and in its high resolution a pixel takes two cycles. Hq2x takes only every second pixel then and shows it twice. The sign of this fault is that every second column is missing in the mode `Standard`, while HDMI and the 15 kHz modes are perfect, because they do not use the scandoubler.
+As long as the filter is off, both show the same picture if the clock is fast enough for them. The difference matters for a machine with fast pixels. The Amiga has a clock of 28.4 MHz, and in its high resolution a pixel takes two cycles. Hq2x takes only every second pixel then and shows it twice. The sign of this fault is that every second column is missing in the mode `Standard`, while HDMI and the 15 kHz modes are perfect, because they do not use the scandoubler.
 
 The plain line doubler has a rule of its own: `video_ce_o` has to be regular, and it must not stop during the vertical blanking, because the doubler measures the length of a pixel there. A core that cannot keep this rule sets `VGA_LINEDOUBLER` to `false`.
 
@@ -661,6 +661,7 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | VGA without a signal at 15 kHz | normal for a PC monitor |
 | Wrong colors in `Standard`, right at 15 kHz and on HDMI | the sync pulses: `VGA_STD_SYNC` |
 | Every second column is missing in `Standard` | Hq2x with fewer than four cycles per pixel: `VGA_LINEDOUBLER` |
+| The right part of the picture is wrong in `Standard`, fine at 15 kHz | a line has more visible pixels than the scandoubler can store, see [The scandoubler](#the-scandoubler) |
 | A comb pattern in `Standard`, lines displaced to the side | `video_ce_ovl_o` does not hit the pixels of the scandoubler always at the same place |
 | The menu on VGA has the wrong size or ends far away from the right edge, on HDMI it is fine | the number of pulses of `video_ce_ovl_o` per line, `VGA_DX`, `VGA_DY` |
 | A line wanders through the picture on HDMI every few seconds | the frame rates differ: flicker-free is off, or it is not connected |
