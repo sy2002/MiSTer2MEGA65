@@ -12,7 +12,7 @@ A script that takes the file lists of `CORE/CORE-R3.xpr` to `CORE-R6.xpr` and le
 - GHDL analyzes the VHDL files, but it does not elaborate them. It takes about half a minute.
 - Icarus Verilog reads and elaborates the Verilog files. It also notices when a file that only Verilog files use is missing in the projects.
 - Where VHDL uses a Verilog module or the other way round, the names of the ports are compared.
-- A Verilog signal that a generate block uses above its declaration is reported. Vivado makes a new signal out of it, which nothing drives. In the C64 core this kept the D81 drive from working.
+- A Verilog signal at the port of an instance in a generate block is reported if its declaration stands further down in the module, whether the block has the word `generate` around it or not. Vivado makes a new signal out of it, which nothing drives. In the C64 core this kept the D81 drive from working. The same name on the right side of an `assign` is harmless and passes, and so does an element of a vector at a port, such as `late[i]`.
 
 Vivado can read a few files that a simulator cannot. Their names are in a list, with the reason. The check fails when a file is not readable and not in the list, and also when a file in the list has become readable. So the list always says what nobody checks.
 
@@ -45,7 +45,7 @@ Typical entries: VHDL-87 syntax in old files of a MiSTer core, and `sorry: Unpac
 
 A Verilog module that VHDL uses with `entity work.<name>` gets integer generics for its parameters. If yours needs another type, declare a component for the module.
 
-Icarus Verilog elaborates a module with the default values of its parameters. So it may report a mistake in a branch that your core never switches on.
+Icarus Verilog elaborates a module with the default values of its parameters. So it may report a mistake in a branch that your core never switches on. Put the file into `unchecked.txt` then: in the C64 core this is `c1541_multi.sv`.
 
 If your design opens a file that a build step makes, for example a ROM of your own, add its path to `BUILD_PRODUCTS` in the script. The path starts at the root of the repository, whether the VHDL names the file relative to the working folder of Vivado or relative to the source file. Every other file that the design opens has to exist.
 

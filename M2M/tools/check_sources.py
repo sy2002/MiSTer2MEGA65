@@ -13,9 +13,12 @@ ghdl      analyzes the VHDL files of all boards together. It does not elaborate 
           finds less than nvc, and it takes about half a minute.
 iverilog  reads all Verilog and SystemVerilog files with Icarus Verilog and elaborates every
           module that no other one contains. This finds wrong syntax and names, a file that is
-          missing in the projects, and a signal that a generate block uses above its
-          declaration: Vivado makes a new signal with the same name inside of the block, which
-          nothing drives, and only warns about it.
+          missing in the projects, and a signal at the port of an instance in a generate
+          block that is declared further down in the module: Vivado makes a new signal with
+          the same name inside of the block, which nothing drives, and only warns about it.
+          The word "generate" is optional in Verilog, and the check does not need it. The same
+          name in an expression, such as the right side of an assign, is harmless, and so is
+          an element or a part of a vector at a port, because it makes no new signal.
 
 At the border between the languages the check compares the names of the ports in both directions:
 nvc and ghdl for a Verilog module in a VHDL file, where the directions and the widths have to fit
@@ -26,7 +29,9 @@ A file that a tool cannot read, although Vivado can, is named in the list of exc
 per line: the tool, the path from the root of the repository and the reason. The tools then
 get an empty body in the place of the file. The check fails if a file is not readable and not
 in the list, and also if a file in the list is readable: so the list always says exactly what
-nobody checks. The list of the template is CORE/tests/projects/unchecked.txt.
+nobody checks. A Verilog file is only readable if the design can be elaborated with it: Icarus
+Verilog uses the default values of the parameters, and stops at a mistake in a part of the
+file that the design has switched off. The list of the template is CORE/tests/projects/unchecked.txt.
 
 The last line is "RESULT: PASS" or "RESULT: FAIL ...".
 
@@ -61,7 +66,7 @@ BUILD_PRODUCTS = ("CORE/m2m-rom/m2m-rom.rom", "CORE/m2m-rom/m2m-strings.rom", "C
 
 NVC = ["--std=2008", "-L", "."]
 GHDL = ["-a", "--std=08", "-frelaxed", "-fsynopsys", "-P."]
-IVERILOG = ["-g2012", "-t", "null"]
+IVERILOG = ["-g2012", "-t", "null", "-Wimplicit"]
 LATE_DECLARATION = ["-gno-strict-declaration"]
 
 errors = []
@@ -106,12 +111,42 @@ def verilog_code(text):
                   lambda match: '""' if match.group(0)[0] == '"' else " " + "\n" * match.group(0).count("\n"), text, flags=re.S)
 
 
-def generate_lines(text):
-    """Return the numbers of the lines between "generate" and "endgenerate"."""
-    code, result = verilog_code(text), set()
-    for block in re.finditer(r"\bgenerate\b.*?\bendgenerate\b", code, re.S):
-        result |= set(range(code.count("\n", 0, block.start()) + 1, code.count("\n", 0, block.end()) + 2))
-    return result
+def places_of(code, signal):
+    """Yield (position, blocks) for each place in the body of a module where the signal stands. The blocks
+    around it are named by their positions, from the outside to the inside. An "if", "for" or "case" with a
+    single instance in the place of "begin" and "end" is a block, too."""
+    blocks, level, start = [], 0, 0                     # start: of the current statement
+    for token in re.finditer(r"[();]|\b(?:begin|end|function|endfunction|task|endtask|endcase|generate|endgenerate)\b"
+                             r"|(?<![\w$])" + re.escape(signal) + r"(?![\w$])", code):
+        word = token.group(0)
+        if word == signal:
+            if not code[:token.start()].rstrip().endswith("."):         # .name is a port of an instance
+                statement = re.sub(r"^\s*:\s*\w+|^\s*`\w[^\n]*", "", code[start:token.start()], flags=re.M)
+                single = re.match(r"\s*(?:(?:if|for|else|case[xz]?)\b|[^(\[:]*:(?!:))", statement)
+                yield token.start(), blocks + [start] if single else list(blocks)
+        elif word == "(":
+            level += 1
+        elif word == ")":
+            level = max(level - 1, 0)
+        elif word != ";" or level == 0:                 # "for (i = 0; ...)" does not end a statement
+            level, start = 0, token.end()
+            if word in ("begin", "function", "task"):
+                blocks.append(start)
+            elif word in ("end", "endfunction", "endtask") and blocks:
+                blocks.pop()
+
+
+def used_above(text, line, signal):
+    """The simulator says that an instance in this line makes a new signal. Is there a signal with this name
+    further down in the same module, outside of the generate block of the instance? A name in another
+    block or in a function is another signal."""
+    code = verilog_code(text)
+    first = sum(len(row) + 1 for row in code.split("\n")[:line - 1])
+    module = max([0] + [match.end() for match in re.finditer(r"\bmodule\b", code) if match.start() < first])
+    places = list(places_of(code[module:].partition("endmodule")[0], signal))
+    here = next((place for place in places if place[0] >= first - module), None)
+    return here is not None and any(position > here[0] and len(blocks) < len(here[1]) and blocks == here[1][:len(blocks)]
+                                    for position, blocks in places)
 
 
 def verilog_modules(text):
@@ -241,7 +276,8 @@ def entity_for(module, parameters, ports):
 def module_for(name, declaration, code):
     """Return an empty Verilog module with the generics and ports of a VHDL entity or component. The
     names are written as in the instances in the Verilog code, because VHDL does not care about upper
-    and lower case, and Vivado neither, when it connects the two."""
+    and lower case. So the check does not notice when only the case is different. Vivado does: it
+    stops with [Synth 8-448]."""
     spelled = {word.lower(): word for instance in re.findall(r"\b" + name + r"\b([^;]*);", code)
                for word in re.findall(r"\.\s*(\w+)\s*\(", instance)}
     generics = re.sub(r"\bgeneric\b", "port", declaration, count=1, flags=re.I) if re.search(r"\bgeneric\b", declaration, re.I) else ""
@@ -416,16 +452,8 @@ class Checker:
             result.update({name.lower(): code[start:end] for name, start, end in cut_entity.find_entities(code)})
         return result
 
-    def check_verilog(self, name, files, vhdl):
-        options = IVERILOG + ["-I" + self.path(folder) for folder in sorted({os.path.dirname(f) for f in files})]
-        if "Unsupported" not in self.run(*(IVERILOG + LATE_DECLARATION + [os.devnull]))[1]:
-            options += LATE_DECLARATION                 # an older Icarus Verilog does not know it
-        paths, listed = [], []
-        # Packages come first, like in Vivado
-        for source in sorted(files, key=lambda source: not re.search(r"^\s*package\s", read(self.path(source)), re.M)):
-            if source in self.exceptions:
-                listed.append(source)
-            paths.append(self.shell(source, empty_modules) if source in listed else self.path(source))
+    def run_verilog(self, options, paths, vhdl):
+        """Elaborate the files, with an empty module for each VHDL entity that they use."""
         status, output = self.run(*(options + paths)) if paths else (0, "")
         missing = set(re.findall(r"Unknown module type: (\w+)", output))
         if missing:                                     # some or all of them are VHDL entities
@@ -435,15 +463,29 @@ class Checker:
             with open(shells, "w") as f:
                 f.write("".join(module_for(unit, entities[unit.lower()], code) for unit in sorted(missing) if unit.lower() in entities))
             status, output = self.run(*(options + paths + [shells]))
+        return status, output
+
+    def check_verilog(self, name, files, vhdl):
+        options = IVERILOG + ["-I" + self.path(folder) for folder in sorted({os.path.dirname(f) for f in files})]
+        if "Unsupported" not in self.run(*(IVERILOG + LATE_DECLARATION + [os.devnull]))[1]:
+            options += LATE_DECLARATION                 # an older Icarus Verilog does not know it
+        paths = collections.OrderedDict()
+        # Packages come first, like in Vivado
+        for source in sorted(files, key=lambda source: not re.search(r"^\s*package\s", read(self.path(source)), re.M)):
+            paths[source] = self.shell(source, empty_modules) if source in self.exceptions else self.path(source)
+        listed = [source for source in paths if source in self.exceptions]
+        status, output = self.run_verilog(options, list(paths.values()), vhdl)
         if not self.report(name, status, output):
             return
-        for source, line, signal in sorted(set(re.findall(r"^(\S+?):(\d+): warning: \S+ `(\S+)` used before declaration",
+        for source, line, signal in sorted(set(re.findall(r"^(\S+?):(\d+): warning: implicit definition of wire '(\S+?)'",
                                                           output, re.M))):
-            if source in files and int(line) in generate_lines(read(self.path(source))):
-                error("{0}:{1}: a generate block uses {2} above its declaration. Vivado takes it for another signal, "
-                      "which nothing drives. Move the declaration up".format(source, line, signal))
-        for source in listed:
-            if self.run(*(options + ["-i", self.path(source)]))[0] == 0:        # -i: other modules are missing
+            text = read(self.path(source)) if source in files else ""
+            if text and used_above(text, int(line), signal):
+                error("{0}:{1}: a generate block connects {2} above its declaration. Vivado makes another signal of "
+                      "it, which nothing drives. Move the declaration up".format(source, line, signal))
+        for source in listed:                           # alone (-i: other modules are missing) and in the design
+            if self.run(*(options + ["-i", self.path(source)]))[0] == 0 and \
+                    self.run_verilog(options, list(dict(paths, **{source: self.path(source)}).values()), vhdl)[0] == 0:
                 error("{0}: {1} is readable, take it out of the list of exceptions".format(self.tool, source))
         print("   {0}: {1} Verilog files analyzed and elaborated".format(name, len(files) - len(listed)))
 

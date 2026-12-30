@@ -121,6 +121,14 @@ FILE = """      <File Path="$PPRDIR/../{0}">
 
 # (name, tools, file, old text, new text, what the message contains, or None if the script accepts it)
 P, F = "M2M/vhdl/part.vhd", "M2M/vhdl/filter.v"
+GENERATE = "/* a comment\n */ wire [1:0] y;\ngenerate genvar i;\nfor (i = 0; i < 2; i = i + 1) begin : g\n   {0}\nend\nendgenerate\n" \
+           "wire signed [1:0] many, any, late_too = 2'b11;\nassign any = d[0];\nmarker #"
+# The word "generate" is optional. {0} is the block, {1} the declaration of the signal behind it
+BLOCK = "wire [1:0] y;\nlocalparam ONE = 1;\n{0}\n{1}\nmarker #"
+STAGE = "stage #(.W(1)) x(.clk(any), .d(d[0]), .q(y[0]));"
+ANY = "wire any = d[0];"
+OWN = "stage #(.W(1)) x(.clk(clk), .d(d[0]), .q(own)); stage #(.W(1)) z(.clk(clk), .d(own), .q(y[0]));"
+ABOVE = "a generate block connects any above its declaration"
 XPR, LIST = "CORE/CORE-R{0}.xpr", "unchecked.txt"
 CASES = (
     # The top names the ROM of the firmware as Vivado sees it, and Vivado also looks next to the source file
@@ -149,11 +157,47 @@ CASES = (
     ("the same in Verilog", ("iverilog",), LIST, "iverilog  M2M/vhdl/vendor.sv   a syntax of its own\n", "", "vendor.sv"),
     ("a readable file in the list", VHDL, "M2M/vhdl/vendor.vhd", "   vendor syntax;\n", "", "vendor.vhd is readable"),
     ("a readable Verilog file in the list", ("iverilog",), "M2M/vhdl/vendor.sv", "   vendor syntax here;\n", "", "vendor.sv is readable"),
+    # Icarus Verilog reads this file alone, because it does not see that stage has no such parameter
+    ("a Verilog file in the list that stops the design", ("iverilog",), "M2M/vhdl/vendor.sv", "   vendor syntax here;\n",
+     "   stage #(.NO(3)) s(.clk(clk), .d(d), .q());\n", None),
     ("a file of the list that is in no project", ("nvc",), LIST, "nvc       M2M/vhdl/vendor.vhd", "nvc       M2M/vhdl/vendor2.vhd", "vendor2.vhd is in the list of exceptions, but in no project"),
-    # csync.sv does the same outside of a generate block, and there Vivado takes the right signal
-    ("a generate block uses a signal above its declaration", ("iverilog",), F, "marker #",
-     "/* a comment\n */ wire [1:0] y;\ngenerate genvar i;\nfor (i = 0; i < 2; i = i + 1) begin : g\n   assign y[i] = any;\nend\nendgenerate\n"
-     "wire any;\nassign any = d[0];\nmarker #", "filter.v:10: a generate block uses any above its declaration"),
+    # A name at the port of an instance makes a new signal, if it is not declared yet
+    ("an instance in a generate block uses a signal above its declaration", ("iverilog",), F, "marker #",
+     GENERATE.format("stage #(.W(1)) x(.clk(any), .d(d[0]), .q(y[i]));"), "filter.v:10: a generate block connects any above its declaration"),
+    ("the same in an expression at the port", ("iverilog",), F, "marker #",
+     GENERATE.format("stage #(.W(1)) x(.clk(clk && any), .d(d[0]), .q(y[i]));"), "filter.v:10: a generate block connects any"),
+    ("the left side of an assign in a generate block", ("iverilog",), F, "marker #",
+     GENERATE.format("assign late_too = y[i];"), "filter.v:10: a generate block connects late_too"),
+    ("a loop without the word generate", ("iverilog",), F, "marker #",
+     BLOCK.format("for (genvar i = 0; i < 1; i = i + 1) begin : g\n   " + STAGE + "\nend", ANY), "filter.v:9: " + ABOVE),
+    ("an if without the word generate", ("iverilog",), F, "marker #", BLOCK.format("if (ONE) begin : g\n   " + STAGE + "\nend", ANY), "filter.v:9: " + ABOVE),
+    ("a case without the word generate", ("iverilog",), F, "marker #",
+     BLOCK.format("case (ONE)\n1: begin : g\n   " + STAGE + "\nend\nendcase", ANY), "filter.v:10: " + ABOVE),
+    ("an if without begin and end", ("iverilog",), F, "marker #", BLOCK.format("if (ONE)\n   " + STAGE, ANY), "filter.v:9: " + ABOVE),
+    ("a case without begin and end", ("iverilog",), F, "marker #", BLOCK.format("case (ONE)\n1: " + STAGE + "\nendcase", ANY), "filter.v:9: " + ABOVE),
+    ("a block inside of another one", ("iverilog",), F, "marker #",
+     BLOCK.format("if (ONE) begin : g\nif (ONE) begin : h\n   " + STAGE + "\nend\n" + ANY + "\nend", ""), "filter.v:10: " + ABOVE),
+    ("the declaration in the line of the instance", ("iverilog",), F, "marker #", BLOCK.format("if (ONE) begin : g " + STAGE + " end " + ANY, ""), "filter.v:8: " + ABOVE),
+    ("a late signal with the type int", ("iverilog",), F, "marker #",
+     BLOCK.format("if (ONE) begin : g " + STAGE + " end", "int any;\nalways @(posedge clk) any <= d;"), "filter.v:8: " + ABOVE),
+    ("a late signal with a type of its own", ("iverilog",), F, "marker #",
+     BLOCK.format("typedef logic t_bit;\nif (ONE) begin : g " + STAGE + " end", "t_bit any;\nassign any = d[0];"), "filter.v:9: " + ABOVE),
+    ("a late signal with the type tri1", ("iverilog",), F, "marker #", BLOCK.format("if (ONE) begin : g " + STAGE + " end", "tri1 any;\nassign any = d[0];"), "filter.v:8: " + ABOVE),
+    # These are connected correctly. csync.sv has such a name outside of a generate block.
+    ("the right side of an assign in a generate block", ("iverilog",), F, "marker #", GENERATE.format("assign y[i] = any;"), None),
+    ("an always block in a generate block", ("iverilog",), F, "marker #", GENERATE.format("reg r; always @(posedge clk) r <= any;"), None),
+    ("a signal of the generate block that nobody declares", ("iverilog",), F, "marker #",
+     GENERATE.format("stage #(.W(1)) x(.clk(clk), .d(d[0]), .q(own)); stage #(.W(1)) z(.clk(clk), .d(own), .q(y[i]));"), None),
+    ("another block has a signal with this name", ("iverilog",), F, "marker #",
+     BLOCK.format("if (ONE) begin : g " + OWN + " end", "if (ONE) begin : h\n   wire own = d[1];\n   assign y[1] = own;\nend"), None),
+    ("a function has an input with this name", ("iverilog",), F, "marker #",
+     BLOCK.format("if (ONE) begin : g " + OWN + " end", "function f;\n   input own;\n   f = !own;\nendfunction"), None),
+    ("the instance behind it has a port with this name", ("iverilog",), F, "marker #",
+     BLOCK.format("if (ONE) begin : g " + OWN.replace("own", "CLK") + " end", ""), None),
+    ("an element of a vector that is declared below", ("iverilog",), F, "marker #",
+     GENERATE.format("stage #(.W(1)) x(.clk(many[i]), .d(d[0]), .q(y[i]));"), None),
+    ("an instance outside of a generate block", ("iverilog",), F, "marker #",
+     "wire y;\nstage #(.W(1)) x(.clk(any), .d(d[0]), .q(y));\nwire any;\nassign any = d[0];\nmarker #", None),
     ("no reason", ("nvc",), LIST, "ghdl      M2M/vhdl/vendor.vhd  a syntax of its own", "ghdl      M2M/vhdl/vendor.vhd", "unchecked.txt:3"),
 )
 
