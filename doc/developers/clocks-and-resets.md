@@ -194,7 +194,7 @@ To make a missing block visible, the name of a signal begins with its clock doma
 
 A line that assigns a `qnice_` signal to a `main_` signal is a mistake, unless a crossing block stands between them. Keep this up in your own code: it is the only way to see a crossing without knowing the whole design.
 
-The ports of the entity `MEGA65_Core` in `CORE/vhdl/mega65.vhd` have these prefixes too, and they arrive in the domain that the name says. `M2M/vhdl/framework.vhd` has crossed them already: the state of the menu, the resets, the pause signal, the keys, the joysticks and the paddles come in with `main_`, ready to use. Two ports need care, because they cross bit by bit: `main_rtc_i`, the time of day, and `main_qnice_gp_reg_i`, 256 bits that the firmware of a core can use as it likes. A number in them can arrive torn (see above), so take it only when it was the same in two clocks in a row.
+The ports of the entity `MEGA65_Core` in `CORE/vhdl/mega65.vhd` have these prefixes too, and they arrive in the domain that the name says. `M2M/vhdl/framework.vhd` has crossed them already: the state of the menu, the resets, the pause signal, the keys, the joysticks, the paddles, and the date and time come in with `main_`, ready to use. One port needs care, because it crosses bit by bit: `main_qnice_gp_reg_i`, 256 bits that the firmware of a core can use as it likes. A number in it can arrive torn (see above), so take it only when it was the same in two clocks in a row.
 
 Signals without a prefix come from a plug and belong to no clock: `iec_*` (the serial port), `cart_*` (the expansion port) and the pins of the floppy drive. They change whenever they want. A core that reads them begins with two flip-flops in a row, on its own clock.
 
@@ -229,7 +229,7 @@ A torn word differs from the sample before it and from the sample after it, so i
 Four points decide whether a crossing really works:
 
 - **The signal has to come out of a flip-flop of the first clock.** The output of logic can jump back and forth for a moment before it settles, and the other side can catch such a moment. The generic `G_REGISTER_SRC` of `cdc_stable` and `SRC_INPUT_REG` of the `xpm` blocks add this flip-flop.
-- **Never cross a number with `xpm_cdc_array_single`.** Each bit has its own chain, and the word can arrive torn. The position of a mouse that crosses like this makes the mouse jump, so the paddle values, which carry it, go through `cdc_stable`. The time of day and the general purpose register do cross like this, see above.
+- **Never cross a number with `xpm_cdc_array_single`.** Each bit has its own chain, and the word can arrive torn. The position of a mouse that crosses like this makes the mouse jump. A core that takes over the date at the moment in which it arrives can keep a wrong one: if two bits of December 2026 come one clock too late, it may read February 2006. So the paddle values, which carry the position of the mouse, and the date and time (`main_rtc_i`) go through `cdc_stable`. The general purpose register does cross bit by bit, see above.
 - **The state of the menu crosses bit by bit**, and this is right, because each line of the menu is a setting of its own. But when the user picks another line of a group, two bits change, and the core sees a moment with no bit or with two bits set. A decoder in `mega65.vhd` needs a sensible value for these moments.
 - **Two pulses into `cdc_pulse` need a distance** of at least four periods of the slower clock, otherwise two changes of level cancel each other out.
 
@@ -553,7 +553,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | You changed | Suite | Time | What it checks |
 | --- | --- | --- | --- |
 | `clk.vhd`, `CORE_CLK_SPEED`, `CORE.xdc`, a constraint, a gate | `build-tcl` | 3 s | the MMCM, the constant and the constraints fit together, and the gates find what they name |
-| `cdc_stable.vhd` | `cdc-stable` | 10 s | no torn word gets through, with another delay for each bit |
+| `cdc_stable.vhd`, or one of its instances in `framework.vhd` | `cdc-stable`, `input-path`, `rtc-crossing` | 10 s, 35 s, 30 s | no torn word gets through, with another delay for each bit; the paddle values, and the date and time, on their way through the real `framework.vhd` |
 | `reset_manager.vhd` and its wires in `framework.vhd` | `reset-manager`, `input-path` | 10 s, 35 s | short and long presses, unsaved data, power-on; a press in front of the real `framework.vhd` |
 | `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu` | 1 s, 3 s | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches |
 | the reset lines in the board tops | `reset-tops`, `board-tops` | 1 s, 15 s | the firmware reaches only the soft reset on all four boards; all ports are connected |
