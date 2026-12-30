@@ -544,7 +544,7 @@ Then take the services in this order. Each one is small, and each has a first pr
 | 1 | The ROM that the machine needs | an entry in `C_CRTROMS_AUTO`, a device number, the RAM, and a few lines in `core_specific_devices`, the process in `mega65.vhd` that connects your memories with QNICE | with the file, the machine starts. Without it, the Shell shows the name of the missing file |
 | 2 | Settings | each bit of `status` gets a constant: the value that you wrote down in the walk | the machine starts |
 | 3 | Keyboard and joystick | `keyboard.vhd` | a diagnostic program of the machine, or its first screen, reacts |
-| 4 | The menu | one constant after the other becomes a group of lines. The settings of the picture and of the sound belong here, too: HDMI modes and filters, the VGA modes, flicker-free, the volume and the stereo mix | each setting has the effect that it has on MiSTer |
+| 4 | The menu | one constant after the other becomes a group of lines. The settings of the picture and of the sound belong here, too: HDMI modes and filters, the VGA modes, flicker-free or the raw HDMI modes, the volume and the stereo mix | each setting has the effect that it has on MiSTer |
 | 5 | Files from the menu | an entry in `C_CRTROMS_MAN`, the handshake of the device, `FILTER_FILES`, `PREP_LOAD_IMAGE` | a program starts |
 | 6 | Disks | `vdrives.vhd` next to the drive, the buffer, the menu line | the directory of a disk, then a program |
 | 7 | Writing to disks | the reset that waits for unsaved data, the color of the drive LED | the file is right on another computer |

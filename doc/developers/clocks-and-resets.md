@@ -143,7 +143,7 @@ Two clocks from the same MMCM with a fixed ratio such as 2 to 1 keep their phase
 
 ### Two clocks that are close together
 
-An HDMI mode has a fixed number of pictures per second, for example exactly 50. A real machine almost never has the same number: the Amiga shows 49.92. The two drift against each other, and now and then the scaler reads its picture memory in the place where it is written, which shows as a tear in the picture. *Flicker-free* cures this: the core gets two clocks, one that makes it a little too slow for HDMI and one that makes it a little too fast, and switches between them so that the average is right. [Video](video.md) explains how the design decides which clock is needed. This is what the cores use:
+An HDMI mode has a fixed number of pictures per second, for example exactly 50. A real machine almost never has the same number: the Amiga shows 49.92. The two drift against each other, and now and then the scaler reads its picture memory in the place where it is written, which shows as a tear in the picture. *Flicker-free* cures this: the core gets two clocks, one that makes it a little too slow for HDMI and one that makes it a little too fast, and switches between them so that the average is right. [Video](video.md#flicker-free-the-machine-follows-hdmi) explains how the design decides which clock is needed. In a [raw HDMI mode](video.md#hdmi-follows-the-machine) it is the other way round: HDMI follows the machine, and the core stays on its original clock. These are the clocks of the cores for flicker-free:
 
 | Core | HDMI | Slower clock | Pictures per second | Faster clock | Pictures per second |
 | --- | --- | --- | --- | --- | --- |
@@ -448,6 +448,8 @@ This protects only against the button. A reset by the firmware or by the core it
 
 A long press takes exactly the same way: backup clock first, reset of the MMCM afterwards. The scaler is the reason. It leaves its reset long before the MMCM has locked again, and it cannot recover from a pixel clock that stops or runs wild meanwhile.
 
+This is the only way in which the pixel clock changes. The raw modes, in which HDMI follows the frame rate of the machine, leave it alone: they make some lines of the HDMI frame longer.
+
 Do not connect a reset directly to the MMCM in `video_out_clock.vhd`. The HDMI picture would be black after a long press, or it would show the same lines again and again, until the next short press or until the power is switched off. Keep the names of the registers `clki_div` and `clk_mux` as well, because `M2M/common.xdc` uses them.
 
 ## Resets inside the core
@@ -561,7 +563,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `ascal.vhd`, the arbiter, the controllers of HyperRAM and SDRAM | `ascal_reset`, `sdram` | a minute each | the scaler with the HyperRAM: 128 resets, one at each clock from the start of a write request on, and 32 in read requests: memory, QNICE and picture survive. The scaler with the SDRAM: the picture comes back after each of 16 resets |
 | the reset lines in `clk_m2m.vhd` | none | | check by reading: `hr_rst` has to contain `core_rstn_i` |
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | more than a minute, 25 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, and no write in the queue is lost |
-| `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables` | half a minute, 3 s | the pixel clock never pauses; the numbers for each HDMI mode are right |
+| `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables`, `pixel-clock-tables` | half a minute, 3 s, half a minute | the pixel clock never pauses; the numbers for each HDMI mode are right; each code of `sel` loads its own table, also when its bits arrive one after the other |
 | `vdrives.vhd` | `vdrives`, and `sim-unmount` from the group `long` | 6 s, 3 min | a reset unmounts the disks and tells the drives. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |
 | any VHDL file of the core | `core-vhdl` | 1 s | all files compile |
 

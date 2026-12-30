@@ -198,7 +198,7 @@ The design runs on several clocks, because no single frequency suits a home comp
 | QNICE | `qnice_` | 50 MHz | `M2M/vhdl/clk_m2m.vhd` | QNICE and all its devices |
 | HyperRAM | `hr_` | 100 MHz | `M2M/vhdl/clk_m2m.vhd` | the controllers of HyperRAM and SDRAM, the memory side of the scaler |
 | sound | `audio_` | 12.288 MHz, 256 times 48 kHz | `M2M/vhdl/clk_m2m.vhd` | the audio filter, the two sound outputs |
-| HDMI | `hdmi_` | the pixel clock of the HDMI mode, 25.2 to 74.25 MHz | `M2M/vhdl/controllers/HDMI/video_out_clock.vhd` | the output of the scaler, the menu on HDMI, the HDMI encoder |
+| HDMI | `hdmi_` | the pixel clock of the HDMI mode, 25.2 to 74.25 MHz, or up to 74.444 MHz in a mode of your own | `M2M/vhdl/controllers/HDMI/video_out_clock.vhd` | the output of the scaler, the menu on HDMI, the HDMI encoder |
 
 Real cores run at 28.375 MHz (Amiga 500), 31.528 MHz (C64, PAL) and 33.557 MHz (Game Boy Color). A machine that needs slower rhythms inside, such as 1 MHz for a CPU, does not get more clocks. It gets *clock enables*, signals that are `'1'` for one tick of the one clock and tell a register when it is its turn.
 
@@ -292,7 +292,7 @@ A device that nobody has connected answers `0xEEEE`. So do the windows of the de
 
 **Memory.** There are three kinds. *Block RAM* is inside the FPGA, answers one clock after the question and is scarce: about 1.4 MB for everything, the template included. Whatever your machine reads in its own rhythm has to be there. The *HyperRAM* has 8 MB, but it is shared, and an answer can take a microsecond or two. The core uses it for large things that can wait, such as disk images and cartridges. The other users are QNICE and, on R3, the HDMI scaler, which keeps the current picture there. The *SDRAM* with 64 MB exists on R4, R5 and R6. There the scaler has it for itself and leaves the HyperRAM to the core and QNICE. The core has no port to the SDRAM. The question where each RAM and ROM of a machine lives decides whether a port is possible at all, so read [Memory](memory.md) early.
 
-**Picture.** The core delivers one picture, and it goes to two outputs at the same time. VGA gets the lines of the machine as they come, on request doubled, so that a PC monitor can show them. HDMI needs exact standard timings that no old machine has. So the scaler (`ascal.vhd`) writes each picture into a memory and reads it out again in the size and at the speed of the HDMI mode. The menu is drawn into both outputs, behind the core, which never sees it. [Video](video.md) has the modes, the filters, the shape of the picture and the cure for tears in it.
+**Picture.** The core delivers one picture, and it goes to two outputs at the same time. VGA gets the lines of the machine as they come, on request doubled, so that a PC monitor can show them. HDMI needs the timing of a standard mode, which no old machine has. So the scaler (`ascal.vhd`) writes each picture into a memory and reads it out again in the size and at the speed of the HDMI mode. The menu is drawn into both outputs, behind the core, which never sees it. [Video](video.md) has the modes, the filters, the shape of the picture and the cure for tears in it.
 
 **Sound.** The core delivers signed samples of 16 bits, left and right. In `mega65.vhd` they pass the volume and the stereo mix, which a core can connect to lines of its menu. Then they cross into the clock of the sound, go through a filter that the user can switch on, and leave the MEGA65 through HDMI and through the 3.5 mm jack. [Audio](audio.md) follows them.
 
@@ -385,6 +385,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 | Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
 | Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |
 | HDMI modes, scaler, filters | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `M2M/rom/filters.asm`, `M2M/video_filters/` | [Video](video.md) |
+| The frame rate of HDMI and of the machine | `M2M/vhdl/hdmi_flicker_free.vhd`, `M2M/vhdl/av_pipeline/hdmi_genlock.vhd` and `M2M/vhdl/av_pipeline/hdmi_genlock_ref.vhd` | [Video](video.md#a-frame-rate-that-does-not-fit) |
 | VGA | `M2M/vhdl/av_pipeline/analog_pipeline.vhd` with `analog_positioner.vhd` and `analog_overscan.vhd` next to it, `M2M/vhdl/controllers/MiSTer/scandoubler.v` | [Video](video.md) |
 | How the menu is drawn, its size and its font | `M2M/vhdl/av_pipeline/video_overlay.vhd`, `M2M/vhdl/av_pipeline/vga_osm.vhd`, `M2M/font/README.md` | [Video](video.md#the-size) |
 | Sound, volume, stereo mix | `M2M/vhdl/audio_volume.vhd`, `M2M/vhdl/av_pipeline/audio_out.v`, the constants `audio_*` in `globals.vhd` | [Audio](audio.md) |
