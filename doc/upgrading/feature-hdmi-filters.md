@@ -38,7 +38,7 @@ grep -rnE 'SET_FILTER +SYSCALL|LOAD_HDMI_FILTER +INCRB' M2M/rom CORE/m2m-rom
 1. Take over the loader and the block RAM for the tables together with the filters, see `feature-hdmi-filter-loader.md` and `feature-filter-rom-device.md`. `filters.asm` needs both.
 2. Take `M2M/rom/filters.asm` and the folder `M2M/video_filters`.
 3. Let the firmware control the scaler: set `ASCAL_USAGE` to 1 in `CORE/vhdl/config.vhd`. With 2 the mode of the scaler comes from the core: `M2M$SET_FILTER` loads the tables, but it cannot change the mode.
-4. Add a submenu to `config.vhd`, for example with these lines. All eight filters belong to one menu group, here `OPTM_G_FILTER`, and Lanczos gets `OPTM_G_STDSEL`. `OPTM_SIZE` grows, so make a new settings file with `M2M/tools/make_config.sh`. The menu also needs more memory, about 240 words for these lines: raise `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` and lower both values of `HEAP_SIZE` by the same amount, see `feature-menu-512-items.md`.
+4. Add a submenu to `config.vhd`, for example with these lines. All eight filters belong to one menu group, here `OPTM_G_FILTER`, and Lanczos gets `OPTM_G_STDSEL`. `OPTM_SIZE` grows, so make a new settings file with `M2M/tools/make_config.sh`. The menu also needs more memory, about 240 words for these lines: raise `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` and lower both values of `HEAP_SIZE` by the same amount, also in the calculation in the comment behind each of them, see step 5 of `feature-menu-512-items.md`.
 
    ```
       " HDMI Filter: %s\n"     &    -- OPTM_G_SUBMENU
