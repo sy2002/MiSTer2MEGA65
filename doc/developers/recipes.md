@@ -164,7 +164,7 @@ After 30 seconds of "pressed" without a break (`C_POT_BTN_TIMEOUT`) it forgets t
 - **The two kinds are opposites.** The line for a button to +5 V says "pressed" while the pin is high, and an adapter with a pull-up holds the pin high while nothing is pressed. So a core supports one kind, or it has a menu line with which the user selects the kind.
 - A new value arrives about every half millisecond. That is fast enough for a button and too slow for a protocol on the pin.
 - Paddles and a Commodore 1351 mouse move the same values. A core that supports them as well needs a menu line that says what is in the port, otherwise a paddle presses buttons.
-- "Flip joystick ports" (`qnice_flip_joyports_o`) exchanges the paddle values together with the joystick lines. A core that flips the ports by itself in `main.vhd` has to exchange both.
+- "Flip joystick ports" (`qnice_flip_joyports_o`) exchanges the paddle values together with the joystick lines in both directions. A core that flips the ports by itself in `main.vhd` has to exchange all of them: the lines that it reads, the lines that it pulls low, and the paddle values.
 - Some adapters press two opposite directions at the same time to signal another button. The core sees both lines low and can decode this without any help of the template. Decide it before the directions go into a machine that does not expect up and down together.
 
 ## Keyboard layouts, and keys that the user assigns

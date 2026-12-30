@@ -394,7 +394,7 @@ R3 has no drivers. Its board top leaves the outputs of the core open, and the li
 
 ### Three rules for a core that uses the outputs
 
-**Drive all ten outputs, always.** An output without a driver can become `'0'` in synthesis, and then the board holds that line to ground for as long as the core runs. The demo core sets all ten to `'1'`. Keep this block until your machine drives them.
+**Drive all ten outputs, always.** An output without a driver can become `'0'` in synthesis, and then the board holds that line to ground for as long as the core runs. The demo core sets all ten to `'1'`. Keep this block until your machine drives them. Never connect the inputs to the outputs to say that they are not used. The board would then pull a line as soon as the user presses it, and while the board pulls, the core sees the value from before the pull (see [the next section](#the-echo-and-the-guard-time)). That value is "pressed", so the core never lets go of the line again.
 
 **Do not pull while the machine wakes up.** The registers of your machine may be 0 for a moment after the FPGA is configured, and a device that drives its line high works against the driver in this moment. The C64 core waits until its CIA has shown all ten bits at `'1'` once (`joy_out_guard_proc` in its `keyboard.vhd`), and only then lets the bits through:
 

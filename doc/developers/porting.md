@@ -493,7 +493,7 @@ These three can wait until the first picture is there, but their ports need a dr
 
 - `audio_left_o` and `audio_right_o` take signed samples. If the machine has 18 bits, take the upper 16; if it has 15, add a 0 at the end. If you add several sources, limit the sum, as `emu` does with `alm` and `arm` in `c64.sv`. For unsigned samples the usual conversion, minus `0x8000`, is wrong for a chip that rests at 0. The Game Boy is such a chip, and the result was loud crackling. A machine with a single bit for its speaker is the same case: `emu` makes a number of 16 bits out of the bit, and silence is 0. [Audio](audio.md) explains the right one.
 - `keyboard.vhd` keeps the state of all 80 keys in a register and translates it. Use the names `m65_*` for the keys and never their numbers. The table that says which key does what on your machine goes into the head of the file, because users will ask for it. If the machine needs the Help key itself, let another key open the menu (`osm_key_a_o`, `osm_key_b_o` and `osm_combo_o` in `mega65.vhd`).
-- The joystick lines are low while they are pressed. The ten outputs `joy_*_n_o` let a machine pull a line down itself. If yours does not, they stay at 1 in `mega65.vhd`.
+- The joystick lines are low while they are pressed. The ten outputs `main_joy_1_up_n_o` to `main_joy_2_fire_n_o` of `mega65.vhd` let a machine pull a line low itself. If yours does not, they keep the constant `'1'` that they have there. Do not connect the inputs to them: a line that was pressed once would stay low.
 
 ### The check, and the mistakes
 
