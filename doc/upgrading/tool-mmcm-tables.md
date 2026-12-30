@@ -20,7 +20,7 @@ It needs only Python 3.
 
 ## Who needs it
 
-Every core, once, to check its tables: cores that took their `M2M/` before 2026-10-23 have three broken ones (25.175, 27.027 and 74.176 MHz), if they did not repair them. After that every core that adds a pixel clock.
+Every core, once, to check its tables: cores that took their `M2M/` before 2026-10-23 have three broken ones (for 25.175, 27.027 and 74.176 MHz), if they did not repair them, see `fix-pixel-clock-tables.md`. After that every core that adds a pixel clock.
 
 ## Does your core have it?
 
@@ -56,4 +56,4 @@ Two things to know when you add a clock:
 
 ## Origin
 
-C64MEGA65 (`fd38038a`). The tables themselves were repaired in the template with commit `3cc747a`.
+C64MEGA65 (`fd38038a`). In the template the tool came with commit `71ef0ef3`. The tables themselves were repaired there with commit `3cc747a`.
