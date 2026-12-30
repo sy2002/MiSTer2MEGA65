@@ -27,13 +27,16 @@ The Amiga core has a version in `tools/`, which also checks tables of that core 
 ## Files
 
 - `M2M/tools/check_firmware.py`
-- `M2M/tools/tests/check_firmware_test.py` and `M2M/tools/tests/suite.json`
+- `M2M/tools/tests/check_firmware_test.py`
+- the entries `firmware-carry` and `check-firmware` in `M2M/tools/tests/suite.json`, only for a core with `run_tests.py`
 
 ## How to take it over
 
-Copy the script. It needs nothing but Python 3 and finds the firmware by itself. Run it after every change of the firmware.
+Copy the script and its test. They need nothing but Python 3, and the script finds the firmware by itself. Run it after every change of the firmware.
 
-It reports two things. Either the carry comes from an instruction that cannot belong to the addition, or there is a jump, a call or a label between the two halves or a label at the second one, so that the carry can come from anywhere. In both cases, calculate the addresses first and put the two halves next to each other. A `MOVE` or a `CMP` between them is fine.
+If your core has `run_tests.py` (see `tool-test-runner.md`), add the two entries to the file `M2M/tools/tests/suite.json` of your core. Do not copy the whole file: it also describes tests of other tools, and an entry whose test is missing in your core fails.
+
+The script reports two things. Either the carry comes from an instruction that cannot belong to the addition, or there is a jump, a call or a label between the two halves or a label at the second one, so that the carry can come from anywhere. In both cases, calculate the addresses first and put the two halves next to each other. A `MOVE` or a `CMP` between them is fine.
 
 It does not see an instruction between the two halves that destroys the carry but writes to the same kind of place as they do. Examples are another addition in memory between two halves in memory, and an address that is calculated in a register between two halves in registers:
 
@@ -50,7 +53,7 @@ python3 M2M/tools/check_firmware.py
 python3 M2M/tools/tests/check_firmware_test.py
 ```
 
-The first command checks the firmware, the second one checks the checker with short pieces of assembly. If your core has `run_tests.py`, both are part of `python3 run_tests.py gate`.
+The first command checks the firmware, the second one checks the checker with short pieces of assembly. With the two entries both are part of `python3 run_tests.py gate`.
 
 ## Origin
 
