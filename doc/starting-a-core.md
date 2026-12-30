@@ -292,7 +292,7 @@ The files that Quartus has generated, such as `rtl/pll.v`, carry the license of 
 **8. The name.** The name of the core, the name of its repository, its folder on the SD card, and a version.
 
 - *The three cores:* `C64MEGA65` with the folder `/c64`, `AExp` with `/amiga`, `gbc4mega65` with `/gbc`.
-- *Where:* `CORE_VERSION`, `CORENAME`, `DIR_START` and `CFG_FILE` in `CORE/vhdl/config.vhd`, and `CORE/release.toml`. The version is part of the name of the settings file, so that an old file never feeds a changed menu.
+- *Where:* the version is the constant `CORE_VERSION` in `CORE/vhdl/config.vhd`, and nowhere else in this file: `CORENAME`, `CFG_FILE` (the name of the settings file), the welcome screen and the first help page are built from it. Write the name of the core into these four, and the folder into `DIR_START` and `CFG_FILE`. `CORE/release.toml` has the name of the core and of the settings file as well, and `make_release.py` stops if the settings file has another name there. The version is part of this name, so that an old file never feeds a changed menu.
 - *Default:* the short name of the machine with `MEGA65` behind it, for the core and for the repository, a folder with the short name in small letters, and `WIP-V1-A1` as the version of the first build that a tester gets.
 
 **9. The first board.** The board that the porter owns. The other three follow in the last milestones.
@@ -416,9 +416,10 @@ The files that Quartus has generated, such as `rtl/pll.v`, carry the license of 
 
 **30. The menu.** One line of the menu is one bit that the core sees, and its position in the list is the number of that bit. So every new line moves the bits behind it, and the constants `C_MENU_*` in `CORE/vhdl/mega65.vhd` have to follow.
 
-- *Read first:* `CONF_STR` gives the first draft: a line with `O` becomes a *choice*, a group of lines of which one is selected, and a page becomes a submenu.
+- *Read first:* `CONF_STR` gives the first draft: a line with `O` becomes a *choice*, a group of lines of which one is selected, a page becomes a submenu, and a line with `R` or `T`, for example "Reset", becomes [a line that starts an action](developers/menu.md#lines-that-start-an-action).
 - *The three cores:* 116 lines (Game Boy), 148 (Amiga), 339 (C64).
-- *Where:* `OPTM_ITEMS`, `OPTM_GROUPS` and `OPTM_SIZE` in `CORE/vhdl/config.vhd`. [The on-screen menu](developers/menu.md) explains the format and has the checker that finds a menu whose parts do not fit.
+- *Where:* `OPTM_ITEMS`, `OPTM_GROUPS` and `OPTM_SIZE` in `CORE/vhdl/config.vhd`. [The on-screen menu](developers/menu.md) explains the format.
+- *The checker:* `python3 M2M/tools/check_menu.py` finds a menu whose parts do not fit, in less than a second, and prints the numbers that you need, for example the height of the menu. Write the text of the line behind each constant `C_MENU_*`, then it also finds a constant that points to the wrong line ([The menu checker](developers/menu.md#the-menu-checker)).
 - *A setting with side effects,* for example one that resets the machine or that a display may not support, can show a [warning window](developers/menu.md#warning-windows) before it takes effect. "Item A.4" of the demo core has one.
 - *The test:* a simulation of the whole Shell opens your menu, presses keys and compares the bits with the constants, without Vivado and without a MEGA65. [Testing](developers/testing.md#the-whole-shell-in-a-simulation) shows how to write the script for your lines.
 
@@ -474,7 +475,7 @@ Rules that hold from the first commit to the last:
 
 1. **Test before every commit that changes code.** Run the suites that cover the change, and the whole gate before you hand work over: before a push, before a build with Vivado, and before you say that something is done. [Testing](developers/testing.md#you-changed-x-run-y) says which suites belong to which change. Build the firmware after every change of an `.asm` file, and of a constant that it takes from the VHDL files: those of `CORE/vhdl/globals.vhd`, `C_MENU_*` in `CORE/vhdl/mega65.vhd`, `OPTM_G_*` in `CORE/vhdl/config.vhd`.
 2. **A new source file goes into all four Vivado projects in the same commit,** written like its neighbors, and into `CORE/vhdl/tests/static/files.txt` if it is a VHDL file of the core. A project file with an unknown file type crashes Vivado when it opens the project.
-3. **A menu line is a bit.** Change `OPTM_ITEMS`, `OPTM_GROUPS`, `OPTM_SIZE` and the constants `C_MENU_*` together, and with them the files in `CORE/m2m-rom/` that name the line: `shortcut_keys.asm` (decision 28), `warning_windows.asm` and `remembered_files.asm`.
+3. **A menu line is a bit.** Change `OPTM_ITEMS`, `OPTM_GROUPS`, `OPTM_SIZE` and the constants `C_MENU_*` together, and with them the files in `CORE/m2m-rom/` that name the line: `shortcut_keys.asm` (decision 28), `warning_windows.asm` and `remembered_files.asm`. Then run `python3 M2M/tools/check_menu.py`.
 4. **QNICE works on the falling clock edge.** Every memory that QNICE shares with the core has its QNICE side on the falling edge.
 5. **Constraints name things.** A line in `CORE/CORE.xdc` that names a renamed clock or instance matches nothing, and Vivado only warns. `CORE/signoff_gates.tcl` looks these names up after a build, so change both files together when you rename something or add a constraint. `python3 run_tests.py build-tcl` compares the names with the VHDL files before the build. A new frequency for the one clock of the core changes neither of them. A core that switches between two clocks writes the period of the faster one into `signoff_main_clk_period`.
 6. **Ask for exact lines.** After a build: the lines of step 1, point 5. After a test on the MEGA65: what the porter saw, on which display, with which board.
