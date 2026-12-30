@@ -97,7 +97,8 @@ ROSM_CHANGES    INCRB
                 MOVE    SAVES, R0
                 MOVE    1, @R0
                 DECRB
-RMB$DIRTY       AND     0xFFFB, SR              ; clear Carry
+RMB$DIRTY
+ROSM_NO_SETTING AND     0xFFFB, SR              ; clear Carry
 RMB$WRITE
 RMB$SAVED
 SC$SAVE_LATER   RET

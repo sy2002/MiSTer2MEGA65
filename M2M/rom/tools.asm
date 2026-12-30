@@ -241,6 +241,9 @@ _M2M$GOSSTTNG_R DECRB
 ; array "OPTM_GROUPS" in config.vhd counting from zero. The invisible settings
 ; follow the menu items, see M2M$GET_SETTING.
 ;
+; Do not switch on a line with OPTM_G_ACTION here or with M2M$FORCE_MENU: only a
+; selection in the menu clears its bit again. Use SC$PRESS (shortcuts.asm).
+;
 ; Input:  R8: OPTM_GROUPS index
 ;         R9: value
 ; Output: R8/R9: unchanged
@@ -311,6 +314,9 @@ _M2M$FRCMN_RET  SYSCALL(leave, 1)
 ;   Waits about 1 second
 ; WAIT333MS
 ;   Waits about 1/3 second
+; WAIT_PULSE
+;   Waits 1.3 to 2.6 ms. A bit that QNICE sets for this time is seen in every
+;   clock above 10 kHz, also behind a clock domain crossing.
 ; ----------------------------------------------------------------------------
 
 WAIT1SEC        INCRB
@@ -330,6 +336,18 @@ _W333MS_L2      SUB     1, R1
                 RBRA    _W333MS_L2, !Z
                 SUB     1, R0
                 RBRA    _W333MS_L1, !Z
+                DECRB
+                RET
+
+WAIT_PULSE_T    .EQU 2                          ; ticks of IO$CYC_MID. The
+                                                ; first one can come at once
+WAIT_PULSE      INCRB
+                MOVE    IO$CYC_MID, R0          ; one tick is 1.31 ms
+                MOVE    @R0, R1                 ; R1: start
+_WPULSE_L       MOVE    @R0, R2
+                SUB     R1, R2                  ; R2: ticks since then
+                CMP     WAIT_PULSE_T, R2
+                RBRA    _WPULSE_L, N
                 DECRB
                 RET
 

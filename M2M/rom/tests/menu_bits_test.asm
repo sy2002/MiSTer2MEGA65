@@ -271,6 +271,8 @@ VD_DRV_READ     RET
 FATAL           MOVE    0xBADF, R0
                 RBRA    TB_END, 1
 OPTM_FLAGS      .EQU 0                          ; the menu has 512 lines
+OPTM_ACTION     .EQU 0x0800                     ; the tables of config.vhd are
+                                                ; all 0: every line is a setting
 ERR_FATAL_TG    .ASCII_W "M2M$GET_SETTING: Illegal index"
 ERR_FATAL_TS    .ASCII_W "M2M$SET_SETTING: Illegal index"
 ERR_FATAL_ROSMR .DW     0

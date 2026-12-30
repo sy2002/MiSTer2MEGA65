@@ -14,16 +14,18 @@ import os
 import subprocess
 
 from mkfat32 import Fat32
-from shell_emu import CLOSE, DRIVE, LINE, SELECTED, SINGLE, START, Card, Core, Shell, User
+from shell_emu import CLOSE, DRIVE, LINE, ROM, ROM_DEVICES, SELECTED, SINGLE, START, Card, Core, Shell, User
 from testbed import compare, report
 
 NEW = 0xFF
+SAVED = "successfully stored"                           # message of ROSM_SAVE on the serial console
 MENU = [
     (" One", 1 | START),
     (" Two", 1 | SELECTED),
     ("", LINE),
     (" Drive:%s", DRIVE | 2),
     (" Switch", SINGLE | 3, "SWITCH"),
+    (" ROM:%s", ROM | 4),
     (" Close Menu", CLOSE),
 ]
 FLAGS = "FIRST", "KEY", "LAST"
@@ -69,7 +71,7 @@ def card_with(data):
 
 def test():
     results = []
-    with Shell(Core(MENU, flags=FLAGS, drives=1, callbacks={"SC_KEY": KEYS, "OSM_SEL_POST": SELECTED_LINE})) as shell:
+    with Shell(Core(MENU, flags=FLAGS, drives=1, roms=1, callbacks={"SC_KEY": KEYS, "OSM_SEL_POST": SELECTED_LINE})) as shell:
         lines, flag, switch = len(MENU), shell.line("KEY"), shell.line("SWITCH")
         size = lines + len(FLAGS)
         tools = os.path.join(shell.folder, "M2M", "tools")
@@ -83,7 +85,7 @@ def test():
             user = User().settings()
             for key in keys:
                 user.wait(4000) if key == "WAIT" else user.press(key)
-            trace = shell.run(user.settings(), card=card)
+            trace = shell.run(user.settings(), card=card, roms=[ROM_DEVICES])
             return [bits[:size] for bits in trace.settings] + [trace]
 
         changed = lambda a, b: [i for i in range(size) if a[i] != b[i]]
@@ -106,15 +108,19 @@ def test():
             compare("the file has both", end, content(card)),
         ]
 
-        # Closing the menu compares the settings with the ones from before: a flag counts, a mount does not
+        # Closing the menu compares the settings with the ones from before: a flag counts, a mount and a
+        # load do not. The file alone does not tell: a needless saving writes the same bytes again.
         start, end, _ = session(card, "HELP", "DOWN", "DOWN", "DOWN", "RETURN", "RETURN", "HELP", "WAIT")
         results.append(compare("a flag that changes alone is saved", [[shell.line("LAST")], end], [changed(start, end), content(card)]))
         before = content(card)
-        start, end, _ = session(card, "HELP", "DOWN", "DOWN", "RETURN", "RETURN", "HELP", "WAIT")
-        drive = changed(start, end)
-        results.append(compare("a mount alone is not saved", [[MENU.index(MENU[3])], before], [drive, content(card)]))
-        start, end, _ = session(card, "HELP", "DOWN", "DOWN", "RETURN", "RETURN", "DOWN", "RETURN", "HELP", "WAIT")
-        results.append(compare("a menu line is saved, the mount is not", [0 if i in drive else bit for i, bit in enumerate(end)], content(card)))
+        load = ["DOWN", "DOWN", "RETURN", "RETURN", "HELP", "WAIT"]
+        start, end, trace = session(card, "HELP", "DOWN", "DOWN", "RETURN", "RETURN", *load)
+        files = [MENU.index(line) for line in MENU if "%s" in line[0]]
+        results.append(compare("a mount and a load alone are not saved", [files, 0, before],
+                               [changed(start, end), trace.console.count(SAVED), content(card)]))
+        start, end, _ = session(card, "HELP", "DOWN", "DOWN", "RETURN", "RETURN", "DOWN", "RETURN", "UP", *load)
+        results.append(compare("a menu line is saved, the mount and the load are not",
+                               [0 if i in files else bit for i, bit in enumerate(end)], content(card)))
 
         # Files that do not fit: default settings, and nobody writes into them
         for what, data in (("without the flags", [0] * lines), ("one byte too long", [0] * (size + 1)), ("no file", None)):

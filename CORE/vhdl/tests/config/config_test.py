@@ -47,7 +47,7 @@ def expected(source):
              re.findall(r"constant\s+(OPTM_\w+)\s*:\s*\w+\s*:=\s*(16#\w+#|\d+)", source)}
     names.update(OPTM_DEP=OPTM_DEP, OPTM_DEP2=OPTM_DEP)
     lines = [eval(entry, names) for entry in find_groups(source)[2]]
-    tables = {0x0301: [line & 0xD0FF for line in lines],
+    tables = {0x0301: [line & 0xD0FF | (line >> 30 & 1) << 11 for line in lines],
               0x0313: [line >> 17 & 0x1FFF for line in lines]}
     for selector, bit in FLAGS.items():
         tables[selector] = [line >> bit & 1 for line in lines]
@@ -73,13 +73,16 @@ def simulate(source, count):
 
 def changed(source):
     """Add a dependency to every third line, with the smallest and the largest
-    number of a group, all items, and the same item twice. Give RESET_KEEP the
-    other value."""
+    number of a group, all items, and the same item twice. Make two lines start
+    an action, one of them with a dependency: this is the entry with the most
+    bits. Give RESET_KEEP the other value."""
     source = RESET_KEEP.sub(lambda m: m.group(1) + ("false" if m.group(2) == "true" else "true"), source)
     begin, end, entries = find_groups(source)
     for i, added in enumerate(["OPTM_DEP(1, 0)", "OPTM_DEP(254, 3)", "OPTM_DEP2(85, 1, 2)", "OPTM_DEP2(170, 0, 3)",
                               "OPTM_DEP2(5, 1, 1)"]):
         entries[3 * i + 2] += " + " + added
+    for i in (3, 5):
+        entries[i] = "254 + OPTM_G_SINGLESEL + OPTM_G_ACTION" + (" + OPTM_DEP(254, 3)" if i == 5 else "")
     return source[:begin] + ",\n".join(entries) + ")" + source[end:]
 
 

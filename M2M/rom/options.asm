@@ -534,7 +534,17 @@ _HLP_CA_12      MOVE    R4, R5                  ; delete current bit
                 AND     R5, @R1
                 RBRA    _HLP_CA_14, 1
 
-_HLP_CA_13      OR      R4, @R1                 ; set current bit
+                ; The file says 1. That is only right for a setting: an action
+                ; must not start again because the file remembers it
+_HLP_CA_13      MOVE    R8, R5                  ; R5: save the file handle
+                MOVE    OPTM_ICOUNT, R8         ; R8: index of the line: all..
+                MOVE    @R8, R8                 ; ..bytes minus the ones that..
+                ADD     OPTM_FLAGS, R8          ; ..are left
+                SUB     R3, R8
+                RSUB    ROSM_NO_SETTING, 1
+                MOVE    R5, R8                  ; (MOVE keeps the Carry flag)
+                RBRA    _HLP_CA_12, C
+                OR      R4, @R1                 ; set current bit
 
 _HLP_CA_14      SUB     1, R3                   ; done reading config file?
                 RBRA    _HLP_CA_15, Z           ; yes
@@ -577,7 +587,13 @@ _HLP_S0         MOVE    R2, @R0
                 XOR     R5, R5                  ; R5: bit pattern
 
 _HLP_S1         MOVE    @R2++, R6               ; get bit from config.vhd
-                AND     0xFFFD, SR              ; clear X
+                RBRA    _HLP_S1A, Z
+                MOVE    R7, R8                  ; R8: index of the line
+                SUB     R3, R8
+                RSUB    ROSM_NO_SETTING, 1      ; only a setting has a default
+                RBRA    _HLP_S1A, !C
+                XOR     R6, R6
+_HLP_S1A        AND     0xFFFD, SR              ; clear X
                 SHL     R4, R6                  ; shift bit to correct pos.
                 OR      R6, R5                  ; R5: target pattern
                 ADD     1, R4                   ; next bit
@@ -826,6 +842,43 @@ ROSM_INTEGRITY  SYSCALL(enter, 1)
 _ROSMI_RET      SYSCALL(leave, 1)
                 RET
 
+; Is this a menu line that holds no setting? The bit of a line that mounts a
+; drive, loads a ROM or starts an action (OPTM_G_ACTION) only says what happens
+; right now. In the config file it is always 0, a 1 that is there or in
+; OPTM_G_STDSEL does not count, and a change of it is no reason to save.
+; Input:  R8: index of the line; the invisible settings follow the menu lines
+; Output: Carry=1: no setting, Carry=0: a setting
+;         All registers and the device selection stay unchanged
+ROSM_NO_SETTING INCRB
+                MOVE    OPTM_ICOUNT, R0
+                CMP     @R0, R8                 ; menu line?
+                RBRA    _ROSMN_NO, !N           ; no: invisible setting
+
+                MOVE    M2M$RAMROM_DEV, R0      ; R1, R3: save the selection
+                MOVE    @R0, R1
+                MOVE    M2M$RAMROM_4KWIN, R2
+                MOVE    @R2, R3
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_DATA, R4     ; R4: entry of the line
+                ADD     R8, R4
+                MOVE    M2M$CFG_OPTM_GROUPS, @R2
+                MOVE    @R4, R5                 ; R5: not 0 = no setting
+                AND     OPTM_ACTION, R5
+                MOVE    M2M$CFG_OPTM_MOUNT, @R2
+                OR      @R4, R5
+                MOVE    M2M$CFG_OPTM_CRTROM, @R2
+                OR      @R4, R5
+                MOVE    R1, @R0
+                MOVE    R3, @R2
+
+                CMP     0, R5
+                RBRA    _ROSMN_NO, Z
+                OR      0x0004, SR              ; set Carry
+                RBRA    _ROSMN_RET, 1
+_ROSMN_NO       AND     0xFFFB, SR              ; clear Carry
+_ROSMN_RET      DECRB
+                RET
+
 ; Detect if the user made any changes to the configuration
 ; Returns C=1 (Carry flag), if there are changes C=0 otherwise
 ROSM_CHANGES    SYSCALL(enter, 1)
@@ -842,33 +895,11 @@ ROSM_CHANGES    SYSCALL(enter, 1)
 _ROSMC_LOOP     MOVE    R0, @R1                 ; new M2M$CFM_DATA "window"
                 MOVE    1, R7                   ; R7: "pointer" to curr. bit 0
 
-                ; an invisible setting has no entry in the tables of
-                ; config.vhd and is never ignored
-_ROSMC_NEXTBIT  MOVE    OPTM_ICOUNT, R6
-                CMP     @R6, R4                 ; menu item?
-                RBRA    _ROSMC_COMPARE, !N      ; no: invisible setting
+_ROSMC_NEXTBIT  MOVE    R4, R8                  ; ignore this line?
+                RSUB    ROSM_NO_SETTING, 1
+                RBRA    _ROSMC_INCBIT, C        ; yes
 
-                MOVE    M2M$RAMROM_DEV, R6      ; do we need to ignore the..
-                MOVE    M2M$CONFIG, @R6         ; current bit?
-
-                ; exclude OPTM_G_MOUNT_DRV items
-                MOVE    M2M$RAMROM_4KWIN, R6
-                MOVE    M2M$CFG_OPTM_MOUNT, @R6 ; yes we need to ignore, if..
-                MOVE    M2M$RAMROM_DATA, R6     ; ..the menu item is about..
-                ADD     R4, R6                  ; ..mounting a drive
-                CMP     1, @R6
-                RBRA    _ROSMC_INCBIT, Z        ; ignore
-
-                ; exclude OPTM_G_LOAD_ROM items
-                MOVE    M2M$RAMROM_4KWIN, R6
-                MOVE    M2M$CFG_OPTM_CRTROM, @R6
-                MOVE    M2M$RAMROM_DATA, R6
-                ADD     R4, R6
-                CMP     1, @R6
-                RBRA    _ROSMC_INCBIT, Z
-
-                ; do not exclude
-_ROSMC_COMPARE  MOVE    @R2, R8
+                MOVE    @R2, R8
                 AND     R7, R8
                 MOVE    @R3, R9
                 AND     R7, R9
@@ -964,13 +995,9 @@ _ROSMS_1F       MOVE    CONFIG_FILE, R8
                 ; going from the lowest bit to the highest and saving each
                 ; set-bit as a "1" and each deleted-bit as a "0".
                 ;
-                ; It might be that we need to ignore certain settings for
-                ; example the disk mount status because these kind of
-                ; settings are not intended to be saved. Even though
-                ; ROSM_CHANGES checks if nothing than these kind of settings
-                ; have been changed: It might be that the user for example
-                ; mounted a disk and in parallel changed a setting so that
-                ; ROSM_CHANGES would still return C=1.
+                ; A line that holds no setting (ROSM_NO_SETTING) is saved as
+                ; 0. Its bit can be 1 here: the user may have mounted a disk
+                ; and changed a setting while the menu was open.
 _ROSMS_2        XOR     R0, R0                  ; R0: M2M$CFM_ADDR
                 MOVE    M2M$CFM_ADDR, R1
                 MOVE    M2M$CFM_DATA, R2
@@ -981,36 +1008,12 @@ _ROSMS_2        XOR     R0, R0                  ; R0: M2M$CFM_ADDR
 _ROSMS_3        MOVE    R0, @R1                 ; new M2M$CFM_DATA "window"
                 MOVE    1, R7                   ; R7: "pointer" to curr. bit 0
 
-                ; an invisible setting has no entry in the tables of
-                ; config.vhd and is never ignored
-_ROSMS_4A       MOVE    OPTM_ICOUNT, R4
-                CMP     @R4, R3                 ; menu item?
-                RBRA    _ROSMS_4C, !N           ; no: invisible setting
-
-                MOVE    M2M$RAMROM_DEV, R4      ; do we need to ignore the..
-                MOVE    M2M$CONFIG, @R4         ; current bit?
-
-                ; exclude OPTM_G_MOUNT_DRV items
-                MOVE    M2M$RAMROM_4KWIN, R4
-                MOVE    M2M$CFG_OPTM_MOUNT, @R4 ; yes we need to ignore, if..
-                MOVE    M2M$RAMROM_DATA, R4     ; ..the menu item is about..
-                ADD     R3, R4                  ; ..mounting a drive
-                CMP     1, @R4
-                RBRA    _ROSMS_4B, !Z           ; it is not: do not ignore
-                XOR     R9, R9                  ; ignoring means writing a 0
-                RBRA    _ROSMS_5, 1
-
-                ; exclude OPTM_G_LOAD_ROM items
-_ROSMS_4B       MOVE    M2M$RAMROM_4KWIN, R4
-                MOVE    M2M$CFG_OPTM_CRTROM, @R4
-                MOVE    M2M$RAMROM_DATA, R4
-                ADD     R3, R4
-                CMP     1, @R4
-                RBRA    _ROSMS_4C, !Z
-                XOR     R9, R9
-                RBRA    _ROSMS_5, 1
-
-_ROSMS_4C       XOR     R9, R9
+_ROSMS_4A       MOVE    R8, R4                  ; R4: save the file handle
+                MOVE    R3, R8
+                XOR     R9, R9                  ; R9: value to write
+                RSUB    ROSM_NO_SETTING, 1
+                MOVE    R4, R8                  ; (MOVE keeps the Carry flag)
+                RBRA    _ROSMS_5, C             ; no setting: write 0
                 MOVE    R7, R6
                 AND     @R2, R6                 ; current bit set?
                 RBRA    _ROSMS_5, Z             ; no: write R9, which is 0
@@ -1422,6 +1425,9 @@ _OPTM_GK_CR_R   SYSCALL(leave, 1)
 ; R10: OPTM_KEY_SELECT (normally means "Return") or
 ;      OPTM_KEY_SELALT (normally means "Space")
 ;
+; A line with OPTM_G_ACTION starts something and has no state. Its bit is only 1
+; while OSM_SEL_POST runs and for the time of WAIT_PULSE afterwards.
+;
 ; For making sure that the hardware can react in "real-time" to menu item
 ; changes, i.e. even before the menu is closed, we are updating the
 ; QNICE M2M$CFM_DATA register each time something changes.
@@ -1437,7 +1443,21 @@ OPTM_CB_SEL     SYSCALL(enter, 1)
                 MOVE    R8, @R1
                 AND     0x00FF, @R1             ; only the actual ID
 
-                MOVE    R8, R2
+                ; An action is always switched on. OPTM_RUN has just switched it
+                ; off if its bit was 1, because the core has set it.
+                MOVE    R8, R4                  ; R4: not 0 = this is an action
+                AND     OPTM_ACTION, R4
+                RBRA    _OPTMC_PRE, Z
+                MOVE    OPTM_CUR_SEL, R5        ; R5: index of its line
+                MOVE    @R5, R5
+                MOVE    HEAP, R6
+                ADD     OPTM_IR_STDSEL, R6
+                MOVE    @R6, R6
+                ADD     R5, R6
+                MOVE    1, @R6
+                MOVE    1, R9
+
+_OPTMC_PRE      MOVE    R8, R2
                 MOVE    R9, R3
 
                 INCRB
@@ -1579,8 +1599,19 @@ _OPTMCB_RET     DECRB
                 MOVE    R3, R9
                 RSUB    OSM_SEL_POST, 1
                 CMP     0, R8
-                RBRA    _OPTMC_END, Z
+                RBRA    _OPTMC_ACTION, Z
                 RBRA    FATAL, 1
+
+                ; The action is done: clear its bit and its mark. If the
+                ; hardware does the work, it only sees the bit, so hold it long
+                ; enough for the slowest clock (see OPTM_G_ACTION in config.vhd)
+_OPTMC_ACTION   CMP     0, R4
+                RBRA    _OPTMC_END, Z
+                RSUB    WAIT_PULSE, 1
+                MOVE    R5, R8
+                XOR     R9, R9
+                RSUB    OPTM_SET, 1             ; the mark
+                RSUB    M2M$SET_SETTING, 1      ; the bit
 
 _OPTMC_END      MOVE    SF_CONTEXT_DATA, R1
                 MOVE    R0, @R1                 ; restore context

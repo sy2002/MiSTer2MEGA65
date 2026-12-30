@@ -541,7 +541,7 @@ The editable sections:
 - **`OPTM_GROUPS`** — one entry per menu line: a porter-named group id (monotonic from 1, unique per
   single-select/mount item, 255 = close) OR'd with framework attribute flags (`OPTM_G_STDSEL`,
   `OPTM_G_LINE`, `OPTM_G_START`, `OPTM_G_HEADLINE`, `OPTM_G_HELP`, `OPTM_G_SUBMENU`, `OPTM_G_SINGLESEL`,
-  `OPTM_G_MOUNT_DRV`, `OPTM_G_LOAD_ROM`, …).
+  `OPTM_G_MOUNT_DRV`, `OPTM_G_LOAD_ROM`, `OPTM_G_ACTION`, …).
 - **`OPTM_SIZE`** — **must equal** the number of lines in `OPTM_ITEMS` **and** the number of entries in
   `OPTM_GROUPS` (all three are 36 in the template). It also sets the size of the on-SD settings file
   (regenerate it with `M2M/tools/make_config.sh` when it changes).

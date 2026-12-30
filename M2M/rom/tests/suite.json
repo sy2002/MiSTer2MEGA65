@@ -200,6 +200,14 @@
     "timeout": 20
   },
   {
+    "name": "menu-action",
+    "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 menu_action_test.py",
+    "timeout": 300
+  },
+  {
     "name": "crt-unload",
     "about": "Unload a cartridge or ROM, and find the one of a menu group",
     "groups": ["gate"],

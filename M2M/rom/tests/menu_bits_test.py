@@ -94,7 +94,7 @@ def simulate(folder, rom):
 
 def test():
     code = "".join(routine("tools.asm", name) for name in ("M2M$GET_SETTING", "_M2M$GOSSTTNG", "M2M$SET_SETTING"))
-    code += "".join(routine("options.asm", name) for name in ("ROSM_REM_OLD", "ROSM_CHANGES", "ROSM_SAVE"))
+    code += "".join(routine("options.asm", name) for name in ("ROSM_REM_OLD", "ROSM_NO_SETTING", "ROSM_CHANGES", "ROSM_SAVE"))
     code += settings_file()
     code = re.sub(r"SYSCALL\(f32_(fseek|fread|fwrite|fflush), 1\)", lambda m: "RSUB TB_%s, 1" % m.group(1).upper(), code)
     with tempfile.TemporaryDirectory() as folder:

@@ -345,6 +345,7 @@ LOG_HEAP1
 LOG_HEAP2
 RP_OPTM_START
 WAIT333MS
+WAIT_PULSE
 WAIT_FOR_SD     RET
 
 ; Print the name of the message at R8 and the code in R9

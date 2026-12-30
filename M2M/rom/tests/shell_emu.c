@@ -28,6 +28,8 @@
 **                          for this time from the power-on on
 **    screen                print the screen, as far as the menu is switched on
 **    settings              print the bits of the menu
+**    history <bit>         print when this bit of the menu has changed since
+**                          the power-on: "@BIT <bit> <value> <microseconds>"
 **    wait <ms>             let time go by
 **    write <drive> <byte>  the core writes a block full of this byte
 **    late <command> ...    execute this command at the moment when the Shell
@@ -71,6 +73,7 @@ typedef struct window { unsigned device, number; unsigned short word[4096]; stru
 
 static window *windows, *selected;
 static unsigned short registers[32], menu_bits[32], data_bits[32];
+static struct { unsigned count; unsigned long long at[64]; } changes[512];      /* of the bits of the menu */
 static unsigned drives, drives_device = 0x10000;        /* from the system info */
 static unsigned long long flush_at[16];                 /* 0: the drive has no unsaved data */
 static int rom_devices[16], rom_device_count, rom_refuses;
@@ -136,6 +139,25 @@ static int is_rom_device(unsigned device) {
   for (i = 0; i < rom_device_count; i++)
     if (rom_devices[i] == device) return 1;
   return 0;
+}
+
+/* Write 16 bits of the menu and remember when each of them has changed */
+static void write_menu(unsigned bank, unsigned value) {
+  unsigned bit, line, changed = menu_bits[bank] ^ value;
+  for (bit = 0; bit < 16; bit++) {
+    if (!(changed >> bit & 1)) continue;
+    line = bank * 16 + bit;
+    if (changes[line].count < 64) changes[line].at[changes[line].count] = now;
+    changes[line].count++;
+  }
+  menu_bits[bank] = value;
+}
+
+static void print_history(unsigned line) {
+  unsigned i;
+  for (i = 0; i < changes[line].count && i < 64; i++)
+    say("@BIT %u %u %llu", line, ~i & 1, changes[line].at[i] / 50);
+  if (changes[line].count > 64) say("@BIT %u changed %u times", line, changes[line].count);
 }
 
 static int in_reset(void) { return registers[CSR - 0xFFE0] & CSR_RESET; }
@@ -264,7 +286,7 @@ static int m2m_access(unsigned address, int write, unsigned value) {
       if (write) data_bits[registers[CFD_ADDR - 0xFFE0] & 31] = value;
       return data_bits[registers[CFD_ADDR - 0xFFE0] & 31];
     case CFM_DATA:
-      if (write) menu_bits[registers[CFM_ADDR - 0xFFE0] & 31] = value;
+      if (write) write_menu(registers[CFM_ADDR - 0xFFE0] & 31, value & 0xFFFF);
       return menu_bits[registers[CFM_ADDR - 0xFFE0] & 31];
     case RAMROM_DEV:
     case RAMROM_WIN:
@@ -322,8 +344,9 @@ static void print_screen(void) {
 }
 
 static void restart(void) {
+  int i;
   say("@RESTART");
-  memset(menu_bits, 0, sizeof menu_bits);
+  for (i = 0; i < 32; i++) write_menu(i, 0);
   registers[0] = CSR_START;
   registers[RAMROM_DEV - 0xFFE0] = registers[RAMROM_WIN - 0xFFE0] = 0;
   selected = NULL;
@@ -351,6 +374,7 @@ static int execute_command(const char *line) {
     say("@SETTINGS");
     for (i = 0; i < 32; i++) printf("%04X%s", menu_bits[i], i % 16 == 15 ? "\n" : " ");
   }
+  else if (!strcmp(name, "history")) print_history(a & 511);
   else if (!strcmp(name, "write")) {
     unsigned short *own = find_window(drives_device, a + 1)->word;
     own[VD_BLOCKS] = 1;

@@ -343,15 +343,15 @@ constant OPTM_G_DEPENDENT  : integer := 16#20000000#;     -- line that is not al
                                                           -- the functions OPTM_DEP and OPTM_DEP2 (see below), which also fill the
                                                           -- bits 28 to 17: item mask and group of the mother
 
-constant OPTM_GTC          : natural := 30;                -- Amount of significant bits in OPTM_G_* constants; 30 is the maximum,
-                                                           -- because the range of OPTM_GTYPE needs to fit into an integer
+constant OPTM_G_ACTION     : integer := 16#40000000#;     -- single select item that starts something instead of holding a setting:
+                                                          -- use it together with OPTM_G_SINGLESEL (see below)
 
--- @TODO/REMINDER: If we added in future more configuration constants that are not meant to be saved in the
--- configuration file, such as OPTM_G_MOUNT_DRV and OPTM_G_LOAD_ROM, then we need to make sure that we
--- also extend _ROSMS_4A and _ROSMC_NEXTBIT in options.asm accordingly.
--- Also: Right now OPTM_G_SUBMENU cannot have a "selected" state (and therefore cannot be saved in the config file)
--- and therefore _ROSMS_4A and _ROSMC_NEXTBIT are not yet handling the situation. If we decided to change that in future,
--- we would need to define the right semantics everywhere.
+constant OPTM_GTC          : natural := 31;                -- Amount of significant bits in OPTM_G_* constants; 31 is the maximum,
+                                                           -- because an entry of OPTM_GROUPS is an integer
+
+-- The lines with OPTM_G_MOUNT_DRV, OPTM_G_LOAD_ROM and OPTM_G_ACTION hold no setting: the config file always has a 0 for
+-- them. If you add another flag of this kind, then extend ROSM_NO_SETTING in options.asm. OPTM_G_SUBMENU has no "selected"
+-- state, so the file has a 0 for it, too.
 
 --------------------------------------------------------------------------------------------------------------------
 -- "Help" menu / Options menu: START YOUR CONFIGURATION BELOW THIS LINE
@@ -477,8 +477,26 @@ begin
    return OPTM_G_DEPENDENT + ((2 ** item_a + 2 ** item_b) * 16#02000000#) + (mother * 16#00020000#);
 end function OPTM_DEP2;
 
+-- Lines that start an action: OPTM_G_ACTION is for a line that does something once, like "Format disk". A normal
+-- single-select item is wrong for it: its bit would stay 1, the config file would remember it, and the core would do the
+-- same again at its next start. Example of an entry in OPTM_GROUPS:
+--
+--    OPTM_G_Format + OPTM_G_SINGLESEL + OPTM_G_ACTION
+--
+-- 1. The firmware can do the work in OSM_SEL_POST (m2m-rom.asm), which gets the group of the line and always "on" (1).
+-- 2. Or your core does it: The bit of the line in the OSM control register becomes 1 before OSM_SEL_POST is called, and the
+--    Shell clears it at least 1.3 ms after OSM_SEL_POST has returned. This is long enough for each clock above 10 kHz, so
+--    look for the rising edge of the bit in the clock domain of your core. With OPTM_PAUSE the whole pulse comes while the
+--    core is paused, so the logic that sees the edge must not stop then.
+-- 3. The config file always has a 0 for the line. A 1 in an old file does not start the action.
+-- 4. Give the line a group of its own. It cannot be selected by default (OPTM_G_STDSEL) and it cannot be the mother of
+--    another line, but it can be a dependent line.
+-- 5. To start the action from a keyboard shortcut, use SC$PRESS with the group (shortcut_keys.asm). For this the line has to
+--    be in the main menu and visible. Do not set the bit with M2M$SET_SETTING or M2M$FORCE_MENU: the Shell only clears a
+--    bit that the user has set in the menu or with SC$PRESS.
+
 -- !!! DO NOT TOUCH !!!
-type OPTM_GTYPE is array (0 to OPTM_SIZE - 1) of integer range 0 to 2**OPTM_GTC- 1;
+type OPTM_GTYPE is array (0 to OPTM_SIZE - 1) of natural;
 
 -- define your menu groups: which menu items are belonging together to form a group?
 -- where are separator lines? which items should be selected by default?
@@ -676,7 +694,8 @@ begin
             when SEL_OPTM_SAVING_STR   => data_o <= str2data(OPTM_S_SAVING, index);
             when SEL_OPTM_GROUPS       => data_o <= std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(15)) &
                                                     std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(14)) & "0" &
-                                                    std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(12)) & "0000" &
+                                                    std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(12)) &
+                                                    std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(30)) & "000" &     -- OPTM_G_ACTION
                                                     std_logic_vector(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(7 downto 0));
             when SEL_OPTM_STDSEL       => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(8));
             when SEL_OPTM_LINES        => data_o <= x"000" & "000" & std_logic(to_unsigned(OPTM_GROUPS(index), OPTM_GTC)(9));

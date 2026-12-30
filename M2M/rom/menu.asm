@@ -17,6 +17,8 @@
 ; ----------------------------------------------------------------------------
 
 OPTM_CLOSE      .EQU 0x00FF                     ; menu item: close (sub)menu
+OPTM_ACTION     .EQU 0x0800                     ; AND mask: line starts an
+                                                ; action (used by the Shell)
 OPTM_HEADLINE   .EQU 0x1000                     ; AND mask: headline/title itm
 OPTM_SUBMENU    .EQU 0x4000                     ; AND mask: submenu start/stop
 OPTM_SINGLESEL  .EQU 0x8000                     ; AND mask: single select item
