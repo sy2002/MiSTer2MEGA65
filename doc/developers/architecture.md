@@ -61,7 +61,7 @@ The split is still worth keeping, for a practical reason. Later changes of the t
 3. The same name gets a row in [`M2M/TEMPLATE.md`](../../M2M/TEMPLATE.md), in the commit that makes the change. This file also says which version of the template the core started from.
 
 ```vhdl
--- CORE-CHANGE wide-menu: the menu of this core is 48 characters wide
+-- CORE-CHANGE network: the core can send and receive with the network chip
 ```
 
 `grep -rn CORE-CHANGE M2M --exclude=TEMPLATE.md` finds all marked places.

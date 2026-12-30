@@ -16,7 +16,7 @@ In the template itself the last two lines are empty. Fill them in when you start
 One row per change, written in the commit that makes it. Mark the changed places in the code with a comment `CORE-CHANGE` followed by the name of the row, so that the rows can be found from the code and the code from the rows:
 
 ```
--- CORE-CHANGE wide-menu: the menu of this core is 48 characters wide
+-- CORE-CHANGE network: the core can send and receive with the network chip
 ```
 
 | Name | What and why | Files |
