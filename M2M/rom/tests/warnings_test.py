@@ -5,9 +5,10 @@ The complete firmware runs in the emulator (shell_emu.py) with a small core that
 warns the user before "Danger" and "Reset" are switched on. The test compares
 the whole window with the strings, presses right and wrong keys, and ticks the
 box "Do not show this warning again". Before "Reset", which resets the machine,
-the user also has to wait until a drive has saved its data. The drive also hands
-in a block at the two worst moments: right before the Shell looks at the drives,
-and while it draws the menu again. shell_emu.c reports a lost block as LOST.
+the user also has to wait until a drive has saved its data. The drives also hand
+in a block at the worst moments: right before the Shell looks at them, while it
+writes the last bytes of a drive to the SD card, and while it draws the menu
+again. shell_emu.c reports a lost block as LOST.
 
 The first checks are for the core in CORE/: do its texts fit into the window,
 and does the window fit onto its screen?
@@ -21,7 +22,7 @@ import re
 
 from make_rom_test import ROOT
 from mkfat32 import Fat32
-from shell_emu import CLOSE, DRIVE, SELECTED, SINGLE, START, Card, Core, Shell, User
+from shell_emu import CLOSE, DRIVE, SELECTED, SINGLE, START, KEYS as MASKS, Card, Core, Shell, User
 from testbed import compare, report
 
 GO = "LEFT", "RIGHT", "UP", "DOWN"
@@ -35,6 +36,7 @@ MENU = [
     (" Danger", 1, "DANGER"),
     (" Reset", SINGLE | 2, "RESET"),
     (" Drive:%s", DRIVE | 3),
+    (" Other:%s", DRIVE | 4),
     (" Close Menu", CLOSE),
 ]
 FLAGS = "DANGER", "RESET"
@@ -224,6 +226,7 @@ def reset_test(shell):
     """A setting that resets the machine has to wait for the drives."""
     fat = Fat32()
     fat.add_file("/one.d64", b"1" * 2048)
+    fat.add_file("/two.d64", b"2" * 2048)
     reset, flag = shell.line("RESET"), len(MENU) + 1
     waiting = window("WRN_WAIT", ask=False)
     posts = lambda trace: trace.console.count("POST")
@@ -273,6 +276,21 @@ def reset_test(shell):
     results.append(compare("a block right before the question", [waiting, ["RESET", "RUN"] + safe(1), [1, 1], True],
                            [screens[0] and screens[0].full, events(trace), settings[0], saved == b"\x88" * 512]))
 
+    # The user selects Reset while the write-back of a drive begins, and with its last bytes a drive hands in a
+    # block: the other drive or the same one. The complete write-back is one step here (VD_ITERATION_SIZE)
+    for saving, writes in ((1, 0), (0, 0)):
+        card = Card(fat)
+        user = User().press("HELP", "DOWN", "DOWN", "RETURN", "F13", "RETURN", *GO).wait(SHOWN).press("RETURN")
+        user.press("DOWN", "RETURN", "RETURN", "DOWN", "RETURN", "DOWN", "RETURN", "UP", "UP").do("write", saving, 0xCC)
+        user.do("late at %X write" % shell.labels["_FC_DONE"], writes, 0xDD).at(shell.labels["_FC_START"], "key", MASKS["RETURN"], 0)
+        trace, _, settings, _ = run(user.wait(4000).wait(8000).settings(), card)       # the key ends the first wait
+        blocks = [sorted(set(card.read(name)[:512])) for name in ("/one.d64", "/two.d64")]      # the bytes in there
+        expected = [[ord("1")], [ord("2")]]
+        expected[saving], expected[writes] = [0xCC], [0xDD]
+        results.append(compare("drive %d hands in a block with the last bytes of drive %d" % (writes, saving),
+                               ["RESET", "RUN", "MOUNT"] + safe(2), events(trace)))
+        results.append(compare("both blocks are on the card", [[1, 1], expected], [settings[0], blocks]))
+
     # The next block comes when everything is saved and the menu is drawn: the window opens once more
     def second(byte):
         user = User().press("HELP", "DOWN", "DOWN", "DOWN", "RETURN", "RETURN", "UP").do("write", 0, 0x99)
@@ -302,7 +320,8 @@ def size_test(shell):
 
 def test():
     results = this_core()
-    with Shell(Core(MENU, flags=FLAGS, drives=1, callbacks=CALLBACKS, code=CODE)) as shell:
+    settings = {"VD_ITERATION_SIZE": 2048}                              # an image is written in one step
+    with Shell(Core(MENU, flags=FLAGS, drives=2, callbacks=CALLBACKS, code=CODE, settings=settings)) as shell:
         results += window_test(shell) + reset_test(shell) + size_test(shell)
     return results
 

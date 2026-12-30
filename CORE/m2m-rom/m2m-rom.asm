@@ -139,7 +139,10 @@ PREP_LOAD_IMAGE XOR     R8, R8                  ; no errors
 ; and return Carry=1. Your device has to drop the cartridge when QNICE sets
 ; its status to idle (CRTROM_CSR_ST_IDLE in sysdef.asm). Only your core knows
 ; what else is necessary: a C64, for example, has to be held in reset while
-; its cartridge disappears.
+; its cartridge disappears. A virtual drive loses its unsaved data in such a
+; reset, and the Shell does not wait for the drives here. So follow the rule at
+; VD_ANY_DIRTY (M2M/rom/vdrives.asm): while it returns Carry=1, do not unload and
+; return Carry=1 as well.
 ;
 ; If your core has several cartridges or ROMs, CRTROM_G_ID returns the number
 ; of the one that belongs to a menu group.

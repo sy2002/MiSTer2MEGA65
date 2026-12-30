@@ -4,7 +4,11 @@
 The complete firmware runs in the emulator (shell_emu.py) with a core that resets
 its machine when it gets a file (PREP_LOAD_IMAGE). The reset takes away the data that a drive has not
 saved yet: shell_emu.c reports this as LOST. HANDLE_MOUNTING (../shell.asm) has to
-wait before that, with a window that the user can leave.
+wait before that, with a window that the user can leave. The drive also hands in a
+block right before the Shell looks at it, and when the window closes.
+
+Space takes the disk out of a drive. Then the core switches the drive off, so
+this has to wait for a block as well.
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
@@ -99,6 +103,30 @@ def test():
         trace = run(user, disk)
         results.append(compare("a write in the last moment", [WAITING, mount + ["SAVED DRIVE 0"] + loaded],
                                [trace.screens[0].full, trace.of(*RESETS)]))
+
+        # Nothing is left to save, and right then the drive hands in a block. HANDLE_IO has just been called
+        disk = card()
+        user = mounted().press("RETURN", "DOWN").at(shell.labels["VD_ANY_DIRTY"], "write", 0, 0x77).press("RETURN").screen()
+        trace = run(user.wait(4000), disk)
+        results.append(compare("a block right before the question", [WAITING, mount + ["SAVED DRIVE 0"] + loaded, True],
+                               [trace.screens[0].full, trace.of(*RESETS), disk.read("/disk.d64")[:512] == b"\x77" * 512]))
+
+        # A block when the window closes: the next window is drawn before the load begins
+        disk = card()
+        user = browse(mounted().do("write", 0, 0x33)).at(shell.labels["_WARNW_DONE"], "write", 0, 0x88).wait(8000)
+        trace = run(user.screen(), disk)
+        results.append(compare("a block while the window closes",
+                               [mount + ["SAVED DRIVE 0"] * 2 + loaded, "=ROM:game.rom", True],
+                               [trace.of(*RESETS), trace.screens[0].lines[1], disk.read("/disk.d64")[:512] == b"\x88" * 512]))
+
+        # Space on the line of the drive, after the menu has served it the last time
+        disk = card()
+        user = User().press("HELP", "RETURN", "RETURN").do("late write", 0, 0x99).press("SPACE").screen().wait(4000)
+        trace = run(user.press("SPACE").screen(), disk)
+        results.append(compare("Space does not take out a disk while a block waits",
+                               [["=Drive:<Saving>", " Drive:<Mount Drive>"], mount + ["SAVED DRIVE 0", "UNMOUNT DRIVE 0 SIZE 0 TYPE 0"], True],
+                               [[screen.lines[0] for screen in trace.screens], trace.of("UNMOUNT", *RESETS),
+                                disk.read("/disk.d64")[:512] == b"\x99" * 512]))
 
         # A new SD card in the last moment: the selected file belongs to the old one
         user = mounted().press("RETURN", "DOWN").do("late card", 1).press("RETURN").screen().press("DOWN", "RETURN").screen()

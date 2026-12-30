@@ -22,27 +22,37 @@ Run this in the root of your core:
 grep -n 'WRN_WAIT_LOAD' M2M/rom/shell.asm
 ```
 
-If it finds nothing, you do not have it.
+If it finds nothing, you do not have it. If it finds something, run this as well:
+
+```
+grep -n 'VD_WR' M2M/rom/vdrives.asm
+```
+
+If this one finds nothing, you have an older version that can still lose a block. Take the steps 2 and 5.
 
 ## Files
 
 - `M2M/rom/shell.asm`: in `HANDLE_MOUNTING`, from the comment "A cartridge or ROM resets the machine" to `_HM_SDMOUNTED3L`
+- `M2M/rom/shell.asm`: the question at `_HM_MOUNTED`, in front of an unmount
+- `M2M/rom/vdrives.asm`: from `VD_ANY_DIRTY` to `_VDAD_DRV_C1`
 - `M2M/rom/warnings.asm`: the text `WRN_WAIT_LOAD`
 - `M2M/rom/crts-and-roms.asm`: a comment
-- `M2M/rom/tests/load_wait_test.py`
+- `M2M/rom/tests/load_wait_test.py`, and the last part of `M2M/vhdl/tests/vdrives_transfer_test.vhd`
+- `M2M/rom/tests/mounting_test.asm` and `M2M/rom/tests/next_disk_test.asm`: their stand-in for `VD_DIRTY`, which `_HM_MOUNTED` calls
 
 ## How to take it over
 
 1. Take over `feature-warning-windows.md` first: the window is `WARN$WAIT`, and `VD_ANY_DIRTY` comes with it. Without the windows, take only the branch for the firmware in RAM (`#else`): it waits without telling the user.
-2. The first `HANDLE_IO` in front of `VD_ANY_DIRTY` is important: a drive may have handed in a block that the Shell has not seen yet.
-3. **Reset the machine at the right moment.** After the wait nobody may call `HANDLE_IO` until the machine is reset, and this holds only until the file is loaded. So the reset belongs into the device, when it has parsed the file, or into `PREP_LOAD_IMAGE`, if `R9` is `CTX_LOAD_ROM`. Not into `OSM_SEL_POST`: this callback also runs when the user has left the file browser or the window without loading, and then the drive may still have unsaved data. If your core has remembered files (`feature-remember-files.md`), `PREP_LOAD_IMAGE` runs twice when one of them is loaded at the start, and the first time before the wait. So a reset in `PREP_LOAD_IMAGE` also comes twice then. It does no harm if the cartridges and ROMs come before the drives, as that card says.
-4. If your core unloads a cartridge with Space (`UNLOAD_CRTROM`) and resets the machine, it needs the same care: look at `VD_ANY_DIRTY` there, and do not unload while it returns Carry = 1.
-5. If loading a file does not reset your machine, leave the block out. Loading waits for nothing then.
-6. If the screen of your core is smaller than 45 x 33 characters, see step 4 of `feature-warning-windows.md`.
+2. `VD_ANY_DIRTY` has to see a block that a drive has handed in and that `HANDLE_IO` has not taken yet: it looks at `VD_CACHE_DIRTY` and at `VD_WR` of each drive. An older version looks only at the first one, and then a block is lost that comes while `HANDLE_IO` writes the last bytes of a drive to the SD card. Take the branch back to `_HM_SDMOUNTED3Q`, too: drawing the window for the progress bar takes time, and a drive can write meanwhile.
+3. **Reset the machine at the right moment.** After the wait nobody may call `HANDLE_IO` until the machine is reset, and this holds only until the file is loaded. So the reset belongs into the device, when it has parsed the file, or into `PREP_LOAD_IMAGE`, if `R9` is `CTX_LOAD_ROM`. Not into `OSM_SEL_POST`: this callback also runs when the user has left the file browser or the window without loading, and then the drive may still have unsaved data. If your core has remembered files (`feature-remember-files.md`), `PREP_LOAD_IMAGE` runs twice when one of them is loaded at the start, and the first time before the wait. So a reset in `PREP_LOAD_IMAGE` also comes twice then. It does no harm if the cartridges and ROMs come before the drives, as that card says. One gap remains: a block that a drive hands in while the file is opened and loaded is lost in the reset.
+4. If your core unloads a cartridge with Space (`UNLOAD_CRTROM`) and resets the machine, it needs the same care: call `VD_ANY_DIRTY` there right before the reset, and do not unload while it returns Carry = 1.
+5. Space on the line of a drive switches the drive off, which takes away a waiting block as well. So `_HM_MOUNTED` asks `VD_DIRTY`, the same question for one drive. This card covers everything that switches a drive off: Space, a load that resets the machine, also the load of a remembered file at the start, and a setting that resets it after a warning window. It does not cover a disk that is replaced by another one, with Return on the line of a drive or with "Next disk". There the file browser and the load of the new image come after the question and take time, and the question cannot see a block that the drive hands in meanwhile. That is the subject of a later fix of this release.
+6. If loading a file does not reset your machine, do without the wait: leave out the block of `HANDLE_MOUNTING` from the comment "A cartridge or ROM resets the machine" to the label `_HM_SDMOUNTED3L`, or take it out again. The label itself stays where it is, with its instruction. Then the entry `load-wait` has to go out of `M2M/rom/tests/suite.json`, too: this suite tests the wait and fails without it. The suite `warnings` still tests step 5.
+7. If the screen of your core is smaller than 45 x 33 characters, see step 4 of `feature-warning-windows.md`.
 
 ## Test
 
-`python3 run_tests.py load-wait mounting`
+`python3 run_tests.py load-wait mounting warnings`
 
 ## Origin
 

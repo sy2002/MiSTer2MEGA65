@@ -212,9 +212,12 @@ VD_STROBE_IM    SYSCALL(enter, 1)
                 SYSCALL(leave, 1)
                 RET
 
-VD_DRV_READ     MOVE    TB_UNSAVED, R8
-                MOVE    @R8, R8
-                RET
+VD_DIRTY        INCRB
+                MOVE    TB_UNSAVED, R0
+                CMP     1, @R0
+                DECRB
+                RBRA    TB_CARRY_1, Z
+                RBRA    TB_CARRY_0, 1
 
                 ; group with flags, and line
 VD_MENGRP       MOVE    R8, R9

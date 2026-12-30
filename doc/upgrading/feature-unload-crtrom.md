@@ -35,7 +35,7 @@ If it finds nothing, you do not have it.
 
 1. Take the pieces of the firmware and the empty callback. Read the next section before you build: **the order of a load has changed**, and a core that writes back through the file handle of a ROM line can lose data.
 2. Teach your device that the status "idle" (`CRTROM_CSR_ST_IDLE`) means "nothing is loaded". In the C64 core, `sw_cartridge_csr.vhd` and `crt_parser.vhd` do this. The other states, "loading" and "error", leave the cartridge as it is in the C64 core. The floppy device of the Amiga core drops its disk when it sees "loading".
-3. Write `UNLOAD_CRTROM`: call `CRTROM_M_UNLD` and return with Carry set. The C64 core has an example with a reset around it. If your core refuses a reset while a drive has unsaved data, look at the drives first, as the example does.
+3. Write `UNLOAD_CRTROM`: call `CRTROM_M_UNLD` and return with Carry set. The C64 core has an example with a reset around it. If the unload resets the machine, look at the drives first, as the example does: a drive loses its unsaved data in a reset. Call `VD_ANY_DIRTY` for this, see step 4 of `fix-load-wait.md`.
 4. If your `OSM_SEL_PRE` or `OSM_SEL_POST` does something when a cartridge is loaded, check whether the key in `R10` is Space.
 5. Take `fix-mount-reject.md` with it. A file that the core refuses no longer changes the cartridge that is loaded, but without that fix the menu line shows the name of the refused file.
 

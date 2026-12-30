@@ -276,12 +276,13 @@ VD_STROBE_IM    SYSCALL(enter, 1)
                 SYSCALL(leave, 1)
                 RET
 
-                ; the only register that is read: unsaved data
-VD_DRV_READ     INCRB
+                ; unsaved data of the drive that is mounted already
+VD_DIRTY        INCRB
                 MOVE    TB_UNSAVED, R0
-                MOVE    @R0, R8
+                CMP     1, @R0
                 DECRB
-                RET
+                RBRA    TB_CARRY_1, Z
+                RBRA    TB_CARRY_0, 1
 
                 ; menu lines: drive n is line 0x20 + n, ROM n is line 0x30 + n
 VD_MENGRP       MOVE    R8, R9

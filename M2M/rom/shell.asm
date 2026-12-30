@@ -484,13 +484,16 @@ _HM_SDMOUNTED3  MOVE    R8, R0                  ; R8: selected file name
                 ; A cartridge or ROM resets the machine when it is loaded:
                 ; either the core does so in PREP_LOAD_IMAGE, or the device
                 ; when it has parsed the file. A drive that holds unsaved data
-                ; would lose it. So wait until everything is saved. From here
-                ; to the end of LOAD_IMAGE nobody calls HANDLE_IO: no drive
-                ; gets the answer that a block was taken and then loses it.
+                ; would lose it. So wait until everything is saved, and after
+                ; the window is drawn ask once more: see the rule at
+                ; VD_ANY_DIRTY. Only the time to open and to load the file is
+                ; left: a block that a drive hands in then is lost. Nobody
+                ; calls HANDLE_IO meanwhile, so at least no drive gets the
+                ; answer that the block was taken.
                 CMP     1, R5                   ; CRT/ROM mode?
                 RBRA    _HM_SDMOUNTED3L, !Z     ; no: virtual drive
-                RSUB    HANDLE_IO, 1            ; a write that a drive has..
-                RSUB    VD_ANY_DIRTY, 1         ; ..handed in counts, too
+_HM_SDMOUNTED3Q RSUB    HANDLE_IO, 1            ; also looks at the SD card
+                RSUB    VD_ANY_DIRTY, 1
                 RBRA    _HM_SDMOUNTED3S, !C     ; everything is saved
 #ifdef RELEASE
                 MOVE    WRN_WAIT_LOAD, R8
@@ -498,6 +501,7 @@ _HM_SDMOUNTED3  MOVE    R8, R0                  ; R8: selected file name
                 RBRA    _HM_SDMOUNTED2E, !C     ; user left: like Run/Stop
                 RSUB    FRAME_FULLSCR, 1        ; empty window for the..
                 RSUB    SCR$OSM_M_ON, 1         ; ..progress bar
+                RBRA    _HM_SDMOUNTED3Q, 1      ; ask once more
 #else
                 ; firmware in RAM: it has no windows (RELEASE in m2m-rom.asm)
 _HM_SDMOUNTED3W RSUB    HANDLE_IO, 1
@@ -751,14 +755,19 @@ _HM_SDMOUNTED7  RSUB    RMB$TELL_DUE, 1
 
                 ; Virtual drive (number in R8) is already mounted
 
-                ; Write cache of drive dirty? Prevent any unmount/remount
-_HM_MOUNTED     MOVE    R7, R8
-                MOVE    VD_CACHE_DIRTY, R9
-                RSUB    VD_DRV_READ, 1
-                CMP     1, R8
-                RBRA    _HM_MOUNTED_C, !Z       ; cache not dirty: continue
+                ; Unsaved data? Prevent any unmount/remount, see the rule at
+                ; VD_ANY_DIRTY. The rule covers a drive that is switched off:
+                ; here with Space, elsewhere by a reset after a warning window
+                ; or by a load that resets the machine, also the load of a
+                ; remembered file. It does not cover a disk that is replaced by
+                ; another one (Return, "Next disk"): the file browser and the
+                ; load of the new image come behind this question and take
+                ; time. That is the subject of a later fix of V2.1.0.
+_HM_MOUNTED     MOVE    R7, R9
+                RSUB    VD_DIRTY, 1
+                RBRA    _HM_MOUNTED_C, !C       ; everything is saved: continue
 
-                ; cache dirty: make sure the menu items mounted-marker is not
+                ; unsaved data: make sure the menu items mounted-marker is not
                 ; deleted and then do nothing else and return
                 MOVE    R7, R8                  ; R7: virtual drive number
                 RSUB    VD_MENGRP, 1            ; get index of menu item

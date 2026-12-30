@@ -530,6 +530,27 @@ begin
       qnice_write(1, C_DIRTY, 0);
       check_cache("10", "00", "drive 0 is clean");
 
+      -- While the firmware writes the last bytes of a flush, a drive hands in a block: the other one
+      -- or the same one. Afterwards no cache is dirty, and only C_WR shows that a reset would lose
+      -- something, until the firmware takes the block. VD_ANY_DIRTY in M2M/rom/vdrives.asm relies on it.
+      expected := disk;
+      for drive in 0 to 1 loop
+         write_blocks(1, 4, 1, 36 + drive);
+         qnice_write(2, C_FLUSHING, 1);
+         request(drive, 5, 1, true);
+         qnice_write(2, C_DIRTY, 0);
+         check_cache("00", "00", "a block that came with the end of the flush");
+         check_register(drive, C_WR, 1, "a block that came with the end of the flush");
+         check_register(1 - drive, C_WR, 0, "a block that came with the end of the flush");
+         firmware;
+         expected := disk;
+         check_register(drive, C_WR, 0, "the firmware has taken the block");
+         check_register(drive, C_DIRTY, 1, "the firmware has taken the block");
+         check_register(1 - drive, C_DIRTY, 0, "the firmware has taken the block");
+         qnice_write(drive + 1, C_DIRTY, 0);
+      end loop;
+      write_blocks(1, 4, 1, 38);
+
       -- A reset forgets everything
       reset_core <= '1';
       wait for 1 us;

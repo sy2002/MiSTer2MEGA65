@@ -73,8 +73,8 @@ WARN_BOX_ON     .DW     251, 0                  ; check mark of the font
 ; If the selection makes the core reset the machine, set R10 to 1: then the user
 ; also has to wait until all virtual drives have saved their data, with or
 ; without a warning. The question to the drives is the last thing that happens
-; here. So do nothing slow between this routine and the reset: a drive can hand
-; in a new block at any time, and the reset would take it away.
+; here, and the reset has to follow at once: see the rule at VD_ANY_DIRTY
+; (vdrives.asm).
 ;
 ; Input:  R8:  text of the window, a string of the string ROM (see WARN$OPEN)
 ;         R9:  number of the flag that remembers the box: OPTM_FLAG_... of
@@ -113,8 +113,7 @@ WARN$CONFIRM    SYSCALL(enter, 1)
 
 _WARNC_WAIT     CMP     0, R2                   ; is there going to be a reset?
                 RBRA    _WARNC_SHOW, Z
-                RSUB    HANDLE_IO, 1            ; a write that a drive has..
-                RSUB    VD_ANY_DIRTY, 1         ; ..handed in counts, too
+                RSUB    VD_ANY_DIRTY, 1         ; do the drives need time?
                 RBRA    _WARNC_SHOW, !C
                 MOVE    WRN_WAIT, R8
                 RSUB    WARN$WAIT, 1
@@ -122,7 +121,7 @@ _WARNC_WAIT     CMP     0, R2                   ; is there going to be a reset?
                 MOVE    1, R3
 
                 ; After a window, show the menu and ask the drives once more:
-                ; drawing takes a while, and one of them can write meanwhile
+                ; closing the window and drawing take time (VD_ANY_DIRTY)
 _WARNC_SHOW     CMP     0, R3                   ; was there a window?
                 RBRA    _WARNC_GO, Z            ; no
                 XOR     R3, R3
@@ -332,9 +331,8 @@ _WARNA_LEAVE    RSUB    _WARN_KEYS_DONE, 1
 ;
 ; Input:  R8: text of the window: WRN_WAIT (a setting resets the machine) or
 ;             WRN_WAIT_LOAD (loading a file resets the machine)
-; Output: Carry=1: Everything is saved that the drives have handed in until now.
-;                  If something slow comes between this routine and the reset,
-;                  then call HANDLE_IO and VD_ANY_DIRTY again (WARN$CONFIRM)
+; Output: Carry=1: Everything was saved when the window closed. Closing it has
+;                  taken time, so ask VD_ANY_DIRTY again before the reset
 ;         Carry=0: The user left the window
 ;         R8..R12: unchanged
 ;         In both cases the OSM is off

@@ -282,11 +282,16 @@ _VDA_C1         OR      0x0004, SR              ; set Carry
 _VDA_RET        DECRB
                 RET
 
-; Check if any virtual drive holds unsaved data (in its write cache but not
-; yet on the SD card). A reset of the core would lose it (vdrives.vhd). This
-; routine only knows the blocks that HANDLE_IO has taken. The reset loses a
-; block that a drive has handed in since then as well. So before a reset, call
-; HANDLE_IO, then this routine, and do nothing slow afterwards.
+; Check if any virtual drive holds data that is not on the SD card yet: in its
+; write cache, or in a block that it has handed in and that HANDLE_IO has not
+; taken yet.
+;
+; The rule for everything that resets the core or switches a drive off, because
+; both lose this data (vdrives.vhd): this question comes last. If the answer is
+; yes, let HANDLE_IO save the data and ask again. If it is no, then do it right
+; away. A drive can hand in the next block at any time, so nothing that takes
+; time may stand in between: no window, no access to the SD card, and no
+; HANDLE_IO either, which may write a sector after it has looked at the drives.
 ;
 ; Returns: Carry=1 if there is unsaved data, else Carry=0
 ;          All registers are unchanged
@@ -299,20 +304,46 @@ VD_ANY_DIRTY    INCRB
 
 _VDAD_1         CMP     R2, R3                  ; all drives checked?
                 RBRA    _VDAD_C0, Z             ; yes: no unsaved data
-                MOVE    R3, R8
-                MOVE    VD_CACHE_DIRTY, R9
-                RSUB    VD_DRV_READ, 1
-                CMP     0, R8                   ; unsaved data?
-                RBRA    _VDAD_C1, !Z            ; yes
+                RSUB    _VDAD_DRIVE, 1
+                RBRA    _VDAD_C1, C
                 ADD     1, R3
                 RBRA    _VDAD_1, 1
 
+; The same question for one drive
+;
+; Input:   R9: virtual drive number
+; Returns: Carry=1 if there is unsaved data, else Carry=0
+;          All registers are unchanged
+VD_DIRTY        INCRB
+                MOVE    R8, R0                  ; save R8 and R9
+                MOVE    R9, R1
+                MOVE    R9, R3                  ; R3: vdrive
+                RSUB    _VDAD_DRIVE, 1
+                RBRA    _VDAD_C1, C
 _VDAD_C0        MOVE    R0, R8
                 MOVE    R1, R9
                 RBRA    _VDD_C0, 1              ; DECRB and RET
 _VDAD_C1        MOVE    R0, R8
                 MOVE    R1, R9
                 RBRA    _VDD_C1, 1              ; DECRB and RET
+
+                ; Drive R3 in the bank of the caller: Carry as above, changes
+                ; R8 and R9. First the cache and then the block: a block that
+                ; comes between the two questions is seen.
+_VDAD_DRIVE     MOVE    R3, R8
+                MOVE    VD_CACHE_DIRTY, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     0, R8                   ; unsaved data in the cache?
+                RBRA    _VDAD_DRV_C1, !Z        ; yes
+                MOVE    R3, R8
+                MOVE    VD_WR, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     0, R8                   ; a block that waits?
+                RBRA    _VDAD_DRV_C1, !Z        ; yes
+                AND     0xFFFB, SR              ; clear Carry
+                RET
+_VDAD_DRV_C1    OR      0x0004, SR              ; set Carry
+                RET
 
 ; Return the menu group ID of a single-select menu item that corresponds
 ; to the given virtual drive ID

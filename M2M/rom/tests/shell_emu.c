@@ -194,6 +194,10 @@ static void drive_written(unsigned number, unsigned offset, unsigned value) {
       if (value >> drive & 1) {
         say("@%s DRIVE %d SIZE %ld TYPE %d", size ? "MOUNT" : "UNMOUNT", drive, size, all[VD_TYPE]);
         all[VD_MOUNTED] = (all[VD_MOUNTED] & ~(1 << drive)) | (size != 0) << drive;
+        if (!size && find_window(drives_device, drive + 1)->word[VD_WR]) {      /* a drive without a disk is off */
+          say("@LOST DRIVE %d", drive);
+          find_window(drives_device, drive + 1)->word[VD_WR] = 0;
+        }
       }
   }
   if (number >= 1 && number <= drives) {
