@@ -427,6 +427,51 @@ def case_gate_main_clk(name, box):
     build("the clock next to it", 30.556, "signoff_main_clk_period says 30.497 ns")
 
 
+def core_clock_problem(box, made=None):
+    """What is wrong if clk.vhd makes another clock than CORE_CLK_SPEED says, or None.
+    Then the gate for main_clk fails in every build of this test, so main looks here
+    first and stops with this text: the other cases would only hide the reason.
+    made: the period in ns, if it does not come from clk.vhd"""
+    made = made or main_clk_period()
+    box.run("build_bitstream.tcl", "R6", scenario=f"set clocks(main_clk) {made:.3f}")
+    gates = [gate for gate in box.gates if gate.startswith("main_clk")]
+    if not gates:
+        return None
+    clock = f"CORE/vhdl/clk.vhd makes a main_clk of {1e9 / made:,.0f} Hz ({made:.3f} ns)"
+    fastest = re.search(r"but signoff_main_clk_period says ([0-9.]+) ns", gates[0])
+    if fastest:
+        return (f"{clock}, but signoff_main_clk_period in CORE/signoff_gates.tcl says"
+                f" {1e9 / float(fastest.group(1)):,.0f} Hz ({fastest.group(1)} ns)")
+    speed = re.search(r"^ *constant +CORE_CLK_SPEED *: *natural *:= *([^;]+?) *;",
+                      (box.core / "vhdl" / "globals.vhd").read_text(), re.M | re.I)
+    if speed and "is not a plain number" not in gates[0]:
+        return f"{clock}, but CORE_CLK_SPEED in CORE/vhdl/globals.vhd says {speed.group(1)} Hz"
+    return gates[0]
+
+
+def case_core_clock_problem(name, box):
+    """The message names both numbers and the two files that they come from."""
+    speed = r"^( *constant +CORE_CLK_SPEED *: *natural *:= *)[^;]+;"
+    period = r"^set signoff_main_clk_period .*"
+    box.change("signoff_gates.tcl", period, 'set signoff_main_clk_period ""')
+    box.change("vhdl/globals.vhd", speed, r"\g<1>32_000_000;")
+    for what, made, text in (
+            ("they agree", 1000 / 32, None),
+            ("they differ", 1000 / 54, "CORE/vhdl/clk.vhd makes a main_clk of 54,000,000 Hz (18.519 ns),"
+             " but CORE_CLK_SPEED in CORE/vhdl/globals.vhd says 32_000_000 Hz")):
+        found = core_clock_problem(box, made)
+        check(name, what, found == text, str(found))
+    box.change("vhdl/globals.vhd", speed, r"\g<1>CORE_CLK_SPEED_PAL;")
+    found = core_clock_problem(box, 1000 / 32)
+    check(name, "CORE_CLK_SPEED is not a number", found is not None
+          and "CORE_CLK_SPEED of globals.vhd is not a plain number" in found, str(found))
+    box.change("signoff_gates.tcl", period, "set signoff_main_clk_period 25.000")
+    found = core_clock_problem(box, 1000 / 32)
+    check(name, "a core with several clocks", found ==
+          "CORE/vhdl/clk.vhd makes a main_clk of 32,000,000 Hz (31.250 ns), but signoff_main_clk_period"
+          " in CORE/signoff_gates.tcl says 40,000,000 Hz (25.000 ns)", str(found))
+
+
 def case_gate_bus_skew(name, box):
     def build(report):
         box.run("build_bitstream.tcl", "R6", scenario=f"set bus_skew {{{report}}}")
@@ -751,6 +796,14 @@ def case_assertions_over_signals(name, box):
 def main():
     if not shutil.which("tclsh"):
         print("RESULT: FAIL tclsh is not installed")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="build_tcl_test.") as tmp:
+        try:
+            problem = core_clock_problem(Sandbox(tmp))
+        except Exception as e:                      # a line that main_clk_period does not find
+            problem = f"cannot read the clock from CORE.xdc and clk.vhd ({type(e).__name__}: {e})"
+    if problem:
+        print(f"RESULT: FAIL {problem}")
         return 1
     cases = [(n[5:], f) for n, f in globals().items() if n.startswith("case_")]
     for name, function in cases:
