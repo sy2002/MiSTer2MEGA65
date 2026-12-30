@@ -401,7 +401,8 @@ MiSTer drive wires straight to it. It is instantiated **on the core side** (in t
   domain) and CDC'd `main_osm_control_i` (core domain).
 - In `mega65.vhd` the `C_MENU_*` natural constants are **zero-based line indices** into
   `OPTM_ITEMS`. **Reorder/insert/delete any menu line and every index below it shifts — you must
-  re-sync `C_MENU_*` in `mega65.vhd`.** This coupling is silent; nothing checks it.
+  re-sync `C_MENU_*` in `mega65.vhd`.** `python3 M2M/tools/check_menu.py` compares each constant with the text
+  in its comment (`-- menu: "HDMI: Zoom-in"`) and checks the rest of the menu.
 - Submenus can contain submenus (`OPTM_G_SUBMENU` … `OPTM_G_SUBMENU + OPTM_G_CLOSE`), and a line can be
   visible only while an item of another group is selected (`OPTM_DEP`, `OPTM_DEP2`; the rules are in the
   comment above these functions). Hidden lines keep their index, their bit and their byte in the config file.
@@ -802,8 +803,9 @@ core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the
 ## 11. Gotchas & do-not-touch (consolidated)
 
 - **`M2M/` interfaces are a public contract** — every change must be backward-compatible (§8).
-- **Menu line index = OSM control bit = `C_MENU_*`** in `mega65.vhd`. Editing the menu silently
-  desyncs the AV mux unless you update the indices. `OPTM_SIZE` = #`OPTM_ITEMS` = #`OPTM_GROUPS`.
+- **Menu line index = OSM control bit = `C_MENU_*`** in `mega65.vhd`. Editing the menu
+  desyncs the AV mux unless you update the indices. `OPTM_SIZE` = #`OPTM_ITEMS` = #`OPTM_GROUPS`. Run
+  `python3 M2M/tools/check_menu.py` after each change of the menu.
 - **QNICE reads/writes on the falling edge** — every QNICE-shared BRAM/register must honor it.
 - **Editing `M2M/QNICE/vhdl/mmio_mux.vhd` or `env1_globals.vhd` does nothing** — the M2M copies in
   `M2M/vhdl/QNICE/` shadow them in the build.

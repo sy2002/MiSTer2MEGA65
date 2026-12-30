@@ -46,5 +46,21 @@
     "needs": [],
     "run": "python3 release_names_test.py",
     "timeout": 120
+  },
+  {
+    "name": "menu-rules",
+    "about": "The parts of the menu of this core fit together: texts, groups, constants, window, memory",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 ../check_menu.py",
+    "timeout": 30
+  },
+  {
+    "name": "check-menu",
+    "about": "check_menu.py finds each kind of mistake in a small menu",
+    "groups": ["gate"],
+    "needs": [],
+    "run": "python3 check_menu_test.py",
+    "timeout": 60
   }
 ]

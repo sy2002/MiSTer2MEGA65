@@ -354,7 +354,7 @@ END_OF_ROM      .DW 0
 ;    22 + characters of OPTM_ITEMS + 4 x OPTM_SIZE
 ;       + (2 x virtual drives + submenus + lines that load a ROM) x (OPTM_DX + 2)
 ; If this is more than MENU_HEAP_SIZE, the Shell stops with an error when the
-; menu opens for the first time. The suite menu-heap finds it earlier and
+; menu opens for the first time. M2M/tools/check_menu.py finds it earlier and
 ; prints how much is free. Every word here is missing in the heap of the file
 ; browser.
 MENU_HEAP_SIZE  .EQU 1024

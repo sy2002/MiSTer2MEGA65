@@ -355,6 +355,10 @@ constant OPTM_GTC          : natural := 31;                -- Amount of signific
 
 --------------------------------------------------------------------------------------------------------------------
 -- "Help" menu / Options menu: START YOUR CONFIGURATION BELOW THIS LINE
+--
+-- After each change of the menu run  python3 M2M/tools/check_menu.py  in the root of the repository. It finds parts of the
+-- menu that do not fit together, also the constants C_MENU_* in mega65.vhd, which each new line moves. And it prints the
+-- sizes that you need: the settings file, the highest view (OPTM_DY) and the memory of the menu.
 --------------------------------------------------------------------------------------------------------------------
 
 -- Strings with which %s will be replaced in case the menu item is of type OPTM_G_MOUNT_DRV

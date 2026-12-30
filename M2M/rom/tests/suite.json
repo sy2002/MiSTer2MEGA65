@@ -192,14 +192,6 @@
     "timeout": 60
   },
   {
-    "name": "menu-heap",
-    "about": "The menu of the core fits into MENU_HEAP_SIZE",
-    "groups": ["gate"],
-    "needs": [],
-    "run": "python3 menu_heap_test.py",
-    "timeout": 20
-  },
-  {
     "name": "menu-action",
     "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
     "groups": ["gate"],
