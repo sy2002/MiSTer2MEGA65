@@ -164,7 +164,7 @@ def shell_code():
     drives = replace(r"^(VD_CAD_READ|VD_DRV_READ) ", r"TB_\1 ", read("vdrives.asm"), 2)
     drives = drives.replace(routine("vdrives.asm", "VD_NEXT_DISK"), "")     # needs the file browser
     tools = "".join(routine("tools.asm", name) for name in (
-        "M2M$RPL_S", "_M2M$GOSSTTNG", "M2M$SET_SETTING", "M2M$FORCE_MENU", "SAVE_DEVSEL"))
+        "M2M$RPL_S", "M2M$GET_SETTING", "_M2M$GOSSTTNG", "M2M$SET_SETTING", "M2M$FORCE_MENU", "SAVE_DEVSEL"))
     tools = replace(r"(RESTORE_DEVSEL(?:.*\n)*?\s+MOVE\s+@R1, @R0\n)", r"\1                RSUB    TB_WINDOW, 1\n", tools, 1)
     code = options + screen + drives + tools
     return re.sub(r"(MOVE\s+M2M\$CFG_\w+, @R\d.*\n)", r"\1                RSUB    TB_WINDOW, 1\n", code)

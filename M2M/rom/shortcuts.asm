@@ -169,7 +169,8 @@ _SCRT_RET       DECRB
 ;
 ; Input:  R8: menu group id (the first line of this group is selected)
 ; Output: R8: 1 = the line was selected, 0 = it was not (hidden because of a
-;             dependency, in a submenu or not found)
+;             dependency, in a submenu, not found, or the core refused it:
+;             OSM_SEL_CANCEL in OSM_SEL_PRE)
 ; ----------------------------------------------------------------------------
 
 SC$PRESS        INCRB

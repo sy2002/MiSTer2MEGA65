@@ -205,6 +205,12 @@ OSM_SEL_POST    INCRB
 ; Identical to the OSM_SEL_POST callback function (see above) but it is being
 ; called before the functionality and semantics associated with a certain
 ; menu item has been handled by the framework.
+;
+; This is the place to refuse a selection: return R8=OSM_SEL_CANCEL and R9=0.
+; Then the Shell restores the state from before the selection, draws the menu
+; again and does nothing else. In particular it does not call OSM_SEL_POST. The
+; core has not seen the new setting. "Close Menu" cannot be refused: the menu
+; closes whatever you return.
 OSM_SEL_PRE     INCRB
                 XOR     R8, R8
                 XOR     R9, R9

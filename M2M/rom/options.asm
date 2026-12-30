@@ -1439,7 +1439,39 @@ OPTM_CB_SEL     SYSCALL(enter, 1)
                 RSUB    OSM_SEL_PRE, 1
                 CMP     0, R8
                 RBRA    _OPTMC_START, Z
+                CMP     OSM_SEL_CANCEL, R8
+                RBRA    _OPTMC_CANCEL, Z
                 RBRA    FATAL, 1
+
+                ; The core cancelled the selection, for example because the
+                ; user left a warning window: nothing happens. menu.asm has
+                ; already changed OPTM_IR_STDSEL, but M2M$CFM_DATA still has
+                ; the state from before the selection, so copy it back. The
+                ; core has used the screen, so draw the menu anew, but not in
+                ; the invisible session of a keyboard shortcut. All further
+                ; steps including OSM_SEL_POST are skipped. SC$PRESS returns
+                ; "not selected".
+_OPTMC_CANCEL   MOVE    SC_P_DONE, R0
+                MOVE    0, @R0
+                MOVE    OPTM_ICOUNT, R0         ; R0: amount of menu items
+                MOVE    @R0, R0
+                MOVE    HEAP, R1                ; R1: selected state
+                ADD     OPTM_IR_STDSEL, R1
+                MOVE    @R1, R1
+                XOR     R8, R8                  ; R8: menu item
+_OPTMC_CANCEL_1 RSUB    M2M$GET_SETTING, 1      ; R9: state in M2M$CFM_DATA
+                MOVE    R9, @R1++
+                ADD     1, R8
+                CMP     R0, R8
+                RBRA    _OPTMC_CANCEL_1, !Z
+
+                MOVE    OPTM_DIRECT, R0         ; invisible session?
+                CMP     0, @R0
+                RBRA    _OPTMC_CANCEL_2, !Z     ; yes: no redraw
+                RSUB    OPTM_SHOW, 1
+                RSUB    SCR$OSM_O_ON, 1
+_OPTMC_CANCEL_2 DECRB
+                RBRA    _OPTMC_END, 1
 
 _OPTMC_START    MOVE    R0, R8
                 MOVE    R1, R9

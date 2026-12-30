@@ -420,3 +420,10 @@ CTX_LOAD_ROM        .EQU 0x0200     ; trying to mount a rom image
 ; is no file that fits the criteria in the root folder and additionally the
 ; root folder has no sub-directory
 CMSG_BROWSENOTHING  .EQU 0x0001
+
+; ----------------------------------------------------------------------------
+; Return value (R8) of the callback function OSM_SEL_PRE
+; ----------------------------------------------------------------------------
+
+; The selection is cancelled: the Shell restores the state from before
+OSM_SEL_CANCEL      .EQU 0x0001

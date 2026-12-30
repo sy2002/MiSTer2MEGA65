@@ -490,7 +490,7 @@ discipline; `R8=0` conventionally means "default/OK"):
 | `PREP_LOAD_IMAGE` | validate/prep a selected image, return its 2-bit type; runs more than once for a disk image (check, then load) | `shell.asm` (`LOAD_IMAGE`) |
 | `UNLOAD_CRTROM` | Space on the line of a loaded cartridge or ROM: unload it | `shell.asm` (`HANDLE_MOUNTING`) |
 | `PREP_START` | one-time prep before the core starts (`RESET_KEEP` in `config.vhd` is `true`) or, if it is `false`, before keyboard and joysticks are connected (fatal on error) | `shell.asm` (`PREP_CONNECT`) |
-| `OSM_SEL_PRE` | hook before a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
+| `OSM_SEL_PRE` | hook before a menu selection is applied; `R8 = OSM_SEL_CANCEL` refuses it | `options.asm` (`OPTM_CB_SEL`) |
 | `OSM_SEL_POST` | hook after a menu selection is applied | `options.asm` (`OPTM_CB_SEL`) |
 | `HANDLE_CORE_IO` | time slice for background tasks of the core, for example write-back caches | `shell.asm` (`HANDLE_IO`) |
 | `SC_KEY` | what the keyboard shortcuts F9 to F14 do; in `shortcut_keys.asm` | `shortcuts.asm` (`SC$MAIN`) |
