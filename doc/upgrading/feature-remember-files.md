@@ -54,16 +54,22 @@ If the file is not there, you do not have it.
    - `true`: the machine has just started when the first file is mounted. If your core makes its reset longer than the Shell does, for example with a counter of its own, the mount is lost, and the window says that the file could not be used. Then wait for the end of your reset in `RMB_SLOT`, or do not feed the longer reset into `vdrives.vhd`.
    - `false`: the machine has been running since `RP_SYSTEM_START`, also behind the welcome screen. It sees the disk appear later.
    In both cases a machine that looks for a disk only once when it starts can be faster than the Shell. If it matters, reset the machine again after the restore.
-4. In `config.vhd`, set `RMB_FILES` to the number of drives, cartridges and ROMs that can be remembered. Give each one a single-select menu line as its switch. With 0 the firmware contains none of this, and you do not need the callbacks.
+4. In `config.vhd`, set `RMB_FILES` to the number of drives, cartridges and ROMs that can be remembered. Give each one a single-select menu line as its switch. With 0 the firmware contains none of this, and you do not need the callbacks. If you have copied `remembered_files.asm` in this case, delete it again, together with its `#include` and the call of `RMB_POST` in `m2m-rom.asm`: it names the menu line `OSM_REMEMBER_X` of the demo core, and without this line the firmware does not assemble.
 5. Write `RMB_SLOT` and `RMB_SLOT_TEXT` in `remembered_files.asm`, and call `RMB$SWITCH` in `OSM_SEL_POST` when the user uses a switch. The menu line that mounts the drive or loads the cartridge or ROM has to be in the main menu: the restore does not open a submenu. If the line is in one, the path is saved, but at every start a window says that the file could not be used.
 6. **The order at the start** is `R12` of `RMB_SLOT`. If loading a cartridge or ROM resets the machine, the reset unmounts the drives. So give the cartridge a smaller number than the drives.
 7. The settings file grows by `RMB_FILES` x 256 bytes. Make a new one with `M2M/tools/make_config.sh`, and give it a new name with each version of your core.
-8. The feature needs about 1,650 words of ROM, and 264 words of RAM plus 257 for each file. Take them from `HEAP_SIZE` in `m2m-rom.asm` (the second one, behind `#else`): then the file browser shows a few files less of a very large folder. The hardware does not say when the RAM is too small. The stack then runs into the list of the files, and the Shell stops or crashes in a large folder. So take the check at the end of `make_rom.sh`, too: it stops with the number of words that are missing.
+8. The feature needs about 1,650 words of ROM, and 264 words of RAM plus 257 for each file. Take them from `HEAP_SIZE` in `m2m-rom.asm` (the second one, behind `#else`), and correct the calculation in the comment behind it: its first number and its result get smaller by the same amount. The suite `menu-rules` of `tool-menu-checker.md` fails if the comment is old. The file browser then shows a few files less of a very large folder. The hardware does not say when the RAM is too small. The stack then runs into the list of the files, and the Shell stops or crashes in a large folder. So take the check at the end of `make_rom.sh`, too: it stops with the number of words that are missing.
 9. Opening a file at the start needs up to 933 words of the general stack. See `fix-shell-stack-sizes.md`.
 
 ## Test
 
 `python3 run_tests.py remember remember-full settings-file next-disk mounting make-rom bank-depth strrom`, and `sim-remembered` if you have the full-system simulation
+
+Some of these suites need more than the cards of step 1. Without the other cards they stop, or they say FAIL although your change is right:
+
+- `remember`, `remember-full` and the suite of `feature-next-disk.md`: `fix-image-type.md`, because they look at the type of each image. `remember-full` also mounts files with very long paths and needs `fix-shell-stack-sizes.md`.
+- `mounting` and the suite of `feature-next-disk.md`: the question at `_HM_MOUNTED` of `fix-load-wait.md`. `mounting` also needs `fix-rom-string-sharing.md` and `fix-sdchange-r0.md`.
+- `make-rom`: `feature-filter-rom-device.md`.
 
 ## Origin
 
