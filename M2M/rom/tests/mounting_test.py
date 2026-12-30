@@ -38,8 +38,10 @@ def loaded(image_type=0):
     return "load", 0, image_type
 
 
-def refused(code):
-    return "load", code, 0
+def refused(code, message=0):
+    """The core refuses the file. The message is the address of a string: below
+    0x7000 it is in the string ROM or in the firmware, or it is a label in the RAM."""
+    return "load", code, message
 
 
 def refused_by_device(code):
@@ -147,9 +149,10 @@ class Shell:
             code, image_type = self.answer("load")
             if not code:
                 break
-            if image_type:                      # the device has the new file
+            if image_type == 0x7100:            # the device has the new file
                 self.rom_loaded[self.number] = True
                 self.lines[self.mode, self.number] = (name[:WIDTH - 1], 0)
+                self.trace.append("!DEVICE")    # its message is on the screen
             self.key_read = True
             self.out("SPACE")
         self.out("HIDE")
@@ -225,6 +228,8 @@ def sessions():
     s.session("Space on a ROM that is not loaded", ROM, 1, pick("GAME3.CRT"), loaded(), key=KEY_SELALT)
     s.session("a ROM that is refused", ROM, 0, pick("BAD.CRT"), refused(0x17), CANCEL)
     s.session("a ROM that is refused while another one is loaded", ROM, 1, pick("BAD.CRT"), refused(0x17), CANCEL)
+    s.session("the core refuses a ROM with a message in the ROM", ROM, 1, pick("BAD.CRT"), refused(0x17, 0x0123), CANCEL)
+    s.session("the core refuses a ROM with a message in the RAM", ROM, 1, pick("BAD.CRT"), refused(0x17, "STR_LOAD"), CANCEL)
     s.session("the device refuses a ROM, the user takes another one", ROM, 0, pick("BROKEN.CRT"),
               refused_by_device(0x42), pick("GOOD.CRT"), loaded())
     s.session("the device refuses a ROM while another one is loaded", ROM, 0, pick("BROKEN2.CRT"),

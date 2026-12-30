@@ -241,9 +241,9 @@ PINS = {
         "MOVE @R13++, R15",
     ]),
     # The only caller of LOAD_IMAGE prints its message (R9, kept in R1). Only
-    # an error string of the CRT/ROM device (address >= M2M$RAMROM_DATA) is
-    # copied with strlen and strcpy; handles are below 0x7000 and go directly
-    # to SCR$PRINTSTR. SCR$CLRINNER does not touch R8 and R9 (see
+    # the error string of the CRT/ROM device (address CRTROM_CSR_ERR_STRT) is
+    # copied with strlen and strcpy; everything else goes directly to
+    # SCR$PRINTSTR. SCR$CLRINNER does not touch R8 and R9 (see
     # check_aware_routines).
     "handle_mounting": ("M2M/rom/shell.asm", [
         "RSUB LOAD_IMAGE, 1",
@@ -267,8 +267,8 @@ PINS = {
         "RSUB SCR$PRINTSTR, 1",
         "CMP 1, R5",
         "RBRA _HM_SDMOUNTED5S, !Z",
-        "CMP M2M$RAMROM_DATA, R1",
-        "RBRA _HM_SDMOUNTED5S, N",
+        "CMP CRTROM_CSR_ERR_STRT, R1",
+        "RBRA _HM_SDMOUNTED5S, !Z",
     ]),
     "handle_mounting_print": ("M2M/rom/shell.asm", [
         "_HM_SDMOUNTED5S MOVE R1, R8",
@@ -1326,7 +1326,7 @@ def mistakes(b):
             where=b.src.where + b.src.where[-1:] * 2)),
         ("a pointer that LOG_STR takes as it is", check_handles, *source(
             "LOG_STR INCRB", "LOG_STR INCRB", "    MOVE @R8, R0")),
-        ("HANDLE_MOUNTING that copies a handle", check_handles, *source("    CMP M2M$RAMROM_DATA, R1")),
+        ("HANDLE_MOUNTING that copies a handle", check_handles, *source("    CMP CRTROM_CSR_ERR_STRT, R1")),
     ]
     missed = []
     for what, check, target, change in tries:

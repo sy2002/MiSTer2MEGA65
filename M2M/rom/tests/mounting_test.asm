@@ -200,6 +200,9 @@ LOAD_IMAGE      INCRB
                 SYSCALL(puts, 1)
                 MOVE    R0, R8
                 RSUB    TB_PUTLINE, 1
+                MOVE    STR_DEVICE, R8          ; message in the window of the..
+                MOVE    CRTROM_CSR_ERR_STRT, R9 ; ..device
+                SYSCALL(strcpy, 1)
                 RSUB    TB_ANSWER, 1
                 MOVE    R8, R9
                 RSUB    TB_ANSWER, 1
@@ -335,8 +338,11 @@ TB_CALLED       MOVE    R8, R1
                 DECRB
                 RET
 
-                ; the text of the messages does not matter here
-SCR$PRINTSTR    RET
+                ; of all messages, only the one of the device matters here
+SCR$PRINTSTR    CMP     0x0021, @R8             ; it begins with "!"
+                RBRA    SCR$PRINTSTR_R, !Z
+                RSUB    TB_PUTLINE, 1
+SCR$PRINTSTR_R  RET
 SCR$CLRINNER    RET
 SCR$GOTOXY      RET
 FRAME_FULLSCR   RET
@@ -442,6 +448,7 @@ STR_FOLDER      .ASCII_W "FOLDER"
 STR_CARD        .ASCII_W "MOUNT CARD"
 STR_BROWSE      .ASCII_W "BROWSE"
 STR_LOAD        .ASCII_W "LOAD"
+STR_DEVICE      .ASCII_W "!DEVICE"
 STR_UNLOAD      .ASCII_W "UNLOAD"
 STR_STROBE      .ASCII_W "STROBE"
 STR_SET         .ASCII_W "SET"

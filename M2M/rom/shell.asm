@@ -613,15 +613,17 @@ _HM_SDMOUNTED3L MOVE    SP, R6                  ; remember stack pointer
                 CMP     1, R5                   ; CRT/ROM: switch device..
                 RBRA    _HM_SDMOUNTED5S, !Z     ; ..to make string visible
 
-                ; Only an error string of the CRT/ROM device is in the 4k
-                ; window. A message of PREP_LOAD_IMAGE (a pointer or a handle
-                ; of a string ROM string) is below it and is printed directly.
-                CMP     M2M$RAMROM_DATA, R1
-                RBRA    _HM_SDMOUNTED5S, N      ; R1 < M2M$RAMROM_DATA
+                ; The error string of the CRT/ROM device is at one address,
+                ; see HANDLE_CRTROM_M. Every other message comes from
+                ; PREP_LOAD_IMAGE and is printed directly: a handle of the
+                ; string ROM, a string of the firmware or one in the RAM.
+                CMP     CRTROM_CSR_ERR_STRT, R1
+                RBRA    _HM_SDMOUNTED5S, !Z
 
                 ; The parser of the device has found the error: the device has
                 ; this file now, not the one before, and it counts as loaded
                 ; (see HANDLE_CRTROM_M). So the menu line shows its name.
+                ; R1 holds the address of the message, and _HM_NAME changes it.
                 MOVE    R1, @--SP
                 RSUB    _HM_NAME, 1
                 MOVE    @SP++, R1
@@ -681,7 +683,7 @@ _HM_SDMOUNTED6A MOVE    R9, R6                  ; R6: disk image type
                 RBRA    _HM_SDMOUNTED6N, 1
 
                 ; remember the file name (R2) for displaying it in the OSM
-                ; (subroutine: uses R2, R5, R7, changes R0, R1, R8, R9, R10)
+                ; (subroutine: uses R2, R5, R7, changes R0, R1, R8 to R11)
                 ;
                 ; Only after LOAD_IMAGE: a file that PREP_LOAD_IMAGE rejects
                 ; leaves the drive or CRT/ROM as it was, and so does its menu

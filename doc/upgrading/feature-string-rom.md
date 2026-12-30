@@ -46,7 +46,7 @@ Changed:
 - `M2M/rom/main.asm`: includes `strrom.asm`, once for a firmware in ROM and once for one in RAM
 - `M2M/rom/monitor/io_library_m2m.asm` (`IO$PUTS`), `M2M/rom/tools.asm` (`LOG_STR`), `M2M/rom/screen.asm` (`SCR$PRINTSTR`): they accept the new strings
 - `M2M/rom/strings.asm`, `M2M/rom/menu.asm`, `M2M/rom/monitor/qmon_m2m.asm`: the comment lines `;STRROM_BEGIN` and `;STRROM_END` around the messages. `ERR_F_ATRMLOAD` moves out of them
-- `M2M/rom/shell.asm`: `HANDLE_MOUNTING` compares the address of a message with `M2M$RAMROM_DATA`
+- `M2M/rom/shell.asm`: `HANDLE_MOUNTING` compares the address of a message with `CRTROM_CSR_ERR_STRT`
 - `CORE/m2m-rom/make_rom.sh`: calls `asm_strrom.sh`
 - `CORE/m2m-rom/m2m-rom.asm`: a comment that shows how a core stores its own messages. `shortcut_keys.asm`: a comment that says why its texts stay outside
 - `M2M/rom/tests/make_rom_test.py`, `polyphase_test.asm`, `help_menu_test.asm`, and the entries of the three tests in `suite.json`
