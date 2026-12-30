@@ -231,7 +231,7 @@ The demo core has 720 by 576 pixels, which is 45 by 36 characters, so its menu c
 | Key | What it does in the menu |
 | --- | --- |
 | Help | closes the menu. While the menu is closed, it opens it |
-| Cursor up, Cursor down | go to the previous or next line that can be selected, and wrap around at the end |
+| Cursor up, Cursor down | go to the previous or next line that can be selected, and wrap around at the end. While the user holds the key, it repeats: the first time after 0.3 seconds, then 20 times per second |
 | Cursor left, Cursor right | jump to the first or last line that can be selected |
 | Return | selects the line, enters a submenu, or leaves it on the line "Back" |
 | Space | like Return. On the line of a drive with a disk image it takes the image out, and on the line of a loaded file it unloads the file if the core [supports this](drives.md#unloading-with-space) |

@@ -591,7 +591,9 @@ Free space in QNICE ROM:        8049        up to the window at 0x7000
 
 **Numbers are sorted as numbers only if the whole name is a number.** The folder `9` comes before the folder `10`. But `10.d64` comes before `9.d64`, because these names are compared character by character. Users who number their disks write `09.d64`.
 
-**The cursor repeats by the clock.** A held cursor key repeats, and in the browser the repeat becomes faster after a while, so that a folder with a thousand files can be crossed in a reasonable time. The intervals are two tables in `M2M/rom/keyboard.asm`, measured with the cycle counter, so a busy drive does not slow the cursor down.
+**The cursor repeats by the clock.** Cursor up and Cursor down repeat while the user holds them: the first time after 0.3 seconds, and then 20 times per second. In the browser the repeat gets faster. After 1.5 seconds the speed begins to double every 0.75 seconds, up to 76 steps per second, so the end of a folder with 1,000 files is 15 seconds away. The intervals are two tables in `M2M/rom/keyboard.asm`, `KEYB_REP_STD` and `KEYB_REP_ACC`, in units of 1.31 milliseconds. The Shell measures them with the cycle counter, so the speed does not depend on what else it is doing. If your core has a list of its own, ask for the keys with `KEYB$SCAN` to get the constant speed, or with `KEYB$SCAN_ACC` for a long list.
+
+**A step at the edge of the list moves the lines.** The browser moves the text that is on the screen by one line and prints only the entry that appears, so the list does not flicker while a key repeats. Only a jump by a whole page draws the page again.
 
 ## The SD card
 
