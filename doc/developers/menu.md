@@ -834,26 +834,27 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 - **Do not use `M2M$FORCE_MENU` while the file browser is open or the menu is closed.** With the file browser open, the Shell stops with a fatal error. With the menu closed, a choice can end up with two selected items. A job in `HANDLE_CORE_IO` calls it only while `OPTM_FOREGROUND` is 1, and only when something has changed.
 - **Hiding a line never changes a selection.** If a choice loses its selected item, select another one in `OSM_SEL_POST`.
 - **The memory of the menu grows with the menu.** Each line needs 4 words and its text. Each submenu and each load line needs a buffer that is as wide as the window with its frame, and each mount line needs two. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. `python3 run_tests.py menu-heap` does this calculation for your menu ([The firmware](firmware.md#the-menu-heap)). If you make `MENU_HEAP_SIZE` larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. The second constant, in the `#else` branch, is the one of the normal build. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
-- **The open menu keeps one word per line on the stack, and a second one while it is drawn.** With some hundred lines this is a large part of the stack. [The firmware](firmware.md) explains how to check it.
+- **The open menu keeps one word per line on the stack, and a second one while it is drawn.** With some hundred lines this is a large part of the stack. The suite `stack-room` calculates whether there is room: with the sizes of the template, a menu can have up to 137 lines. [The firmware](firmware.md#the-general-stack) says what to change for more.
 - **A mount line that moves into a submenu is out of reach for the remembered files.** The restore at the start finds only visible lines of the main menu, and the user gets a window at every start.
 - **A changed menu needs a new settings file.** With the old one the core starts with the default settings and saves nothing, and only the serial console says why.
 - **The part of `config.vhd` below "DO NOT TOUCH ANYTHING BELOW THIS LINE" belongs to the Shell.** It hands your lists to the firmware in a fixed format. A change there needs the same change in `M2M/rom/`.
 
 ## How to test a change
 
-Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `make-rom`, `menu-start` and `optm-deps` about ten, and `menu-bits` and `sim-boot` up to a minute, because they run on a simulated QNICE. The other suites with `sim-` in front of their names belong to the group `long` and take two to four minutes each.
+Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `menu-start` and `optm-deps` about ten. The suites that build the complete firmware take 15 to 50 seconds each: `make-rom`, `stack-room`, `shell-session`, `select-cancel`, `warnings`, `remember`, `load-wait`, `help-titles` and `settings-file`. `menu-bits` and `sim-boot` take up to a minute, because they run on a simulated QNICE, and `remember-full` in the group `long` takes two. The other suites with `sim-` in front of their names belong to the group `long` and take two to four minutes each.
 
 | You changed | Run |
 | --- | --- |
-| the menu in `config.vhd` | `python3 run_tests.py core-vhdl config-menu menu-heap make-rom sim-boot`, and a scenario for your menu |
+| the menu in `config.vhd` | `python3 run_tests.py core-vhdl config-menu menu-heap stack-room make-rom shell-session sim-boot`, and a scenario for your menu |
 | a `C_MENU_*` constant or a group number | `python3 run_tests.py make-rom core-vhdl`, and a scenario for your menu, which compares the constant with its line |
 | the lower part of `config.vhd` | `python3 run_tests.py config-menu` |
 | `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start help-menu optm-deps optm-live shortcuts`, then `sim-menu` |
-| `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits drive-lines rosm-save shortcuts`, then `sim-menu sim-settings` |
+| `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits drive-lines rosm-save shortcuts select-cancel settings-file`, then `sim-menu sim-settings` |
 | `M2M/rom/shortcuts.asm`, or `HANDLE_HELP` in `M2M/rom/whs.asm` | `python3 run_tests.py shortcuts main-loop`, then `sim-shortcuts` |
 | `WHS_SHOW_PAGES` or `_WHS_TITLE` in `M2M/rom/whs.asm`, which show a page and color its title | `python3 run_tests.py help-titles` |
 | the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys. The same holds for `sim-shortcuts` |
-| `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits` |
+| `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits settings-file` |
+| the flags (`OPTM_FLAGS`), or `M2M/tools/make_config.sh` | `python3 run_tests.py make-rom settings-file` |
 | `M2M$FORCE_MENU` in `M2M/rom/tools.asm` | `python3 run_tests.py help-menu` |
 | a call that goes deeper than before | `python3 run_tests.py bank-depth` |
 | the vector of the menu bits in `M2M/vhdl/QNICE/qnice.vhd` | `python3 run_tests.py menu-bits` |
@@ -862,7 +863,7 @@ Run the menu checker first. Then run the suites that fit your change, from the r
 
 `python3 run_tests.py gate` runs all of them except the ones of the group `long`, together with the rest. [Testing](testing.md) explains the suites and how to write one.
 
-Most suites test the menu engine with small menus of their own. `help-menu` comes closest to what a user sees: it opens such a menu, presses keys, and compares the complete window with the expected one after each key. The suites with `sim-` in front of their names run the complete Shell with the real `config.vhd`: `sim-boot` starts it, `sim-menu` opens the menu of the demo core, selects some lines and looks at their bits, and `sim-settings` saves the settings and starts again. They know only the lines that their scripts name. So write a scenario for the lines of your own menu, as [Testing](testing.md#the-whole-shell-in-a-simulation) shows. No suite looks at your decoders. What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
+Most suites test the menu engine with small menus of their own. `help-menu` comes closest to what a user sees: it opens such a menu, presses keys, and compares the complete window with the expected one after each key. `shell-session` runs the complete firmware with the real `config.vhd` in the emulator and opens and closes your menu. The suites with `sim-` in front of their names do more with it, on the simulated hardware: `sim-boot` starts the Shell, `sim-menu` opens the menu of the demo core, selects some lines and looks at their bits, and `sim-settings` saves the settings and starts again. They know only the lines that their scripts name. So write a scenario for the lines of your own menu, as [Testing](testing.md#the-whole-shell-in-a-simulation) shows. No suite looks at your decoders. What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
 
 ## Where to read next
 

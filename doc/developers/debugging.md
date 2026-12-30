@@ -492,7 +492,8 @@ Many first-day problems can be found without a machine. These suites cover what 
 | --- | --- | --- |
 | `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries | a second |
 | `menu-heap` | a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
-| `sim-boot` | a Shell that stops before the machine starts, for example because the menu has more lines than `OPTM_DY`. It starts the real firmware with your `config.vhd` on a simulated QNICE, and the message of the Shell is in its output | a minute |
+| `shell-session` | a Shell that stops at the start or when the menu is opened, for example because the menu has more lines than `OPTM_DY`. It starts the real firmware with your `config.vhd` in the emulator of QNICE, and the message of the Shell is in its output | 45 seconds |
+| `sim-boot` | the same for the start alone, with the VHDL of QNICE in a simulation. It also sees whether the machine leaves its reset at the right moment | a minute |
 | `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages | seconds |
 | `vivado-projects` | a source file that is missing in the project of one board | a second |
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |

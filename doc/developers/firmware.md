@@ -629,7 +629,9 @@ This firmware is not quite the real one. All strings are inside of it, the heap 
 
 ### Tests without a MEGA65
 
-The QNICE emulator runs one part of the Shell on your computer, and a script checks what it prints. The tests are in `M2M/rom/tests/`, and [the README there](../../M2M/rom/tests/README.md) shows how to write one for your own routine. The emulator does not know the devices of the template, so whatever goes wrong between the firmware and the hardware stays invisible there. [Testing](testing.md#a-firmware-test-in-the-emulator) explains such a test with an example.
+The QNICE emulator runs one part of the Shell on your computer, and a script checks what it prints. The tests are in `M2M/rom/tests/`, and [the README there](../../M2M/rom/tests/README.md) shows how to write one for your own routine. [Testing](testing.md#a-firmware-test-in-the-emulator) explains such a test with an example.
+
+The same emulator can also run the *complete firmware*, from power-on on, with models of the devices of the template. The Python module `shell_emu.py` in the same folder builds it, presses keys and returns the screens as text. The suite `shell-session` starts your core in this way, and [Testing](testing.md#the-complete-firmware-in-the-emulator) shows how to write a session of your own. It answers in seconds. But the devices are models, so whatever goes wrong between the firmware and the real hardware stays invisible there.
 
 The *full-system simulation* closes a large part of this gap. It runs the complete firmware with the menu of your core on the simulated VHDL of QNICE, together with the real `vdrives.vhd`. A script presses the keys, and a model takes the place of the SD card. A script with its check is a *scenario*. The scenarios are in `M2M/rom/tests/fullsystem/`, and [the README there](../../M2M/rom/tests/fullsystem/README.md) shows how to write one. Each run compares the register banks and both stacks with their limits, so an overflow that the emulator cannot show makes the test fail, if the scenario takes the path to it. The simulation is slow: `python3 run_tests.py sim-boot`, which only starts the Shell, takes a minute, and the longest scenario takes six. Use it for your own callbacks together with the menu, and after a change of a long call chain, of the start or of the mount code. For everything else use the emulator. [Testing](testing.md#the-whole-shell-in-a-simulation) lists the scenarios of the template and says what each of them leaves out.
 
@@ -645,26 +647,29 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 
 ## How to test a change
 
-Everything here runs without a MEGA65. The suites of the firmware take from less than a second to about ten seconds each, `make-rom` and `strrom-tool` a little more, `strrom`, `strrom-sim` and `hdmi-filters` about half a minute, and `sim-boot` a minute.
+Everything here runs without a MEGA65. Most suites of the firmware take from less than a second to about ten seconds. The ones that build the complete firmware take 15 to 50 seconds each, and so do `strrom`, `strrom-tool`, `strrom-sim`, `hdmi-filters` and `key-repeat`. `sim-boot` takes a minute.
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
-| any `.asm` file | `( cd CORE/m2m-rom && ./make_rom.sh )`, then `python3 run_tests.py make-rom bank-depth firmware-carry` | it assembles and fits, the calls do not nest too deep, no carry is lost |
+| any `.asm` file | `( cd CORE/m2m-rom && ./make_rom.sh )`, then `python3 run_tests.py make-rom bank-depth firmware-carry shell-session` | it assembles and fits, the calls do not nest too deep, no carry is lost, and the complete firmware starts and opens your menu |
 | a text, or where it is used | `python3 run_tests.py strrom` | every text has arrived in the string ROM, and every handle reaches a routine that understands it |
 | `strrom.asm`, `M2M/tools/asm_strrom.sh` | `python3 run_tests.py strrom strrom-tool strrom-sim` | also what the script makes of good and of broken texts, and whether the real CPU prints texts from every window of the string ROM (`strrom-sim`, needs GHDL) |
 | a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 run_tests.py stack-room` | the layout of the RAM, also for a firmware that runs in RAM, and the room in both stacks for names of 255 characters |
 | the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-heap` | the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
 | `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop sim-boot` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop. `sim-boot` starts the complete Shell with the `config.vhd` of your core |
 | `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io` | the SD card, the call of the core, the requests of several drives |
-| `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting next-disk crt-unload` | the file, the image type, all errors on the way, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own |
+| `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting load-wait next-disk crt-unload` | the file, the image type, all errors on the way, the wait for the drives before a load, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own |
 | `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
-| `HANDLE_HELP` in `whs.asm` | `python3 run_tests.py shortcuts` | a help line of the menu shows its page, and the line is off again behind it. The text of the pages has no test, and `sim-boot` looks at the welcome screen |
-| the file browser | `python3 run_tests.py llist dirbrowse next-disk` | reading and sorting, and where the cursor is after a mount |
+| `whs.asm` | `python3 run_tests.py shortcuts help-titles` | a help line of the menu shows its page, and the line is off again behind it; the pages of a topic, and the color of their titles. The text of your own pages has no test |
+| the file browser | `python3 run_tests.py llist dirbrowse browser-scroll next-disk` | reading and sorting, the screen after every key, and where the cursor is after a mount |
+| `keyboard.asm` | `python3 run_tests.py key-repeat` | when a held cursor key repeats, measured with the clock |
+| `OSM_SEL_PRE`, `warnings.asm`, `warning_windows.asm` | `python3 run_tests.py select-cancel warnings` | refused selections, the warning windows, and whether your texts and your screen fit |
+| `remember.asm`, `remembered_files.asm` | `python3 run_tests.py remember remember-full settings-file`, then `sim-remembered` | the files that the core brings back at its next start |
 | `filters.asm`, `M2M$LOAD_POLYPHASE`, a filter table | `python3 run_tests.py hdmi-filters video-filters polyphase` | the mode and the tables that arrive at the scaler. `hdmi-filters` needs GHDL, because the emulator does not have the block RAM with the tables |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
 | the menu engine | see [the on-screen menu](menu.md) | |
-| a callback in `m2m-rom.asm`, or something that touches several parts of the Shell | `python3 run_tests.py sim-boot`, then [the scenarios](testing.md#the-whole-shell-in-a-simulation) of these parts, for example `sim-menu` or `sim-drive` | how the parts work together, and the real depth of banks and stacks. A callback of your own needs a scenario of your own |
+| a callback in `m2m-rom.asm`, or something that touches several parts of the Shell | `python3 run_tests.py shell-session sim-boot`, then [the scenarios](testing.md#the-whole-shell-in-a-simulation) of these parts, for example `sim-menu` or `sim-drive` | how the parts work together, and the real depth of banks and stacks. A callback of your own needs a scenario of your own, or [a session in the emulator](testing.md#the-complete-firmware-in-the-emulator) |
 | anything, before you hand work over | `python3 run_tests.py gate` | all suites that every change should pass |
 
 `python3 run_tests.py --list` shows every suite with its folder. If your callback does more than compare a few numbers, write a test for it: a small program that calls it with the values that the Shell would give, and a script that checks R8 and R9.
