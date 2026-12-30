@@ -708,6 +708,8 @@ If a file does not come back, a window names its path and the reason, and the us
 | Not now (ask again at the next start) | goes on without the file. Run/Stop means the same |
 | Forget this file | empties the slot. The switch stays on |
 
+If the reason is an error of the SD card, the Shell mounts the card again before the window opens, because the controller ignores every command after an error. If this fails, too, "Try again" mounts it once more. A drive that was saving at this moment loses nothing: [its image is written once more](drives.md#following-a-write-the-write-back-cache).
+
 This window has the size of a warning window, so it needs a screen of 45 by 33 characters, too. In a firmware that [runs in RAM](firmware.md#firmware-in-ram) nothing is remembered, and the paths in the settings file stay as they are.
 
 ## Welcome and help pages
