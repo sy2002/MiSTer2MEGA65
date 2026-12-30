@@ -57,8 +57,6 @@ subtype  C_MENU_VOLUME is natural range 162 downto 142;   -- menu: "0%" .. "100%
 
    The second form is for a text that is there more than once: the label of the submenu or the headline above the line stands in front of it. If it is missing, a note says so. Two lines with the same text below the same headline cannot be told apart, and the note says this as well: check such a constant yourself. The number has to be a decimal number in the line of the constant. When you add a menu line, the script names each constant that has to change, and its new number.
 
-4. If your core has the suite `menu-heap` (`M2M/rom/tests/menu_heap_test.py`), remove it. The new script does the same calculation.
-
 ## Test
 
 `python3 run_tests.py menu-rules check-menu`. The first one checks the menu of your core. The second one feeds the script with small menus, each with one mistake, and expects the right message.
