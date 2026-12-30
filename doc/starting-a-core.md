@@ -77,7 +77,7 @@ They need a C compiler and Perl. The first command ends with a line like `qasm2r
 ( cd CORE/m2m-rom && ./make_rom.sh )
 ```
 
-The last line says how full the ROM of the firmware is, for example `Shell ROM: 23136/28672 words.` The status is 0.
+The last line says how full the ROM of the firmware is, for example `Shell ROM: 17999/28672 words.` The status is 0.
 
 **4. Run the tests.**
 

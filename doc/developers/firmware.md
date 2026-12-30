@@ -478,7 +478,12 @@ The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. Th
 
 ### The ROMs
 
-The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints the size after each build, for example `Shell ROM: 26457/28672 words.`
+The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints at its end how full both ROMs are. For the demo core `( cd CORE/m2m-rom && ./make_rom.sh )` ends with these lines:
+
+```
+String ROM: 8775/16384 characters in 182 strings.
+Shell ROM: 17999/28672 words.
+```
 
 When it gets tight, look for texts first. Move them between the markers of the string ROM: `strrom_test.py --report` names the ones that can go there. Large tables that the firmware only copies are the next candidates, because they can be in a block RAM that the firmware reads as a device. The tables of the HDMI filters, 256 words each, are in such a block RAM, the device `M2M$VFILTERS`. It has room for three tables of your core, so do not include them in the firmware ([Video](video.md#the-filters) shows how to add one).
 

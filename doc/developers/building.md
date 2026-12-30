@@ -92,11 +92,12 @@ cd CORE/m2m-rom
 This takes a few seconds. The last line of the output is the one that counts:
 
 ```
-qasm2rom: 23662 ROM lines written.
-Shell ROM: 23136/28672 words.
+qasm2rom: 18626 ROM lines written.
+String ROM: 8775/16384 characters in 182 strings.
+Shell ROM: 17999/28672 words.
 ```
 
-In this output the firmware of the demo core has 23,136 words, and there is room for 28,672. The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
+In this output the firmware of the demo core has 17,999 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
 
 The script ends with status 0 if `m2m-rom.rom` is complete, and with status 1 after any problem: no assembler, a mistake in the assembler source, a missing table of an HDMI filter, a text that the string ROM cannot hold, too many words, code or text behind the label `END_OF_ROM`, which has to be the last thing in the ROM. After a problem there is neither `m2m-rom.rom` nor `m2m-strings.rom`, so nobody can build a bitstream with the firmware of yesterday by accident. If the assembler is missing, the message says what to do:
 
