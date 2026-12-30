@@ -8,7 +8,7 @@
 
 The file browser reads all entries of a folder first and sorts them once at the end. Without this change it searches the right place for every entry while it reads, and that takes longer and longer with every file. In the C64 core, a folder with 3,546 files opened in 1.5 instead of 18.8 seconds.
 
-The memory that the entries need stays the same, and so does their order, with one exception. The compare function of the file browser has no clear order for folders that mix names that are numbers with other names, for example `9`, `10` and `10 small`. In such a folder the order depends on how the names are sorted, so it can be another one than before.
+Sorting needs no extra memory, and the order of the entries stays the same, with one exception. The compare function of the file browser has no clear order for folders that mix names that are numbers with other names, for example `9`, `10` and `10 small`. In such a folder the order depends on how the names are sorted, so it can be another one than before.
 
 ## Who needs it
 
@@ -29,11 +29,27 @@ A 0 means that you do not have it.
 - `M2M/rom/llist.asm`
 - `M2M/rom/dirbrowse.asm`
 - `M2M/rom/dirbrowse_vars.asm`
-- `M2M/rom/tests/llist_test.asm` and `llist_test.py`
+- `M2M/rom/selectfile.asm`: the lines behind `_ELEMENT_FOUND`
+- `M2M/rom/tests/`: `llist_test.asm`, `llist_test.py`, `dirbrowse_test.asm`, `dirbrowse_test.py` and `mkfat32.py`
 
 ## How to take it over
 
-Copy the three files if you did not change them. All cores that are based on V2.0.1 have the same old version of them.
+Copy the first three files if you did not change them. All cores that are based on V2.0.1 have the same old version of them.
+
+**Then change `selectfile.asm` in the same step.** In the `dirbrowse.asm` of the template each entry of the list has two more words at its end, the start cluster of the file, which `feature-next-disk.md` uses. The old `_ELEMENT_FOUND` looks for the mark "this is a folder" in the last word, so the file browser takes folders for files. Everything assembles, and the tests of this card do not notice it. In the template these lines are:
+
+```
+_ELEMENT_FOUND  MOVE    R11, R8                 ; R11: selected SLL element
+                ADD     SLL$DATA_SIZE, R8
+                MOVE    @R8, R8
+                ADD     R11, R8
+                CMP     0, @R8                  ; 0=file, 1=directory
+                RBRA    _RETNAME, Z             ; return name
+```
+
+If you have changed `dirbrowse.asm` and take only the sorting, the entries keep their size, and `selectfile.asm` stays as it is.
+
+What else to know:
 
 - `SLL$S_INSERT` is gone. If your core has a list of its own, call `SLL$APPEND` for every element and `SLL$SORT` at the end.
 - The compare function must not change `R11`, because `SLL$SORT` keeps the address of that function there.
