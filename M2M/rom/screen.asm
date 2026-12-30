@@ -407,7 +407,9 @@ _PS_L6          RSUB    _PS_PRE, 1              ; no: print char
                 RBRA    _PS_L1, 1               ; next char
 
 _PS_L2          MOVE    R4, R7                  ; remember original char
-                MOVE    @R0++, R5               ; next char
+                MOVE    @R0, R5                 ; next char
+                RBRA    _PS_L6, Z               ; end-of-string: print R4
+                ADD     1, R0
                 CMP     0x000A, R5              ; is it a LF?
                 RBRA    _PS_L3, Z               ; yes: process
                 CMP     'n', R5                 ; is it a n after a \?
@@ -416,6 +418,7 @@ _PS_L2          MOVE    R4, R7                  ; remember original char
                 MOVE    R7, @R8++               
                 MOVE    R5, @R8++
                 RSUB    _PS_POST, 1
+                ADD     2, @R1                  ; x-cursor + 2
                 RBRA    _PS_L1, 1
 
 _PS_L3          MOVE    SCR$ILX, R12

@@ -96,6 +96,14 @@
     "timeout": 60
   },
   {
+    "name": "printstr",
+    "about": "SCR$PRINTSTR prints a text up to its end, also when it ends with a backslash",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 printstr_test.py",
+    "timeout": 60
+  },
+  {
     "name": "polyphase",
     "about": "The Shell copies a pair of filters into the scaler",
     "groups": ["gate"],

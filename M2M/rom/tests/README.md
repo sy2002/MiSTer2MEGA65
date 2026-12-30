@@ -51,6 +51,7 @@ python3 run_tests.py --list           # what there is
 | `llist` | `llist_test.asm`, `llist_test.py` | the sorted linked list of `llist.asm`, with 500 strings |
 | `dirbrowse` | `dirbrowse_test.asm`, `dirbrowse_test.py` | `dirbrowse.asm` reads and sorts the folders of an SD card. The card is an image that `mkfat32.py` builds |
 | `browser-scroll` | `browser_scroll_test.asm`, `browser_scroll_test.py` | `SELECT_FILE` of `selectfile.asm` with `screen.asm`: the screen after every key, and that a scroll by one line does not clear the window |
+| `printstr` | `printstr_test.asm`, `printstr_test.py` | `SCR$PRINTSTR` of `screen.asm`: line breaks, backslashes, and that nothing behind the end of a text appears on the screen |
 | `polyphase` | `polyphase_test.asm`, `polyphase_test.exp` | `M2M$LOAD_POLYPHASE` of `tools.asm` copies a pair of filter tables from the memory of QNICE into the scaler |
 | `hdmi-filters` | `hdmi_filters_test.asm`, `hdmi_filters_test.py`, `hdmi_filters_tb.vhd` | `M2M$SET_FILTER` and `M2M$SET_FLT_MENU` of `filters.asm`: each filter brings the right mode and the right tables to the scaler. The tables come from the block RAM in `qnice_wrapper.vhd`, whose file `M2M/tools/make_filter_rom.sh` makes. The emulator does not have it, so the program runs on the real CPU in a simulation with GHDL |
 | `menu-struct` | `menu_struct_test.asm`, `menu_struct_test.py`, `menu_model.py` | `menu_struct.asm` finds broken submenus, knows what is visible in which submenu, and finds the line for the `%s` of a submenu |
