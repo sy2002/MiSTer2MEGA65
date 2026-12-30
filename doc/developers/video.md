@@ -657,7 +657,9 @@ First look at both connectors and at the menu. The menu is added late in both pa
 | --- | --- |
 | Wrong on both connectors, menu fine | the signals of the core: the colors, the blanking and its polarity, `video_ce_o` |
 | Shifted, rolling or torn to the side on VGA, HDMI fine | the polarity and the length of the sync signals. The scaler finds the picture by the blanking, so HDMI does not show this mistake |
-| HDMI black with a menu, VGA fine | the horizontal blanking: if it is always `'0'`, the scaler finds no lines. A blanking signal that is always `'1'` makes both outputs black |
+| HDMI black with a menu, VGA without a signal in `Standard` | the horizontal blanking: if it never changes, neither the scaler nor the scandoubler finds the beginning of a line. Without the scandoubler (at 15 kHz, or for a machine that has 31 kHz by itself) VGA still gets the sync of the core |
+| HDMI black with a menu, VGA black but with a signal | the colors, or a vertical blanking that is always `'1'` |
+| HDMI black with a menu, VGA fine in `Standard` | the frame buffer: on R3 the core can block the HyperRAM, which it shares with the scaler, see [Debugging](debugging.md#e-hdmi-is-black-vga-shows-the-machine) |
 | HDMI black with one filter only | a slot without a table: `CORE_FILTERS`, and the numbers that go to `M2M$LOAD_POLYPHASE` |
 | Another filter in the menu changes nothing on HDMI | `ASCAL_USAGE` is 2, or the list of the filters has the wrong lines, see [The filters](#the-filters) |
 | HDMI without a signal, VGA fine | the HDMI mode and the display. Try another mode, then `qnice_dvi_o` |
