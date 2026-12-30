@@ -45,7 +45,8 @@ If your core has no `HDMI_VIEW` yet (C64MEGA65 and AExp do not have it), take th
 3. In `framework.vhd`, delete `VIDEO_MODE_VECTOR`, the signal `video_mode` and its chain. `qnice_clk_sel` comes from the table.
 4. In `av_pipeline.vhd` and `digital_pipeline.vhd`, delete the generic `G_VIDEO_MODE_VECTOR`. In `digital_pipeline.vhd`, take the type `hdmi_output_rect_table_t`, the function `make_hdmi_output_rect_table`, the five constants with the rectangles and the signal `hdmi_video_mode` with its new assignment. Delete the functions `video_mode_from_index`, `video_mode_to_index` and `make_hdmi_output_rect_vector` there: `video_mode_to_index` is in the package now, and a copy in this file would be used instead of it.
 5. A core without `HDMI_VIEW` still has chains with one line per mode for `hdmi_hmin`, `hdmi_hmax`, `hdmi_vmin` and `hdmi_vmax`. Step 2 of `feature-hdmi-view.md` replaces them. In "576p 5:4" the picture is then 540 rows high instead of 541, which is what the calculation always wanted.
-6. The code of a mode has 4 bits (`video_mode_code_t`), so 16 modes are possible. More modes need a wider code there and in the clock domain crossing `i_qnice2hdmi` of `av_pipeline.vhd`.
+6. The code of a mode has 4 bits (`video_mode_code_t`), so 16 modes are possible, and the template uses 15 of them. More modes need a wider code there and in the clock domain crossing `i_qnice2hdmi` of `av_pipeline.vhd`.
+7. The files of the template also carry the raw modes, see `feature-hdmi-genlock.md`. If you do not want them, leave out the rows and names that end in `_RAW`, the field `GENLOCK` and the function `video_mode_raw`, and keep `CLK_SEL` at 3 bits.
 
 ## Test
 

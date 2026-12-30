@@ -8,15 +8,19 @@ package video_modes_pkg is
       CLK_KHZ     : integer;                       -- Pixel clock frequency in kHz, rounded down: the actual
                                                    -- clock, not the nominal one. The display needs it for
                                                    -- the audio clock (CTS in digital_pipeline.vhd)
-      CLK_SEL     : std_logic_vector(2 downto 0);  -- Pixel clock selection
-                                                   -- 000 =  25.200 MHz
-                                                   -- 001 =  27.000 MHz
-                                                   -- 010 =  74.250 MHz
-                                                   -- 011 = 148.500 MHz
-                                                   -- 100 =  25.175 MHz nominal, 25.1786 MHz actual
-                                                   -- 101 =  27.027 MHz nominal, 27.0313 MHz actual
-                                                   -- 110 =  74.176 MHz nominal, 74.1667 MHz actual
-                                                   -- 111 =  40.000 MHz
+      CLK_SEL     : std_logic_vector(3 downto 0);  -- Pixel clock selection
+                                                   -- 0000 =  25.200 MHz
+                                                   -- 0001 =  27.000 MHz
+                                                   -- 0010 =  74.250 MHz
+                                                   -- 0011 = 148.500 MHz
+                                                   -- 0100 =  25.175 MHz nominal, 25.1786 MHz actual
+                                                   -- 0101 =  27.027 MHz nominal, 27.0313 MHz actual
+                                                   -- 0110 =  74.176 MHz nominal, 74.1667 MHz actual
+                                                   -- 0111 =  40.000 MHz
+                                                   -- 1000 =  74.4444 MHz
+                                                   -- 1001 =  27.0238 MHz
+                                                   -- 1010 =  74.0625 MHz
+                                                   -- 1011 to 1111 = 74.250 MHz (the table of 0010)
       CTS_FRAC_N  : integer;                       -- The rest of the pixel clock, which is exactly
       CTS_FRAC_D  : integer;                       -- CLK_KHZ + CTS_FRAC_N / CTS_FRAC_D kHz
                                                    -- (0 <= CTS_FRAC_N < CTS_FRAC_D <= 256)
@@ -46,7 +50,7 @@ package video_modes_pkg is
    -- Taken from section 4.9 in the document CEA-861-D
    constant C_PAL_720_576_50 : video_modes_t := (
       CLK_KHZ     => 27000,      -- 27.000 MHz
-      CLK_SEL     => "001",
+      CLK_SEL     => "0001",
       CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
       CTS_FRAC_D  => 1,
       CEA_CTA_VIC => 17,         -- CEA/CTA VIC 17=PAL 720x576 @ 50 Hz
@@ -68,7 +72,7 @@ package video_modes_pkg is
    -- Taken from section 4.9 in the document CEA-861-D
    constant C_HDMI_576p_50 : video_modes_t := (
       CLK_KHZ     => 27000,      -- 27.000 MHz
-      CLK_SEL     => "001",
+      CLK_SEL     => "0001",
       CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
       CTS_FRAC_D  => 1,
       CEA_CTA_VIC => 17,         -- CEA/CTA VIC: 720x576p, 50 Hz, 4:3
@@ -90,7 +94,7 @@ package video_modes_pkg is
    -- Taken from section 4.7 in the document CEA-861-D
    constant C_HDMI_720p_50 : video_modes_t := (
       CLK_KHZ     => 74250,      -- 74.250 MHz
-      CLK_SEL     => "010",
+      CLK_SEL     => "0010",
       CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
       CTS_FRAC_D  => 1,
       CEA_CTA_VIC => 19,         -- CEA/CTA VIC: 1280x720p, 50 Hz, 16:9
@@ -116,7 +120,7 @@ package video_modes_pkg is
    -- HDMI 480p @ 59.94 Hz (720x480)
    constant C_HDMI_720x480p_5994 : video_modes_t := (
       CLK_KHZ     => 27000,      -- 27.000 MHz
-      CLK_SEL     => "001",
+      CLK_SEL     => "0001",
       CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
       CTS_FRAC_D  => 1,
       CEA_CTA_VIC => 2,
@@ -140,7 +144,7 @@ package video_modes_pkg is
    -- The sync polarity is the one of C_HDMI_720p_50. The C64 core uses this mode on real displays.
    constant C_HDMI_720p_5994 : video_modes_t := (
       CLK_KHZ     => 74166,      -- 74.1667 MHz
-      CLK_SEL     => "110",
+      CLK_SEL     => "0110",
       CTS_FRAC_N  => 2,          -- 74.1667 MHz = 74166 + 2/3 kHz
       CTS_FRAC_D  => 3,
       CEA_CTA_VIC => 4,          -- CEA/CTA VIC: 1280x720p, 59.94/60 Hz, 16:9
@@ -166,7 +170,7 @@ package video_modes_pkg is
    -- HDMI 480p @ 60 Hz (640x480)
    constant C_HDMI_640x480p_60 : video_modes_t := (
       CLK_KHZ     => 25200,      -- 25.200 MHz
-      CLK_SEL     => "000",
+      CLK_SEL     => "0000",
       CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
       CTS_FRAC_D  => 1,
       CEA_CTA_VIC => 1,
@@ -188,7 +192,7 @@ package video_modes_pkg is
    -- Taken from section 4.3 in the document CEA-861-D
    constant C_HDMI_720p_60 : video_modes_t := (
       CLK_KHZ     => 74250,      -- 74.250 MHz
-      CLK_SEL     => "010",
+      CLK_SEL     => "0010",
       CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
       CTS_FRAC_D  => 1,
       CEA_CTA_VIC => 4,          -- CEA/CTA VIC: 1280x720p, 60 Hz, 16:9
@@ -206,12 +210,35 @@ package video_modes_pkg is
       V_POL       => '0'         -- vertical sync pulse polarity (1 = positive, 0 = negative)
    );
 
+   -- HDMI 720p for the raw mode of a core with 59.94 Hz (1280x720)
+   -- The timing and the clock of C_HDMI_720p_60, so that a frame of the core is longer than this one.
+   -- The sync polarity is the one of C_HDMI_720p_5994, which this mode replaces.
+   constant C_HDMI_720p_5994_RAW : video_modes_t := (
+      CLK_KHZ     => 74250,      -- 74.250 MHz
+      CLK_SEL     => "0010",
+      CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
+      CTS_FRAC_D  => 1,
+      CEA_CTA_VIC => 4,          -- CEA/CTA VIC: 1280x720p, 59.94/60 Hz, 16:9
+      ASPECT      => "10",       -- aspect ratio: 01=4:3, 10=16:9
+      PIXEL_REP   => '0',        -- no pixel repetition
+      H_PIXELS    => 1280,       -- horizontal display width in pixels
+      V_PIXELS    => 720,        -- vertical display width in rows
+      H_FP        => 110,        -- horizontal front porch width in pixels
+      H_PULSE     => 40,         -- horizontal sync pulse width in pixels
+      H_BP        => 220,        -- horizontal back porch width in pixels
+      V_FP        => 5,          -- vertical front porch width in rows
+      V_PULSE     => 5,          -- vertical sync pulse width in rows
+      V_BP        => 20,         -- vertical back porch width in rows
+      H_POL       => '1',        -- horizontal sync pulse polarity (1 = positive, 0 = negative)
+      V_POL       => '1'         -- vertical sync pulse polarity (1 = positive, 0 = negative)
+   );
+
    -- SVGA 800x600 @ 60 Hz
    -- Taken from this link: http://tinyvga.com/vga-timing/800x600@60Hz
    -- CAUTION: CTA/CTV VIC does not officially support SVGA 800x600; there are some monitors, where it works, though
    constant C_SVGA_800_600_60 : video_modes_t := (
       CLK_KHZ     => 40000,      -- 40.000 MHz
-      CLK_SEL     => "111",
+      CLK_SEL     => "0111",
       CTS_FRAC_N  => 0,          -- the pixel clock is a whole number of kHz
       CTS_FRAC_D  => 1,
       CEA_CTA_VIC => 65,         -- SVGA is not an official mode; "65" taken from here: https://www.raspberrypi.org/documentation/configuration/config-txt/video.md
@@ -268,27 +295,57 @@ package video_modes_pkg is
       C_VIDEO_HDMI_720_5994 ,  -- NTSC 480p in 4:3 @ 59.94 Hz (720x480)
       C_VIDEO_SVGA_800_60   ,  -- SVGA 800x600     @ 60 Hz
       C_VIDEO_HDMI_16_9_5994,  -- NTSC 720p        @ 59.94 Hz (1280x720)
-      C_VIDEO_HDMI_5_4_5994    -- NTSC 480p in 5:4 @ 59.94 Hz (720x480)
+      C_VIDEO_HDMI_5_4_5994 ,  -- NTSC 480p in 5:4 @ 59.94 Hz (720x480)
+      -- The raw modes: the mode of the same name, but at the frame rate of the core
+      C_VIDEO_HDMI_16_9_50_RAW  ,  -- 1280x720
+      C_VIDEO_HDMI_4_3_50_RAW   ,  --  720x576
+      C_VIDEO_HDMI_5_4_50_RAW   ,  --  720x576
+      C_VIDEO_HDMI_16_9_5994_RAW,  -- 1280x720
+      C_VIDEO_HDMI_720_5994_RAW ,  --  720x480
+      C_VIDEO_HDMI_5_4_5994_RAW    --  720x480
    );
 
+   -- GENLOCK makes a mode a raw mode: HDMI follows the frame rate of the core, and the core keeps
+   -- its exact speed. The genlock (hdmi_genlock.vhd) can only make HDMI frames longer. So with the
+   -- timing of a raw mode, an HDMI frame has to be as long as a frame of the core or a little shorter:
+   -- up to about 3000 pixel clocks. (The genlock can add 4080 per frame. What a core leaves over is the
+   -- speed at which the picture finds its place after a change of the mode.)
+   --
+   --    Timing                 Pixel clocks per frame   For cores with
+   --    C_HDMI_720p_50         1980 x 750               49.90 to 50.00 frames per second
+   --    C_HDMI_576p_50          864 x 625               49.73 to 50.00
+   --    C_HDMI_720p_5994_RAW   1650 x 750               59.86 to 60.00
+   --    C_HDMI_720x480p_5994    858 x 525               59.55 to 59.94
+   --
+   -- A core outside of these ranges needs a timing record of its own, and maybe a pixel clock of its
+   -- own (M2M/tools/mmcm_tables.py). The nearer the two frame lengths are, the less does the genlock
+   -- have to stretch, and the more displays will accept the signal. The vertical back porch needs at
+   -- least 20 lines, because the genlock stretches 16 of them.
    type video_mode_row_t is record
       MODE    : video_mode_type;
       TIMING  : video_modes_t;
       DISPLAY : display_shape_t;
+      GENLOCK : boolean;
    end record video_mode_row_t;
 
    type video_mode_table_t is array(natural range <>) of video_mode_row_t;
 
    constant C_VIDEO_MODES : video_mode_table_t(0 to video_mode_type'pos(video_mode_type'high)) := (
-      (MODE => C_VIDEO_HDMI_16_9_50,   TIMING => C_HDMI_720p_50,       DISPLAY => C_DISPLAY_16_9),
-      (MODE => C_VIDEO_HDMI_16_9_60,   TIMING => C_HDMI_720p_60,       DISPLAY => C_DISPLAY_16_9),
-      (MODE => C_VIDEO_HDMI_4_3_50,    TIMING => C_HDMI_576p_50,       DISPLAY => C_DISPLAY_4_3),
-      (MODE => C_VIDEO_HDMI_5_4_50,    TIMING => C_HDMI_576p_50,       DISPLAY => C_DISPLAY_5_4),
-      (MODE => C_VIDEO_HDMI_640_60,    TIMING => C_HDMI_640x480p_60,   DISPLAY => C_DISPLAY_4_3),
-      (MODE => C_VIDEO_HDMI_720_5994,  TIMING => C_HDMI_720x480p_5994, DISPLAY => C_DISPLAY_4_3),
-      (MODE => C_VIDEO_SVGA_800_60,    TIMING => C_SVGA_800_600_60,    DISPLAY => C_DISPLAY_4_3),
-      (MODE => C_VIDEO_HDMI_16_9_5994, TIMING => C_HDMI_720p_5994,     DISPLAY => C_DISPLAY_16_9),
-      (MODE => C_VIDEO_HDMI_5_4_5994,  TIMING => C_HDMI_720x480p_5994, DISPLAY => C_DISPLAY_5_4)
+      (MODE => C_VIDEO_HDMI_16_9_50,       TIMING => C_HDMI_720p_50,       DISPLAY => C_DISPLAY_16_9, GENLOCK => false),
+      (MODE => C_VIDEO_HDMI_16_9_60,       TIMING => C_HDMI_720p_60,       DISPLAY => C_DISPLAY_16_9, GENLOCK => false),
+      (MODE => C_VIDEO_HDMI_4_3_50,        TIMING => C_HDMI_576p_50,       DISPLAY => C_DISPLAY_4_3,  GENLOCK => false),
+      (MODE => C_VIDEO_HDMI_5_4_50,        TIMING => C_HDMI_576p_50,       DISPLAY => C_DISPLAY_5_4,  GENLOCK => false),
+      (MODE => C_VIDEO_HDMI_640_60,        TIMING => C_HDMI_640x480p_60,   DISPLAY => C_DISPLAY_4_3,  GENLOCK => false),
+      (MODE => C_VIDEO_HDMI_720_5994,      TIMING => C_HDMI_720x480p_5994, DISPLAY => C_DISPLAY_4_3,  GENLOCK => false),
+      (MODE => C_VIDEO_SVGA_800_60,        TIMING => C_SVGA_800_600_60,    DISPLAY => C_DISPLAY_4_3,  GENLOCK => false),
+      (MODE => C_VIDEO_HDMI_16_9_5994,     TIMING => C_HDMI_720p_5994,     DISPLAY => C_DISPLAY_16_9, GENLOCK => false),
+      (MODE => C_VIDEO_HDMI_5_4_5994,      TIMING => C_HDMI_720x480p_5994, DISPLAY => C_DISPLAY_5_4,  GENLOCK => false),
+      (MODE => C_VIDEO_HDMI_16_9_50_RAW,   TIMING => C_HDMI_720p_50,       DISPLAY => C_DISPLAY_16_9, GENLOCK => true),
+      (MODE => C_VIDEO_HDMI_4_3_50_RAW,    TIMING => C_HDMI_576p_50,       DISPLAY => C_DISPLAY_4_3,  GENLOCK => true),
+      (MODE => C_VIDEO_HDMI_5_4_50_RAW,    TIMING => C_HDMI_576p_50,       DISPLAY => C_DISPLAY_5_4,  GENLOCK => true),
+      (MODE => C_VIDEO_HDMI_16_9_5994_RAW, TIMING => C_HDMI_720p_5994_RAW, DISPLAY => C_DISPLAY_16_9, GENLOCK => true),
+      (MODE => C_VIDEO_HDMI_720_5994_RAW,  TIMING => C_HDMI_720x480p_5994, DISPLAY => C_DISPLAY_4_3,  GENLOCK => true),
+      (MODE => C_VIDEO_HDMI_5_4_5994_RAW,  TIMING => C_HDMI_720x480p_5994, DISPLAY => C_DISPLAY_5_4,  GENLOCK => true)
    );
 
    -- The row of a mode in C_VIDEO_MODES
@@ -300,6 +357,11 @@ package video_modes_pkg is
    pure function video_mode_to_slv(video_mode : video_mode_type) return video_mode_code_t;
 
    pure function slv_to_video_mode(video_mode_slv : video_mode_code_t) return video_mode_type;
+
+   -- The raw mode for the same display, for a menu with an item "Raw". A mode that has none comes
+   -- back as it is. The frame rate of the core has to fit the raw mode, see C_VIDEO_MODES: a core
+   -- with 50 Hz must not take the raw mode of a mode with 60 Hz.
+   pure function video_mode_raw(video_mode : video_mode_type) return video_mode_type;
 
    --------------------------------------------------------
    -- Analog VGA sync reshaper
@@ -716,5 +778,19 @@ package body video_modes_pkg is
       end loop;
       return video_mode_type'low;
    end function slv_to_video_mode;
+
+   pure function video_mode_raw(video_mode : video_mode_type) return video_mode_type is
+   begin
+      case video_mode is
+         when C_VIDEO_HDMI_16_9_50   => return C_VIDEO_HDMI_16_9_50_RAW;
+         when C_VIDEO_HDMI_16_9_60   => return C_VIDEO_HDMI_16_9_5994_RAW;
+         when C_VIDEO_HDMI_4_3_50    => return C_VIDEO_HDMI_4_3_50_RAW;
+         when C_VIDEO_HDMI_5_4_50    => return C_VIDEO_HDMI_5_4_50_RAW;
+         when C_VIDEO_HDMI_720_5994  => return C_VIDEO_HDMI_720_5994_RAW;
+         when C_VIDEO_HDMI_16_9_5994 => return C_VIDEO_HDMI_16_9_5994_RAW;
+         when C_VIDEO_HDMI_5_4_5994  => return C_VIDEO_HDMI_5_4_5994_RAW;
+         when others                 => return video_mode;
+      end case;
+   end function video_mode_raw;
 
 end package body video_modes_pkg;

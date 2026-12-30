@@ -11,10 +11,14 @@ ways:
    of the video path that moves a number has to be on purpose.
 2. Against rules that do not come from the VHDL code: the frame rate follows from the
    clock that video_out_clock.vhd really makes, the audio clock too, and the picture has
-   the wanted shape on the screen of the display that the mode is made for.
+   the wanted shape on the screen of the display that the mode is made for. In a raw mode
+   HDMI has to follow the core, so the rule is that the genlock can stretch an HDMI frame
+   to the length of a frame of the core. And each raw mode has to be the one that
+   video_mode_raw finds for the modes with the same picture.
 
-When you add a mode, add its display and its frame rate to MODES below. The test then
-checks the new mode by the rules and prints the two lines that belong into the lists.
+When you add a mode, add its display and its frame rate to MODES below. For a raw mode
+this is the frame rate of the core. The test then checks the new mode by the rules and
+prints the two lines that belong into the lists.
 
 Prints "RESULT: PASS" or "RESULT: FAIL ..." as its last line. Needs nvc.
 
@@ -33,7 +37,8 @@ import stage
 sys.path.insert(0, os.path.join(stage.ROOT, "M2M", "tools"))
 import mmcm_tables  # noqa: E402
 
-# mode: (shape of the display, frames per second)
+# mode: (shape of the display, frames per second). 59.9401 is 27 MHz / (858 * 525), the frame rate
+# of the picture of the demo core, if it had 480 lines.
 MODES = {
     "c_video_hdmi_16_9_50":   ((16, 9), 50),
     "c_video_hdmi_16_9_60":   ((16, 9), 60),
@@ -44,7 +49,15 @@ MODES = {
     "c_video_svga_800_60":    ((4, 3), 60.32),
     "c_video_hdmi_16_9_5994": ((16, 9), 59.94),
     "c_video_hdmi_5_4_5994":  ((5, 4), 59.94),
+    "c_video_hdmi_16_9_50_raw":   ((16, 9), 50),
+    "c_video_hdmi_4_3_50_raw":    ((4, 3), 50),
+    "c_video_hdmi_5_4_50_raw":    ((5, 4), 50),
+    "c_video_hdmi_16_9_5994_raw": ((16, 9), Fraction(27000000, 858 * 525)),
+    "c_video_hdmi_720_5994_raw":  ((4, 3), Fraction(27000000, 858 * 525)),
+    "c_video_hdmi_5_4_5994_raw":  ((5, 4), Fraction(27000000, 858 * 525)),
 }
+
+GENLOCK_STRETCH = 3000      # pixel clocks per frame: 4080 is the most, but then it never finds its place
 
 # name of the list: (HDMI_VIEW, wanted shape of the normal view, of the zoomed-in view, its sizes)
 FULL = None
@@ -60,10 +73,13 @@ def clocks():
     """Return {selector: pixel clock in Hz}, read back from the registers of video_out_clock.vhd."""
     result = {}
     path = os.path.join(stage.ROOT, "M2M", "vhdl", "controllers", "HDMI", "video_out_clock.vhd")
+    # sel 0000 to 0111 are in the first function, 1000 and up in the second one. The other codes load
+    # the table of 0010.
+    first = {"cfg_tbl": 0, "cfg_tbl_raw": 8}
     for table in mmcm_tables.parse_vhdl(path):
         mult, divclk, _, divide = mmcm_tables.decode(table["rows"])
-        result[table["base"] >> 5] = Fraction(100000000) * mult / divclk / divide
-    return result
+        result[first[table["function"]] + (table["base"] >> 5)] = Fraction(100000000) * mult / divclk / divide
+    return {sel: result.get(sel, result[2]) for sel in range(16)}
 
 
 def rectangle(text):
@@ -106,7 +122,16 @@ def check(line, view, pixel_clocks, errors):
     h = [int(value) for value in fields["h"].split(",")]
     v = [int(value) for value in fields["v"].split(",")]
     clock = pixel_clocks[int(fields["sel"], 2)]
-    if not near(clock / (h[3] * v[3]), rate, 0.02):
+    raw = fields["genlock"] == "true"
+    if raw != mode.endswith("_raw"):
+        errors.append("%s: the name does not fit to GENLOCK => %s" % (mode, fields["genlock"]))
+    if raw:
+        missing = clock / rate - h[3] * v[3]
+        if not 0 <= missing <= GENLOCK_STRETCH:
+            errors.append("%s: the genlock would have to add %.1f pixel clocks to each frame" % (mode, missing))
+        if v[3] - v[2] < 20:
+            errors.append("%s: the vertical back porch has less than 20 lines" % mode)
+    elif not near(clock / (h[3] * v[3]), rate, 0.02):
         errors.append("%s: %.3f frames per second, wanted %s" % (mode, clock / (h[3] * v[3]), rate))
     # The display calculates the audio clock from CTS: 128 * 48000 Hz = pixel clock * N / CTS. The
     # audio clock stands still in this bench, so this is CTS without the fraction, see
@@ -123,6 +148,29 @@ def check(line, view, pixel_clocks, errors):
         check_rectangle("%s zoom%d" % (mode, i), rectangle(fields["zoom%d" % i]), frame, display, zoomed, size, errors)
 
 
+def check_twins(lines, errors):
+    """video_mode_raw leads from a mode to the raw mode with the same picture for the same display."""
+    modes = {line.split()[1]: dict(field.split("=", 1) for field in line.split()[2:]) for line in lines}
+    twins = set()
+    for mode, fields in modes.items():
+        twin = fields["raw"]
+        if twin == mode:
+            continue
+        twins.add(twin)
+        both = (fields, modes[twin])
+        if both[1]["genlock"] != "true" or both[0]["genlock"] == "true":
+            errors.append("%s: %s is not its raw mode" % (mode, twin))
+        if len({(f["view"], f["zoom0"], f["h"].split(",")[0], f["v"].split(",")[0], f["vic"]) for f in both}) != 1 \
+                or MODES[mode][0] != MODES[twin][0]:
+            errors.append("%s: its raw mode %s shows another picture" % (mode, twin))
+        # "Raw" must not change the sync polarity: a display that takes one mode has to take the other
+        if twin == mode + "_raw" and both[0]["pol"] != both[1]["pol"]:
+            errors.append("%s: pol is %s, in its raw mode %s" % (mode, both[0]["pol"], both[1]["pol"]))
+    for mode, fields in modes.items():
+        if fields["genlock"] == "true" and mode not in twins:
+            errors.append("%s: video_mode_raw does not find this mode" % mode)
+
+
 def run(view, folder):
     """Run the bench and return its lines, one for each mode."""
     bench = stage.Stage(folder)
@@ -131,7 +179,7 @@ def run(view, folder):
     # The lists are made for this size of the menu, whatever the core has
     bench.change("globals.vhd", r"(?m)^constant VGA_DX\s*:\s*natural\s*:=[^;]*;", "constant VGA_DX : natural := 720;")
     bench.change("globals.vhd", r"(?m)^constant VGA_DY\s*:\s*natural\s*:=[^;]*;", "constant VGA_DY : natural := 576;")
-    bench.compile_framework(["framework", "av_pipeline", "digital_pipeline"])
+    bench.compile_framework(["framework", "av_pipeline", "digital_pipeline", "hdmi_genlock"])
     bench.compile("tb_hdmi_modes.vhd")
     return re.findall(r"^MODE .*", bench.run("tb_hdmi_modes"), re.M)
 
@@ -147,6 +195,7 @@ def main():
             wanted = {line.split()[1]: line for line in wanted if line.startswith("MODE ")}
             print("%s: %d modes" % (view, len(lines)))
             found = [line.split()[1] for line in lines]
+            check_twins(lines, errors)
             for line in lines:
                 check(line, view, pixel_clocks, errors)
                 mode = line.split()[1]

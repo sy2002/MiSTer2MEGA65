@@ -13,7 +13,7 @@ The HDMI pixel clock comes from an MMCM, a clock generator of the FPGA. `M2M/vhd
 ```
 M2M/tools/mmcm_tables.py check                      all tables against their parameters
 M2M/tools/mmcm_tables.py find 65                    settings for a pixel clock of 65 MHz
-M2M/tools/mmcm_tables.py gen 13 1 4 20 --sel 7      the VHDL lines of a table
+M2M/tools/mmcm_tables.py gen 13 1 4 20 --sel 11     the VHDL lines of a table
 ```
 
 It needs only Python 3.
@@ -47,8 +47,8 @@ M2M/tools/mmcm_tables.py check --vhdl <your core>/M2M/vhdl/controllers/HDMI/vide
 
 Two things to know when you add a clock:
 
-- The port `sel` has 3 bits, and all eight tables are in use. A new clock replaces a table, or `sel` gets wider.
-- Vivado times the design at the setting in the `generic map` of the MMCM at the end of the file, 74.25 MHz. A faster pixel clock has to become this setting.
+- The port `sel` has 4 bits in the template. The selectors 0 to 10 have a table, and 11 to 15 are free: write the table behind the last one in `cfg_tbl_raw` and raise the limit in `tbl_sel` by one. In a core whose `sel` has 3 bits, all eight tables are in use, see `feature-hdmi-genlock.md`.
+- Vivado times the design at the setting in the `generic map` of the MMCM at the end of the file, 74.25 MHz. The clock uncertainty of `hdmi_clk` in `M2M/common.xdc` covers clocks up to 74.444 MHz. A faster pixel clock has to become this setting.
 
 ## Test
 

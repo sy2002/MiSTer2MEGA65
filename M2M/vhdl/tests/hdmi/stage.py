@@ -116,7 +116,8 @@ class Stage:
         else:
             text = cut(text, entity)
         # Before the first event some values are out of range. Hardware does not mind, a simulator stops.
-        text = re.sub(r"(:\s*in\s+)natural(\s+range\s+\w+\s+to\s+\w+)?", r"\1integer", text, flags=re.I)
+        text = re.sub(r"(:\s*in\s+)natural(\s+range\s+\w+\s+to\s+[\w*]+(\s*-\s*\d+)?)?", r"\1integer", text,
+                      flags=re.I)
         self.compile_text(entity + ".vhd", text)
 
     def compile_framework(self, real):

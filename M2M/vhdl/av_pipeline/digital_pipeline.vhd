@@ -156,7 +156,7 @@ architecture synthesis of digital_pipeline is
 
    constant C_AVM_ADDRESS_SIZE   : integer := 19;
    constant C_AVM_DATA_SIZE      : integer := 128;
-   signal hdmi_htotal            : integer;
+   signal hdmi_htotal            : natural range 0 to 4095;  -- line length of the mode
    signal hdmi_hsstart           : integer;
    signal hdmi_hsend             : integer;
    signal hdmi_hdisp             : integer;
@@ -172,6 +172,26 @@ architecture synthesis of digital_pipeline is
    signal hdmi_hmax              : integer;
    signal hdmi_vmin              : integer;
    signal hdmi_vmax              : integer;
+
+   -- Genlock of the raw modes: HDMI follows the frame rate of the core
+   signal video_vs_d             : std_logic := '0';
+   signal video_from_core        : std_logic_vector(2 downto 0) := (others => '0');
+   signal hdmi_from_core         : std_logic_vector(2 downto 0);
+   signal hdmi_raw               : std_logic;                -- '1' in the raw modes
+   signal hdmi_rows              : natural range 0 to 4095 := 0;
+   signal hdmi_row_length        : natural range 0 to 4095 := 0;
+   signal hdmi_last              : natural range 0 to 2**23 - 1 := 0;
+   signal hdmi_ref               : std_logic;
+   signal hdmi_ref_half          : std_logic;
+   signal hdmi_genlock_target    : natural range 0 to 2**21 - 1;
+   signal hdmi_genlock_band      : natural range 0 to 2**20 - 1;
+   signal hdmi_genlock_htotal    : natural range 0 to 4095;
+   signal hdmi_ascal_htotal      : natural range 0 to 4095;  -- line length for the scaler
+
+   -- Bits of video_from_core and hdmi_from_core
+   constant C_PICTURE            : natural := 0;
+   constant C_DE                 : natural := 1;
+   constant C_FIELD              : natural := 2;
 
    -- After video_rescaler
    signal hdmi_red               : unsigned(7 downto 0);
@@ -284,6 +304,14 @@ begin
          severity failure;
    end generate gen_assert_cts_frac;
 
+   -- The genlock stretches the 16 lines that begin with the line in which the vsync ends. They have to
+   -- be over before the scaler fetches the first lines of the next picture, three lines before it.
+   gen_assert_genlock : for m in 0 to C_VIDEO_MODES'high generate
+      assert not C_VIDEO_MODES(m).GENLOCK or C_VIDEO_MODES(m).TIMING.V_BP >= 20
+         report "digital_pipeline: a raw mode needs a vertical back porch of at least 20 lines"
+         severity failure;
+   end generate gen_assert_genlock;
+
    -- ACR packet rate should be 128fs/N = 1kHz
    -- A pixel clock is not always a whole number of kHz. The display makes its audio clock from CTS, and
    -- with a rounded CTS it plays a little too fast or too slow, and every few seconds a sample is lost or
@@ -328,6 +356,97 @@ begin
    ---------------------------------------------------------------------------------------------
 
    reset_na <= not (video_rst_i or hr_rst_i);
+
+   -- What the genlock has to know about the picture of the core. It is the picture that the scaler gets:
+   -- if your core crops it on the way into the scaler, crop it here, too.
+   --    C_PICTURE  '1' from the first visible pixel to the next vsync. This is the moment in which the
+   --               scaler starts to write a new picture. The end of video_vblank_i alone would be wrong:
+   --               with zoom-in, crop.vhd blanks the left and right border with it, in every line.
+   --    C_DE       '1' while a visible pixel is sent
+   --    C_FIELD    video_fl_i of this picture
+   -- There is no reset, because the next vsync puts everything in order.
+   p_video_from_core : process (video_clk_i)
+   begin
+      if rising_edge(video_clk_i) then
+         video_vs_d <= video_vs_i;
+         video_from_core(C_DE) <= not (video_hblank_i or video_vblank_i);
+         if video_vs_i = '1' and video_vs_d = '0' then
+            video_from_core(C_PICTURE) <= '0';
+         elsif video_hblank_i = '0' and video_vblank_i = '0' then
+            video_from_core(C_PICTURE) <= '1';
+            if video_from_core(C_PICTURE) = '0' then
+               video_from_core(C_FIELD) <= video_fl_i;
+            end if;
+         end if;
+      end if;
+   end process p_video_from_core;
+
+   -- Clock domain crossing: VIDEO to HDMI. The bits are independent, and the source is a register already.
+   i_video2hdmi_genlock : xpm_cdc_array_single
+      generic map (
+         DEST_SYNC_FF   => 2,
+         INIT_SYNC_FF   => 0,
+         SIM_ASSERT_CHK => 0,
+         SRC_INPUT_REG  => 0,
+         WIDTH          => 3
+      )
+      port map (
+         src_clk  => video_clk_i,
+         src_in   => video_from_core,
+         dest_clk => hdmi_clk_i,
+         dest_out => hdmi_from_core
+      ); -- i_video2hdmi_genlock
+
+   -- Pixel clocks from the start of an HDMI frame to the end of the last row of the core's picture. The
+   -- numbers change only with the mode and the view.
+   p_hdmi_last : process (hdmi_clk_i)
+   begin
+      if rising_edge(hdmi_clk_i) then
+         hdmi_rows       <= hdmi_vmax + 1;
+         hdmi_row_length <= hdmi_htotal;
+         hdmi_last       <= hdmi_rows * hdmi_row_length;
+      end if;
+   end process p_hdmi_last;
+
+   -- The mode comes into the HDMI clock domain bit by bit (av_pipeline.vhd), so during a change between two
+   -- other modes a raw mode can show up for a clock cycle. No harm: in this cycle the genlock passes the
+   -- line length of the mode through, and in the next one it clears all its state.
+   hdmi_raw <= '1' when C_VIDEO_MODES(video_mode_to_index(hdmi_video_mode_i)).GENLOCK else '0';
+
+   i_hdmi_genlock_ref : entity work.hdmi_genlock_ref
+      port map (
+         clk_i     => hdmi_clk_i,
+         clk_khz_i => hdmi_video_mode.CLK_KHZ,
+         last_i    => hdmi_last,
+         picture_i => hdmi_from_core(C_PICTURE),
+         de_i      => hdmi_from_core(C_DE),
+         field_i   => hdmi_from_core(C_FIELD),
+         ref_o     => hdmi_ref,
+         half_o    => hdmi_ref_half,
+         target_o  => hdmi_genlock_target,
+         band_o    => hdmi_genlock_band
+      ); -- i_hdmi_genlock_ref
+
+   i_hdmi_genlock : entity work.hdmi_genlock
+      port map (
+         clk_i     => hdmi_clk_i,
+         rst_i     => hdmi_rst_i,
+         enable_i  => hdmi_raw,
+         htotal_i  => hdmi_htotal,
+         target_i  => hdmi_genlock_target,
+         band_i    => hdmi_genlock_band,
+         hs_i      => hdmi_hs,
+         vs_i      => hdmi_vs,
+         de_i      => hdmi_de,
+         ref_i     => hdmi_ref,
+         half_i    => hdmi_ref_half,
+         htotal_o  => hdmi_genlock_htotal,
+         locked_o  => open,
+         stretch_o => open
+      ); -- i_hdmi_genlock
+
+   -- Whatever the genlock does, the other modes keep their line length
+   hdmi_ascal_htotal <= hdmi_genlock_htotal when hdmi_raw = '1' else hdmi_htotal;
 
    i_ascal : entity work.ascal
       generic map (
@@ -426,7 +545,7 @@ begin
          -- DE    |""""""""""""""""""\________________________|
          -- RGB   |    <#IMAGE#>      ^HDISP                  |
          --            ^HMIN   ^HMAX        ^HSSTART  ^HSEND  ^HTOTAL
-         htotal            => hdmi_htotal,                  -- input
+         htotal            => hdmi_ascal_htotal,            -- input
          hsstart           => hdmi_hsstart,                 -- input
          hsend             => hdmi_hsend,                   -- input
          hdisp             => hdmi_hdisp,                   -- input

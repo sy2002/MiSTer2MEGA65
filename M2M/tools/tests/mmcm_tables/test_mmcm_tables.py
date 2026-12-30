@@ -51,7 +51,7 @@ def broken_copies(vhdl):
         assert n, f"{pattern} is not in {VHDL.name}"
         return text
 
-    # A table starts at 32 times the value of sel; sel = 110 is 74.176 MHz
+    # A table starts at 32 times the value of sel; sel = 0110 is 74.176 MHz
     row = r'(when x"%s" => data := x".." & x)"....'
     yield "an output counter that is switched off", change(row % "C3", r'\1"00C0')
     yield "a wrong feedback counter", change(row % "CE", r'\1"128B')
@@ -81,13 +81,16 @@ def main():
         status, out = check_text(text)
         check(f"finds {what}", status == 1 and "RESULT: FAIL" in out, out)
 
-    # A core with more clocks has a second function, whose addresses start at 0 again
+    # The file has a second function, whose addresses start at 0 again. A third one with the same
+    # addresses is fine, but not a second one with the same name.
+    status, out = check_text(vhdl)
+    number = out.count(" ok")
     function = re.search(r"\n *function cfg_tbl [\s\S]*?end function cfg_tbl;", vhdl).group(0)
-    for name, good in (("cfg_tbl_raw", True), ("cfg_tbl", False)):
-        second = re.sub(r"(function )cfg_tbl\b", rf"\g<1>{name}", function)
-        status, out = check_text(vhdl.replace(function, function + "\n" + second))
-        check(f"a second function {name}: {'16 good tables' if good else 'every address twice'}",
-              (status == 0) == good and out.count(" ok") == (16 if good else 0)
+    for name, good in (("cfg_tbl_more", True), ("cfg_tbl", False)):
+        another = re.sub(r"(function )cfg_tbl\b", rf"\g<1>{name}", function)
+        status, out = check_text(vhdl.replace(function, function + "\n" + another))
+        check(f"one more function {name}: {'8 more good tables' if good else 'every address twice'}",
+              (status == 0) == good and out.count(" ok") == (number + 8 if good else number - 8)
               and out.count("there is more than one table at") == (0 if good else 16), out)
 
     # Odd, even and fractional counters, and dividers of 1
@@ -104,6 +107,9 @@ def main():
 
     status, out = tool("gen", 40, 5, 2, 10, "--sel", 3)
     check("gen counts the rows from 32 times sel",
+          status == 0 and 'when x"60"' in out and 'when x"76" => data := x"CF"' in out, out)
+    status, out = tool("gen", 40, 5, 2, 10, "--sel", 11)
+    check("gen starts again at 0 for the second function",
           status == 0 and 'when x"60"' in out and 'when x"76" => data := x"CF"' in out, out)
     for setting in ((65, 1, 4, 20), (13, 0, 4, 20), (13, 1, 4, 200), ("9.7", 1, 3, 15)):
         status, out = tool("gen", *setting)

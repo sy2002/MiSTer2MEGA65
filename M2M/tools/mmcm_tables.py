@@ -20,7 +20,9 @@ them by hand.
 
   mmcm_tables.py gen M D O0 O1 [--sel N] [--desired MHZ]
       Print the table of a setting in the format of video_out_clock.vhd. N is the
-      value of the port sel (0 to 7) that selects it.
+      value of the port sel (0 to 15) that selects it. The tables 0 to 7 belong
+      into the function cfg_tbl, and 8 and up into cfg_tbl_raw, where the
+      addresses start at 0 again.
 
   mmcm_tables.py limits M D O0 O1
       Compare a setting with the limits of the FPGA (xc7a200t, speed grade -2;
@@ -31,10 +33,10 @@ D = DIVCLK_DIVIDE, O0 = CLKOUT0_DIVIDE_F and O1 = CLKOUT1_DIVIDE. The MMCM runs 
 100 MHz * M / D. Divided by O1 this is the pixel clock, divided by O0 the clock of
 the serializer. The serializer needs five times the pixel clock: O1 = 5 * O0.
 
-Example, a table for 65 MHz (1024x768 at 60 Hz) in place of the one for sel = 7:
+Example, a table for 65 MHz (1024x768 at 60 Hz) for the free selector 11:
 
   mmcm_tables.py find 65
-  mmcm_tables.py gen 13 1 4 20 --sel 7
+  mmcm_tables.py gen 13 1 4 20 --sel 11
 
 The tables in video_out_clock.vhd were made with a spreadsheet that writes some
 words a little differently from XAPP888. None of these differences changes a
@@ -547,7 +549,7 @@ def cmd_limits(args):
 
 
 def cmd_gen(args):
-    print(vhdl_block(args.M, args.D, args.O0, args.O1, args.sel * 0x20, args.desired))
+    print(vhdl_block(args.M, args.D, args.O0, args.O1, args.sel % 8 * 0x20, args.desired))
     broken = [text for met, text in limits(args.M, args.D, args.O0, args.O1) if not met]
     for text in broken:
         print("WARNING: outside of the limits: %s" % text, file=sys.stderr)
@@ -595,7 +597,7 @@ def main():
         g.add_argument("O1", type=int)
         g.set_defaults(function=function)
         if name == "gen":
-            g.add_argument("--sel", type=int, choices=range(8), default=0)
+            g.add_argument("--sel", type=int, choices=range(16), default=0)
             g.add_argument("--desired", default=None, metavar="MHZ")
     args = ap.parse_args()
     if not args.cmd:

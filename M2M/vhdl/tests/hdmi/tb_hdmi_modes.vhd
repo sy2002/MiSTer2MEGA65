@@ -116,6 +116,8 @@ begin
             wait for 200 ns;
             write(l, " zoom" & integer'image(s) & "=" & rectangle);
          end loop;
+         write(l, " genlock=" & boolean'image(C_VIDEO_MODES(video_mode_to_index(m)).GENLOCK) &
+                  " raw=" & video_mode_type'image(video_mode_raw(m)));
          writeline(output, l);
       end loop;
       finish;

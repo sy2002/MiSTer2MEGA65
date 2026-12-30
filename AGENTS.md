@@ -313,9 +313,9 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
   tables are elaboration-time constants. The default `C_HDMI_VIEW_LEGACY` is a 4:3 picture in every
   mode; when all slots are full-size, the selector CDC and mux are omitted at elaboration.
   HDMI PCM is fixed at 48 kHz.
-- **9 HDMI output modes** (`video_modes_pkg.vhd`, table `C_VIDEO_MODES`): `720p@50` (default,
+- **HDMI output modes** (`video_modes_pkg.vhd`, table `C_VIDEO_MODES`): `720p@50` (default,
   16:9), `720p@60`, `720p@59.94`, `576p@50` (4:3), `576p@50` (5:4), `480p@59.94` (4:3), `480p@59.94`
-  (5:4), `640×480@60`, `800×600@60`.
+  (5:4), `640×480@60`, `800×600@60`, and six raw modes (see below).
   To add a mode, add a name to `video_mode_type` and a row to the table; everything else follows
   from the row. `M2M/vhdl/tests/hdmi/test_modes.py` checks what comes out.
   The core selects one via `qnice_video_mode_o`. Analog VGA is **not** one of these — it emits the
@@ -331,6 +331,13 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
   2 and a single switch, "CRT emulation". The tables are in a block RAM (device `0x0008`, `i_vfilters` in
   `qnice_wrapper.vhd`), which `make_rom.sh` fills with `video_filters.rom`; three of its eight slots are free
   for the core (`CORE_FILTERS` in `make_rom.sh`).
+- **Raw modes** (rows of `C_VIDEO_MODES` with `GENLOCK => true`): the other way round, HDMI follows the
+  frame rate of the core, and the core keeps its exact speed. `hdmi_genlock.vhd` makes 16 lines of the
+  vertical back porch longer, so that the HDMI picture stays behind the one of the core;
+  `hdmi_genlock_ref.vhd` tells it how far (2.0 ms, more if the picture is small) and handles
+  interlace. An HDMI frame of such a row must be as long as a frame of the core or up to 3000 pixel
+  clocks shorter. A menu gets from a mode to its raw mode with `video_mode_raw`. How to make the timing
+  for another frame rate: `doc/upgrading/feature-hdmi-genlock.md`.
 - **Audio**: signed 16-bit PCM at 12.288 MHz → optional MiSTer biquad filter (`audio_out.v`,
   coefficients are **core-owned constants** in `globals.vhd:168`, copied from the MiSTer core's
   `sys/sys_top.v`) → both the analog jack and HDMI.
@@ -828,7 +835,7 @@ core; `keyboard.vhd`'s "bit 0=Space, 1=Return, 2=Run/Stop" comment is stale (the
 | ROM / cartridge loading | `M2M/rom/crts-and-roms.asm`, `qnice_csr.vhd`, `globals.vhd` (`C_CRTROMS_*`) |
 | QNICE hardware / MMIO map | `M2M/vhdl/QNICE/{qnice,qnice_mmio,qnice_globals}.vhd`, `M2M/rom/sysdef.asm` |
 | QNICE↔framework devices | `M2M/vhdl/qnice_wrapper.vhd` (device-id decode), `qnice2hyperram.vhd`, `sdmux.vhd` |
-| HDMI tearing / flicker-free | `M2M/vhdl/hdmi_flicker_free.vhd`, `av_pipeline/digital_pipeline.vhd`, `ascal.vhd`, `controllers/HDMI/video_out_clock.vhd` |
+| HDMI tearing / flicker-free / raw modes | `M2M/vhdl/hdmi_flicker_free.vhd`, `av_pipeline/hdmi_genlock{,_ref}.vhd`, `av_pipeline/digital_pipeline.vhd`, `ascal.vhd`, `controllers/HDMI/video_out_clock.vhd` |
 | VGA / scandoubler / CSYNC | `av_pipeline/{analog_pipeline,vga_sync_reshaper}.vhd`, `controllers/MiSTer/{scandoubler.v,csync.sv,video_mixer.sv}` |
 | OSM rendering / scaling | `av_pipeline/{video_overlay,vga_osm,vga_recover_counters}.vhd`, `M2M/font/` |
 | Video modes / resolutions | `av_pipeline/video_modes_pkg.vhd` (`C_VIDEO_MODES`) |

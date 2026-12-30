@@ -32,8 +32,8 @@ PROGRESSIVE = [row // 2 for row in range(48)]
 WOVEN = list(range(48))
 
 # A small HDMI mode instead of the first one of C_VIDEO_MODES, so that a frame takes
-# 13,000 clocks and not 1.5 million
-SMALL = {"H_PIXELS": 160, "H_FP": 16, "H_PULSE": 16, "H_BP": 16, "V_PIXELS": 48, "V_FP": 4, "V_PULSE": 3, "V_BP": 8}
+# 16,000 clocks and not 1.5 million. The raw mode with the same timing needs the back porch of 20 lines.
+SMALL = {"H_PIXELS": 160, "H_FP": 16, "H_PULSE": 16, "H_BP": 16, "V_PIXELS": 48, "V_FP": 4, "V_PULSE": 3, "V_BP": 20}
 
 
 def small_mode():

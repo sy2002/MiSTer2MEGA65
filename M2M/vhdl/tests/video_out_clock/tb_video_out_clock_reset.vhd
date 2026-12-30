@@ -39,7 +39,7 @@ end entity;
 architecture sim of tb_video_out_clock_reset is
   signal clki : std_logic := '0';
   signal rsti : std_logic := '1';
-  signal sel  : std_logic_vector(2 downto 0) := "010";   -- 74.25 MHz, 720p
+  signal sel  : std_logic_vector(3 downto 0) := "0010";  -- 74.25 MHz, 720p
   signal rsto, clko, clko_x5 : std_logic;
   signal reset_na : std_logic := '0';
   signal mon_clear : std_logic := '0';  -- toggles: the monitors start over
@@ -156,7 +156,7 @@ begin
 
     -- part 3: the slowest mode
     mon_clear <= not mon_clear; wait for 1 ns;
-    pixel_period <= 39682 ps; sel <= "000";
+    pixel_period <= 39682 ps; sel <= "0000";
     wait until dut_locked = '0' for 1 us;
     settle_and_check("change to 25.2 MHz");
     sweep("25.2 MHz", 3 ns);

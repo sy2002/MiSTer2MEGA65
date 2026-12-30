@@ -38,5 +38,29 @@
     "needs": ["nvc"],
     "run": "python3 test_av_wiring.py",
     "timeout": 300
+  },
+  {
+    "name": "genlock-picture",
+    "about": "A raw mode shows every picture of the core once: interlaced, cropped and small, too",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_genlock_picture.py",
+    "timeout": 900
+  },
+  {
+    "name": "genlock-picture-defects",
+    "about": "The bench of genlock-picture finds the defects that it is made for",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_genlock_picture.py defects",
+    "timeout": 1800
+  },
+  {
+    "name": "genlock-picture-real",
+    "about": "The same as genlock-picture with the real timings of 480p and 720p",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_genlock_picture.py real",
+    "timeout": 14400
   }
 ]
