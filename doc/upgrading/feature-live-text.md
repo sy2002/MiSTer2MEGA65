@@ -2,7 +2,7 @@
 
 - Kind: feature
 - Area: menu
-- Size: S
+- Size: M
 
 ## What you get
 
