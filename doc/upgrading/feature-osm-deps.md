@@ -45,9 +45,9 @@ If the first command does not find the file, you do not have the feature. If it 
 
 ## How to take it over
 
-1. Take over the nested submenus first, see `feature-menu-nested.md`.
-2. Take the firmware files. `OPTM_STRUCTSIZE` grows by one word and each menu line needs one more word on the heap of the menu. If the Shell stops with a message about `MENU_HEAP_SIZE`, make it larger in `m2m-rom.asm`.
-3. Take the five places in `config.vhd`. `OPTM_GTC` has to be 30. The firmware also works with an old `config.vhd`: then all lines are visible.
+1. Take this card together with `feature-menu-nested.md`, in one commit, and `fix-rom-string-sharing.md` before both. The steps of that card say how to take `menu.asm`, `menu_vars.asm`, `menu_struct.asm` and `optm_deps.asm`, and why the two cards belong together. If you do not copy `menu.asm`, the pieces of this card in it are the constants `OPTM_IR_DEPS` and `OPTM_STRUCTSIZE`, in `OPTM_RUN` the parts at `_OPTM_RUN_INI`, `_OPTM_RUN_SEL`, `_OPTM_RUN_6C`, `_OPTM_RUN_7`, `_OPTM_RUN_7A`, `_OPTM_RUN_SCHG` and `_OPTM_RUN_SM_2`, and `OPTM_SET` from `_OPTM_SET_1A` on.
+2. Do not copy `options.asm` and `strings.asm`, because they contain changes of many other cards. The pieces of this card in `options.asm` are: the part behind `_HLP_SSIC1` that fills `OPTM_IR_DEPS`, everything from `_HLP_DEPVAL` to `_HLP_S_RET` (this includes the check of `feature-menu-height-boot.md`: take that card along), `OPTM_DEPS_PROBE`, the sixth zero at the end of `OPT_MENU_DATA`, and the question for `OPTM_RELIST` at `_OPTMGK_KEYSCAN`. In `strings.asm` they are `LOG_STR_DEPS`, the messages `ERR_F_DEP...` and `ERR_F_MENUHGT`. `OPTM_STRUCTSIZE` grows by one word and each menu line needs one more word on the heap of the menu. If the Shell stops with a message about `MENU_HEAP_SIZE`, make it larger in `m2m-rom.asm`, and make both values of `HEAP_SIZE` smaller by the same number, see step 5 of `feature-menu-512-items.md`.
+3. Take the five places in `config.vhd`. `OPTM_GTC` has to be at least 30. The template has 31, because `feature-menu-action-items.md` uses one more bit. With 31 you also need the type `OPTM_GTYPE` of that card, see its step 2. The firmware also works with an old `config.vhd`: then all lines are visible.
 4. Add `OPTM_DEP` or `OPTM_DEP2` to the entries of your lines in `OPTM_GROUPS`. The rules stand in the comment above these functions.
 
 Your VHDL code has to look at the mother as well. When the user switches from PAL to NTSC, the bits of both lists of HDMI modes stay as they are.
@@ -66,6 +66,13 @@ If your core already has dependent lines and you only want the part about mother
 ## Test
 
 `python3 run_tests.py optm-deps menu-nav menu-start help-menu config-menu`
+
+`optm-deps` needs only this card and `feature-menu-nested.md`. The other suites test more of the menu. In a core without the other cards they stop, or they say FAIL although your change is right:
+
+- `menu-nav`, if you have not copied `menu.asm`: `feature-menu-first-last.md`, `fix-menu-set-idempotent.md` and `fix-osm-percent-fix.md`.
+- `menu-start`: `feature-menu-512-items.md` and `feature-settings-flags.md`. It expects that a menu with three flags can have 509 lines.
+- `config-menu`: `feature-menu-action-items.md`, `feature-menu-512-items.md`, and the switch `RESET_KEEP` of `fix-gencfg-r7.md`.
+- `help-menu` contains whole files of the Shell: `fix-osm-size-checks.md`, `fix-menu-close-drive-service.md`, `feature-menu-action-items.md`, `feature-next-disk.md`, `feature-browser-scroll.md` and `feature-string-rom.md`.
 
 ## Origin
 
