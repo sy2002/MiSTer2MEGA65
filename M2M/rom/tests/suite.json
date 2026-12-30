@@ -344,6 +344,14 @@
     "timeout": 60
   },
   {
+    "name": "rom-types",
+    "about": "ROMs arrive in every type of memory that globals.vhd offers",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 rom_types_test.py",
+    "timeout": 600
+  },
+  {
     "name": "system-start",
     "about": "When the core leaves the reset and sees keyboard and joysticks",
     "groups": ["gate"],

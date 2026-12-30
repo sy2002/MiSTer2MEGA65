@@ -50,6 +50,8 @@
 **                          controller needs a reset
 **    slow <ms> <ms>        the next reset of the SD card controller takes the
 **                          first time, and the first read after it the second one
+**    memory <device> <window> <words>
+**                          print the first words of a window of a device
 **
 ** Lines that begin with "@" come from this file, all others are the serial
 ** console of the Shell.
@@ -421,9 +423,9 @@ static void restart(void) {
 /* Return 0 if there is no such command. */
 static int execute_command(const char *line) {
   char name[20] = "";
-  unsigned a = 0, b = 0;
+  unsigned a = 0, b = 0, c = 0;
   int i;
-  sscanf(line, "%19s %x %x", name, &a, &b);
+  sscanf(line, "%19s %x %x %x", name, &a, &b, &c);
   if (!strcmp(name, "key") || !strcmp(name, "hold")) {
     say("@KEY %04X", a);
     stamp();
@@ -462,6 +464,13 @@ static int execute_command(const char *line) {
   else if (!strcmp(name, "refuse")) rom_refuses = a;
   else if (!strcmp(name, "sd")) { sd_bad = a; sd_hangs = b; }
   else if (!strcmp(name, "slow")) { slow_reset = a; slow_read = b; }
+  else if (!strcmp(name, "memory")) {
+    if (column) putchar('\n');
+    column = 0;
+    printf("@MEMORY %04X %04X", a, b);
+    for (i = 0; i < c && i < 4096; i++) printf(" %04X", find_window(a, b)->word[i]);
+    putchar('\n');
+  }
   else { say("@UNKNOWN COMMAND %s", name); return 0; }
   return 1;
 }

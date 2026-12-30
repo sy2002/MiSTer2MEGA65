@@ -70,7 +70,7 @@ _CRTRI_L2A      MOVE    CRTROM_AUT_NUM_A, R8    ; num. auto-load ROMs
 
                 CMP     R1, CRTROM_AUT_MAX      ; illegal amount of aut. ld.
                 RBRA    _CRTRI_L2B, !N
-                MOVE    ERR_F_CR_M_CNT, R8
+                MOVE    ERR_F_CR_A_CNT, R8
                 MOVE    R1, R9
                 RBRA    FATAL, 1
 
@@ -183,15 +183,13 @@ _CRTRI_A_LOOP   MOVE    LOG_STR_ARLINE1, R8
                 MOVE    0, @R3                  ; ..and set 4k window to zero
                 RBRA    _CRTRI_A5, 1
 
-_CRTRI_A2       CMP    CRTROM_TYPE_HYPRAM, R2   ; HyperRAM device?
-                RBRA    _CRTRI_A3, !Z           ; no
-                MOVE   M2M$HYPERRAM, @R2        ; yes: use HyperRAM dev. id..
-                MOVE   @R1++, @R3               ; ..and store the 4k window
+_CRTRI_A2       CMP     CRTROM_TYPE_HYPRAM, R8  ; HyperRAM device?
+                RBRA    _CRTRI_A4, !Z           ; no
+                MOVE    M2M$HYPERRAM, @R2       ; yes: use HyperRAM dev. id..
+                MOVE    @R1++, @R3              ; ..and store the 4k window
+                RBRA    _CRTRI_A5, 1
 
-_CRTRI_A3       CMP     CRTROM_TYPE_SDRAM, R2   ; SRAM device?
-                RBRA   _CRTRI_A4, !Z            ; no
-                                                ; @TODO: future R4 boards
-                                                ; for now: fatal
+                ; CRTROM_TYPE_SDRAM is an illegal type, too: see sysdef.asm
 
 _CRTRI_A4       MOVE    R8, R9                  ; illegal entry type
                 MOVE    ERR_F_CR_A_TYPE, R8

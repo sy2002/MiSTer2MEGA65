@@ -82,6 +82,7 @@ python3 run_tests.py --list           # what there is
 | `help-menu` | `help_menu_test.asm`, `help_menu_test.py`, `menu_model.py` | `HELP_MENU` of `options.asm` with the complete menu engine: the window as text after every key, changes by the core and by a drive while the menu is open, and the message when the window is larger than the screen |
 | `optm-live` | `optm_live_test.asm`, `optm_live_test.exp` | `OPTM_LIVE_TEXT` of `menu.asm` changes a part of a menu line while the menu is open, and paints it only when the menu owns the screen |
 | `drive-block` | `drive_block_test.asm`, `drive_block_test.py` | `HANDLE_DRV_RD` and `HANDLE_DRV_WR` of `shell.asm` move a block to a virtual drive and back without damage |
+| `rom-types` | `rom_types_test.py` | the types of `C_CRTROMS_AUTO` in `globals.vhd`: the ROMs arrive in the device or in the HyperRAM, and wrong lists stop the core with the right message |
 | `system-start` | `system_start_test.asm`, `system_start_test.py` | `START_SHELL` of `shell.asm` with `RP_SYSTEM_START` of `gencfg.asm`: when the core leaves the reset and when it sees keyboard and joysticks, as `config.vhd` says |
 | `fatal` | `fatal_test.asm`, `fatal_test.py` | `FATAL` and `FATAL_IDX` of `shell.asm` print a complete error message, and no message of the Shell or the core repeats a line that the Shell adds itself |
 | `select-cancel` | `select_cancel_test.py` | the core refuses selections with `OSM_SEL_CANCEL`: in the main menu, in a submenu, for a line that others depend on, and for a keyboard shortcut |
