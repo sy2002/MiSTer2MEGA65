@@ -161,8 +161,8 @@ _RP_OS_4        DECRB
 ; extract config settings and execute them
 ASCAL_INIT      INCRB
 
-                ; Transfer CRT emulation polyphase filter coefficients from
-                ; the QNICE ROM to the ascal RAM
+                ; Copy the tables of the HDMI filter from their block RAM
+                ; (device M2M$VFILTERS) into the polyphase RAM of ascal
                 RSUB    LOAD_ASCAL_FLT, 1
 
                 ; get ascal handling from config and execute it            

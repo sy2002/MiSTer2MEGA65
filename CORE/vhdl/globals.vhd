@@ -24,7 +24,7 @@ package globals is
 -- debugging the firmware/ROM itself. If you are using the M2M ROM (the "Shell") as provided by the
 -- framework, then always use the release version of the M2M firmware: QNICE_FIRMWARE_M2M
 --
--- Hint: You need to run QNICE/tools/make-toolchain.sh to obtain "monitor.rom" and
+-- Hint: You need to run CORE/make_qasm.sh to obtain "monitor.rom" and
 -- you need to run CORE/m2m-rom/make_rom.sh to obtain the .rom file
 constant QNICE_FIRMWARE_MONITOR   : string  := "../../../M2M/QNICE/monitor/monitor.rom";    -- debug/development
 constant QNICE_FIRMWARE_M2M       : string  := "../../../CORE/m2m-rom/m2m-rom.rom";         -- release
@@ -199,7 +199,7 @@ constant C_CRTROMTYPE_OPTIONAL   : std_logic_vector(15 downto 0) := x"0004";
 
 -- Manually loadable ROMs and cartridges as defined in config.vhd
 -- If you are not using this, then make sure that:
---    C_CRTROM_MAN_NUM    is 0
+--    C_CRTROMS_MAN_NUM   is 0
 --    C_CRTROMS_MAN       is (x"EEEE", x"EEEE", x"EEEE")
 -- Each entry of the array consists of two constants:
 --    1) Type of CRT or ROM: Load to a QNICE device, load into HyperRAM, load into SDRAM
@@ -216,7 +216,7 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( x"EEEE", x"EEEE",
 -- Works similar to manually loadable ROMs and cartridges and each line item has two additional parameters:
 --    1) and 2) see above
 --    3) Mandatory or optional ROM
---    4) Start address of ROM file name within C_CRTROM_AUTO_NAMES
+--    4) Start address of ROM file name within C_CRTROMS_AUTO_NAMES
 -- If you are not using this, then make sure that:
 --    C_CRTROMS_AUTO_NUM  is 0
 --    C_CRTROMS_AUTO      is (x"EEEE", x"EEEE", x"EEEE", x"EEEE", x"EEEE")
@@ -242,7 +242,7 @@ constant C_CRTROMS_AUTO          : crtrom_buf_array := ( x"EEEE", x"EEEE", x"EEE
 -- that you are porting: sys/sys_top.v
 ----------------------------------------------------------------------------------------------------------
 
--- The defaults of MiSTer's sys_top.v. @TODO: Adjust to your needs
+-- @PORT-TODO: The defaults of MiSTer's sys_top.v. Compare them with the ones in sys_top.v of your core
 constant audio_flt_rate : std_logic_vector(31 downto 0) := std_logic_vector(to_signed(7056000, 32));
 constant audio_cx       : std_logic_vector(39 downto 0) := std_logic_vector(to_signed(4258969, 40));
 constant audio_cx0      : std_logic_vector( 7 downto 0) := std_logic_vector(to_signed(3, 8));

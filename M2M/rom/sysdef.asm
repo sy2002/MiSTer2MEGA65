@@ -203,11 +203,12 @@ M2M$VRAM_DATA       .EQU 0x0000     ; Device for VRAM: Data
 M2M$VRAM_ATTR       .EQU 0x0001     ; Device for VRAM: Attributes
 M2M$CONFIG          .EQU 0x0002     ; Static Shell config data (config.vhd)
 M2M$ASCAL_PPHASE    .EQU 0x0003     ; ascal.vhd Polyphase filter RAM
-M2M$VFILTERS        .EQU 0x0008     ; Tables for this RAM, read-only: filters.asm
 M2M$HYPERRAM        .EQU 0x0004     ; Device for the built-in 8MB of HyperRAM
-M2M$SDRAM           .EQU 0x0005     ; @TODO/RESERVED for future R4 boards 
+M2M$I2C             .EQU 0x0005     ; I2C bus of the board (i2c_controller.vhd)
+M2M$RTC             .EQU 0x0006     ; Real-time clock (rtc_controller.vhd)
 M2M$STRROM          .EQU 0x0007     ; String ROM, read-only (see strrom.asm)
-
+M2M$VFILTERS        .EQU 0x0008     ; Tables for M2M$ASCAL_PPHASE, read-only (see
+                                    ; filters.asm)
 M2M$SYS_INFO        .EQU 0x00FF     ; Device for System Info
 
 M2M$RAMROM_4KWIN    .EQU 0xFFF5     ; 4k window selector

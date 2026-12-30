@@ -28,7 +28,7 @@ port (
    -- Audio DAC. U37 = AK4432VT
    audio_mclk_o   : out   std_logic;   -- Master Clock Input Pin,       12.288 MHz = 256*48 kHz
    audio_bick_o   : out   std_logic;   -- Audio Serial Data Clock Pin,   3.072 MHz
-   audio_sdti_o   : out   std_logic;   -- Audio Serial Data Input Pin,  16-bit LSB justified
+   audio_sdti_o   : out   std_logic;   -- Audio Serial Data Input Pin,  32-bit MSB justified
    audio_lrclk_o  : out   std_logic;   -- Input Channel Clock Pin,      48.0 kHz
    audio_pdn_n_o  : out   std_logic    -- Power-Down & Reset Pin
 );

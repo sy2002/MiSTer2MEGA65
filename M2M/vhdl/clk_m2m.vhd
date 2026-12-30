@@ -1,11 +1,11 @@
 -------------------------------------------------------------------------------------------------------------
 -- MiSTer2MEGA65 Framework  
 --
--- Clock Generator using the Xilinx specific MMCME2_ADV:
+-- Clock Generator using the Xilinx specific PLLE2_BASE and MMCME2_BASE:
 --
 --   QNICE expects 50 MHz
 --   HyperRAM expects 100 MHz
---   Audio processing expects 30 MHz
+--   Audio processing expects 12.288 MHz
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2022 and licensed under GPL v3
 -------------------------------------------------------------------------------------------------------------
@@ -63,8 +63,9 @@ begin
    -- Generate QNICE and HyperRAM clock
    -------------------------------------------------------------------------------------
 
-   -- VCO frequency range for Artix 7 speed grade -1 : 600 MHz - 1200 MHz
-   -- f_VCO = f_CLKIN * CLKFBOUT_MULT_F / DIVCLK_DIVIDE
+   -- f_VCO = f_CLKIN * CLKFBOUT_MULT / DIVCLK_DIVIDE
+   -- The FPGA of the MEGA65 is an Artix 7 with speed grade -2. There the range of f_VCO is
+   -- 800 MHz to 1866 MHz for a PLL (i_clk_qnice) and 600 MHz to 1440 MHz for an MMCM (i_clk_audio).
 
    i_clk_qnice : PLLE2_BASE
       generic map (

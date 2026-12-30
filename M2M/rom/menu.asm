@@ -1197,16 +1197,15 @@ _OPTM_R_FATAL   MOVE    OPTM_CLBK_FATAL, R7
 _OPTM_RUN_SPCE  .ASCII_W " "
 
 ; ----------------------------------------------------------------------------
-; OPTM_SELECT: Selects a menu item using the OPTM_SEL_* constants. Use this
-; instead of directly calling OPTM_FP_SELECT, since OPTM_FP_SELECT does not
-; do coordinate translation.
+; OPTM_SELECT: Highlights a menu item (OPTM_SEL_SEL). Use this instead of
+; directly calling OPTM_FP_SELECT, since OPTM_FP_SELECT does not do coordinate
+; translation.
 ;
 ; Input:
 ;  R8: Index of menu item / cursor position in flat coordinates
-;  R9: OPTM_SEL_* constant
 ;
 ; Output:
-;  R8: Unchanged: Position in flat coordinates
+;  All registers stay unchanged
 ;
 ; Semantics of "index" / "cursor position" in R8: It is the position within
 ; OPTM_ITEMS and OPTM_GROUPS (both from config.vhd), i.e. R8 considers the

@@ -271,7 +271,7 @@ signal qnice_clk              : std_logic;               -- QNICE main clock @ 5
 signal hr_clk                 : std_logic;               -- HyperRAM @ 100 MHz
 signal hr_clk_del             : std_logic;               -- HyperRAM @ 100 MHz phase delayed
 signal hr_delay_refclk        : std_logic;               -- HyperRAM @ 200 MHz
-signal audio_clk              : std_logic;               -- Audio clock @ 60 MHz
+signal audio_clk              : std_logic;               -- Audio clock @ 12.288 MHz
 signal tmds_clk               : std_logic;               -- HDMI pixel clock at 5x speed for TMDS @ 371.25 MHz
 signal hdmi_clk               : std_logic;               -- HDMI pixel clock at normal speed @ 74.25 MHz
 signal sys_pps                : std_logic;               -- One pulse per second
@@ -482,7 +482,7 @@ begin
 
    qnice_clk_sel <= C_VIDEO_MODES(video_mode_to_index(qnice_video_mode_i)).TIMING.CLK_SEL;
 
-   -- reconfigurable MMCM: 25.2MHz, 27MHz, 74.25MHz or 148.5MHz
+   -- reconfigurable MMCM: the pixel clock of the HDMI mode, see CLK_SEL in video_modes_pkg.vhd
    i_video_out_clock : entity work.video_out_clock
       generic map (
          fref    => 100.0 -- Clock speed in MHz of the input clk_i

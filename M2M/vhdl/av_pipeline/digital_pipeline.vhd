@@ -469,7 +469,7 @@ begin
          PALETTE2  => false,        -- Not needed: Same, for framebuffer 256 colours mode.
          FRAC      => 6,            -- 2^value subpixels; MiSTer starts to settle on FRAC => 8, but this older version of ascal does not seem to support 8 (at C64 still at 6)
          OHRES     => 2048,         -- Maximum horizontal output resolution. (There is no parameter for vertical resolution.)
-         IHRES     => 1024,         -- Maximum horizontal input resolution. (Also here no parameter for vertical.)
+         IHRES     => 1024,         -- Size of a line buffer that only DOWNSCALE => true has: no limit for the input picture
          N_DW      => C_AVM_DATA_SIZE,
          N_AW      => C_AVM_ADDRESS_SIZE,
          N_BURST   => 128           -- 128 bytes per burst

@@ -50,7 +50,7 @@ you have been created by yourself.
 
 When you modify a MiSTer file, make sure that you leave the original MiSTer header
 intact and just add your own header. Don't forget to document all these changes
-in `doc/dev/exceptions.md`. Real-world example:
+in `doc/m2m/exceptions.md`. Real-world example:
 
 ```
 // Game Boy Color for MEGA65 (gbc4mega65)

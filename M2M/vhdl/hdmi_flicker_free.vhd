@@ -18,8 +18,9 @@ use ieee.numeric_std_unsigned.all;
 -- the generics.
 -- The intention is that the output signals high_o and low_o can be used
 -- to choose between two different speeds of the CORE.
--- This will create a hyseteris effect, where the CORE occasionally (less than once a second)
--- switches speed.
+-- This will create a hysteresis effect, where the CORE occasionally switches speed. How often
+-- depends on the two speeds: less than once a second with the ones of the C64 core, about twice a
+-- second with the ones of the Amiga and the Game Boy core.
 --
 -- For simplicity, this difference is only sampled when the output frame starts,
 -- i.e. when the read address is X"0000_0000".

@@ -13,9 +13,9 @@
 -- You need to adjust this module to your needs.
 --
 -- MiSTer2MEGA65 provides a very simple and generic interface to the MEGA65 keyboard:
--- kb_key_num_i is running through the key numbers 0 to 79 with a frequency of 1 kHz, i.e. the whole
--- keyboard is scanned 1000 times per second. kb_key_pressed_n_i is already debounced and signals
--- low active, if a certain key is being pressed right now.
+-- kb_key_num_i is running through the key numbers 0 to 79, and the whole keyboard is scanned about
+-- 900 times per second. kb_key_pressed_n_i is already debounced and signals low active, if a certain
+-- key is being pressed right now.
 -- 
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2022 and licensed under GPL v3
 ---------------------------------------------------------------------------------------------------------
@@ -33,7 +33,7 @@ entity keyboard is
       key_pressed_n_i      : in std_logic;               -- low active: debounced feedback: is kb_key_num_i pressed right now?
                
       -- @TODO: Create the kind of keyboard output that your core needs
-      -- "example_n_o" is a low active register and used by the demo core
+      -- "example_n_o" is a low active register and used by the demo core: one bit per key
       example_n_o          : out std_logic_vector(79 downto 0)
    );
 end keyboard;

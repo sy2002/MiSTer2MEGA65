@@ -378,7 +378,7 @@ package video_modes_pkg is
       VSYNC_POLARITY    : std_logic;
    end record vga_sync_reshaper_cfg_t;
 
-   -- Backward-compatible default: no logic and an exact sync wire-through.
+   -- Default: no logic and an exact sync wire-through.
    constant C_VGA_SYNC_RESHAPER_OFF : vga_sync_reshaper_cfg_t := (
       ENABLED           => false,
       HSYNC_WIDTH_CLKS  => 0,
@@ -443,8 +443,9 @@ package video_modes_pkg is
       POS_X       : vga_adjust_value_t;
       POS_Y       : vga_adjust_value_t;
       -- Move one edge of the visible window, positive = to the right and down.
-      -- The picture stays where it is, more or less of it is shown. The unit is
-      -- one clock of video_clk or one line. See analog_overscan.vhd.
+      -- More or less of the picture is shown. The picture stays where it is, or
+      -- moves by one pixel if EDGE_LEFT is not a whole number of pixels. The unit
+      -- is one clock of video_clk or one line. See analog_overscan.vhd.
       EDGE_LEFT   : vga_adjust_value_t;
       EDGE_RIGHT  : vga_adjust_value_t;
       EDGE_TOP    : vga_adjust_value_t;

@@ -113,7 +113,7 @@ begin
    --             it is displayed correctly on a "modern" analog input device: Make sure that video_ce_ovl_o
    --             transforms clk_main_o into the post-scandoubler pixelclock that is valid for the target
    --             resolution specified by VGA_DX/VGA_DY (globals.vhd)
-   -- video_retro15kHz_o: '1', if the output from the core (post-scandoubler) in the retro 15 kHz analog RGB mode.
+   -- The retro 15 kHz analog RGB mode is switched on in mega65.vhd (qnice_retro15kHz_o).
    --             Hint: Scandoubler off does not automatically mean retro 15 kHz on.
    video_ce_ovl_o <= video_ce_o;
 
@@ -131,10 +131,8 @@ begin
          key_pressed_n_i      => kb_key_pressed_n_i,
 
          -- @TODO: Create the kind of keyboard output that your core needs
-         -- "example_n_o" is a low active register and used by the demo core:
-         --    bit 0: Space
-         --    bit 1: Return
-         --    bit 2: Run/Stop
+         -- "example_n_o" is a low active register and used by the demo core: one bit per key, and
+         -- the number of the bit is the number of the key (constants m65_* in keyboard.vhd)
          example_n_o          => keyboard_n
       ); -- i_keyboard
 

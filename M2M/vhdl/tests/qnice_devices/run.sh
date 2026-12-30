@@ -43,6 +43,24 @@ simulate() {
 
 command -v "$ghdl" > /dev/null || fail "GHDL not found"
 
+# The firmware has the ids once more, as M2M$<name> in sysdef.asm. Both lists need the same names and
+# numbers. Only the device C_DEV_OSM_CONFIG has another name there, M2M$CONFIG.
+python3 - "$repo/M2M/vhdl/qnice_wrapper.vhd" "$repo/M2M/rom/sysdef.asm" <<'PYTHON' || fail "sysdef.asm and qnice_wrapper.vhd have different devices"
+import re, sys
+wrapper, sysdef = (open(name, encoding="latin-1").read() for name in sys.argv[1:])
+vhdl = {name.replace("OSM_CONFIG", "CONFIG"): int(number, 16) for name, number in
+        re.findall(r'^\s*constant\s+C_DEV_(\w+)\s*:[^:]*:=\s*x"([0-9A-Fa-f]{4})"', wrapper, re.M)}
+names = sysdef[sysdef.index("\nM2M$RAMROM_DEV "):sysdef.index("\nM2M$RAMROM_4KWIN ")]
+firmware = {name: int(number, 16) for name, number in
+            re.findall(r"^M2M\$(\w+)\s+\.EQU\s+0x([0-9A-Fa-f]{4})", names, re.M) if name != "RAMROM_DEV"}
+for name in sorted(set(vhdl) | set(firmware), key=lambda name: (vhdl.get(name, 0xFFFF), name)):
+    if vhdl.get(name) != firmware.get(name):
+        print("   %s: %s in qnice_wrapper.vhd, %s in sysdef.asm" % (name, *(
+            "0x%04X" % where[name] if name in where else "missing" for where in (vhdl, firmware))))
+print("%d device ids, the same in the firmware" % len(vhdl) if vhdl == firmware else "")
+sys.exit(vhdl != firmware or not vhdl)
+PYTHON
+
 m2m="$repo/M2M/vhdl"
 cut="$work/cut"
 mkdir -p "$cut"

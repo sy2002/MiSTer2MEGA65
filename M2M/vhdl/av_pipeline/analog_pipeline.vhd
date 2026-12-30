@@ -33,7 +33,7 @@ entity analog_pipeline is
       video_clk_i             : in  std_logic;
       video_rst_i             : in  std_logic;
       video_ce_i              : in  std_logic;
-      video_ce_ovl_i          : in  std_logic;           -- 2x the speed of video_ce_i
+      video_ce_ovl_i          : in  std_logic;           -- pixels of the analog output, see main.vhd
       video_red_i             : in  std_logic_vector(7 downto 0);
       video_green_i           : in  std_logic_vector(7 downto 0);
       video_blue_i            : in  std_logic_vector(7 downto 0);

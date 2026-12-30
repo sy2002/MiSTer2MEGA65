@@ -84,7 +84,7 @@ port (
    -- I2C address 0x19
    audio_mclk_o            : out   std_logic;   -- Master Clock Input Pin,       12.288 MHz
    audio_bick_o            : out   std_logic;   -- Audio Serial Data Clock Pin,   3.072 MHz
-   audio_sdti_o            : out   std_logic;   -- Audio Serial Data Input Pin,  16-bit LSB justified
+   audio_sdti_o            : out   std_logic;   -- Audio Serial Data Input Pin,  32-bit MSB justified
    audio_lrclk_o           : out   std_logic;   -- Input Channel Clock Pin,      48.0 kHz
    audio_pdn_n_o           : out   std_logic;   -- Power-Down & Reset Pin
    audio_i2cfil_o          : out   std_logic;   -- I2C Interface Mode Select Pin

@@ -412,7 +412,7 @@ begin
    -- Audio output (3.5 mm jack)
    ---------------------------------------------------------------------------------------------
 
-   -- Convert the C64's PCM output to pulse density modulation
+   -- Convert the PCM output of the core to pulse density modulation
    i_pcm2pdm : entity work.pcm_to_pdm
       port map
       (

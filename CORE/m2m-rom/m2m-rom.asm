@@ -1,7 +1,7 @@
 ; ****************************************************************************
 ; YOUR-PROJECT-NAME (GITHUB-REPO-SHORTNAME) QNICE ROM
 ;
-; Main program that is used to build m2m-rom.rom by make-rom.sh.
+; Main program that is used to build m2m-rom.rom by make_rom.sh.
 ; The ROM is loaded by TODO-ADD-NAME-OF-VHDL-FILE-HERE.
 ;
 ; The execution starts at the label START_FIRMWARE.
@@ -76,9 +76,11 @@ SUBMENU_SUMMARY XOR     R8, R8                  ; R8 = 0 = no custom string
 ; browser is only showing valid files and directories.
 ;
 ; Input:
-;   R8: Name of the file in capital letters
-;   R9: 0=file, 1=directory
-;  R10: @TODO: Future release: Context (see CTX_* in sysdef.asm)
+;   R8:  Name of the file in capital letters
+;   R9:  0=file, 1=directory
+;   R10: Context: CTX_MOUNT_DISKIMG or CTX_LOAD_ROM (sysdef.asm)
+;   R11: Menu group (as defined in config.vhd) of the line that the user has
+;        selected. "Next disk" passes the group of the drive.
 ; Output:
 ;   R8: 0=do not filter file, i.e. show file
 FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
@@ -100,8 +102,10 @@ FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
 ; mounted.
 ;
 ; Input:
-;   R8: File handle: You are allowed to modify the read pointer of the handle
-;   R9: @TODO: Future release: Context (see CTX_* in sysdef.asm)
+;   R8:  File handle: You are allowed to modify the read pointer of the handle
+;   R9:  Context: CTX_MOUNT_DISKIMG or CTX_LOAD_ROM (sysdef.asm)
+;   R10: Menu group (as defined in config.vhd) of the line that mounts or loads
+;        the file, also for "Next disk" and for a remembered file at the start
 ; Output:
 ;   R8: 0=OK, error code otherwise
 ;   R9: image type if R8=0, otherwise 0 or optional ptr to error msg string

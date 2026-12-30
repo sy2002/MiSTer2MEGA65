@@ -303,10 +303,15 @@ signal main_core_audio_right  : signed(15 downto 0);
 ---------------------------------------------------------------------------------------------
 
 ---------------------------------------------------------------------------------------------
--- Democore & example stuff: Delete before starting to port your own core
+-- Menu lines
 ---------------------------------------------------------------------------------------------
 
--- Democore menu items; the firmware gets them as OSM_* (see CORE/m2m-rom/make_rom.sh)
+-- Each constant is the number of a line in OPTM_ITEMS (config.vhd), and the number of its bit in the
+-- OSM control vectors. Every core has such a list, with the lines of its own menu. The firmware gets
+-- the constants as OSM_* (see CORE/m2m-rom/make_rom.sh).
+-- A new line in the menu moves all lines behind it. Write the text of the line behind the constant,
+--    constant C_MENU_HDMI_ZOOM : natural := 31;   -- menu: "HDMI: Zoom-in"
+-- then M2M/tools/check_menu.py finds a constant that is wrong, and it names the ones that it cannot check.
 constant C_MENU_HDMI_16_9_50   : natural := 12;
 constant C_MENU_HDMI_16_9_60   : natural := 13;
 constant C_MENU_HDMI_4_3_50    : natural := 14;
@@ -318,6 +323,10 @@ constant C_MENU_CRT_EMULATION  : natural := 30;
 constant C_MENU_HDMI_ZOOM      : natural := 31;
 constant C_MENU_IMPROVE_AUDIO  : natural := 32;
 constant C_MENU_REMEMBER_X     : natural := 33;    -- only the firmware uses this one (remembered_files.asm)
+
+---------------------------------------------------------------------------------------------
+-- Democore & example stuff: Delete before starting to port your own core
+---------------------------------------------------------------------------------------------
 
 -- QNICE clock domain
 signal qnice_demo_vd_data_o   : std_logic_vector(15 downto 0);
@@ -623,7 +632,7 @@ begin
    --
    -- Use the M2M framework's official RAM/ROM: dualport_2clk_ram
    -- and make sure that the you configure the port that works with QNICE as a falling edge
-   -- by setting G_FALLING_A or G_FALLING_B (depending on which port you use) to true.
+   -- by setting FALLING_A or FALLING_B (depending on which port you use) to true.
 
    ---------------------------------------------------------------------------------------
    -- Virtual drive handler
