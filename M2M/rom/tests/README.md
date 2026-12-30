@@ -79,6 +79,10 @@ do not fit together: a folder `1990` lands behind a file `7`, and the order of
 `9`, `10` and `10 small` depends on their order on the card. `dirbrowse`
 keeps names that are numbers in folders of their own, and `next-disk` has none.
 
+## The whole Shell in a simulation
+
+The tests above run parts of the Shell. In the folder `fullsystem/` the complete firmware runs with the menu of the core on the simulated QNICE system, a script presses the keys, and a check looks at the screens, the menu bits and the SD card. This takes a minute or more per scenario. `fullsystem/README.md` explains it and shows how to write a scenario for your own menu.
+
 ## Running a test program by hand
 
 This is useful while you write one:

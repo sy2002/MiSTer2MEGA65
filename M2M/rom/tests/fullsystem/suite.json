@@ -1,0 +1,122 @@
+[
+  {
+    "name": "sim-boot",
+    "about": "Simulated Shell: the welcome screen, and when the core starts and gets its keys",
+    "groups": ["gate"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run boot",
+    "timeout": 600
+  },
+  {
+    "name": "sim-menu",
+    "about": "Simulated Shell: select items, switches and a submenu, and see the menu bits",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run menu",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-browser",
+    "about": "Simulated Shell: folders, long names, pages of the file browser",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run browser",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-drive",
+    "about": "Simulated Shell: mount an image, read and write blocks, see them on the SD card",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run drive",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-save-delay",
+    "about": "Simulated Shell: a virtual drive saves its data after the time in config.vhd",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run save-delay",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-settings",
+    "about": "Simulated Shell: save the settings and find them at the next start",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run settings",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-unmount",
+    "about": "Simulated Shell: unmount drives with Space and by a reset of the core",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run unmount",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-together",
+    "about": "Simulated Shell: settings and two drives share the SD card",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run together",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-long-names",
+    "about": "Simulated Shell: names of 255 characters, the deepest points of the stacks",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run long-names",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-other-card",
+    "about": "Simulated Shell: another SD card in the other slot",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run other-card",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-shortcuts",
+    "about": "Simulated Shell: the keys F9 to F11 while the menu is closed",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run shortcuts",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-no-card",
+    "about": "Simulated Shell: a missing SD card, then insert one and go on",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run no-card",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-monitor",
+    "about": "Simulated Shell: into the QNICE Monitor and back",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run monitor",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-fatal-lines",
+    "about": "Simulated Shell: error message for a menu with too many lines",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run fatal-lines",
+    "timeout": 1800
+  },
+  {
+    "name": "sim-fatal-window",
+    "about": "Simulated Shell: error message for a menu window that is too high",
+    "groups": ["long"],
+    "needs": ["nvc", "qnice", "cc"],
+    "run": "python3 sim.py run fatal-window",
+    "timeout": 1800
+  }
+]
