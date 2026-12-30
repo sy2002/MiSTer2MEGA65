@@ -77,12 +77,13 @@ def children_of(path):
 
 
 def ports_of(path, entity):
-    """Return {port: (direction, type)} of an entity with one port per line."""
+    """Return {port: (direction, type, has a default)} of an entity with one port per line."""
     code = cut_entity.blank_comments(read(path))
     for name, start, end in cut_entity.find_entities(code):
         if name.lower() == entity:
-            return {port.lower(): (direction.lower(), kind.strip()) for port, direction, kind in
-                    re.findall(r"^\s*(\w+)\s*:\s*(inout|in|out)\s+([^;:\n]*)", code[start:end], re.M | re.I)}
+            return {port.lower(): (direction.lower(), kind.strip(), default != "")
+                    for port, direction, kind, default in
+                    re.findall(r"^\s*(\w+)\s*:\s*(inout|in|out)\s+([^;:\n]*)(:=)?", code[start:end], re.M | re.I)}
     fail("no entity " + entity)
 
 
@@ -90,11 +91,11 @@ def complete_port_map(text, ports):
     """Connect the ports of framework that the test does not name."""
     named = re.findall(r"^\s*(\w+)\s*=>", text[text.index("port map"):text.index("@OTHER_PORTS@")], re.M)
     lines = []
-    for port, (direction, kind) in ports.items():
+    for port, (direction, kind, initialized) in ports.items():
         if port in named:
             continue
         value = "open"
-        if direction == "in":
+        if direction == "in" and not initialized:
             value = "'0'" if re.match(r"std_logic$", kind) else \
                     "(others => '0')" if "(" in kind else \
                     "0" if kind.startswith("integer") else kind + "'left"

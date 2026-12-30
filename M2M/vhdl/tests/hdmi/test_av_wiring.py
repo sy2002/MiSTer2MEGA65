@@ -24,6 +24,9 @@ def main():
     build = tempfile.mkdtemp(prefix="m2m-av-wiring.")
     try:
         bench = stage.Stage(build)
+        # Without this the logic that moves the analog picture is not there
+        bench.change("globals.vhd", r"(?m)^constant VGA_ADJUST\s*:\s*boolean\s*:=[^;]*;",
+                     "constant VGA_ADJUST : boolean := true;")
         bench.compile_framework(["framework", "av_pipeline"])
         bench.compile("tb_av_wiring.vhd")
         output = bench.run("tb_av_wiring")

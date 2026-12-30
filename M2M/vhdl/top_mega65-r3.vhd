@@ -354,6 +354,7 @@ architecture synthesis of mega65_r3 is
    signal qnice_ascal_triplebuf  : std_logic;
    signal qnice_retro15kHz       : std_logic;
    signal qnice_osm_cfg_scaling  : std_logic_vector(8 downto 0);
+   signal qnice_vga_adjust       : vga_adjust_t;
 
    -- flip joystick ports
    signal qnice_flip_joyports    : std_logic;
@@ -667,6 +668,7 @@ begin
       qnice_flip_joyports_i   => qnice_flip_joyports,
       qnice_zoom_window_i     => qnice_zoom_window,
       qnice_paddle_atari_i    => qnice_paddle_atari,
+      qnice_vga_adjust_i      => qnice_vga_adjust,
       qnice_osm_control_m_o   => qnice_osm_control_m,
       qnice_gp_reg_o          => qnice_gp_reg,
       qnice_ramrom_dev_o      => qnice_ramrom_dev,
@@ -729,6 +731,7 @@ begin
          qnice_ascal_triplebuf_o => qnice_ascal_triplebuf,
          qnice_retro15kHz_o      => qnice_retro15kHz,
          qnice_osm_cfg_scaling_o => qnice_osm_cfg_scaling,
+         qnice_vga_adjust_o      => qnice_vga_adjust,
 
          -- Flip joystick ports
          qnice_flip_joyports_o   => qnice_flip_joyports,

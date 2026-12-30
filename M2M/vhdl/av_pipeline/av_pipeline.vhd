@@ -34,7 +34,9 @@ entity av_pipeline is
       -- The two windows of the zoomed-in view.
       G_ZOOM_WINDOWS          : zoom_windows_t;
       -- Analog VGA scandoubler: true = plain line doubler, false = MiSTer's Hq2x.
-      G_VGA_LINEDOUBLER       : boolean
+      G_VGA_LINEDOUBLER       : boolean;
+      -- Analog VGA: true = qnice_vga_adjust_i moves the picture and its edges.
+      G_VGA_ADJUST            : boolean
    );
    port (
       -- From CORE
@@ -77,6 +79,7 @@ entity av_pipeline is
       qnice_poly_wr_i         : in  std_logic;
       qnice_ascal_mode_i      : in  std_logic_vector( 4 downto 0);
       qnice_zoom_window_i     : in  std_logic := '0';
+      qnice_vga_adjust_i      : in  vga_adjust_t;
 
       -- To QNICE
       qnice_hdmax_o           : out std_logic_vector(11 downto 0);
@@ -200,6 +203,9 @@ signal video_v_bp             : std_logic_vector(11 downto 0); -- horizontal bac
 signal video_v_fp             : std_logic_vector(11 downto 0); -- horizontal front porch width in pixels
 signal video_h_freq           : std_logic_vector(15 downto 0); -- horizontal sync frequency
 
+-- Position and overscan of the analog picture, 6 values of 12 bits
+signal video_vga_adjust       : std_logic_vector(71 downto 0);
+
 ---------------------------------------------------------------------------------------------
 -- hdmi_clk
 ---------------------------------------------------------------------------------------------
@@ -319,6 +325,30 @@ begin
       end if;
    end process p_video_osm_size;
 
+   -- Position and overscan of the analog picture. The bits of a value can arrive in different
+   -- clocks; analog_pipeline takes the values over once per picture.
+   gen_vga_adjust : if G_VGA_ADJUST generate
+      i_qnice2video_vga_adjust: xpm_cdc_array_single
+         generic map (
+            WIDTH => 72
+         )
+         port map (
+            src_clk              => qnice_clk_i,
+            src_in(11 downto  0) => std_logic_vector(to_signed(qnice_vga_adjust_i.POS_X,       12)),
+            src_in(23 downto 12) => std_logic_vector(to_signed(qnice_vga_adjust_i.POS_Y,       12)),
+            src_in(35 downto 24) => std_logic_vector(to_signed(qnice_vga_adjust_i.EDGE_LEFT,   12)),
+            src_in(47 downto 36) => std_logic_vector(to_signed(qnice_vga_adjust_i.EDGE_RIGHT,  12)),
+            src_in(59 downto 48) => std_logic_vector(to_signed(qnice_vga_adjust_i.EDGE_TOP,    12)),
+            src_in(71 downto 60) => std_logic_vector(to_signed(qnice_vga_adjust_i.EDGE_BOTTOM, 12)),
+            dest_clk             => video_clk_i,
+            dest_out             => video_vga_adjust
+         ); -- i_qnice2video_vga_adjust
+   end generate gen_vga_adjust;
+
+   gen_no_vga_adjust : if not G_VGA_ADJUST generate
+      video_vga_adjust <= (others => '0');
+   end generate gen_no_vga_adjust;
+
    -- Clock domain crossing: QNICE to AUDIO
    i_qnice2audio: xpm_cdc_array_single
       generic map (
@@ -425,7 +455,8 @@ begin
          G_FONT_DX               => G_FONT_DX,
          G_FONT_DY               => G_FONT_DY,
          G_VGA_STD_SYNC          => G_VGA_STD_SYNC,
-         G_VGA_LINEDOUBLER       => G_VGA_LINEDOUBLER
+         G_VGA_LINEDOUBLER       => G_VGA_LINEDOUBLER,
+         G_VGA_ADJUST            => G_VGA_ADJUST
       )
       port map (
          -- Input from Core (video and audio)
@@ -453,6 +484,15 @@ begin
 
          -- Configure 15 kHz mode: 0 =off/1=on
          video_retro15kHz_i      => video_retro15kHz,
+
+         -- Position and overscan
+         video_pos_x_i           => signed(video_vga_adjust(11 downto  0)),
+         video_pos_y_i           => signed(video_vga_adjust(23 downto 12)),
+         video_edge_left_i       => signed(video_vga_adjust(35 downto 24)),
+         video_edge_right_i      => signed(video_vga_adjust(47 downto 36)),
+         video_edge_top_i        => signed(video_vga_adjust(59 downto 48)),
+         video_edge_bottom_i     => signed(video_vga_adjust(71 downto 60)),
+         video_fl_i              => video_fl_i,
 
          -- Analog output (VGA and audio jack)
          vga_red_o               => vga_red,

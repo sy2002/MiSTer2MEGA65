@@ -81,6 +81,11 @@ constant VGA_STD_SYNC         : vga_sync_reshaper_cfg_t := C_VGA_SYNC_RESHAPER_O
 --            in analog_pipeline.vhd).
 constant VGA_LINEDOUBLER      : boolean := true;
 
+-- true adds the logic that moves the analog VGA picture and its edges. A core whose picture is not
+-- centered on a CRT needs it, or one that lets the user adjust the screen: the values come from
+-- qnice_vga_adjust_o in mega65.vhd. false saves this logic, and the values have no effect.
+constant VGA_ADJUST           : boolean := false;
+
 -- Optional digital HDMI output fitting. UNCROPPED is selected while the
 -- core's qnice_zoom_crop_o signal is low; CROPPED is selected while it is
 -- high. The aspect presets describe the intended physical picture shape, so

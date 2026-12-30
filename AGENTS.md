@@ -204,7 +204,7 @@ Declared in `CORE/vhdl/mega65.vhd:21-219`. One generic `G_BOARD : string`
   outputs (`qnice_dvi_o`, `qnice_video_mode_o`, `qnice_scandoubler_o`, `qnice_audio_mute/filter_o`,
   `qnice_zoom_crop_o`, `qnice_zoom_window_o`, `qnice_hdmi_view_size_o`,
   `qnice_ascal_{mode,polyphase,triplebuf}_o`, `qnice_retro15kHz_o`,
-  `qnice_csync_o`, `qnice_flip_joyports_o`) plus device reply `qnice_dev_data_o`/`_wait_o`.
+  `qnice_csync_o`, `qnice_vga_adjust_o`, `qnice_flip_joyports_o`) plus device reply `qnice_dev_data_o`/`_wait_o`.
   Conventions: default reply is `x"EEEE"` (`mega65.vhd:451`); **core device IDs must be
   `>= 0x0100`** (`< 0x0100` is framework-reserved).
 - **HyperRAM clock domain** (100 MHz) `mega65.vhd:70-82` — the core is an **Avalon-MM master**
@@ -298,6 +298,9 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
   `video_modes_pkg.vhd` provides common VESA DMT pulse presets and
   `make_vga_sync_reshaper_cfg`, which converts their physical HS duration to the core's
   `video_clk` frequency. These presets never change raster geometry or frame timing.
+  `VGA_ADJUST` in `globals.vhd` adds position and overscan control of the analog picture, driven by
+  the core's `qnice_vga_adjust_o` (`analog_positioner.vhd` moves the syncs behind the OSM,
+  `analog_overscan.vhd` moves the edges of the blanking in front of the scandoubler).
 - **Digital HDMI** (`digital_pipeline.vhd`): `crop` (optional zoom) → **`ascal.vhd`** (temlib
   polyphase scaler, ~2900 lines — don't edit) which writes input frames into its frame
   buffer (R3: **HyperRAM**, R4-R6: **SDRAM**) and reads them out at the chosen fixed HDMI mode → OSM overlay → `vga_to_hdmi` (Tyto2) → TMDS

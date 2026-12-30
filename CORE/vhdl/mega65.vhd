@@ -47,6 +47,7 @@ port (
    qnice_retro15kHz_o      : out std_logic;              -- 0 = normal frequency, 1 = retro 15 kHz frequency
    qnice_csync_o           : out std_logic;              -- 0 = normal HS/VS, 1 = Composite Sync  
    qnice_zoom_window_o     : out std_logic := '0';       -- selects one of the two HDMI_ZOOM_WINDOWS in globals.vhd
+   qnice_vga_adjust_o      : out vga_adjust_t;           -- Position and overscan of the analog picture, see video_modes_pkg.vhd
 
    -- Flip joystick ports
    qnice_flip_joyports_o   : out std_logic;
@@ -557,6 +558,10 @@ begin
    -- While no bit is '1' the menu keeps its size.
    -- To let the user choose, connect nine consecutive menu items of one group.
    qnice_osm_cfg_scaling_o    <= (others => '1');
+
+   -- Position and overscan of the analog VGA picture: works only if VGA_ADJUST in globals.vhd is true.
+   -- For example qnice_vga_adjust_o.POS_X <= 8 moves the picture 16 clocks of video_clk_o to the right.
+   qnice_vga_adjust_o         <= C_VGA_ADJUST_OFF;
 
    -- ascal filters that are applied while processing the input
    -- 00 : Nearest Neighbour

@@ -368,6 +368,37 @@ package video_modes_pkg is
    ) return vga_sync_reshaper_cfg_t;
 
    --------------------------------------------------------
+   -- Position and overscan of the analog VGA picture
+   --------------------------------------------------------
+
+   subtype vga_adjust_value_t is integer range -2048 to 2047;
+
+   -- All zero: the picture as the core delivers it. HDMI is never affected.
+   type vga_adjust_t is record
+      -- Move the picture together with the menu, positive = to the right and down.
+      -- One step of POS_X are two clocks of the core's video_clk, one step of
+      -- POS_Y is one line of the core. See analog_positioner.vhd for the limits.
+      POS_X       : vga_adjust_value_t;
+      POS_Y       : vga_adjust_value_t;
+      -- Move one edge of the visible window, positive = to the right and down.
+      -- The picture stays where it is, more or less of it is shown. The unit is
+      -- one clock of video_clk or one line. See analog_overscan.vhd.
+      EDGE_LEFT   : vga_adjust_value_t;
+      EDGE_RIGHT  : vga_adjust_value_t;
+      EDGE_TOP    : vga_adjust_value_t;
+      EDGE_BOTTOM : vga_adjust_value_t;
+   end record vga_adjust_t;
+
+   constant C_VGA_ADJUST_OFF : vga_adjust_t := (
+      POS_X       => 0,
+      POS_Y       => 0,
+      EDGE_LEFT   => 0,
+      EDGE_RIGHT  => 0,
+      EDGE_TOP    => 0,
+      EDGE_BOTTOM => 0
+   );
+
+   --------------------------------------------------------
    -- Digital HDMI output fitting
    --------------------------------------------------------
 

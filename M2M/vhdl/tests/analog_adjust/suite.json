@@ -1,0 +1,50 @@
+[
+  {
+    "name": "analog-adjust",
+    "about": "Position and overscan of the analog VGA picture, alone and together with the sync reshaper",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "./run.sh quick",
+    "timeout": 600
+  },
+  {
+    "name": "analog-adjust-full",
+    "about": "The same with all rasters of the positioner, one of them with the numbers of a 54 MHz core",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "./run.sh full",
+    "timeout": 3600
+  },
+  {
+    "name": "analog-overscan",
+    "about": "The edges of the analog VGA picture on the rasters of an Amiga, a C64 and random ones",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 check_overscan.py quick",
+    "timeout": 600
+  },
+  {
+    "name": "analog-overscan-full",
+    "about": "The same with 600 random rasters",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 check_overscan.py full",
+    "timeout": 7200
+  },
+  {
+    "name": "analog-pins",
+    "about": "The adjusted picture behind the real scandoubler, at the pins of the VGA connector",
+    "groups": ["gate"],
+    "needs": ["nvc", "iverilog"],
+    "run": "python3 check_analog_pins.py quick",
+    "timeout": 900
+  },
+  {
+    "name": "analog-pins-full",
+    "about": "The same with more pixel rates, with the position and with Hq2x",
+    "groups": ["long"],
+    "needs": ["nvc", "iverilog"],
+    "run": "python3 check_analog_pins.py full",
+    "timeout": 3600
+  }
+]
