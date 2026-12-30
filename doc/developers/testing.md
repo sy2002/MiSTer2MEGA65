@@ -158,7 +158,7 @@ A suite and the runner have a contract:
 - The last line of the output is exactly `RESULT: PASS`, and the exit status is 0. Everything else is a failure: another last line, `RESULT: PASS` with another status, no answer before the timeout. A suite that finds a mistake ends with `RESULT: FAIL` and the reason, which the runner repeats in its own line. The rule is strict because a test program that crashes in the middle often leaves a friendly text behind.
 - It works in a temporary folder and leaves no tracked file changed, so you can run it with uncommitted work in your tree.
 - It starts no program that stays behind. The runner stops whatever is left.
-- It needs no desktop. `CORE/m2m-rom/make_rom.sh`, which builds the firmware, copies its result into the clipboard; the runner puts two scripts that do nothing in the place of the clipboard programs.
+- It needs no desktop, and it leaves the clipboard of the user alone. `CORE/m2m-rom/make_rom.sh`, which builds the firmware, copies its result into the clipboard if there is one. So the runner puts two scripts that do nothing in the place of the clipboard programs.
 
 For a failed suite the runner prints only the last lines, and for a passed one nothing. To see everything, go into the folder of the suite and start the command behind `run` yourself.
 

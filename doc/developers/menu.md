@@ -57,7 +57,7 @@ Three things follow from this model, and most trouble with menus comes from forg
 - **An old settings file does not fit the new menu.** Its bytes belong to the old lines. That is why the Shell compares the size of the file with the number of lines, and why the name of the file should contain the version of the core.
 - **A change of the menu needs a new bitstream.** `config.vhd` becomes a small ROM in the FPGA, and the Shell reads the menu from there.
 
-The two vectors `qnice_osm_control_i` and `main_osm_control_i` have the same content. The first one belongs to the clock of QNICE, the second one to the clock of your core. They have 512 bits, so a menu can have up to 512 lines. The menu of the C64 core has 339 lines, the one of the Amiga core 148, the one of the Game Boy core 116.
+The two vectors `qnice_osm_control_i` and `main_osm_control_i` have the same content. The first one belongs to the clock of QNICE, the second one to the clock of your core. They have 512 bits, so a menu can have up to 512 lines. The firmware writes the bits through two registers of QNICE: `M2M$CFM_ADDR` selects one of 32 windows, and `M2M$CFM_DATA` holds the 16 bits of this window (`M2M/rom/sysdef.asm`). The menu of the C64 core has 339 lines, the one of the Amiga core 148, the one of the Game Boy core 116.
 
 ## A small menu, complete
 

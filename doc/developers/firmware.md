@@ -572,7 +572,7 @@ If "Free QNICE memory" is a number above 60,000, it is negative: the layout is t
 
 `SELECT_FILE` in `M2M/rom/selectfile.asm` runs the browser, and it runs only on behalf of a menu line that mounts a disk or loads a file. What a core has to know about it:
 
-**It works with a copy of the folder.** `DIRBROWSE_READ` reads all entries of a folder into the heap and asks `FILTER_FILES` for each of them. Hidden files and the entry `.` do not appear. Then the list is sorted once: folders first, then files, without regard to upper and lower case. Folders are stored with brackets around their names, as in `<GAMES>`, and `FILTER_FILES` gets them like this. If the heap is full, the user sees a warning and the part of the list that did fit.
+**It works with a copy of the folder.** `DIRBROWSE_READ` reads all entries of a folder into the heap and asks `FILTER_FILES` for each of them. `SLL$APPEND` in `M2M/rom/llist.asm` puts an entry at the end of the list. Hidden files and the entry `.` do not appear. Then `SLL$SORT` sorts the list once: folders first, then files, without regard to upper and lower case. Folders are stored with brackets around their names, as in `<GAMES>`, and `FILTER_FILES` gets them like this. If the heap is full, the user sees a warning and the part of the list that did fit.
 
 **It starts where the user left it.** The browser keeps the folder and the cursor as long as the same menu line opens it. Another line starts again in the folder `DIR_START` of `config.vhd`, because its filter shows other files. If this folder does not exist on the card, the browser starts in the root folder.
 
@@ -648,6 +648,7 @@ Everything here runs without a MEGA65. The suites of the firmware take from less
 | `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting next-disk crt-unload` | the file, the image type, all errors on the way, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own |
 | `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
+| `HANDLE_HELP` in `whs.asm` | `python3 run_tests.py shortcuts` | a help line of the menu shows its page, and the line is off again behind it. The text of the pages and the welcome screen have no test |
 | the file browser | `python3 run_tests.py llist dirbrowse next-disk` | reading and sorting, and where the cursor is after a mount |
 | `filters.asm`, `M2M$LOAD_POLYPHASE`, a filter table | `python3 run_tests.py hdmi-filters video-filters polyphase` | the mode and the tables that arrive at the scaler. `hdmi-filters` needs GHDL, because the emulator does not have the block RAM with the tables |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
