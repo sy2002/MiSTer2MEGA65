@@ -43,7 +43,7 @@ Each line names the chapters or single sections in the order in which to read th
 
 **A build that fails or misses its timing:** [The RESULT line](building.md#the-result-line), [Timing closure](timing-closure.md), [Phase 9: timing](porting.md#phase-9-timing), [From one clock to another](clocks-and-resets.md#from-one-clock-to-another). The line says which kind of failure it is. A small miss in the HyperRAM read path is bad luck and has a tool, a large one is usually a crossing between two clocks. If Vivado stops at a source file, go to [From Quartus to Vivado](quartus-to-vivado.md).
 
-**Writing a test:** [You changed X, run Y](testing.md#you-changed-x-run-y), "How to test a change" in the chapter of the subject, [Writing a new test](testing.md#writing-a-new-test). First see what the existing suites cover and what they leave out, because extending one is less work than a new one. For the firmware there is also [the README of its tests](../../M2M/rom/tests/README.md).
+**Writing a test:** [You changed X, run Y](testing.md#you-changed-x-run-y), "How to test a change" in the chapter of the subject, [Writing a new test](testing.md#writing-a-new-test). First see what the existing suites cover and what they leave out, because extending one is less work than a new one. For the firmware there is also [the README of its tests](../../M2M/rom/tests/README.md), and for the menu and the Shell as a whole [the README of the full-system simulation](../../M2M/rom/tests/fullsystem/README.md).
 
 ## How a chapter is built
 

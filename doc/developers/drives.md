@@ -599,7 +599,7 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 
 ## How to test a change
 
-Run these suites from the root of the repository. All of them belong to the group `gate`, and each takes seconds.
+Run these suites from the root of the repository. The ones with `sim-` in front of their names belong to the group `long` and take between two and six minutes each. All others belong to the group `gate`, and each takes seconds.
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
@@ -615,8 +615,10 @@ Run these suites from the root of the repository. All of them belong to the grou
 | the check for unsaved data before the settings are saved | `python3 run_tests.py rosm-save` | every drive is asked |
 | `qnice_csr.vhd`, the constants for drives and ROMs in `globals.vhd` | `python3 run_tests.py qnice-devices` | the registers of the handshake, and the device through which the Shell reads your constants |
 | any VHDL file of the core | `python3 run_tests.py core-vhdl` | the files analyze |
+| the way of an image through all of these parts | `python3 run_tests.py sim-drive sim-unmount sim-together sim-save-delay` | the complete Shell with `vdrives.vhd` and an SD card in a simulation: a drive reads and writes blocks, and they arrive in the file on the card; Space and a reset empty the drives; two drives and the settings save in turns; when the write-back begins |
+| what the Shell does when the SD card is missing or another one | `python3 run_tests.py sim-no-card sim-other-card` | the message and the way on, and that the settings do not go to the other card |
 
-The firmware suites run the real routines of the Shell in the QNICE emulator, against a model of the registers. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
+In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out, and why `sim-save-delay` carries the mark of a known defect. The other firmware suites run single routines of the Shell in the QNICE emulator, against a model of the registers. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
 
 1. Mount an image and read a file. Mount a second image without unmounting the first one, and look at its directory.
 2. Save a file, wait until `<Saving>` has gone, switch the MEGA65 off, and check the image on a PC or in an emulator.

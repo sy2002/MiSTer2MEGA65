@@ -625,7 +625,7 @@ The seventh point is the reason why the checker exists. A wrong constant is the 
 
 ### The checks of the Shell
 
-When the core starts, the Shell looks at the menu and stops with a message on the screen if something is wrong. It also writes the message to the serial console.
+When the core starts, the Shell looks at the menu and stops with a message on the screen if something is wrong. It also writes the message to the serial console. You can see these messages without a MEGA65: the suite `sim-boot` starts the Shell with your menu in a [simulation](testing.md#the-whole-shell-in-a-simulation), and it fails with the message of the Shell.
 
 | Message | What is wrong |
 | --- | --- |
@@ -643,7 +643,7 @@ When the core starts, the Shell looks at the menu and stops with a message on th
 
 If the message ends with `Item index = error code.`, the error code is the index of the wrong line. All error codes are hexadecimal.
 
-Some mistakes show only when the menu is opened or drawn:
+Some mistakes show only when the menu is opened or drawn. A scenario of the same simulation that opens your menu finds them, too:
 
 | Message | What is wrong |
 | --- | --- |
@@ -678,25 +678,25 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 
 ## How to test a change
 
-Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `make-rom`, `menu-start` and `optm-deps` about ten, and `menu-bits` up to a minute, because it runs on a simulated QNICE.
+Run the menu checker first. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `make-rom`, `menu-start` and `optm-deps` about ten, and `menu-bits` and `sim-boot` up to a minute, because they run on a simulated QNICE. The other suites with `sim-` in front of their names belong to the group `long` and take two to four minutes each.
 
 | You changed | Run |
 | --- | --- |
-| the menu in `config.vhd` | `python3 run_tests.py core-vhdl config-menu menu-heap make-rom` |
-| a `C_MENU_*` constant or a group number | `python3 run_tests.py make-rom core-vhdl` |
+| the menu in `config.vhd` | `python3 run_tests.py core-vhdl config-menu menu-heap make-rom sim-boot`, and a scenario for your menu |
+| a `C_MENU_*` constant or a group number | `python3 run_tests.py make-rom core-vhdl`, and a scenario for your menu, which compares the constant with its line |
 | the lower part of `config.vhd` | `python3 run_tests.py config-menu` |
-| `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start help-menu optm-deps optm-live shortcuts` |
-| `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits drive-lines rosm-save shortcuts` |
-| `M2M/rom/shortcuts.asm`, or `HANDLE_HELP` in `M2M/rom/whs.asm` | `python3 run_tests.py shortcuts main-loop` |
-| the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys |
+| `M2M/rom/menu.asm`, `menu_struct.asm` or `optm_deps.asm` | `python3 run_tests.py menu-struct menu-nav menu-size menu-start help-menu optm-deps optm-live shortcuts`, then `sim-menu` |
+| `M2M/rom/options.asm` | `python3 run_tests.py menu-start help-menu menu-keys menu-update menu-bits drive-lines rosm-save shortcuts`, then `sim-menu sim-settings` |
+| `M2M/rom/shortcuts.asm`, or `HANDLE_HELP` in `M2M/rom/whs.asm` | `python3 run_tests.py shortcuts main-loop`, then `sim-shortcuts` |
+| the keys in `CORE/m2m-rom/shortcut_keys.asm` | `python3 run_tests.py shortcut-actions`. This suite names what the keys of the demo core do, so change it together with your keys. The same holds for `sim-shortcuts` |
 | `M2M$GET_SETTING` or `M2M$SET_SETTING` in `M2M/rom/tools.asm` | `python3 run_tests.py menu-bits` |
 | `M2M$FORCE_MENU` in `M2M/rom/tools.asm` | `python3 run_tests.py help-menu` |
 | a call that goes deeper than before | `python3 run_tests.py bank-depth` |
 | the vector of the menu bits in `M2M/vhdl/QNICE/qnice.vhd` | `python3 run_tests.py menu-bits` |
 
-`python3 run_tests.py gate` runs all of them together with the rest. [Testing](testing.md) explains the suites and how to write one.
+`python3 run_tests.py gate` runs all of them except the ones of the group `long`, together with the rest. [Testing](testing.md) explains the suites and how to write one.
 
-The suites test the menu engine with small menus of their own. `help-menu` comes closest to what a user sees: it opens such a menu, presses keys, and compares the complete window with the expected one after each key. No suite opens the menu of your core, and none looks at your decoders. What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
+Most suites test the menu engine with small menus of their own. `help-menu` comes closest to what a user sees: it opens such a menu, presses keys, and compares the complete window with the expected one after each key. The suites with `sim-` in front of their names run the complete Shell with the real `config.vhd`: `sim-boot` starts it, `sim-menu` opens the menu of the demo core, selects some lines and looks at their bits, and `sim-settings` saves the settings and starts again. They know only the lines that their scripts name. So write a scenario for the lines of your own menu, as [Testing](testing.md#the-whole-shell-in-a-simulation) shows. No suite looks at your decoders. What is left for the MEGA65: the menu has the right size on HDMI and on VGA, every line does what its text says, the settings survive switching off and on, and the core behaves while the menu is open.
 
 ## Where to read next
 

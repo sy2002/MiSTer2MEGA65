@@ -555,13 +555,13 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `clk.vhd`, `CORE_CLK_SPEED`, `CORE.xdc`, a constraint, a gate, the name of an instance or a register | `build-tcl` | 10 s | the MMCM, the constant and the constraints fit together, and the constraints and gates name only what is in the VHDL files |
 | `cdc_stable.vhd`, or one of its instances in `framework.vhd` | `cdc-stable`, `input-path`, `rtc-crossing` | 10 s, 40 s, 40 s | no torn word gets through, with another delay for each bit; the paddle values, and the date and time, on their way through the real `framework.vhd` |
 | `reset_manager.vhd` and its wires in `framework.vhd` | `reset-manager`, `input-path` | 10 s, 40 s | short and long presses, unsaved data, power-on; a press in front of the real `framework.vhd` |
-| `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu` | 1 s, 3 s | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches |
+| `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu`, `sim-boot` | 1 s, 3 s, 1 min | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches. `sim-boot` starts the complete Shell on a simulated QNICE, with `RESET_KEEP` at `true` and at `false` |
 | the reset lines in the board tops | `reset-tops`, `board-tops` | 1 s, 15 s | the firmware reaches only the soft reset on all four boards; all ports are connected |
 | `ascal.vhd`, the arbiter, the controllers of HyperRAM and SDRAM | `ascal_reset`, `sdram` | a minute each | the scaler with the HyperRAM: 128 resets, one at each clock from the start of a write request on, and 32 in read requests: memory, QNICE and picture survive. The scaler with the SDRAM: the picture comes back after each of 16 resets |
 | the reset lines in `clk_m2m.vhd` | none | | check by reading: `hr_rst` has to contain `core_rstn_i` |
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | more than a minute, 25 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, and no write in the queue is lost |
 | `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables` | half a minute, 3 s | the pixel clock never pauses; the numbers for each HDMI mode are right |
-| `vdrives.vhd` | `vdrives` | 6 s | a reset unmounts the disks and tells the drives |
+| `vdrives.vhd` | `vdrives`, and `sim-unmount` from the group `long` | 6 s, 3 min | a reset unmounts the disks and tells the drives. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |
 | any VHDL file of the core | `core-vhdl` | 1 s | all files compile |
 
 `python3 run_tests.py gate` runs all quick suites, and `python3 run_tests.py --list` shows what exists.
