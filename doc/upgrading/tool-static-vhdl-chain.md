@@ -34,6 +34,8 @@ The first two files are this tool. The third one is the script of the Amiga 500 
 
 Copy the files. Then write the list for your core into `files.txt`: first the packages, then the files of M2M that your core instantiates, then the files below `CORE/vhdl`, each one after the files that it uses. The script tells you which file of `CORE/vhdl` is missing in the list.
 
+A core with virtual drives has `M2M/vhdl/vdrives.vhd` in its list. nvc cannot read the version of M2M V2.0.0 and V2.0.1: `formal name must be locally static`. Take its port maps from the template, which connect whole vectors (step 5 of `tool-fullsystem-sim.md`), or run the script with `--tool ghdl`.
+
 Verilog modules are not in the list. An instance through a VHDL component needs no source. If a file instantiates a Verilog module with `entity work.<name>`, declare a component for it. The line `elaborate MEGA65_Core` can stay: the simulators elaborate a component without an entity as an empty box.
 
 ## Test
