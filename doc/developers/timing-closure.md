@@ -84,7 +84,8 @@ A constraint that names a renamed object constrains nothing, and Vivado only war
 | Gate | Why |
 | --- | --- |
 | the clocks of `M2M/common.xdc` exist | all constraints that name a clock are lost with it |
-| `main_clk` exists and has the period of `CORE_CLK_SPEED` | the core has to be timed at the clock that it is made for |
+| `main_clk` exists and has the right period: the one in `signoff_main_clk_period`, or the one of `CORE_CLK_SPEED` if a core with one clock writes `""` there | the core has to be timed at the clock that it is made for. With two clocks, as in the demo core, this is the faster one |
+| the pin `CORE/hr_core_speed_reg/Q` exists, the register that selects one of the two clocks of the core | the `set_case_analysis` in `CORE/CORE.xdc` tells Vivado to check the core with the faster clock. A core with one clock removes this gate |
 | the select pin of the HDMI clock multiplexer exists | `set_case_analysis` tells Vivado which of the two clocks counts |
 | the HyperRAM controller, its flip-flops and its elements at the pins (`IDDR`, `IDELAYE2`) exist | they hold the placement block (an area of the chip to which a part of the design is bound), the flip-flops next to the pins and the delay limits of the read path |
 | the two clock-crossing buffers of the HDMI scaler are in LUTRAM (small memories made of logic cells), and each has its 128 output registers | the delay limits of these paths start at a pin that only a LUTRAM has, and end at the registers |
@@ -102,7 +103,7 @@ If you rename something that a constraint names, change the constraint and `sign
 
 There only a gate notices the loss. So give each constraint that names something in your Verilog sources a gate. If the suite then says that it cannot count the cells of a name, for example of a register in a Verilog module, add the name with its number to `SIZES` in `CORE/tests/build_scripts/test_build_tcl.py`, for example `{"CORE/i_main/i_x/word_reg[*]": 16}`. [Constraints that match nothing](quartus-to-vivado.md#constraints-that-match-nothing) lists the usual reasons why a constraint finds no object.
 
-The header of `signoff_gates.tcl` says how to add the constraints of your own core, and what a core with several clocks does.
+The header of `signoff_gates.tcl` says how to add the constraints of your own core, and what to write for a core with one clock and for a core with several. [Changing the core clock](clocks-and-resets.md#changing-the-core-clock) names the other files that have to follow.
 
 ## After a build in the IDE
 

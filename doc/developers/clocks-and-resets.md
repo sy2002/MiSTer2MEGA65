@@ -10,6 +10,7 @@ The board of the MEGA65 has one oscillator with 100 MHz. All other clocks of the
 
 ```
                         +--> CORE/vhdl/clk.vhd         MMCM   main_clk, the clock of your core
+                        |                              MMCM   the same clock, a little faster
                         |
 100 MHz oscillator -----+--> M2M/vhdl/clk_m2m.vhd      PLL    qnice_clk, hr_clk and its two helpers
 (port clk_i)            |                              MMCM   audio_clk
@@ -23,7 +24,7 @@ The first one belongs to the core, and you write it. The other two belong to `M2
 | Clock | Frequency | What runs on it |
 | --- | --- | --- |
 | `clk` | 100 MHz | the reset manager and the control of the HDMI clock generator |
-| `main_clk` | 54 MHz | your core, the keyboard scanner, the filter of the joystick lines |
+| `main_clk` | 54 MHz, and 54.128 MHz while the core has to catch up with HDMI | your core, the keyboard scanner, the filter of the joystick lines |
 | `video_clk` | the same clock as `main_clk` | the analog video output and the input side of the scaler, which turns the picture of the core into an HDMI picture |
 | `qnice_clk` | 50 MHz | QNICE, the helper CPU that runs the menu and reads the SD card, and everything that QNICE reads and writes |
 | `hr_clk` | 100 MHz | the controller of the HyperRAM (the 8 MB memory chip of the MEGA65), the memory side of the scaler, and on the boards R4, R5 and R6 the controller of a second memory chip, the SDRAM |
@@ -39,7 +40,7 @@ A clock and all flip-flops that run on it are called a *clock domain*. The rest 
 
 ## The clock of your core
 
-`CORE/vhdl/clk.vhd` holds one MMCM. Three of its settings decide the frequency:
+The MMCM `i_clk_main` in `CORE/vhdl/clk.vhd` makes the clock of your core. (The second one in this file, `i_clk_fast`, makes the same clock a little faster, see [Two clocks that are close together](#two-clocks-that-are-close-together).) Three settings of an MMCM decide the frequency:
 
 ```
 f = 100 MHz x CLKFBOUT_MULT_F / DIVCLK_DIVIDE / CLKOUT0_DIVIDE_F
@@ -94,7 +95,7 @@ The rest of the design cannot see which frequency `clk.vhd` makes. So the number
 constant CORE_CLK_SPEED       : natural := 54_000_000;   -- @TODO YOURCORE expects 54 MHz
 ```
 
-The keyboard scanner and the filter of the joystick lines calculate their times from it, `mega65.vhd` hands it to the core as `clk_main_speed_i`, and the check after a build compares it with the clock of the finished design. Write the frequency that the MMCM really makes, down to the last Hertz, and not the one that you wanted.
+The keyboard scanner and the filter of the joystick lines calculate their times from it, `mega65.vhd` hands it to the core as `clk_main_speed_i`, and the suite `build-tcl` compares it with the numbers in `clk.vhd`. Write the frequency that `i_clk_main` really makes, down to the last Hertz, and not the one that you wanted.
 
 ### Counters that measure time
 
@@ -114,19 +115,36 @@ What is left over after an enable stays in `sum`, so nothing is lost in the long
 
 ## Changing the core clock
 
-Three files know the clock of the core. The first two hold its frequency and have to agree:
+Four files know the clock of the core:
 
-1. **`CORE/vhdl/clk.vhd`:** the three numbers of the MMCM `i_clk_main`, and the comments next to them.
-2. **`CORE/vhdl/globals.vhd`:** `CORE_CLK_SPEED`, the generated frequency in Hertz.
-3. **`CORE/CORE.xdc`:** the line that gives the clock its name. The file holds *constraints*, the instructions for Vivado, the tool that builds the design. Vivado calculates the period from the MMCM, so new numbers need no change here:
+1. **`CORE/vhdl/clk.vhd`:** the three numbers of the MMCM `i_clk_main`, the three of its faster twin `i_clk_fast`, and the comments next to them.
+2. **`CORE/vhdl/globals.vhd`:** `CORE_CLK_SPEED`, the frequency of `i_clk_main` in Hertz.
+3. **`CORE/signoff_gates.tcl`:** `signoff_main_clk_period`, the period of the faster one of the two clocks in nanoseconds. This is 1000 divided by its frequency in MHz, 18.475 for the 54.128 MHz of the demo core.
+4. **`CORE/CORE.xdc`:** the two lines below. The file holds *constraints*, the instructions for Vivado, the tool that builds the design. Vivado calculates the period from the MMCM, so new numbers need no change here, as long as `i_clk_fast` is the faster one:
 
 ```
-create_generated_clock -name main_clk      [get_pins CORE/clk_gen/i_clk_main/CLKOUT0]
+set_case_analysis 1 [get_pins CORE/hr_core_speed_reg/Q]
+create_generated_clock -name main_clk      [get_pins CORE/clk_gen/i_clk_fast/CLKOUT0]
 ```
 
-The path in the brackets is made of instance names: `CORE` in the *board top* (the outermost file of the design, one for each board: `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd`), `clk_gen` in `mega65.vhd` and `i_clk_main` in `clk.vhd`. If you rename one of them, change the line too. A constraint that names something that does not exist does nothing, and Vivado only warns about it in a long log. Keep the name `main_clk` and keep the command `create_generated_clock`: a rule in `M2M/common.xdc` for the crossings between clocks applies to all generated clocks.
+The first line says that the register that selects the clock is always 1, so Vivado checks the core with the faster clock. The second line gives this clock its name. The paths in the brackets are made of instance names: `CORE` in the *board top* (the outermost file of the design, one for each board: `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd`), `clk_gen` in `mega65.vhd` and `i_clk_fast` in `clk.vhd`. If you rename one of them, or the register, change the line too. A constraint that names something that does not exist does nothing, and Vivado only warns about it in a long log. Keep the name `main_clk` and keep the command `create_generated_clock`: a rule in `M2M/common.xdc` for the crossings between clocks applies to all generated clocks.
 
-Two checks compare the two numbers. The test suite `build-tcl` calculates the clock from `clk.vhd` and compares it with `CORE_CLK_SPEED`, in seconds and without Vivado. The *sign-off gates* in `CORE/signoff_gates.tcl` do the same in the finished design after each build with `CORE/build_all.sh` that has met its timing. [Timing closure](timing-closure.md#the-sign-off-gates) describes the gates. Both checks accept a difference of up to 0.1 percent. So they find a number that you forgot to change, and not one that is a few thousand Hertz wrong. Calculate it yourself: 100 MHz times the multiplier, divided by both dividers.
+**Do not leave `i_clk_fast` at the numbers of the demo core.** The menu line "HDMI: Flicker-free" is on by default, and in the HDMI modes with 50 Hz your machine would then jump between its own clock and 54.128 MHz. The suite `build-tcl` does not find this. If you do not know the second clock yet, give `i_clk_fast` the three numbers of `i_clk_main`: the switch then goes between two equal clocks and changes nothing. The suite `core-flicker-free` fails until the pair is right and the numbers at the top of its script are those of your machine.
+
+Two checks compare the numbers. `build-tcl` calculates both clocks from `clk.vhd`, in seconds and without Vivado. `CORE_CLK_SPEED` has to be the clock that runs while the select signal is 0, to the Hertz. `main_clk` has to be the faster clock, `set_case_analysis` has to select it, and `signoff_main_clk_period` has to be its period. The *sign-off gates* in `CORE/signoff_gates.tcl` look at the finished design after each build with `CORE/build_all.sh` that has met its timing, and they compare the period of `main_clk` with `signoff_main_clk_period`. [Timing closure](timing-closure.md#the-sign-off-gates) describes them. For the period both checks accept a difference of up to 0.1 percent. None of them knows which clock your machine had, so calculate it yourself: 100 MHz times the multiplier, divided by both dividers.
+
+### A core with one clock
+
+Some machines have no use for the second clock. If the programs of a machine change its frame rate, two fixed clocks cannot follow HDMI. And a machine with exactly the frame rate of HDMI does not need it. Take the second clock out of these places, all in one commit:
+
+- **`CORE/vhdl/clk.vhd`:** `i_clk_fast` with its buffer `fast_fb_bufg` and its signals, and the input `core_speed_i`. The `BUFGMUX_CTRL` becomes a `BUFG`, and the reset waits for `main_locked` only.
+- **`CORE/vhdl/mega65.vhd`:** `core_speed_i` at the instance `clk_gen`, the process `p_core_speed`, the instance `i_cdc_flicker_free`, the `case` in `p_menu_qnice` that sets `qnice_flicker_free`, the signals of all these, and `C_MENU_FLICKER_FREE`.
+- **`CORE/vhdl/config.vhd`:** the line "HDMI: Flicker-free" with its entry in `OPTM_GROUPS`, the constant `OPTM_G_Flicker`, and the sentence about it in `HELP_2`. This moves all lines behind it: `OPTM_SIZE`, `OPTM_DY` and the constants `C_MENU_*` become smaller by one ([The on-screen menu](menu.md#adding-a-line-step-by-step)).
+- **`CORE/CORE.xdc`:** the line `set_case_analysis` goes, and the other one names `i_clk_main`.
+- **`CORE/signoff_gates.tcl`:** write `set signoff_main_clk_period ""`, and delete the gate of the pin `CORE/hr_core_speed_reg/Q`. If you forget one of the two, every build ends with `SIGNOFF-FAILED`.
+- **`CORE/vhdl/tests/flicker_free/`:** the folder with the suites `core-flicker-free` and `core-flicker-free-long`.
+
+With `""` the gate and `build-tcl` compare `main_clk` with `CORE_CLK_SPEED`, and they accept a difference of up to 0.1 percent. So they find a number that you forgot to change, and not one that is a few thousand Hertz wrong.
 
 ### A second clock for the core
 
@@ -139,30 +157,25 @@ A second clock needs four things:
 - a line `create_generated_clock` in `CORE/CORE.xdc`,
 - a gate in `CORE/signoff_gates.tcl` that checks that this clock exists.
 
-Two clocks from the same MMCM with a fixed ratio such as 2 to 1 keep their phase, and Vivado checks the paths between them like all others. Clocks from two different generators have no fixed phase, and each signal between them needs a crossing block.
+Two clocks from the same MMCM with a fixed ratio such as 2 to 1 keep their phase, and Vivado checks the paths between them like all others. Clocks from two different generators have no fixed phase, and each signal between them needs a crossing block. If the core also changes its speed to follow HDMI, as the next section shows, each of its clocks needs a switch of its own, and all switches get the same select signal.
 
 ### Two clocks that are close together
 
-An HDMI mode has a fixed number of pictures per second, for example exactly 50. A real machine almost never has the same number: the Amiga shows 49.92. The two drift against each other, and now and then the scaler reads its picture memory in the place where it is written, which shows as a tear in the picture. *Flicker-free* cures this: the core gets two clocks, one that makes it a little too slow for HDMI and one that makes it a little too fast, and switches between them so that the average is right. [Video](video.md#flicker-free-the-machine-follows-hdmi) explains how the design decides which clock is needed. In a [raw HDMI mode](video.md#hdmi-follows-the-machine) it is the other way round: HDMI follows the machine, and the core stays on its original clock. These are the clocks of the cores for flicker-free:
+An HDMI mode has a fixed number of pictures per second, for example exactly 50. A real machine almost never has the same number: the Amiga shows 49.92, and so does the demo core. The two drift against each other, and now and then the scaler reads its picture memory in the place where it is written, which shows as a tear in the picture. *Flicker-free* cures this: the core gets two clocks, one that makes it a little too slow for HDMI and one that makes it a little too fast, and switches between them so that the average is right. [Video](video.md#flicker-free-the-machine-follows-hdmi) explains how the design decides which clock is needed. In a [raw HDMI mode](video.md#hdmi-follows-the-machine) it is the other way round: HDMI follows the machine, and the core stays on its original clock. These are the clocks of the cores for flicker-free:
 
 | Core | HDMI | Slower clock | Pictures per second | Faster clock | Pictures per second |
 | --- | --- | --- | --- | --- | --- |
+| Demo core | 50 Hz | 54.000000 MHz (original) | 49.920 | 54.128440 MHz | 50.039 |
 | C64, PAL | 50 Hz | 31.448993 MHz | 49.999 | 31.527778 MHz (original) | 50.124 |
 | C64, NTSC | 59.94 Hz | 32.727273 MHz (original) | 59.826 | 32.789700 MHz | 59.940 |
 | Amiga 500, PAL | 50 Hz | 28.375000 MHz (original) | 49.920 | 28.437500 MHz | 50.030 |
 | Game Boy Color | 60 Hz | 33.556548 MHz (original) | 59.731 | 33.733974 MHz | 60.047 |
 
-The switch is a `BUFGMUX_CTRL`, a part of the FPGA that changes between two clocks without a shortened pulse. It waits until the old clock is low, then until the new one is low, and then hands over. `AExp: CORE/vhdl/clk.vhd` is a complete example with two MMCMs. Four rules come with it:
+The switch is a `BUFGMUX_CTRL`, a part of the FPGA that changes between two clocks without a shortened pulse. It waits until the old clock is low, then until the new one is low, and then hands over. `CORE/vhdl/clk.vhd` is a complete example with two MMCMs. In all five pairs of the table the second clock is between 0.1 and 0.6 percent away from the original one, and the suite `core-flicker-free` expects the same of yours. Four rules come with it:
 
 - **Each clock has an MMCM of its own, and both run all the time.** The multiplexer waits for an edge of the clock that it leaves and of the clock that it goes to. If one of them stands still, the core stops. For the same reason `main_rst_o` ends only when both MMCMs have locked.
-- **Vivado checks the timing with the faster clock.** Otherwise it would also look for paths between the two clocks, which never run at the same time. The Amiga core sets the select signal to 1 for the analysis and defines `main_clk` on the faster MMCM:
-
-```
-set_case_analysis 1 [get_pins CORE/hr_core_speed_reg[0]/Q]
-create_generated_clock -name main_clk [get_pins CORE/clk_gen/i_clk_fast/CLKOUT0]
-```
-
-- **`CORE_CLK_SPEED` is the clock of the original machine**, also when that is the slower one of the two. The gate compares with `CORE_CLK_SPEED`, so the core has to tell it the period of the faster clock: `set signoff_main_clk_period 35.165` in `CORE/signoff_gates.tcl` for the 28.4375 MHz of the example.
+- **Vivado checks the timing with the faster clock.** Otherwise it would also look for paths between the two clocks, which never run at the same time. The two lines of `CORE.xdc` [above](#changing-the-core-clock) take care of it. If the original clock of your machine is the faster one, as in the C64 in PAL, the value of `set_case_analysis` is 0 and `main_clk` is at `i_clk_main`. In the process `p_core_speed` of `mega65.vhd` the two values change their places as well ([Video](video.md#flicker-free-the-machine-follows-hdmi) has a table). Vivado does not notice a wrong value, but `build-tcl` does.
+- **`CORE_CLK_SPEED` is the clock of the original machine**, also when that is the slower one of the two. Connect this clock to `I0` of the multiplexer, so that it runs while nobody asks for the other one. `signoff_main_clk_period` always belongs to the faster clock: 35.165 for the 28.4375 MHz of the Amiga core.
 - **The counters that measure time keep the original number too.** While the core runs a little faster or slower than the original, its disk drives and its clocks have to follow it. The fast loaders of the C64, programs that speed up the disk drive, count clock cycles on both sides. They fail if the C64 changes its speed and the drive does not.
 
 The C64 core also switches between PAL and NTSC. It has four MMCMs, two for each standard, and a tree of three such multiplexers. MiSTer programs one clock generator again instead, and holds the core in reset meanwhile. For flicker-free this way is closed, because the switch happens while the machine runs.
@@ -229,9 +242,9 @@ A torn word differs from the sample before it and from the sample after it, so i
 
 Four points decide whether a crossing really works:
 
-- **The signal has to come out of a flip-flop of the first clock.** The output of logic can jump back and forth for a moment before it settles, and the other side can catch such a moment. The generic `G_REGISTER_SRC` of `cdc_stable` and `SRC_INPUT_REG` of the `xpm` blocks add this flip-flop.
+- **The signal has to come out of a flip-flop of the first clock.** The output of logic can jump back and forth for a moment before it settles, and the other side can catch such a moment. The generic `G_REGISTER_SRC` of `cdc_stable` and `SRC_INPUT_REG` of the `xpm` blocks add this flip-flop. The instance `i_cdc_demo_rom_loaded` in `mega65.vhd` uses it, because "a ROM is loaded" is the result of a comparison.
 - **Never cross a number with `xpm_cdc_array_single`.** Each bit has its own chain, and the word can arrive torn. The position of a mouse that crosses like this makes the mouse jump. A core that takes over the date at the moment in which it arrives can keep a wrong one: if two bits of December 2026 come one clock too late, it may read February 2006. So the paddle values, which carry the position of the mouse, and the date and time (`main_rtc_i`) go through `cdc_stable`. The general purpose register does cross bit by bit, see above.
-- **The state of the menu crosses bit by bit**, and this is right, because each line of the menu is a setting of its own. But when the user picks another line of a group, two bits change, and the core sees a moment with no bit or with two bits set. A decoder in `mega65.vhd` needs a sensible value for these moments.
+- **The state of the menu crosses bit by bit**, and this is right, because each line of the menu is a setting of its own. But when the user picks another line of a group, two bits change, and the core sees a moment with no bit or with two bits set. A decoder has to keep its old value in these moments. The function `selected_line` in `mega65.vhd` does that, with a register for each group of lines ([The on-screen menu](menu.md#the-moment-without-a-bit)).
 - **Two pulses into `cdc_pulse` need a distance** of at least four periods of the slower clock, otherwise two changes of level cancel each other out.
 
 ### The constraint of a crossing
@@ -534,7 +547,7 @@ Resets of this kind do not touch the HyperRAM. A part of the core that is waitin
 
 This is what happens in the demo core after the FPGA has been configured:
 
-1. **The clocks start.** The PLL and the MMCMs lock. `main_rst` is 1 until the clock of the core is stable, and it goes into the hard reset of the core. The pixel clock of HDMI is the backup clock for now.
+1. **The clocks start.** The PLL and the MMCMs lock. `main_rst` is 1 until both clocks of the core are stable, and it goes into the hard reset of the core. The pixel clock of HDMI is the backup clock for now.
 2. **The reset manager acts as if the button was pressed.** Its registers start at 0, and for the button this means "pressed". So both lines are low for about 70 ms: 20 ms until the button counts as released, and 50 ms more. QNICE, the HyperRAM and the audio output are in reset for this time. Then `video_out_clock.vhd` programs its MMCM for the first HDMI mode.
 3. **QNICE starts**, with bit 0 of `M2M$CSR` set. The core stays in reset. The Shell begins at `START_SHELL` in `M2M/rom/shell.asm` and prepares its libraries.
 4. **The Shell reads the saved settings.** If `SAVE_SETTINGS` in `CORE/vhdl/config.vhd` is true, `HELP_MENU_INIT` first waits until two seconds have passed since the start of the Shell. Many SD cards need this time before they answer. Then it reads the settings file and writes the state of the menu. Everything that depends on the menu changes now, for example the HDMI mode.
@@ -551,7 +564,7 @@ After a long press the same list begins at step 2. All clocks except the one of 
 
 ## Things that break easily
 
-- Change the MMCM in `clk.vhd` and `CORE_CLK_SPEED` together. Everything that measures time calculates with the constant and not with the real clock.
+- Change both MMCMs in `clk.vhd`, `CORE_CLK_SPEED` and `signoff_main_clk_period` together. Everything that measures time calculates with the constant and not with the real clock, and with a second clock from another machine your core jumps between two speeds.
 - When you rename a clock or an instance, search for the old name in `CORE/CORE.xdc`, `M2M/common.xdc` and `CORE/signoff_gates.tcl`, and run the suite `build-tcl`, which looks for the names of the constraints in the VHDL files. A constraint without its object does nothing, and the core fails on the machine now and then.
 - Put a crossing block wherever a signal changes its prefix. A missing one works in every simulation and on most days.
 - Never cross a number with `xpm_cdc_array_single`. Each bit crosses on its own, so the number can arrive torn.
@@ -570,7 +583,8 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 
 | You changed | Suite | Time | What it checks |
 | --- | --- | --- | --- |
-| `clk.vhd`, `CORE_CLK_SPEED`, `CORE.xdc`, a constraint, a gate, the name of an instance or a register | `build-tcl` | 10 s | the MMCM, the constant and the constraints fit together, and the constraints and gates name only what is in the VHDL files |
+| `clk.vhd`, `CORE_CLK_SPEED`, `CORE.xdc`, a constraint, a gate, the name of an instance or a register | `build-tcl` | 10 s | the MMCMs, the constant and the constraints fit together, and the constraints and gates name only what is in the VHDL files |
+| the two clocks in `clk.vhd`, the process `p_core_speed` in `mega65.vhd` | `core-flicker-free` | 40 s | the core makes exactly as many pictures as HDMI, without a tear line, and keeps its original clock while "HDMI: Flicker-free" is off or HDMI has 60 Hz. The reset waits for both clocks. The numbers of the demo core stand at the top of the script and of the bench: write the ones of your machine there |
 | `cdc_stable.vhd`, or one of its instances in `framework.vhd` | `cdc-stable`, `input-path`, `rtc-crossing` | 10 s, 40 s, 40 s | no torn word gets through, with another delay for each bit; the paddle values, and the date and time, on their way through the real `framework.vhd` |
 | `reset_manager.vhd` and its wires in `framework.vhd` | `reset-manager`, `input-path` | 10 s, 40 s | short and long presses, unsaved data, power-on; a press in front of the real `framework.vhd` |
 | `RESET_KEEP`, `gencfg.asm`, `START_SHELL` in `shell.asm` | `system-start`, `config-menu`, `sim-boot` | 1 s, 3 s, 1 min | the Shell ends the reset at the right moment, and the core sees keyboard and joysticks as `config.vhd` says, in all combinations of the switches. `sim-boot` starts the complete Shell on a simulated QNICE, with `RESET_KEEP` at `true` and at `false` |
