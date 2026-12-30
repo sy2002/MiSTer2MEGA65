@@ -358,7 +358,7 @@ The files that Quartus has generated, such as `rtl/pll.v`, carry the license of 
 - *Why now:* each drive needs a buffer for its largest image in the HyperRAM map, 800 KB for a 3.5 inch disk of a C64.
 - *Default:* every `S` line a virtual drive, every `F` line a loaded file, and first the type that the program of S1 needs.
 
-**18. The number of drives.** Up to 15. The template's demo has three that lead nowhere. A core without drives sets `C_VDNUM` to 0, `C_VD_DEVICE` to `x"EEEE"` and `C_VD_BUFFER` to `(x"EEEE", x"EEEE")`.
+**18. The number of drives.** Up to 15. The template's demo has three that lead nowhere. A core without drives sets `C_VDNUM` to 0, `C_VD_DEVICE` to `x"EEEE"` and `C_VD_BUFFER` to `(x"EEEE", x"EEEE")`. The menu lines of the drives and the example "Remember Drive X" go with them: [Porting](developers/porting.md#phase-6-replace-the-services-one-by-one) has all the places.
 
 - *The three cores:* 2 (C64), 0 (Amiga and Game Boy; the Amiga's three drives are its own engine).
 - *Default:* one drive first. The memory map gets room for all.

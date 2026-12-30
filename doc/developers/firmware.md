@@ -268,7 +268,7 @@ The Shell does not know which machine it serves. Everything that is special abou
 | `OSM_SEL_POST` | the same, after the Shell has acted | the same | `R8` 0, or a message; `R9` an error code |
 | `SUBMENU_SUMMARY` | when the menu draws the line of a submenu that contains `%s` | `R8` the line, `R9` and `R10` its place in the list of groups | `R8` 0, or a new line |
 | `FILTER_FILES` | for every entry of a folder | `R8` name in capital letters, `R9` 1 for a folder, `R10` context, `R11` menu group | `R8` 0 to show it |
-| `PREP_LOAD_IMAGE` | when the user has picked a file, before it is loaded | `R8` file handle, `R9` context, `R10` menu group | `R8` 0 and `R9` the image type, or `R8` an error code and `R9` a message |
+| `PREP_LOAD_IMAGE` | before a file is loaded: when the user has picked it, for the next disk, and for a remembered file. It can run more than once for the same file | `R8` file handle, `R9` context, `R10` menu group | `R8` 0 and `R9` the image type, or `R8` an error code and `R9` a message |
 | `UNLOAD_CRTROM` | Space on the line of a loaded ROM or cartridge | `R8` number of the ROM | carry flag 1 if you handled it |
 | `CUSTOM_MSG` | when the Shell needs a text that fits your machine | `R8` situation, `R9` context | `R8` 0, or a message |
 | `SC_KEY` | F9 to F14 while the menu is closed | `R8` 0 for F9 to 5 for F14 | carry flag 1 to repeat while the key is held |

@@ -92,7 +92,7 @@ The first letters of a line tell what it is:
 | Begins with | Meaning | Example |
 | --- | --- | --- |
 | `S` | a disk that can be mounted: number of the drive, file types of three letters each, text | `S0,D64G64T64D81` is drive 0 with four types |
-| `F` | a file that is loaded: number, file types, text. `FC` also remembers the file and loads it at the next start, `FS` also mounts a file in which the core saves. A line without a number gets its position among the lines that can be selected, counted from 1 | `F1,PRGCRTREUTAP` |
+| `F` | a file that is loaded: number, file types, text. `FC` also remembers the file and loads it at the next start (here a menu line of its own [switches this on](menu.md#files-that-the-core-remembers)), `FS` also mounts a file in which the core saves. A line without a number gets its position among the lines that can be selected, counted from 1 | `F1,PRGCRTREUTAP` |
 | `O` | a setting. The letter or digit behind it is the number of a bit in the vector `status`, two of them are the lowest and the highest bit of a field. Digits go from 0 to 9, then `A` is 10, up to `V`, which is 31. Newer cores write the numbers in brackets | `OD` is `status[13]`, `O45` is `status[5:4]`, `O[50:48]` is `status[50:48]` |
 | `o` | the same for the upper half, so add 32, but not to a number in brackets | `oEF` is `status[47:46]` |
 | `R`, `r` | a command: the bit is 1 for a moment | `R0` pulses `status[0]` |
