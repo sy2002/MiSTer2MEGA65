@@ -469,7 +469,7 @@ This works only if the 32 bits arrive within one clock cycle of each other. `M2M
 set_bus_skew -from [get_cells {i_framework/i_qnice2main_paddles/input_reg_gen.src_data_reg[*]}] -to [get_cells {i_framework/i_qnice2main_paddles/cdc_stable_gen.dst_data_d_reg[*]}] 10.000
 ```
 
-The number at the end is in nanoseconds and has to be smaller than one period of the clock of your core, so 10 is right for clocks below 100 MHz. Vivado shows a violation only in its bus skew report and not in the timing summary (WNS and WHS). The sign-off gates read this report, see [Timing closure](timing-closure.md).
+The number at the end is in nanoseconds and has to be smaller than one period of the clock of your core, so 10 is right for clocks below 100 MHz. Vivado shows a violation only in its bus skew report and not in the timing summary (WNS and WHS). The sign-off gates read this report, but a constraint whose names find nothing does not appear in it. So add a gate to `CORE/signoff_gates.tcl` that expects 32 cells for each of the two `get_cells`, as the C64 core has it. [Timing closure](timing-closure.md#the-sign-off-gates) explains the gates.
 
 ### Atari paddles
 
