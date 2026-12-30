@@ -559,7 +559,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | the reset lines in the board tops | `reset-tops`, `board-tops` | 1 s, 15 s | the firmware reaches only the soft reset on all four boards; all ports are connected |
 | `ascal.vhd`, the arbiter, the HyperRAM controller | `ascal_reset` | half a minute | 128 resets, one at each clock from the start of a write request on: memory, QNICE and picture survive |
 | the reset lines in `clk_m2m.vhd` | none | | check by reading: `hr_rst` has to contain `core_rstn_i` |
-| `qnice2hyperram.vhd` | `qnice2hyperram` | seconds | a reset at every moment of a read and of a write |
+| `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | a minute, 15 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, and no write in the queue is lost |
 | `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables` | half a minute, 3 s | the pixel clock never pauses; the numbers for each HDMI mode are right |
 | `vdrives.vhd` | `vdrives` | 3 s | a reset unmounts the disks and tells the drives |
 | any VHDL file of the core | `core-vhdl` | 1 s | all files compile |

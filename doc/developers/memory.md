@@ -476,6 +476,8 @@ A chain to the HyperRAM is best tested in a simulator, with a model in the place
 
 `avm_memory` is polite: it never pauses inside a burst. The real HyperRAM is not. `M2M/vhdl/tests/memory/avm_test_memory.vhd` is the harder test (it needs `avm_test_pkg.vhd` from the same folder). It reports every violation of the bus rules, and it can make the master wait at random moments, answer after a random time and leave gaps in the bursts. You have to ask for that, because by default it is as polite as `avm_memory`: set for example `G_STALL => 30` and `G_GAP => 30` (percent of the clocks) and `G_MAX_LATENCY => 40` (clocks). Use it for a new adapter. `avm_fifo` contains a FIFO of Xilinx that simulators do not have. `M2M/vhdl/tests/stubs/` has a replacement for it, and its `README.md` shows how a bench compiles it.
 
+If the real controller belongs into your bench, `M2M/vhdl/tests/hyperram/hyperram_device.vhd` takes the place of the chip behind `hyperram_ctrl.vhd`. It understands the commands and the write mask on the bus of the chip, and it knows nothing about the electrical timing, the refresh and the registers. `bridge_memory.vhd` in `M2M/vhdl/tests/qnice2hyperram/` shows the complete way from the arbiter to this model.
+
 ## Things that break easily
 
 - Do not set bit 31 of a HyperRAM address, and do not write to the windows of device `0x0004` from `0x8000` up, which is the same. It selects the registers of the chip. A write there changes the configuration, and the memory fails until the next reset.
@@ -503,6 +505,9 @@ All commands run in the root of the repository. Most of them need GHDL, a free V
 | `python3 run_tests.py avm_cache` | the cache returns the right data, reads ahead, notices write bursts | about 15 seconds |
 | `python3 run_tests.py avm_decrease` | the converter of the scaler works as it should with random requests | about 10 seconds |
 | `python3 run_tests.py avm_increase` | the converter to a wider bus waits for late data and survives a broken burst | about 10 seconds |
+| `python3 run_tests.py qnice2hyperram hyperram-mount-buffer` | QNICE works with the HyperRAM through the bridge and through the mount buffer: the right data, the right half of each word, and no hang after resets at many moments. The first suite also runs random instructions on the real CPU of QNICE | about a minute and a half |
+| `python3 run_tests.py qnice2hyperram-long` | the same for the bridge, with the start time of the real controller, the real watchdog and more random runs. For a change of `qnice2hyperram.vhd` | about 5 minutes |
+| `python3 run_tests.py hyperram-ctrl` | the controller writes and reads the right words in front of a model of the chip, and in a write burst each word has its own byte enables | about 15 seconds |
 | `python3 run_tests.py ascal_reset sdram` | the scaler and its frame buffer, in the HyperRAM and in the SDRAM, survive a reset in the middle of a burst. Needs the simulator nvc | one to two minutes |
 | `python3 run_tests.py framebuffer_budget` | the build stops when the frame buffer reaches the memory of the core. Needs nvc | a few seconds |
 | `python3 run_tests.py core-vhdl board-tops vivado-projects` | your VHDL compiles, the memory ports are connected on all four boards, and the four Vivado projects list the same files | under a minute |
