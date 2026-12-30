@@ -102,6 +102,7 @@ ROSM_NO_SETTING AND     0xFFFB, SR              ; clear Carry
 RMB$WRITE
 RMB$SAVED
 SC$SAVE_LATER   RET
+SDG$BEGIN       RET                             ; see sd_guard_test.py
 
 ; The first access to the config file. It fails, so that the test ends here
 TB_SEEK         INCRB

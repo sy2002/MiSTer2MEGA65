@@ -94,8 +94,12 @@ _S_ERR_PNF      ADD     1, SP                   ; see comment in shell.asm
                 CMP     2, R11
                 RBRA    _S_WRN_MAX, Z
 
-                ; unknown error: end (TODO: we might want to retry in future)
-_S_ERR_UNKNOWN  MOVE    ERR_BROWSE_UNKN, R8
+                ; unknown error: end (TODO: we might want to retry in future),
+                ; unless the SD card is gone
+_S_ERR_UNKNOWN  MOVE    SD_CHANGED, R8
+                CMP     1, @R8
+                RBRA    _S_SD_CHANGED, Z
+                MOVE    ERR_BROWSE_UNKN, R8
                 MOVE    R11, R9
                 RBRA    FATAL, 1
 
@@ -242,7 +246,6 @@ _S_INPUT_LOOP   RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
                 MOVE    SD_CHANGED, R8
                 CMP     1, @R8
                 RBRA    _S_INPUT_LOOP, !Z       ; SD card did not change
-                MOVE    0, @R8                  ; reset change-flag            
 
                 ; SD card changed
 _S_SD_CHANGED   RSUB    WAIT1SEC, 1             ; debounce SD insert process
@@ -460,12 +463,34 @@ _IL_SD_INT      MOVE    SD_ACTIVE, R10          ; curr. active equ. keypress?
                 CMP     @R10, R9
                 RBRA    _S_INPUT_LOOP, Z        ; yes: ignore keypress
 
-                MOVE    SD_CHANGED, R11         ; SD card change flag
-                MOVE    0, @R11                 ; reset SD card changed flag
+                ; A drive cannot write to its SD card any more after the
+                ; switch. So let all drives save their data first. The question
+                ; to the drives comes last, see the rule at VD_ANY_DIRTY.
+                MOVE    R8, R0                  ; R0: key
+_IL_SD_ASK      RSUB    VD_ANY_DIRTY, 1
+                RBRA    _IL_SD_SWITCH, !C
+#ifdef RELEASE
+                MOVE    WRN_WAIT_CARD, R8
+                RSUB    WARN$WAIT, 1
+                MOVE    SR, R9                  ; Carry=1: everything is saved
+                RSUB    FRAME_FULLSCR, 1        ; window of the browser
+                RSUB    SCR$OSM_M_ON, 1
+                AND     0x0004, R9
+                RBRA    _IL_SD_ASK, !Z          ; ask once more
+                RBRA    _S_DRAW_DIRLIST, 1      ; the user left: no switch
+#else
+                ; firmware in RAM: it has no windows (RELEASE in m2m-rom.asm)
+                RSUB    HANDLE_IO, 1
+                RSUB    SDG$TELL, 1             ; without the SD card a drive..
+                RBRA    _IL_SD_ASK, 1           ; ..never saves
+#endif
 
+                ; from now on the drives and the settings are without their
+                ; SD card
+_IL_SD_SWITCH   RSUB    SDG$LOST, 1
                 MOVE    M2M$CSR, R9             ; switch sd mode to manual
                 OR      M2M$CSR_SD_MODE, @R9
-                CMP     M2M$KEY_F3, R8          ; F3: switch to external
+                CMP     M2M$KEY_F3, R0          ; F3: switch to external
                 RBRA    _IL_SD_INT2, !Z
                 OR      M2M$CSR_SD_FORCE, @R9
                 MOVE    M2M$CSR_SD_ACTIVE, @R10 ; remember new active: ext.

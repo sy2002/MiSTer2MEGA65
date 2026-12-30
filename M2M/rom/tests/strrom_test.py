@@ -182,6 +182,19 @@ PINS = {
         "_OPTM_CW_F MOVE OPTM_CLBK_FATAL, R7",
         "RBRA _OPTM_CALL, 1",
     ]),
+    # Errors while a drive saves: FATAL, or nothing if the SD card is gone or
+    # its controller got a reset. SDG$WAS_RESET keeps all registers.
+    "fc_error": ("M2M/rom/shell.asm", [
+        "_FC_ERROR RSUB SDG$WAS_RESET, 1",
+        "RBRA _FC_CARD, !C",
+        "MOVE SDG_FLAGS, R8",
+        "OR SDG_F_DROP, @R8",
+        "RBRA _FC_RET, 1",
+        "_FC_CARD MOVE SD_CHANGED, R10",
+        "CMP 0, @R10",
+        "RBRA FATAL, Z",
+        "RBRA _FC_RET, 1",
+    ]),
     # The window that waits for the drives, with one of two texts
     "hm_wait": ("M2M/rom/shell.asm", [
         "_HM_SDMOUNTED3E RSUB WARN$WAIT_FOR, 1",
@@ -190,15 +203,19 @@ PINS = {
     # calls it twice for a disk image: first with a scratch file handle
     # (load_image_check), then with the one of the drive (load_image). Both
     # calls keep the message in R7 and return it in R9 (via the stack, over the
-    # "leave hump").
+    # "leave hump"). SDG$WAS_RESET and SDG$CHECK keep all registers.
     "load_image_check": ("M2M/rom/shell.asm", [
-        "MOVE R9, R8",
+        "_LI_ASK_OK MOVE R9, R8",
         "MOVE SF_CONTEXT, R9",
         "MOVE @R9, R9",
         "MOVE SF_CONTEXT_DATA, R10",
         "MOVE @R10, R10",
         "RSUB PREP_LOAD_IMAGE, 1",
-        "MOVE R8, R6",
+        "RSUB SDG$WAS_RESET, 1",
+        "RBRA _LI_ASKED, !C",
+        "RSUB SDG$CHECK, 1",
+        "RBRA _LI_ASK, C",
+        "_LI_ASKED MOVE R8, R6",
         "MOVE R9, R7",
         "CMP 0, R6",
         "RBRA _LI_FREAD_RET, !Z",
@@ -383,6 +400,18 @@ ALLOWLIST = [
          context=["MOVE WRN_WAIT_LOAD, R8",
                   "CMP 1, R5",
                   "RBRA _HM_SDMOUNTED3E, Z"]),
+
+    # FLUSH_CACHE has three errors with one end
+    dict(file="M2M/rom/shell.asm", label="ERR_FATAL_SEEK", via=["fc_error"],
+         context=["MOVE ERR_FATAL_SEEK, R8",
+                  "RBRA _FC_ERROR, 1"]),
+    dict(file="M2M/rom/shell.asm", label="ERR_FATAL_WRITE", via=["fc_error"],
+         context=["MOVE ERR_FATAL_WRITE, R8",
+                  "RBRA _FC_ERROR, 1"]),
+    dict(file="M2M/rom/shell.asm", label="ERR_FATAL_FLUSH", via=["fc_error"],
+         context=["_FC_FLSH_ERR MOVE ERR_FATAL_FLUSH, R8",
+                  "_FC_ERROR RSUB SDG$WAS_RESET, 1",
+                  "RBRA _FC_CARD, !C"]),
 
 ]
 
@@ -1104,23 +1133,18 @@ def check_aware_routines(b):
             any(mentions_r8(ops) for _, ops in code):
         errors.append("SCR$PRINTSTRXY no longer passes R8 unchanged to "
                       "SCR$PRINTSTR")
-    # WARN$WAIT runs into WARN$WAIT_FOR, which prints the text of its window,
-    # R8. Before that it only calls _WARN_KEYS_INIT, which does not use R8, and
-    # WARN$OPEN, which restores R8 with SYSCALL(leave, 1). WARN$CONFIRM keeps
+    # WARN$WAIT runs into WARN$WAIT_FOR, which keeps the text of its window in
+    # R1 and prints it, also when it opens the window again. WARN$CONFIRM keeps
     # the text in R0.
     call = ("RSUB", ["SCR$PRINTSTR", "1"])
-    enter, leave = ("ASUB", ["enter", "1"]), ("ASUB", ["leave", "1"])
+    enter = ("ASUB", ["enter", "1"])
     code = body("WARN$WAIT")
     frame = [enter, ("MOVE", ["VD_ALL", "R9"]), ("RBRA", ["_WARNW_START", "1"]), enter, ("MOVE", ["R9", "R0"]),
-             ("RSUB", ["_WARN_KEYS_INIT", "1"]), ("RSUB", ["WARN$OPEN", "1"])]
-    if call not in code or code[:code.index(call)] != frame:
-        errors.append("WARN$WAIT no longer passes R8 unchanged to SCR$PRINTSTR")
-    if any(mentions_r8(ops) for _, ops in body("_WARN_KEYS_INIT")):
-        errors.append("_WARN_KEYS_INIT uses R8; WARN$WAIT relies on it")
-    code = body("WARN$OPEN")
-    if code[:1] != [enter] or code[-2:-1] != [leave]:
-        errors.append("WARN$OPEN does not restore R8 with SYSCALL(leave, 1); "
-                      "WARN$WAIT relies on it")
+             ("MOVE", ["R8", "R1"]), ("RSUB", ["_WARN_KEYS_INIT", "1"]), ("RSUB", ["WARN$OPEN", "1"]),
+             ("MOVE", ["R1", "R8"])]
+    if call not in code or code[:code.index(call)] != frame or \
+            sum(1 for _, ops in code if ops[-1:] == ["R1"]) != 1:
+        errors.append("WARN$WAIT no longer passes R8 to SCR$PRINTSTR")
     code = body("WARN$CONFIRM")
     if code[:2] != [enter, ("MOVE", ["R8", "R0"])] or call not in code or \
             code[code.index(call) - 1] != ("MOVE", ["R0", "R8"]) or \

@@ -10,6 +10,9 @@ can leave. The same for "Next disk", and for the remembered files at the start.
 It may also write while the Shell copies the new image. Then the block arrives in
 the old file, because it belongs to the old disk (SAVE_OLD_DISK).
 
+And the core may look at the new image before it is mounted. When the SD card spoils
+what it sees, a good file is not refused (asked).
+
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
@@ -36,13 +39,43 @@ CALLBACKS = {
                 AND     0xFFFB, SR
                 RET""",
 }
+# A core that knows its disk images: the bytes 1 and 1100 are "D". The second one is in the second cluster, so its place is read from the FAT
+HEADER = """ SYSCALL(enter, 1)
+                SYSCALL(f32_fread, 1)
+                SYSCALL(f32_fread, 1)
+                CMP     'D', R9
+                RBRA    TB_HEAD_BAD, !Z
+                MOVE    1100, R9
+                XOR     R10, R10
+                SYSCALL(f32_fseek, 1)
+                CMP     0, R9
+                RBRA    TB_HEAD_BAD, !Z
+                SYSCALL(f32_fread, 1)
+                CMP     0, R10
+                RBRA    TB_HEAD_BAD, !Z
+                CMP     'D', R9
+                RBRA    TB_HEAD_BAD, !Z
+                XOR     R9, R9                  ; back to the first byte
+                XOR     R10, R10
+                SYSCALL(f32_fseek, 1)
+                SYSCALL(leave, 1)
+                XOR     R8, R8
+                XOR     R9, R9
+                RET
+TB_HEAD_BAD     SYSCALL(leave, 1)
+                MOVE    1, R8
+                XOR     R9, R9
+                RET"""
 FILES = {"/a.d64": b"a" * SIZE, "/b.d64": b"b" * SIZE, "/c.d64": b"c" * SIZE}
 WAITING = window("WRN_WAIT_MOUNT", ask=False)
 MOUNT_A, MOUNT_B = ("MOUNT DRIVE %d SIZE %d TYPE 0" % (drive, SIZE) for drive in (0, 1))
 
 
-def card():
+def card(filler=0):
+    """filler: KB in front of the disk images."""
     fat = Fat32()
+    if filler:
+        fat.add_file("/filler", b"f" * filler * 1024)
     for name, content in FILES.items():
         fat.add_file(name, content)
     return Card(fat)
@@ -72,15 +105,15 @@ def expected(**written):
     return found
 
 
-EVENTS = "SAVED", "LOST", "MOUNT", "UNMOUNT"
+EVENTS = "SAVED", "DROPPED", "LOST", "MOUNT", "UNMOUNT"
 
 
 def test():
     results = []
     with Shell(Core(MENU, drives=2, callbacks=CALLBACKS)) as shell:
-        def run(what, user, *wanted, size=(45, 36)):
+        def run(what, user, *wanted, size=(45, 36), filler=0):
             """wanted: events, content of the card, and what else the caller compares."""
-            sd = card()
+            sd = card(filler)
             trace = shell.run(user, sd, size=size)
             events, content = wanted[0], wanted[1]
             results.append(compare(what, ["END", events, content], [trace.end, trace.of(*EVENTS), files(sd)]))
@@ -131,8 +164,7 @@ def test():
             results.append(compare("its answers: saving, mounted", True, "0003" in trace.console and "0000" in trace.console))
 
         while_copying(shell, run, results)
-    results += restore()
-    return results
+    return results + asked() + restore()
 
 
 def while_copying(shell, run, results):
@@ -155,6 +187,31 @@ def while_copying(shell, run, results):
     run("many blocks", at(change(), "_LI_FREAD_S", commands).press("RETURN").wait(9000), [MOUNT_A] + [saved] * 6 + [MOUNT_A],
         expected(a={0: "1", 79: "2", 17: "6"}))
 
+    # The slot changes for a moment while the block goes to its place in the old file, and the way there is read from the FAT. With the
+    # filler, each entry of this sector of the FAT reads as "end of the file" then: the block must not count as one behind the end
+    for label, command in ("_F32_RFDH_INCC3", "hit 3"), ("_F32_RFDH_INCC4", "bounce 3"):
+        user = at(change(), "_LI_FREAD_S", "write 0 31 4F; at %X at %X %s" % (shell.labels["_SOD_WRITE"], shell.labels[label], command))
+        run("a reset when the block is on its way to the old file, %s at %s" % (command, label), user.press("RETURN").wait(9000), [MOUNT_A, saved, MOUNT_A],
+            expected(a={79: "1"}), filler=126)
+
+    # A disk that the machine fills: 300 blocks without a break, more than SOD_ROUNDS. All of them arrive, and the other drive keeps its disk
+    user = mounted().press("DOWN", "RETURN", "DOWN", "RETURN", "UP", "RETURN", "DOWN", "DOWN")      # A has a.d64, B has b.d64
+    user = at(user.do("write", 1, ord("2")), "_LI_FREAD_S", "row 0 30 50 12C").press("RETURN").wait(9000).screen()
+    trace = run("300 blocks without a break", user, [MOUNT_A, MOUNT_B] + [saved] * 300 + [MOUNT_A, "SAVED DRIVE 1"],
+                expected(a={i: "3" if i < 60 else "2" for i in range(80)}, b="2"))
+    results.append(compare("the menu", ["=A:c.d64", "=B:b.d64"], trace.screens[0].lines[:2]))
+
+    # A drive that does not take back its request: this comes to an end, and the block does not go into the new image. The same for a
+    # drive that was empty: there the window can only name the new disk
+    for what, user, drive, content, line in (("", change(), 0, expected(a={3: "1"}), " A:a.d64"),
+                                             (" and was empty", mounted().press("DOWN", "RETURN", "DOWN"), 1, expected(), " B:b.d64")):
+        user = at(user, "_LI_FREAD_S", "stuck %X; write %X 31 3" % (1 << drive, drive)).press("RETURN").wait(9000).press("HELP").wait(500).screen()
+        sd = card()
+        trace = shell.run(user.press("SPACE").wait(3000), sd, size=(45, 36))
+        window = trace.screens[0].lines if trace.screens[0] else []
+        results.append(compare("a drive that keeps its request" + what, ["END", content, True, True],
+                               [trace.end, files(sd), " Unsaved data is lost" in window, line in window]))
+
     # The machine goes on with the new disk
     user = at(change(), "_LI_FREAD_S", "write", 0, one, 3).press("RETURN").wait(9000).do("write", 0, ord("2"), 5).wait(9000)
     run("then a write to the new disk", user, [MOUNT_A, saved, MOUNT_A, saved], expected(a={3: "1"}, b={5: "2"}))
@@ -171,6 +228,75 @@ def while_copying(shell, run, results):
     # The same with "Next disk"
     user = at(mounted().press("HELP"), "_LI_FREAD_S", "write", 0, one, 3).press("F9").wait(9000)
     run("a write while the next disk is copied", user, [MOUNT_A, saved, MOUNT_A], expected(a={3: "1"}))
+
+    # The card is exchanged when the next disk is found: the drive has lost its card, and nothing is mounted
+    fat, sd = Fat32(), card()
+    fat.add_file("/other.txt", b"o" * 4 * SIZE)
+    user = at(mounted().press("HELP"), "_VDNX_LOAD", "card", 1).press("F9").wait(3000)
+    trace = shell.run(user, sd, Card(fat), size=(45, 36))
+    results.append(compare("another card before the next disk is copied", ["END", [MOUNT_A, "UNMOUNT DRIVE 0 SIZE 0 TYPE 0"], expected(), True],
+                           [trace.end, trace.of(*EVENTS), files(sd), "0004" in trace.console]))
+
+    # Drive B is empty: its block belongs to no disk, so it is not on the new one either
+    user = at(mounted().press("DOWN", "RETURN", "DOWN"), "_LI_FREAD_S", "write", 1, one, 3).press("RETURN").wait(9000).screen()
+    trace = run("a write to an empty drive", user, [MOUNT_A, "DROPPED DRIVE 1", MOUNT_B], expected())
+    results.append(compare("the menu", ["=A:a.d64", "=B:b.d64"], trace.screens[0].lines[:2]))
+
+    # Another card at the same moment: the block cannot be saved any more, and the user hears of it
+    fat, sd = Fat32(), card()
+    fat.add_file("/other.txt", b"o" * 4 * SIZE)
+    back = Card(fat)
+    before = open(back.path, "rb").read()
+    user = at(change(), "_HM_SDMOUNTED6N", "write 0 31 3; card 1").press("RETURN").wait(4000).press("HELP").wait(500).screen()
+    trace = shell.run(user.press("SPACE").press("HELP").screen(), sd, back, size=(45, 36))
+    window = trace.screens[0].lines if trace.screens[0] else []
+    told = " Unsaved data is lost" in window and [name for name in ("a.d64", "b.d64") if " A:" + name in window]    # the old one is not complete
+    results.append(compare("a write during the copy, then another card",
+                           ["END", [MOUNT_A, MOUNT_A, "UNMOUNT DRIVE 0 SIZE 0 TYPE 0", "DROPPED DRIVE 0"], expected(), True, ["a.d64"], " A:<Mount Drive>"],
+                           [trace.end, trace.of(*EVENTS), files(sd), open(back.path, "rb").read() == before, told,
+                            trace.screens[1].lines[0]]))
+
+
+def asked():
+    """The core looks at the header of a disk image and refuses a file that has none. The slot changes for a moment while it looks, so
+    it gets wrong bytes."""
+    results = []
+    disk = lambda sign: sign + b"D" + sign * 1098 + b"D" + sign * (SIZE - 1101)
+    old = {name: disk(content[:1]) for name, content in FILES.items()}
+    with Shell(Core(MENU, drives=2, callbacks=dict(CALLBACKS, PREP_LOAD_IMAGE=HEADER))) as shell:
+        def run(what, user, end, *wanted, back=None):
+            """wanted: events, and the numbers of the blocks that have changed in each file."""
+            fat = Fat32()
+            for name, content in old.items():
+                fat.add_file(name, content)
+            sd = Card(fat)
+            trace = shell.run(user, sd, back, size=(45, 36))
+            blocks = [[i // 512 for i in range(0, SIZE, 512) if sd.read(name)[i:i + 512] != content[i:i + 512]] for name, content in old.items()]
+            results.append(compare(what, [end] + list(wanted), [trace.end, trace.of(*EVENTS)] + blocks))
+            return trace
+
+        mounted = lambda: User().press("HELP", "RETURN", "RETURN")              # A has a.d64
+        change = lambda: mounted().press("RETURN", "DOWN")                      # the cursor is on b.d64
+        write = lambda user: user.press("HELP").do("write", 0, ord("1")).wait(9000).press("HELP").screen()
+        saved = "SAVED DRIVE 0"
+
+        user = change().at(shell.labels["_LI_ASK_OK"], "bounce", 3).press("RETURN").wait(3000).screen()
+        trace = run("a reset while the core looks at the file", write(user), "END", [MOUNT_A, MOUNT_A, saved], [], [0], [])
+        results.append(compare("no message", ["=A:b.d64"] * 2, [screen and screen.lines[0] for screen in trace.screens]))
+
+        user = mounted().press("HELP").at(shell.labels["PREP_LOAD_IMAGE"], "bounce", 3).press("F9").wait(3000).press("HELP").screen()
+        trace = run("a reset while the core looks at the next disk", write(user), "END", [MOUNT_A, MOUNT_A, saved], [], [0], [])
+        results.append(compare("this one is not skipped", ["=A:b.d64"] * 2, [screen and screen.lines[0] for screen in trace.screens]))
+
+        # The other slot stays, so the core cannot look once more. The user sees a message, and the drive has lost its card
+        fat = Fat32(serial=0x87654321)
+        fat.add_file("/other.txt", b"o" * SIZE)
+        user = change().at(shell.labels["_LI_ASK_OK"], "card 1; bounce 3").press("RETURN").wait(3000).screen().press("SPACE").wait(1500)
+        trace = run("another slot while the core looks at the file", user.press("RUNSTOP").screen(), "END",
+                    [MOUNT_A, "UNMOUNT DRIVE 0 SIZE 0 TYPE 0"], [], [], [], back=Card(fat))
+        results.append(compare("the message, then the menu", ["Error code: 0001", " A:<Mount Drive>"],
+                               [screen and screen.lines[0] for screen in trace.screens]))
+    return results
 
 
 def restore():

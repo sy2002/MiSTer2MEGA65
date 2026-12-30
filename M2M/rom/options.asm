@@ -448,8 +448,13 @@ _HLP_CA_1       MOVE    LOG_STR_CFG_ON, R8
                 ; the case, see also CSR_DEFAULT in M2M/vhdl/QNICE/qnice.vhd
                 RSUB    WAIT_FOR_SD, 1
 
-                ; Mount SD card
-                MOVE    CONFIG_DEVH, R8         ; device handle
+                ; Mount SD card. If a change of the slot resets the controller
+                ; from here to the end of f32_fopen, the place of the config file
+                ; can be wrong, and a save would destroy another file. Then do it
+                ; again (SDG$BEGIN in sdguard.asm). The same from there to the
+                ; last value: the values can be wrong, and the next new setting
+                ; would save them
+_HLP_CA_MNT     MOVE    CONFIG_DEVH, R8         ; device handle
                 MOVE    1, R9                   ; partition #1 hardcoded
                 SYSCALL(f32_mnt_sd, 1)
                 CMP     0, R9                   ; R9=error code; 0=OK
@@ -457,14 +462,24 @@ _HLP_CA_1       MOVE    LOG_STR_CFG_ON, R8
 
                 MOVE    LOG_STR_CFG_E1, R8      ; cannot mount
                 SYSCALL(puts, 1)
-                RBRA    _HLP_STDSEL, 1          ; use factory defaults
+                RBRA    _HLP_CA_OFF, 1          ; it may be open from before
 
                 ; Open config file
-_HLP_CA_4       MOVE    M2M$CFG_CFG_FILE, @R0
+_HLP_CA_4       RSUB    _SDG_TRACE, 1
+                RBRA    _HLP_CA_MNT, C
+#ifdef RELEASE
+                MOVE    CONFIG_DEVH, R9
+                ADD     FAT32$DEV_BLOCK_READ, R9
+                MOVE    _SDG_READ, @R9
+#endif
+                RSUB    SDG$BEGIN, 1
+                MOVE    M2M$CFG_CFG_FILE, @R0
                 MOVE    CONFIG_FILE, R9
                 MOVE    M2M$RAMROM_DATA, R10
                 XOR     R11, R11
                 SYSCALL(f32_fopen, 1)
+                RSUB    SDG$WAS_RESET, 1
+                RBRA    _HLP_CA_MNT, C
                 CMP     0, R10                  ; file open worked
                 RBRA    _HLP_CA_5, Z            ; yes
 
@@ -475,7 +490,7 @@ _HLP_CA_NCF     SYSCALL(puts, 1)
                 SYSCALL(puts, 1)
                 MOVE    LOG_STR_CFG_SP, R8
                 SYSCALL(puts, 1)
-                MOVE    CONFIG_FILE, R8         ; file handle dubs as flag
+_HLP_CA_OFF     MOVE    CONFIG_FILE, R8         ; file handle dubs as flag
                 MOVE    0, @R8                  ; therefore reset it
                 RBRA    _HLP_STDSEL, 1          ; use factory defaults
 
@@ -582,7 +597,12 @@ _HLP_CA_14      SUB     1, R3                   ; done reading config file?
                 RBRA    _HLP_CA_9, !Z
 
 _HLP_CA_15      RSUB    RMB$READ, 1             ; the remembered files
-                RBRA    _HLP_S3, 1              ; Case (a) successful
+                RSUB    SDG$WAS_RESET, 1        ; are all values right?
+                RBRA    _HLP_S3, !C             ; yes: case (a) successful
+                MOVE    M2M$RAMROM_DEV, R0      ; no: once more
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                RBRA    _HLP_CA_MNT, 1
 
                 ; ------------------------------------------------------------
                 ; Case (b): Use standard selectors from config.vhd
@@ -1005,7 +1025,8 @@ _ROSMS_1        ; We only save if there are changes. ROSM_CHANGES compares
                 RBRA    _ROSMS_RET, !C
 
                 ; Start at the beginning of the config file
-_ROSMS_1F       MOVE    CONFIG_FILE, R8
+_ROSMS_1F       RSUB    SDG$BEGIN, 1
+                MOVE    CONFIG_FILE, R8
                 XOR     R9, R9                  ; restart reading from byte 0
                 XOR     R10, R10
                 SYSCALL(f32_fseek, 1)

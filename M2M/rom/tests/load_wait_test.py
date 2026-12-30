@@ -10,9 +10,12 @@ block right before the Shell looks at it, and when the window closes.
 Space takes the disk out of a drive. Then the core switches the drive off, so
 this has to wait for a block as well.
 
+At the end come a few sessions of sd_guard_test.py, for the same core.
+
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
+import sd_guard_test
 from mkfat32 import Fat32
 from shell_emu import CLOSE, DRIVE, ROM, ROM_DEVICES, START, Card, Core, Shell, User
 from testbed import compare, report
@@ -139,7 +142,10 @@ def test():
         user = browse_with_key(User().press("HELP", "RETURN", "RETURN", "HELP").do("write", 0, 0x66)).screen()
         trace = run(user.press("SPACE").screen(), disk)
         results.append(compare("a shortcut", [WAITING, None, []], [trace.screens[0].full, trace.screens[1], trace.of("ROM", "LOST")]))
-    return results
+
+        guard = sd_guard_test.Test(shell)
+        sd_guard_test.quick(guard, " Drive:a.d64")
+    return results + guard.results
 
 
 def browse_with_key(user):

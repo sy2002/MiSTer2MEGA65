@@ -73,6 +73,16 @@ STR_BLANK       .ASCII_W " "
 
 ROSM_INTEGRITY  RET
 
+                ; sd_guard_test.py looks at the guard of the SD card
+SDG$POLL        RET
+SDG$CORE        RET
+SDG$CLEAN       RET
+SDG$LOST        INCRB
+                MOVE    SD_CHANGED, R0
+                MOVE    1, @R0
+                DECRB
+                RET
+
 HANDLE_CORE_IO  SYSCALL(enter, 1)
                 MOVE    SD_CHANGED, R9
                 MOVE    @R9, R9

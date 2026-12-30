@@ -101,30 +101,31 @@ INDIRECT = {
                 'OPTM_FP_*/OPTM_CLBK_*; GETKEY patched to _SC_GETKEY by '
                 'SC$PRESS_IN (shortcuts.asm)'},
     # shortcuts.asm SC$IN_SESSION: the routine that the caller of SC$SESSION hands
-    # over: SC$PRESS_IN (SC$PRESS), SC_NEXT_IN (shortcut_keys.asm) or _RMB_SESSION
-    # (RMB$RESTORE in remember.asm, if the core remembers files). Add the routines
-    # of your core: the test fails if one is missing here. A name that your core
-    # does not have can stay.
+    # over: SC$PRESS_IN (SC$PRESS), SC_NEXT_IN (shortcut_keys.asm), _RMB_SESSION
+    # (RMB$RESTORE in remember.asm, if the core remembers files) or _SDG_SESSION
+    # (SDG$MAIN in sdguard.asm). Add the routines of your core: the test fails if
+    # one is missing here. A name that your core does not have can stay.
     ('SC$IN_SESSION', 'ASUB', 'R0'): {
-        'kind': 'targets', 'targets': ['SC$PRESS_IN', 'SC_NEXT_IN', '_RMB_SESSION'],
+        'kind': 'targets', 'targets': ['SC$PRESS_IN', 'SC_NEXT_IN', '_RMB_SESSION', '_SDG_SESSION'],
         'note': 'routine in R8 of SC$SESSION'},
     # shortcut_keys.asm SC_KEY: one routine per function key
     ('SC_KEY', 'ABRA', 'R0'): {
         'kind': 'table', 'table': 'SC_KEY_ACTIONS',
         'note': 'jump table SC_KEY_ACTIONS (shortcut_keys.asm)'},
     # fat32_library.asm FAT32$CALL_DEV: "ASUB @R0" through the device handle.
-    # The only code that fills a device handle is FAT32$MOUNT_SD, which stores
-    # the five SD$ functions (the Shell never calls FAT32$MOUNT directly).
+    # FAT32$MOUNT_SD fills the device handle with the five SD$ functions (the
+    # Shell never calls FAT32$MOUNT directly), and SDG$INSTALL (sdguard.asm)
+    # replaces the two for a sector by SDG_BLOCK.
     # R10 on entry is the function index FAT32$DEV_* (every caller loads it
     # with "MOVE FAT32$DEV_..., R10" right before the call).
     ('FAT32$CALL_DEV', 'ASUB', '@R0'): {
         'kind': 'dispatch', 'reg': 'R10',
         'map': {'FAT32$DEV_RESET': ['SD$RESET'],
-                'FAT32$DEV_BLOCK_READ': ['SD$READ_BLOCK'],
-                'FAT32$DEV_BLOCK_WRITE': ['SD$WRITE_BLOCK'],
+                'FAT32$DEV_BLOCK_READ': ['SD$READ_BLOCK', '_SDG_READ', 'SDG_BLOCK'],
+                'FAT32$DEV_BLOCK_WRITE': ['SD$WRITE_BLOCK', 'SDG_BLOCK'],
                 'FAT32$DEV_BYTE_READ': ['SD$READ_BYTE'],
                 'FAT32$DEV_BYTE_WRITE': ['SD$WRITE_BYTE']},
-        'note': 'device handle filled only by FAT32$MOUNT_SD; R10 = '
+        'note': 'device handle filled by FAT32$MOUNT_SD and SDG$INSTALL; R10 = '
                 'FAT32$DEV_* function index'},
     # llist.asm SLL$APPEND: filter function in R10 of the caller; the only
     # caller is DIRBROWSE_READ, which passes 0 or _DIRBR_FILTWRAP.

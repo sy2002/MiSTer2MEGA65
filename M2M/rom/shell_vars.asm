@@ -57,6 +57,7 @@ OPTM_HEAP_SIZE  .BLOCK 1                        ; size of this scratch buffer
 SCRATCH_HEX     .BLOCK 5
 SCRATCH_DWORD   .BLOCK 2
 LOAD_IMAGE_TYPE .BLOCK 1                        ; image type while loading
+LOAD_IMAGE_NAME .BLOCK 1                        ; file name while loading
 
 ; SD card device handle and array of pointers to file handles for disk images
 HANDLE_DEV      .BLOCK  FAT32$DEV_STRUCT_SIZE
@@ -88,7 +89,10 @@ OLD_SETTINGS    .BLOCK  M2M$CFM_BANKS
 INITIAL_SD      .BLOCK  1
 
 SD_ACTIVE       .BLOCK 1                        ; currently active SD card
-SD_CHANGED      .BLOCK 1                        ; SD card (briefly) changed?
+SD_CHANGED      .BLOCK 1                        ; 1: the SD card is gone, and
+                                                ; no other one is mounted yet
+SDG_FLAGS       .BLOCK 1                        ; guard of the SD card, see..
+SDG_TIME        .BLOCK 1                        ; ..sdguard.asm: last access
 
 ; SD card "stability" workaround
 SD_WAIT         .EQU   0x05F6                   ; 2 seconds @ 50 MHz
@@ -176,8 +180,9 @@ VDRIVES_FL_OFS  .BLOCK  VDRIVES_MAX
 ;                   HANDLE_HELP after a help page
 ; HM_PRESELECT:     Non-zero: file name that HANDLE_MOUNTING uses once
 ;                   instead of running the file browser
-; VD_SDGEN:         Incremented each time HANDLE_DEV is (re)mounted, so that
-;                   a folder remembered on an older SD card mount is ignored
+; VD_SDGEN:         Incremented each time the SD card is gone or HANDLE_DEV is
+;                   (re)mounted. A drive with another number in VD_NXT_INFO
+;                   has lost its SD card, see sdguard.asm
 ; VD_NXT_INFO:      Where the image of each drive lives, for VD_NEXT_DISK
 ;                   (the image itself is found by the start cluster in its
 ;                   file handle). Four words per drive, drive 0 first:

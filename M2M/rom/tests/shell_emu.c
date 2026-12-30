@@ -37,6 +37,10 @@
 **    next <drive> <byte> <block>
 **                          the same, but the drive waits until the Shell has
 **                          taken the block before
+**    row <drive> <byte> <blocks> <count>
+**                          the core writes the first <blocks> blocks of the image
+**                          one after the other, then again with the next byte, and
+**                          so on until it has written <count> blocks
 **    fill <drive> <byte> <blocks>
 **                          the core has written the first <blocks> blocks of the
 **                          image, and the Shell has them in the buffer
@@ -49,13 +53,24 @@
 **    at <address> <command> ...  execute this command when the CPU comes to this
 **                          address of the firmware the next time. "; " separates
 **                          two commands
+**    pause <ms>            something else keeps the Shell busy for this time
+**    delay <address> <ms>  the same each time when the CPU comes to this address
+**    bounce <ms>           the slot changes and comes back at once ("@BOUNCE"). This
+**                          resets the controller, and it is busy for this time
+**    hit <ms>              the same in the middle of the next read of a sector
 **    restart               a long press of the reset button: QNICE starts
 **                          again, the RAM keeps its content
 **    reset <ms>            the core resets itself for this time, and nobody has
 **                          asked QNICE
+**    stuck <drives>        the drives that keep a write request after the Shell has
+**                          acknowledged it, lowest bit = drive 0
 **    keep <drives>         the drives that keep their image during a reset
 **                          ("Unmount on reset" is off), lowest bit = drive 0
 **    card <0 or 1>         a card in the slot at the back: no, yes
+**    swap <slot> <file>    another card in this slot (0 = tray, 1 = back), or
+**                          none without a file. Nothing tells the Shell: as in
+**                          the hardware, the controller starts the new card by
+**                          itself, and the next access works
 **    refuse <0 or 1>       the parser of the cartridge and ROM devices finds
 **                          an error in every file: no, yes
 **    sd <1 or 2> <0 or 1>  the next read (1) or write (2) of a sector on the SD
@@ -101,21 +116,28 @@ static unsigned short registers[32], menu_bits[32], data_bits[32];
 static struct { unsigned count; unsigned long long at[64]; } changes[512];      /* of the bits of the menu */
 static unsigned drives, drives_device = 0x10000;        /* from the system info */
 static unsigned long long flush_at[16];                 /* 0: the drive has no unsaved data */
+static unsigned dirty_drives;                           /* one bit per drive: VD_DIRTY before the last write */
 static unsigned kept_drives;                            /* unmount_on_reset_i = '0' */
 static unsigned next_block[16][8][2], next_blocks[16];  /* byte and number: the drive hands them in later */
+static struct { unsigned byte, blocks, count, done; } row[16];      /* the same for a long row of blocks */
 static unsigned long long reset_until;                  /* of the core itself */
 static int rom_devices[16], rom_device_count, rom_refuses;
 static char *card[2];
 static int back_card, attached = -1;
 static unsigned sd_bad, sd_hangs, sd_busy;              /* the command that goes wrong; it never ends; right now */
 static unsigned slow_reset, slow_read;                  /* in ms */
+static unsigned late_sector;                            /* the one of the read that takes slow_read */
+static int hit_read = -1;                               /* the next read is hit by a reset that takes this time */
+static unsigned stuck_drives;                           /* they keep their request after the acknowledge */
+extern unsigned char sd_data[];                         /* the sector buffer of sd.c */
 static enum { NO_READ, NEXT_READ, READ_RUNS } sd_read;  /* the read that takes slow_read */
 static unsigned long long now, last_poll, due, sd_ready;    /* sd_ready: the controller is busy until then */
 static unsigned keys_down;
 static unsigned long long key_down;                     /* when the last key went down */
 static char late[200];                                  /* the command that waits for the next key */
 static char at_command[200];                            /* and the one that waits for an address */
-static unsigned at_address;
+static unsigned at_address, delay_address;
+static unsigned long long delay_cycles;                 /* 0: no address takes longer */
 static int polls;
 static int column;                                      /* of the serial console */
 static int uart_polls;
@@ -204,13 +226,14 @@ static void reset_drives(unsigned kept) {
   unsigned short *all = find_window(drives_device, 0)->word;
   for (drive = 0; drive < drives; drive++) {
     unsigned short *own = find_window(drives_device, drive + 1)->word;
-    next_blocks[drive] = 0;
+    next_blocks[drive] = row[drive].count = 0;
     if (own[VD_WR] || (own[VD_DIRTY] && !(kept >> drive & 1))) say("@LOST DRIVE %d", drive);
     own[VD_RD] = own[VD_WR] = own[VD_ACK] = 0;
     own[VD_LBA] = own[VD_PLACE_L] = own[VD_PLACE_H] = own[VD_WINDOW] = own[VD_OFFSET] = 0;
     if (kept >> drive & 1) continue;
     own[VD_DIRTY] = own[VD_FLUSHING] = own[VD_FLUSH] = 0;
     flush_at[drive] = 0;
+    dirty_drives &= ~(1 << drive);
   }
   if (!kept) memset(all, 0, 8 * sizeof(all[0]));
   all[VD_MOUNTED] &= kept;
@@ -227,6 +250,14 @@ static void hand_in(unsigned drive, unsigned byte, unsigned block) {
   own[VD_OFFSET] = block % 8 * 512;
   own[VD_DIN] = byte;
   own[VD_WR] = 1;
+}
+
+/* The next block of the row, if there is one */
+static void hand_in_row(unsigned drive) {
+  unsigned i = row[drive].done;
+  if (i >= row[drive].count) return;
+  row[drive].done++;
+  hand_in(drive, row[drive].byte + i / row[drive].blocks, i % row[drive].blocks);
 }
 
 static void drive_written(unsigned number, unsigned offset, unsigned value) {
@@ -253,8 +284,9 @@ static void drive_written(unsigned number, unsigned offset, unsigned value) {
       stamp();
     }
     if (offset == VD_ACK && value && own[VD_WR]) {              /* the block arrived in the buffer */
-      own[VD_WR] = 0;
+      own[VD_WR] = stuck_drives >> drive & 1;
       own[VD_DIRTY] = 1;
+      dirty_drives |= 1 << drive;
       own[VD_FLUSHING] = own[VD_FLUSH] = 0;
       flush_at[drive] = now + own[VD_DELAY] * CYCLES_PER_MS;
     }
@@ -262,11 +294,14 @@ static void drive_written(unsigned number, unsigned offset, unsigned value) {
       hand_in(drive, next_block[drive][0][0], next_block[drive][0][1]);
       memmove(next_block[drive][0], next_block[drive][1], --next_blocks[drive] * sizeof next_block[drive][0]);
     }
+    else if (offset == VD_ACK && !value) hand_in_row(drive);
     if (offset == VD_FLUSHING && value) own[VD_FLUSH] = 0;
     if (offset == VD_DIRTY && !value) {
       own[VD_FLUSHING] = own[VD_FLUSH] = 0;
       flush_at[drive] = 0;
-      say("@SAVED DRIVE %d", drive);
+      /* the Shell has saved the data, or it has given up a drive that it has unmounted before */
+      if (dirty_drives >> drive & 1) say("@%s DRIVE %d", all[VD_MOUNTED] >> drive & 1 ? "SAVED" : "DROPPED", drive);
+      dirty_drives &= ~(1 << drive);
     }
   }
 }
@@ -294,12 +329,23 @@ static void window_event(unsigned device, unsigned number, unsigned offset, int 
 
 /* ---- the SD cards ------------------------------------------------------- */
 
+/* sdcard.vhd: a reset by sdmux.vhd clears the number of the sector and the position, and ends the command that runs */
+static void reset_controller(void) {
+  sd_busy = 0;
+  sd_read = NO_READ;
+  sd_write_register(SD_DATA_POS, 0);
+  sd_write_register(SD_ADDR_LO, 0);
+  sd_write_register(SD_ADDR_HI, 0);
+}
+
 /* sdmux.vhd: the card at the back is preferred, unless QNICE decides */
 static int active_card(void) {
   unsigned csr = registers[CSR - 0xFFE0];
   int active = csr & CSR_SD_MODE ? (csr & CSR_SD_FORCE) != 0 : back_card;
   if (active != attached) {
+    if (attached >= 0) sd_write_register(SD_CSR, 0);    /* sdmux.vhd resets the controller */
     attached = active;
+    reset_controller();
     sd_detach();
     if (card[active] && (active == 0 || back_card)) sd_attach(card[active]);
   }
@@ -309,8 +355,13 @@ static int active_card(void) {
 static int sd_is_busy(void) {
   if (sd_busy || now < sd_ready) return 1;
   if (sd_read == READ_RUNS) {                           /* it ends: its data comes into the sector buffer */
+    unsigned low = sd_read_register(SD_ADDR_LO), high = sd_read_register(SD_ADDR_HI);
     sd_read = NO_READ;
+    sd_write_register(SD_ADDR_LO, late_sector & 0xFFFF);
+    sd_write_register(SD_ADDR_HI, late_sector >> 16);
     sd_write_register(SD_CSR, 1);
+    sd_write_register(SD_ADDR_LO, low);
+    sd_write_register(SD_ADDR_HI, high);
   }
   return 0;
 }
@@ -325,8 +376,16 @@ static int sd_command(int write, unsigned value) {
     slow_reset = 0;
   }
   else if (sd_is_busy()) return value;
+  else if (value == 1 && hit_read >= 0) {
+    say("@BOUNCE");
+    reset_controller();
+    sd_ready = now + hit_read * CYCLES_PER_MS;
+    hit_read = -1;
+    return value;
+  }
   else if (value == 1 && sd_read == NEXT_READ) {
     sd_read = READ_RUNS;
+    late_sector = sd_read_register(SD_ADDR_HI) << 16 | sd_read_register(SD_ADDR_LO);    /* sdcard.vhd takes it now */
     sd_ready = now + slow_read * CYCLES_PER_MS;
     slow_read = 0;
     return value;
@@ -401,7 +460,8 @@ static int m2m_access(unsigned address, int write, unsigned value) {
       active_card();
       return value;
     case IO_SD_BASE_ADDRESS + SD_CSR: return sd_command(write, value);
-    case IO_SD_BASE_ADDRESS + SD_DATA: return sd_is_busy() && write ? value : -1;       /* as in sdcard.vhd: no effect */
+    case IO_SD_BASE_ADDRESS + SD_DATA:          /* as in sdcard.vhd: a write has no effect, and all bytes read as the first one */
+      return !sd_is_busy() ? -1 : write ? value : sd_data[0];
     case CFD_DATA:
       if (write) data_bits[registers[CFD_ADDR - 0xFFE0] & 31] = value;
       return data_bits[registers[CFD_ADDR - 0xFFE0] & 31];
@@ -478,9 +538,9 @@ static void restart(void) {
 /* Return 0 if there is no such command. */
 static int execute_command(const char *line) {
   char name[20] = "";
-  unsigned a = 0, b = 0, c = 0;
+  unsigned a = 0, b = 0, c = 0, d = 0;
   int i;
-  sscanf(line, "%19s %x %x %x", name, &a, &b, &c);
+  sscanf(line, "%19s %x %x %x %x", name, &a, &b, &c, &d);
   if (!strcmp(name, "key") || !strcmp(name, "hold")) {
     say("@KEY %04X", a);
     stamp();
@@ -504,10 +564,18 @@ static int execute_command(const char *line) {
       next_block[a][next_blocks[a]++][1] = c;
     }
   }
+  else if (!strcmp(name, "row")) {
+    row[a].byte = b;
+    row[a].blocks = c;
+    row[a].count = d;
+    row[a].done = 0;
+    hand_in_row(a);
+  }
   else if (!strcmp(name, "fill")) {
     unsigned buffer = find_window(DEV_SYSINFO, 0)->word[0x100 + a];
     for (i = 0; i < c * 512; i++) find_window(buffer, i >> 12)->word[i & 0xFFF] = b;
     find_window(drives_device, a + 1)->word[VD_DIRTY] = 1;
+    dirty_drives |= 1 << a;
     flush_at[a] = now + find_window(drives_device, a + 1)->word[VD_DELAY] * CYCLES_PER_MS;
   }
   else if (!strcmp(name, "read")) {
@@ -521,6 +589,11 @@ static int execute_command(const char *line) {
   else if (!strcmp(name, "stamp")) stamps = 1;
   else if (!strcmp(name, "late")) strcpy(late, line + 5);
   else if (!strcmp(name, "at")) { at_address = a; strcpy(at_command, strchr(line + 3, ' ') + 1); }
+  else if (!strcmp(name, "pause")) now += a * CYCLES_PER_MS;
+  else if (!strcmp(name, "delay")) { delay_address = a; delay_cycles = b * CYCLES_PER_MS; }
+  else if (!strcmp(name, "bounce")) { say("@BOUNCE"); reset_controller(); sd_ready = now + a * CYCLES_PER_MS; }
+  else if (!strcmp(name, "hit")) hit_read = a;
+  else if (!strcmp(name, "stuck")) stuck_drives = a;
   else if (!strcmp(name, "restart")) restart();
   else if (!strcmp(name, "reset")) {
     say("@RESET BY THE CORE");
@@ -528,7 +601,18 @@ static int execute_command(const char *line) {
     reset_drives(kept_drives);
   }
   else if (!strcmp(name, "keep")) kept_drives = a;
-  else if (!strcmp(name, "card")) back_card = a;
+  else if (!strcmp(name, "card")) {
+    back_card = a;
+    if (attached == 1) attached = -1;
+    active_card();
+  }
+  else if (!strcmp(name, "swap")) {
+    char file[150] = "";
+    sscanf(line, "%*s %*x %149s", file);
+    card[a & 1] = *file ? strdup(file) : NULL;
+    if (attached == (a & 1)) attached = -1;
+    active_card();                                      /* attaches the new one */
+  }
   else if (!strcmp(name, "refuse")) rom_refuses = a;
   else if (!strcmp(name, "sd")) { sd_bad = a; sd_hangs = b; }
   else if (!strcmp(name, "slow")) { slow_reset = a; slow_read = b; }
@@ -609,6 +693,7 @@ int main(int argc, char **argv) {
       while ((end = strstr(command, "; "))) { *end = 0; execute_command(command); command = end + 2; }
       execute_command(command);
     }
+    if (delay_cycles && read_register(PC) == delay_address) now += delay_cycles;
     if (execute()) { stopped = "HALT"; break; }
     now += CYCLES_PER_INSTRUCTION;
 

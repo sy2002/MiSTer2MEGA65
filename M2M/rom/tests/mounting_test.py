@@ -260,7 +260,6 @@ def sessions():
 
 def code():
     text = routine("shell.asm", "HANDLE_MOUNTING")
-    text = text.replace("SYSCALL(f32_mnt_sd, 1)", "RSUB    TB_MNT_SD, 1")
     return re.sub(r"M2M\$CSR(?!\w)", "TB_CSR", text).replace("M2M$KEYBOARD", "TB_KEYBOARD")
 
 

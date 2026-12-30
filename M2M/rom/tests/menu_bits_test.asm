@@ -266,6 +266,7 @@ RMB$WRITE
 RMB$SAVED
 SC$SAVE_LATER
 VD_DRV_READ     RET
+SDG$BEGIN       RET                             ; see sd_guard_test.py
 
 ; the routines under test need FATAL and their strings
 FATAL           MOVE    0xBADF, R0

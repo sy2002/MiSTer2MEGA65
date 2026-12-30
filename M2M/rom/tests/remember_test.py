@@ -386,6 +386,35 @@ class Test:
                        (["MOUNT DRIVE 1 SIZE 1024 TYPE 1", "SAVED DRIVE 1"], trace.of("MOUNT", "SAVED", "LOST")),
                        ([(0x41, 512), (ord("1"), 512)], [(byte, len(list(same))) for byte, same in itertools.groupby(card.read("/good.d64"))]))
 
+    def reset_at_start(self, full):
+        """The slot changes for a moment while the settings file is read at the start. Then each byte reads as the first one of its
+        sector, which is 0: all switches are off, and no file is remembered. The next new setting must not save this."""
+        def saved(card):
+            bits, records = self.saved(card)
+            return bits, [bytes(path).rstrip(b"\0").decode("latin-1") for path in records]
+        before = lambda: card_with(ON + record(ONE) + record("/root.d64") + record(GAME))
+        keep_b = lambda user: user.press("DOWN", "DOWN", "DOWN", "DOWN", "RETURN")
+        menu = lambda trace: [screen and screen.lines[:6] for screen in trace.screens]
+
+        for label, what in (("_HLP_CA_8", "the settings"), ("RMB$READ", "the remembered files"))[:2 if full else 1]:
+            card = before()
+            user = User().at(self.shell.labels[label], "bounce", 3).do("restart").wait(5000).press("HELP").screen()
+            trace = self.run(keep_b(user).press("HELP").wait(5000), card)
+            self.check("a reset of the controller while %s are read" % what, (["BOUNCE"], trace.of("BOUNCE")),
+                       ([["=A:one.d64", "=B:root.d64", "=ROM:game.crt", "=Keep A", "=Keep B", "=Keep ROM"]], menu(trace)))
+            self.check("only the new setting has changed", (([0, 0, 0, 1, 0, 1, 0, 0], [ONE, "", GAME]), saved(card)))
+        if not full:
+            return
+
+        # After the reset the card needs so long that it cannot be mounted again. The core has its factory settings then, and they must
+        # not be saved either
+        card = before()
+        user = User().at(self.shell.labels["_HLP_CA_8"], "bounce 3; slow 7D0 0").do("restart").wait(9000).press("HELP").screen()
+        trace = self.run(keep_b(user).press("HELP").wait(5000), card)
+        self.check("the card cannot be mounted again: the factory settings",
+                   ([[" A:<Mount Drive>", " B:<Mount Drive>", " ROM:<Load>", " Keep A", " Keep B", " Keep ROM"]], menu(trace)))
+        self.check("the settings file stays as it was", ((ON, [ONE, "/root.d64", GAME]), saved(card)))
+
     def unreadable(self):
         """The first sector of a file cannot be read. After such an error the SD
         card controller ignores all commands until it gets a reset."""
@@ -404,6 +433,37 @@ class Test:
         trace = self.run(user, after)
         self.check("Select another file: the browser reads the card", (["bad.d64", "good.d64", "settings"], trace.screens[0].lines[:3]))
         self.check("Forget this file: the settings are saved", (None, trace.screens[1]), (record(), self.saved(after)[1][0]))
+
+        # The user tries again while the other drive saves its data. After the error the card needs some time, or it does not come back
+        # at all: then only the 100 bytes are on it that were written before the error
+        back = self.shell.labels["_FC_CONT"], "key", KEYS["RETURN"], 0
+        for reset, read, events in ((1000, 0, ["SAVED DRIVE 1"]), (2000, 0, ["SAVED DRIVE 1"]), (2900, 0, ["SAVED DRIVE 1"]),
+                                    (0, 2000, ["SAVED DRIVE 1"]), (0, 2900, ["SAVED DRIVE 1"]), (60000, 0, [])):
+            busy = card("/bad.d64", "/good.d64")
+            user = User().do("write", 1, 0x41).do("slow", reset, read).at(*back).wait(9000)
+            if not events:
+                user.press("RUNSTOP").wait(3000).screen().press("SPACE").wait(100)
+            trace = self.run(user, busy)
+            self.check("the card needs %d ms for the reset, %d ms for the first read" % (reset, read), (events, trace.of("SAVED")),
+                       (b"A" * 512 if events else b"A" * 100 + b"1" * 412, busy.read("/good.d64")[:512]))
+            if not events:
+                self.check("the user hears that data is lost", (True, trace.screens[0] is not None and " Unsaved data is lost" in trace.screens[0]))
+
+        # The card does not take the data of the other drive, and when the Shell mounts it again, there is another one, which is not
+        # FAT32. The mount fails at once, so the drive has not lost its card yet. It must not go on with its data on this one
+        content = lambda card: open(card.path, "rb").read()
+        busy, fat = card("/bad.d64", "/good.d64"), Fat32(serial=0x87654321)
+        fat.add_file("/holiday.jpg", b"h" * 8192)
+        other = Card(fat)
+        with open(other.path, "r+b") as f:
+            f.seek(510)
+            f.write(b"??")
+        before = content(other)
+        again = "key %X 0; at %X swap 0 %s" % (KEYS["RETURN"], self.shell.labels["SDG$AGAIN"], other.path)
+        user = User().do("write", 1, 0x41).do("sd", 2, 0).at(self.shell.labels["_FC_CONT"], again).wait(6000)
+        trace = self.run(user.press("RUNSTOP").wait(3000).screen().press("SPACE").wait(100), busy)
+        self.check("another card after the error, which cannot be mounted", (True, content(other) == before), ([], trace.of("SAVED")),
+                   (True, trace.screens[0] is not None and " Unsaved data is lost" in trace.screens[0]))
 
     def taken_out(self):
         """Space takes out a disk and a ROM: the core forgets both."""
@@ -443,6 +503,28 @@ class Test:
         self.check("the window comes only once", (("=A:root.d64", 32), (trace.screens[2].lines[0], trace.screens[2].width)))
         for each in (card, back):
             self.check("both settings files stay as they are", (ON + [0] * 3 * SIZE, list(each.read("/settings"))))
+
+    def exchanged_card(self):
+        """The user exchanges the card while the welcome screen is open. A remembered file on the new card cannot be read, and this
+        card needs more time after the error than the mount gives it. The settings must not be saved: their file is on the old card."""
+        def card(serial, name, size):
+            fat = Fat32(serial=serial)
+            fat.add_file(name, (bytes(ON + record("/bad.d64") + record() + record()) + b"z" * size)[:max(size, len(ON) + 3 * SIZE)])
+            fat.add_file("/good.d64", b"1" * 1024)
+            fat.add_file("/bad.d64", b"2" * 1024, high=True)
+            sd = Card(fat)
+            with open(sd.path, "r+b") as f:
+                f.truncate(sd.place("/bad.d64")[0])
+            return sd
+        content = lambda sd: open(sd.path, "rb").read()
+        for slow in 0, 2000:
+            old, new = card(0x12345678, "/settings", 0), card(0x87654321, "/zz.txt", 65536)
+            before, user = content(new), User()
+            user.script += ["swap 0 " + new.path, "at %X slow %X 0" % (self.shell.labels["_RMBA_SD"], slow)]
+            user.press("SPACE").wait(6000).press("DOWN", "RETURN").wait(1500).press("DOWN", "RETURN").wait(6000).press("HELP")
+            trace = self.run(user, old)
+            self.check("another card, %d ms after an error: no byte of it changes, and the settings are off" % slow,
+                       (True, content(new) == before), (True, "Remember settings: OFF" in trace.console), (1, len(trace.of("MOUNT"))))
 
     def long_paths(self):
         """A path has at most 255 characters."""
@@ -539,6 +621,7 @@ def test(full):
         t.taken_out()
         t.other_folder()
         t.sd_error()
+        t.reset_at_start(full)
         if not full:
             return t.results
         t.life()
@@ -558,6 +641,8 @@ def test(full):
             t.check("RESET_KEEP is %s: the files come after the welcome screen and after the reset" % value,
                     (wanted + ["ROM 0120 LOADING", "ROM 0120 LOADED", "MOUNT DRIVE 0 SIZE 1024 TYPE 1"], trace.of("RUN", "KEY", "ROM", "MOUNT", "RESET", "LOST")[:5]),
                     (["=A:one.d64", " B:<Mount Drive>", "=ROM:game.crt"], trace.screens[0].lines[:3]))
+            if value == "true":
+                t.exchanged_card()
             results += t.results
     return results + long_reset(core({"WELCOME_ACTIVE": "true"}))
 

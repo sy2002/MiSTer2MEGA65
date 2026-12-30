@@ -162,6 +162,10 @@ SCR$GOTOXY      RET
 SAVE_DEVSEL     RET
 RESTORE_DEVSEL  RET
 FRAME_FULLSCR   RET
+SDG$BEGIN       RET                             ; no reset of the SD card..
+SDG$CHECK
+SDG$WAS_RESET   AND     0xFFFB, SR              ; ..controller: sd_guard_test.py
+                RET
 
 ; The control register of a ROM: "CSR <device> <value> <first word in there>"
 CRTROM_CSR_W    SYSCALL(enter, 1)
@@ -228,4 +232,5 @@ _DIRBR_FH       .BLOCK FAT32$FDH_STRUCT_SIZE
 SCRATCH_HEX     .BLOCK 5
 SCRATCH_DWORD   .BLOCK 2
 LOAD_IMAGE_TYPE .BLOCK 1
+LOAD_IMAGE_NAME .BLOCK 1
 HANDLE_DEV      .BLOCK FAT32$DEV_STRUCT_SIZE

@@ -337,9 +337,10 @@ _WARNA_LEAVE    RSUB    _WARN_KEYS_DONE, 1
 ;             WRN_WAIT_LOAD (loading a file resets the machine) or
 ;             WRN_WAIT_MOUNT (another disk image)
 ;         R9: only for WARN$WAIT_FOR: number of the virtual drive, or VD_ALL
-; Output: Carry=1: Everything was saved when the window closed. Closing it has
-;                  taken time, so ask VD_ANY_DIRTY again before the reset, or
-;                  VD_DIRTY before the mount
+; Output: Carry=1: Everything was saved when the window closed, or the user knows
+;                  that it is lost, because the SD card is gone (SDG$TELL).
+;                  Closing the window has taken time, so ask VD_ANY_DIRTY again
+;                  before the reset, or VD_DIRTY before the mount
 ;         Carry=0: The user left the window
 ;         R8..R12: unchanged
 ;         In both cases the OSM is off
@@ -351,14 +352,20 @@ WARN$WAIT       SYSCALL(enter, 1)
 
 WARN$WAIT_FOR   SYSCALL(enter, 1)
 _WARNW_START    MOVE    R9, R0                  ; R0: drive or VD_ALL
-                RSUB    _WARN_KEYS_INIT, 1
+                MOVE    R8, R1                  ; R1: text of the window
+_WARNW_OPEN     RSUB    _WARN_KEYS_INIT, 1
                 RSUB    WARN$OPEN, 1
-                RSUB    SCR$PRINTSTR, 1         ; R8: text of the window
+                MOVE    R1, R8
+                RSUB    SCR$PRINTSTR, 1
                 RSUB    SCR$OSM_M_ON, 1
 
 _WARNW_LOOP     RSUB    HANDLE_IO, 1            ; saves the data
                 MOVE    R0, R9
-                RSUB    VD_DIRTY, 1
+                RSUB    SDG$TELL, 1             ; or the SD card is gone: then..
+                RBRA    _WARNW_NEXT, !C         ; ..a window has said so, and..
+                RSUB    VD_DIRTY, 1             ; ..these drives are empty now
+                RBRA    _WARNW_OPEN, C
+_WARNW_NEXT     RSUB    VD_DIRTY, 1
                 RBRA    _WARNW_DONE, !C
                 RSUB    KEYB$SCAN, 1
                 RSUB    KEYB$GETKEY, 1
@@ -532,6 +539,23 @@ WRN_WAIT_MOUNT  .ASCII_P "\n Please wait\n\n"
                 .ASCII_P " image is mounted as soon as it is done.\n\n"
                 .ASCII_P " Space, Run/Stop or Enter: Go back and\n"
                 .ASCII_W " keep the old disk image."
+WRN_WAIT_CARD   .ASCII_P "\n Please wait\n\n"
+                .ASCII_P " A drive is still saving its disk image to\n"
+                .ASCII_P " this SD card. The other card can only be\n"
+                .ASCII_P " used when everything is saved.\n\n"
+                .ASCII_P " This takes a few seconds. The files of\n"
+                .ASCII_P " the other card appear as soon as it is\n"
+                .ASCII_P " done.\n\n"
+                .ASCII_P " Space, Run/Stop or Enter: Go back and\n"
+                .ASCII_W " keep this SD card."
+WRN_SD_GONE     .ASCII_P "\n Unsaved data is lost\n\n"
+                .ASCII_P " The SD card was removed or exchanged, or\n"
+                .ASCII_P " it does not work any more, before a drive\n"
+                .ASCII_P " had saved everything. The disk image on\n"
+                .ASCII_W " the card is not complete:\n\n"
+WRN_SD_GONE_2   .ASCII_P "\n The drive is empty now. Never remove a\n"
+                .ASCII_P " card while a drive is saving. The line of\n"
+                .ASCII_W " the drive in the menu shows it.\n\n "
 ERR_WARN_SCREEN .ASCII_P "Warning window: The screen is too small.\n"
                 .ASCII_W "See WARN_DX in warnings.asm.\n"
 ;STRROM_END

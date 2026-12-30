@@ -19,7 +19,8 @@
 VD_INIT         SYSCALL(enter, 1)
 
                 ; HANDLE_MOUNTING: no direct mode, nothing preselected and no
-                ; remembered folders for VD_NEXT_DISK (consecutive variables)
+                ; remembered folders for VD_NEXT_DISK (consecutive variables);
+                ; the same words tell sdguard.asm that nothing is mounted
                 XOR     R2, R2                  ; R2: zero
                 MOVE    OPTM_DIRECT, R1
                 MOVE    R2, @R1++               ; OPTM_DIRECT
@@ -181,6 +182,34 @@ VD_MNT_ST_SET   INCRB
                 MOVE    R1, R8
 _VD_MNT_ST_SR   DECRB
                 RET
+
+; Has the mount status of any other drive changed since we remembered it? The
+; one that HANDLE_MOUNTING works with is no surprise, but another one may have
+; lost its SD card meanwhile (sdguard.asm), or a reset has unmounted it.
+;
+; Input:   R8: drive number that does not count, or VD_ALL if all of them count
+; Returns: Carry=1: yes, else Carry=0; all registers are unchanged
+VD_MNT_ST_OTH   INCRB
+                MOVE    R8, R0
+                RSUB    VD_ACTIVE, 1            ; any virtual drives at all?
+                RBRA    _VDMSO_C0, !C
+                MOVE    VD_DRV_MOUNT, R8
+                RSUB    VD_CAD_READ, 1
+                MOVE    OPTM_MNT_STATUS, R1
+                XOR     @R1, R8                 ; R8: drives that have changed
+                CMP     VD_ALL, R0
+                RBRA    _VDMSO_1, Z
+                MOVE    1, R1                   ; delete the bit of the drive
+                AND     0xFFFD, SR              ; clear X
+                SHL     R0, R1
+                NOT     R1, R1
+                AND     R1, R8
+_VDMSO_1        CMP     0, R8
+                RBRA    _VDMSO_C0, Z
+                MOVE    R0, R8
+                RBRA    _VDD_C1, 1              ; DECRB and RET
+_VDMSO_C0       MOVE    R0, R8
+                RBRA    _VDD_C0, 1
 
 ; Check if the write cache of any virtual drive is different from the one
 ; we remembered (and in this case we remember automatically the new status).
@@ -662,9 +691,8 @@ VD_NEXT_DISK    INCRB
                 ; The SD card must not have changed since the image was
                 ; mounted: neither right now nor by a re-mount meanwhile
                 MOVE    4, R6                   ; status: SD card changed
-                MOVE    SD_CHANGED, R0
-                MOVE    @R0, R0
-                RBRA    _VDNX_RET, !Z
+                RSUB    SDG$CHECK, 1
+                RBRA    _VDNX_RET, !C
                 MOVE    R7, R0                  ; R0: VD_NXT_INFO of drive
                 ADD     R0, R0
                 ADD     R0, R0
@@ -765,6 +793,7 @@ _VDNX_TRY       MOVE    R10, R2                 ; R2: candidate
                 ; Check the candidate with PREP_LOAD_IMAGE before mounting it,
                 ; so that a rejected image is skipped: HANDLE_MOUNTING would
                 ; show the error message and then open the file browser.
+_VDNX_ASK       RSUB    SDG$BEGIN, 1
                 MOVE    HANDLE_DEV, R8
                 MOVE    _DIRBR_FH, R9           ; scratch file handle
                 MOVE    R1, R10
@@ -779,7 +808,9 @@ _VDNX_TRY       MOVE    R10, R2                 ; R2: candidate
                 RSUB    PREP_LOAD_IMAGE, 1
                 MOVE    R8, R8
                 RBRA    _VDNX_LOAD, Z
-_VDNX_SKIP      MOVE    R2, R10                 ; continue after the candidate:
+_VDNX_SKIP      RSUB    SDG$WAS_RESET, 1        ; has it seen wrong bytes?
+                RBRA    _VDNX_ASK, C            ; yes: once more
+                MOVE    R2, R10                 ; continue after the candidate:
                 ADD     SLL$DATA_SIZE, R10      ; its start cluster is at the..
                 ADD     @R10, R10               ; ..end of its data blob
                 MOVE    @R10, R11

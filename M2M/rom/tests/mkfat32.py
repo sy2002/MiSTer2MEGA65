@@ -19,6 +19,10 @@ Usage as a module:
 With high=True a file or folder starts 65,536 clusters behind the one that was
 placed before it: their start clusters only differ in the high word.
 
+Two cards that somebody has formatted have different serial numbers: serial=...
+And the sector "FSInfo" says how many clusters are free. free=... replaces this
+number, as if there were other files somewhere on the card.
+
 done by sy2002 in 2026 and licensed under GPL v3
 """
 
@@ -48,11 +52,13 @@ class Node:
 
 
 class Fat32:
-    def __init__(self, total_sectors=140000, spc=2, part_start=2048, rsvd=32):
+    def __init__(self, total_sectors=140000, spc=2, part_start=2048, rsvd=32, serial=0x12345678, free=None):
         self.total = total_sectors
         self.spc = spc
         self.part_start = part_start
         self.rsvd = rsvd
+        self.serial = serial
+        self.free = free
         self.root = Node("", True)
 
     # ---- tree ---------------------------------------------------------------
@@ -265,12 +271,20 @@ class Fat32:
         struct.pack_into("<H", bs, 50, 6)
         bs[64] = 0x80
         bs[66] = 0x29
-        struct.pack_into("<I", bs, 67, 0x12345678)
+        struct.pack_into("<I", bs, 67, self.serial)
         bs[71:82] = b"M2MTEST    "
         bs[82:90] = b"FAT32   "
         bs[510:512] = b"\x55\xAA"
         put(self.part_start, bytes(bs))
         put(self.part_start + 6, bytes(bs))
+
+        # FSInfo: free clusters, and where to look for the next one
+        info = bytearray(SECTOR)
+        info[0:4], info[484:488] = b"RRaA", b"rrAa"
+        used = sum(n.nclus for n in order)
+        struct.pack_into("<II", info, 488, clusters - used if self.free is None else self.free, max(nxt, last))
+        info[508:512] = b"\x00\x00\x55\xAA"
+        put(self.part_start + 1, bytes(info))
 
         # MBR
         mbr = bytearray(SECTOR)

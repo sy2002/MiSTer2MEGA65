@@ -76,6 +76,8 @@ START_SHELL     MOVE    LOG_M2M, R8             ; M2M start message
                 MOVE    R8, @R9
                 MOVE    SD_CHANGED, R9
                 MOVE    0, @R9
+                MOVE    SDG_FLAGS, R9
+                MOVE    0, @R9
                 MOVE    INITIAL_SD, R9
                 MOVE    R8, @R9
                 MOVE    FB_LASTCALLER, R8
@@ -118,6 +120,13 @@ START_SHELL     MOVE    LOG_M2M, R8             ; M2M start message
                 RSUB    HELP_MENU_INIT, 1       ; menu library
                 RSUB    CRTROM_AUTOLOAD, 1      ; auto-load ROMs
 
+                ; From now on, the settings are only saved to this SD card
+                MOVE    CONFIG_FILE, R8         ; is there a settings file?
+                CMP     0, @R8
+                RBRA    START_RESET, Z
+                MOVE    CONFIG_DEVH, R8
+                RSUB    SDG$INSTALL, 1
+
                 ; ------------------------------------------------------------
                 ; Reset management
                 ; ------------------------------------------------------------
@@ -129,7 +138,7 @@ START_SHELL     MOVE    LOG_M2M, R8             ; M2M start message
                 ; The core has been in reset since power-on. RESET_KEEP in
                 ; config.vhd decides if RP_SYSTEM_START releases it or if it
                 ; stays in reset until START_CONNECT.
-                RSUB    RP_SYSTEM_START, 1
+START_RESET     RSUB    RP_SYSTEM_START, 1
 
                 ; ------------------------------------------------------------
                 ; Welcome screen
@@ -186,6 +195,7 @@ START_CONNECT   RSUB    WAIT333MS, 1
                 ; ------------------------------------------------------------
 
 MAIN_LOOP       RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
+                RSUB    SDG$MAIN, 1             ; unsaved data, but no SD card
 
                 RSUB    KEYB$SCAN, 1            ; scan for single key presses
                 RSUB    KEYB$GETKEY, 1
@@ -241,7 +251,19 @@ HANDLE_MOUNTING SYSCALL(enter, 1)
                 MOVE    R9, R6                  ; R6: key to trigger mounting
                 MOVE    R10, R5                 ; R5: mount mode
 
-                CMP     1, R5                   ; CRT/ROM mode?
+                ; Unsaved data, but no SD card: a window tells the user, and
+                ; then the drive is empty. If he has pressed Space, this is
+                ; what he wanted: do not go on with an empty drive.
+                RSUB    SDG$TELL, 1
+                RBRA    _HM_TOLD, !C            ; no such drive
+                CMP     0, R5                   ; virtual drive?
+                RBRA    _HM_TOLD, !Z
+                CMP     OPTM_KEY_SELALT, R6     ; Space?
+                RBRA    _HM_TOLD, !Z
+                RSUB    VD_MOUNTED, 1           ; R8: drive
+                RBRA    _HM_SDMOUNTED2E, !C     ; back to the menu
+
+_HM_TOLD        CMP     1, R5                   ; CRT/ROM mode?
                 RBRA    _HM_VDRIVE, !Z          ; no: virtual drive
 
                 ; CRT/ROM mode: Space on a loaded CRT/ROM may unload it
@@ -309,11 +331,7 @@ _HM_RETRY_MOUNT RSUB    FRAME_FULLSCR, 1
                 CMP     0, @R8
                 RBRA    _HM_SDMOUNTED1, !Z
 
-_HM_SDUNMOUNTED MOVE    1, R9                   ; partition #1 hardcoded
-                SYSCALL(f32_mnt_sd, 1)
-                RSUB    RMB$ROOT, 1             ; path of the root folder
-                MOVE    VD_SDGEN, R10           ; new SD card mount: folders..
-                ADD     1, @R10                 ; ..remembered so far are void
+_HM_SDUNMOUNTED RSUB    SDG$MOUNT, 1
                 CMP     0, R9                   ; R9=error code; 0=OK
                 RBRA    _HM_SDMOUNTED2, Z
 
@@ -331,20 +349,20 @@ _HM_SDUNMOUNTED MOVE    1, R9                   ; partition #1 hardcoded
                 RSUB    WAIT333MS, 1
                 MOVE    HM_KEYREAD, R8          ; Return is read below (see
                 MOVE    1, @R8                  ; shell_vars.asm)
-_HM_KEYLOOP     MOVE    M2M$KEYBOARD, R8
+_HM_KEYLOOP     RSUB    HANDLE_IO, 1
+                MOVE    M2M$KEYBOARD, R8
                 AND     M2M$KEY_RETURN, @R8
                 RBRA    _HM_KEYLOOP, !Z         ; wait for return; low-active
                 MOVE    HANDLE_DEV, R8
                 MOVE    0, @R8 
                 RBRA    _HM_RETRY_MOUNT, 1
 
-                ; SD card already mounted, but is it still the same card slot?
-_HM_SDMOUNTED1  MOVE    SD_CHANGED, R0
-                CMP     1, @R0                  ; did the card change?
-                RBRA    _HM_SDCHANGED, Z        ; yes, re-init and re-mount
+                ; SD card already mounted, but is it still the same card?
+_HM_SDMOUNTED1  RSUB    SDG$CHECK, 1
+                RBRA    _HM_SDCHANGED, !C       ; no, re-init and re-mount
 
                 ; SD card freshly mounted or already mounted and still
-                ; the same card slot:
+                ; the same card:
                 ;
                 ; Step #3: Show the file browser & let user select disk image
                 ;
@@ -410,9 +428,9 @@ _HM_SDCHANGED   MOVE    LOG_STR_SD, R8
                 MOVE    HANDLE_DEV, R8          ; reset device handle
                 MOVE    0, @R8
                 RSUB    FB_RE_INIT, 1           ; reset file browser
-                MOVE    SD_CHANGED, R0          ; reset SD_CHANGED: not every
-                MOVE    0, @R0                  ; path to this line sets R0
-                RBRA    _HM_SDUNMOUNTED, 1      ; re-mount, re-browse files
+                RSUB    SDG$TELL, 1             ; unsaved data of a drive?
+                RBRA    _HM_SDUNMOUNTED, !C     ; re-mount, re-browse files
+                RBRA    _HM_RETRY_MOUNT, 1      ; and draw the window again
 
                 ; preselected file: use it only once (a retry after an error
                 ; goes to the file browser)
@@ -466,8 +484,31 @@ _HM_SDMOUNTED2W MOVE    R10, R8                 ; menu index
 _HM_SDMOUNTED2C CMP     3, R9                   ; CMSG_BROWSENOTHING situation
                 RBRA    _HM_SDMOUNTED2D, !Z     ; no
                 RSUB    FB_RE_INIT, 1           ; reset file browser
-                MOVE    M2M$CSR, R8             ; set SD card..
-                AND     M2M$CSR_UN_SD_MODE, @R8 ; ..back to auto-detect
+
+                ; Set the SD card back to auto-detect, so that the user is not
+                ; caught in a slot where he sees no files and cannot press F1
+                ; or F3. But this can change the slot, and then all drives lose
+                ; their SD card. So keep the slot while a drive has a disk
+                ; image: the browser shows files when it is opened for this
+                ; drive, and there F1 and F3 work. The same for a ROM from the
+                ; menu: a core may write to its file (HANDLE_CORE_IO).
+                RSUB    VD_ACTIVE, 1            ; any virtual drives at all?
+                RBRA    _HM_SDMOUNTED2X, !C
+                MOVE    VD_DRV_MOUNT, R8
+                RSUB    VD_CAD_READ, 1          ; R8: one bit per drive
+                CMP     0, R8
+                RBRA    _HM_SDMOUNTED2E, !Z     ; keep the slot
+_HM_SDMOUNTED2X MOVE    CRTROM_MAN_NUM, R9
+                MOVE    @R9, R9                 ; R9: ROMs in the menu
+                MOVE    CRTROM_MAN_LDF, R8
+_HM_SDMOUNTED2Y CMP     0, R9
+                RBRA    _HM_SDMOUNTED2Z, Z
+                CMP     0, @R8++                ; is this one loaded?
+                RBRA    _HM_SDMOUNTED2E, !Z     ; yes: keep the slot
+                SUB     1, R9
+                RBRA    _HM_SDMOUNTED2Y, 1
+_HM_SDMOUNTED2Z MOVE    M2M$CSR, R8
+                AND     M2M$CSR_UN_SD_MODE, @R8
                 RBRA    _HM_SDMOUNTED2E, 1      ; continue like Run/Stop
 
                 ; Unknown error / fatal
@@ -526,15 +567,15 @@ _HM_SDMOUNTED3E RSUB    WARN$WAIT_FOR, 1
 #else
                 ; firmware in RAM: it has no windows (RELEASE in m2m-rom.asm)
 _HM_SDMOUNTED3W RSUB    HANDLE_IO, 1
-                RSUB    VD_DIRTY, 1
+                RSUB    SDG$TELL, 1             ; without the SD card a drive..
+                RSUB    VD_DIRTY, 1             ; ..never saves
                 RBRA    _HM_SDMOUNTED3W, C
 #endif
 
-                ; HANDLE_IO also notices a new SD card. Then the file name in
-                ; R2 belongs to the old card: mount the new one and browse.
-_HM_SDMOUNTED3S MOVE    SD_CHANGED, R8
-                CMP     1, @R8
-                RBRA    _HM_SDCHANGED, Z
+                ; Is the SD card still there? Otherwise the file name in R2
+                ; belongs to the old card: mount the new one and browse.
+_HM_SDMOUNTED3S RSUB    SDG$CHECK, 1
+                RBRA    _HM_SDCHANGED, !C
 
                 ; load the disk image to the mount buffer
 _HM_SDMOUNTED3L MOVE    SP, R6                  ; remember stack pointer
@@ -635,7 +676,8 @@ _HM_SDMOUNTED6A MOVE    R9, R6                  ; R6: disk image type
                 MOVE    R2, R10                 ; file name
                 RSUB    RMB$NOTE, 1
 
-                RSUB    _HM_NAME, 1             ; name for the menu line
+                CMP     1, R5                   ; name for the menu line; a..
+                RSUB    _HM_NAME, Z             ; ..drive gets it further down
                 RBRA    _HM_SDMOUNTED6N, 1
 
                 ; remember the file name (R2) for displaying it in the OSM
@@ -735,14 +777,24 @@ _HM_SDMOUNTED6N RSUB    SCR$OSM_OFF, 1          ; hide the big window
                 MOVE    R4, R9
                 RSUB    SAVE_OLD_DISK, 1
 
+                ; The name for the menu line. If a block of the old disk could
+                ; not be saved, the line keeps the old name: SDG$TELL prints it
+                ; to say which disk image on the SD card is not complete.
+                RSUB    _HM_NAME, !C
+
                 ; remember the folder of the image for VD_NEXT_DISK in the
-                ; four words of VD_NXT_INFO for this drive
+                ; four words of VD_NXT_INFO for this drive. The first word also
+                ; tells SDG$HAS_CARD to which SD card the drive may write. If
+                ; this card is gone since we have read the image, then its
+                ; number is the one before (see SDG$LOST).
                 MOVE    R7, R1
                 ADD     R1, R1
                 ADD     R1, R1
                 ADD     VD_NXT_INFO, R1
                 MOVE    VD_SDGEN, R0
-                MOVE    @R0, @R1++              ; current SD card mount
+                MOVE    @R0, @R1                ; current SD card mount
+                MOVE    SD_CHANGED, R0
+                SUB     @R0, @R1++
                 MOVE    HANDLE_DEV, R0          ; active directory = folder
                 ADD     FAT32$DEV_AD_1STCLUS_LO, R0
                 MOVE    @R0++, @R1++            ; first cluster: low word
@@ -781,7 +833,15 @@ _HM_SDMOUNTED6C MOVE    R9, R8                  ; R8: menu index
                 ; Before that comes the window that says that a file cannot be
                 ; remembered, if RMB$NOTE wants one: only now, because it waits
                 ; with HANDLE_IO.
+                ; And another drive may be empty now, because its SD card is
+                ; gone: _HM_RET would hide this from OPT_MENU_GETKEY.
 _HM_SDMOUNTED7  RSUB    RMB$TELL_DUE, 1
+                MOVE    VD_ALL, R8
+                CMP     1, R5                   ; CRT/ROM mode?
+                RBRA    _HM_SDMOUNTED7A, Z
+                MOVE    R7, R8                  ; not this drive
+_HM_SDMOUNTED7A RSUB    VD_MNT_ST_OTH, 1
+                RSUB    _OPTM_GK_MNT, C
                 MOVE    OPTM_DIRECT, R8
                 MOVE    @R8, R8
                 RBRA    _HM_DIRECT, !Z
@@ -897,6 +957,8 @@ LOAD_IMAGE      SYSCALL(enter, 1)
                 MOVE    R8, R12                 ; R12: dito
                 MOVE    R9, R2                  ; R2: file name
                 MOVE    R10, R4                 ; R4: mode (0=vdrv, 1=crt/rom)
+                MOVE    LOAD_IMAGE_NAME, R3
+                MOVE    R2, @R3
 
                 CMP     0, R4                   ; mode = vdrives?
                 RBRA    _LI_CRTROM, !Z          ; no
@@ -911,20 +973,32 @@ LOAD_IMAGE      SYSCALL(enter, 1)
                 ; through this handle, so after a rejected file it must still
                 ; point to the mounted image, or the next save overwrites the
                 ; rejected file. The scratch handle of dirbrowse.asm is free.
+_LI_ASK         RSUB    SDG$BEGIN, 1
                 MOVE    HANDLE_DEV, R8          ; R8: sd card device handle
                 MOVE    _DIRBR_FH, R9           ; R9: scratch file handle
                 MOVE    R2, R10
                 XOR     R11, R11
                 SYSCALL(f32_fopen, 1)
                 CMP     0, R10                  ; R10=error code; 0=OK
-                RBRA    _LI_OPENFATAL, !Z
-                MOVE    R9, R8                  ; R8: scratch file handle
+                RBRA    _LI_ASK_OK, Z
+                RSUB    SDG$WAS_RESET, 1        ; wrong bytes in the folder?
+                RBRA    _LI_ASK, C              ; yes: once more
+                RBRA    _LI_OPENFATAL, 1
+_LI_ASK_OK      MOVE    R9, R8                  ; R8: scratch file handle
                 MOVE    SF_CONTEXT, R9
                 MOVE    @R9, R9
                 MOVE    SF_CONTEXT_DATA, R10
                 MOVE    @R10, R10
                 RSUB    PREP_LOAD_IMAGE, 1
-                MOVE    R8, R6                  ; R6: error code=0 (means OK)
+
+                ; After a reset of the SD card controller the core has seen wrong
+                ; bytes: ask once more. But not if the card is gone, also after a
+                ; read error (SDG$LOST): the file could not be opened again.
+                RSUB    SDG$WAS_RESET, 1
+                RBRA    _LI_ASKED, !C
+                RSUB    SDG$CHECK, 1
+                RBRA    _LI_ASK, C
+_LI_ASKED       MOVE    R8, R6                  ; R6: error code=0 (means OK)
                 MOVE    R9, R7                  ; R7: img type or error msg
                 CMP     0, R6                   ; rejected?
                 RBRA    _LI_FREAD_RET, !Z       ; yes: drive stays untouched
@@ -949,8 +1023,18 @@ _LI_CRTROM      MOVE    CRTROM_MAN_DEV, R0
                 MOVE    @R0, R0                 ; R0: device number
                 MOVE    HNDL_RM_FILES, R9
 
-                ; Open file
-_LI_OPENFILE    MOVE    HANDLE_DEV, R8          ; R8: sd card device handle
+                ; Open file. SDG$BEGIN: if the SD card controller gets a reset
+                ; from here to the end of the copy, some bytes are wrong, and a
+                ; drive would save them with the next save. Then _LI_AGAIN opens
+                ; and copies the file once more.
+                ; One case stays: a reset in the few microseconds between the
+                ; read of a FAT entry and its use. The wrong entry mostly names a
+                ; cluster that the card does not have. Then the read fails, for
+                ; the guard the card is gone (SDG$LOST), and the file cannot be
+                ; opened again: the core stops with a fatal error, and what the
+                ; other drives have not saved yet is lost.
+_LI_OPENFILE    RSUB    SDG$BEGIN, 1
+                MOVE    HANDLE_DEV, R8          ; R8: sd card device handle
                 ADD     R1, R9
                 MOVE    @R9, R9                 ; R9: file handle
                 MOVE    R9, R5                  ; R5: remember file handle
@@ -959,6 +1043,8 @@ _LI_OPENFILE    MOVE    HANDLE_DEV, R8          ; R8: sd card device handle
                 SYSCALL(f32_fopen, 1)
                 CMP     0, R10                  ; R10=error code; 0=OK
                 RBRA    _LI_FOPEN_OK, Z
+                RSUB    SDG$WAS_RESET, 1
+                RBRA    _LI_AGAIN, C
                 CMP     0, R4
                 RBRA    _LI_OPENFATAL, Z
                 MOVE    CRTROM_CSR_ST_ERR, R9
@@ -1092,6 +1178,8 @@ _LI_FREAD_NXTB  MOVE    R5, R8                  ; read next byte to R9
                 RBRA    _LI_FREAD_EOF, Z
                 CMP     0, R10
                 RBRA    _LI_FREAD_CONT, Z
+                RSUB    SDG$WAS_RESET, 1
+                RBRA    _LI_AGAIN, C
                 MOVE    ERR_FATAL_LOAD, R8
                 MOVE    R10, R9
                 RBRA    FATAL, 1
@@ -1135,8 +1223,21 @@ _LI_FREAD_CONT2 CMP     R3, R2                  ; end of 4k page reached?
                 MOVE    M2M$RAMROM_DATA, R2     ; start at beginning of window
                 RBRA    _LI_FREAD_NXTWN, 1      ; set next window
 
+                ; The file has to be opened and copied again. R0 and R4 are still
+                ; the ones from the beginning
+_LI_AGAIN       MOVE    R12, R1                 ; R1: drive or CRT/ROM number
+                MOVE    LOAD_IMAGE_NAME, R2
+                MOVE    @R2, R2                 ; R2: file name
+                MOVE    HNDL_VD_FILES, R9
+                CMP     0, R4
+                RBRA    _LI_OPENFILE, Z
+                MOVE    HNDL_RM_FILES, R9
+                RBRA    _LI_OPENFILE, 1
+
                 ; End of file reached
-_LI_FREAD_EOF   XOR     R6, R6                  ; 0 means all good
+_LI_FREAD_EOF   RSUB    SDG$WAS_RESET, 1        ; are all bytes right?
+                RBRA    _LI_AGAIN, C            ; no
+                XOR     R6, R6                  ; 0 means all good
                 XOR     R7, R7                  ; default image type/error msg
                 CMP     0, R4                   ; disk image mode?
                 RBRA    _LI_FREAD_PM, !Z        ; no
@@ -1209,16 +1310,17 @@ HANDLE_IO       SYSCALL(enter, 1)
                 CMP     @R0, R1                 ; did the card change?
                 RBRA    _HANDLE_IO_0, Z         ; no: proceed
                 MOVE    R1, @R0                 ; remember new status
-                MOVE    1, @R2                  ; set "changed" flag
+                RSUB    SDG$LOST, 1             ; set "changed" flag
+_HANDLE_IO_0    RSUB    SDG$POLL, 1
 
                 ; HANDLE_CORE_IO: callback of the core that gets a time slice
                 ; in every call of HANDLE_IO, i.e. in the main loop and in the
                 ; wait loops of the OSM, the file browser and the help screens.
-                ; The one exception is _HM_KEYLOOP: there the Shell waits for
-                ; Return, because it cannot read the SD card. Contract: keep
-                ; all registers and return quickly; it may change the device
-                ; selection. SD_CHANGED is up to date at this point.
-_HANDLE_IO_0    RSUB    HANDLE_CORE_IO, 1
+                ; Contract: keep all registers and return quickly; it may
+                ; change the device selection. SD_CHANGED and VD_SDGEN are up
+                ; to date at this point.
+                RSUB    HANDLE_CORE_IO, 1
+                RSUB    SDG$CORE, 1             ; what it left in the buffer
 
                 ; Loop through all VDRIVES (if any) and check for requests
                 XOR     R0, R0                  ; R0: number of virtual drive
@@ -1258,6 +1360,8 @@ _HANDLE_IO_2    MOVE    R0, R8
 _HANDLE_IO_NXT2 ADD     1, R0                   ; next drive
                 CMP     R0, R1                  ; done?
                 RBRA    _HANDLE_IO_2, !Z        ; no, continue
+
+                RSUB    SDG$CLEAN, 1            ; drives without their SD card
 
                 ; Any cache dirty => handle background writing, but only for
                 ; one drive. All drives share the 512-byte sector buffer of
@@ -1496,23 +1600,55 @@ _HDW_RET        SYSCALL(leave, 1)
 ; waited for that). So write the block into the old file, without the buffer.
 ; LOAD_IMAGE keeps the old file handle in _DIRBR_FH.
 ;
-; If this does not work, the core stops with an error message, as in FLUSH_CACHE.
+; If this does not work, SDG$LOST is called, and the block stays where it is. Then
+; the new image has lost its SD card as well. So nothing of it is saved, and
+; SDG$TELL says that data is lost.
+;
+; The same happens if the same block comes SOD_ROUNDS times: a drive that keeps its
+; request after the acknowledge would never let us go on, and HANDLE_IO would put the
+; block into the new image. All drives lose their card then, not only this one. A
+; drive that hands in one block after the other, for example a hard disk that the
+; machine is filling, may take as long as it needs.
 ;
 ; Input:  R8: drive number
 ;         R9: 0=there was no disk image: the blocks belong to nothing
-; Output: none, registers remain unchanged
+; Output: Carry=1: a block of the old disk is not saved, else Carry=0
+;         All registers remain unchanged
+SOD_ROUNDS      .EQU    0x0100
 SAVE_OLD_DISK   SYSCALL(enter, 1)
 
                 MOVE    R8, R0                  ; R0: drive number
                 MOVE    R9, R1                  ; R1: is there an old file?
+                MOVE    SOD_ROUNDS, R5          ; R5: limit for one block
 
 _SOD_BLOCK      MOVE    R0, R8
                 MOVE    VD_WR, R9
                 RSUB    VD_DRV_READ, 1
                 CMP     1, R8                   ; does a block wait?
                 RBRA    _SOD_RET, !Z            ; no: done
+
+                MOVE    R6, R2                  ; the place of the last block
+                MOVE    R7, R3
+                MOVE    R0, R8                  ; R6, R7: place of this one
+                MOVE    VD_BYTES_L, R9
+                RSUB    VD_DRV_READ, 1
+                MOVE    R8, R6
+                MOVE    R0, R8
+                MOVE    VD_BYTES_H, R9
+                RSUB    VD_DRV_READ, 1
+                MOVE    R8, R7
+                CMP     R2, R6
+                RBRA    _SOD_OTHER, !Z
+                CMP     R3, R7
+                RBRA    _SOD_COUNT, Z
+_SOD_OTHER      MOVE    SOD_ROUNDS, R5          ; another block: count anew
+_SOD_COUNT      SUB     1, R5
+                RBRA    _SOD_LOST, Z
                 CMP     0, R1
                 RBRA    _SOD_ACK, Z
+                MOVE    R0, R8
+                RSUB    SDG$HAS_CARD, 1
+                RBRA    _SOD_NOT_SAVED, !C
 
                 ; If the user has picked the same file again, the block belongs
                 ; to the new image as well: HANDLE_IO takes it as always
@@ -1547,6 +1683,7 @@ _SOD_WRITE      MOVE    R0, R8
                 CMP     1, R8
                 RBRA    _SOD_RET, !Z
 
+                RSUB    SDG$BEGIN, 1
                 MOVE    R4, R9
                 MOVE    _DIRBR_FH, R8
                 SYSCALL(f32_fseek, 1)
@@ -1572,7 +1709,7 @@ _SOD_BYTE       MOVE    VD_B_ADDR, R8           ; read the next byte from the..
 _SOD_FLUSH      MOVE    _DIRBR_FH, R8
                 SYSCALL(f32_fflush, 1)
                 CMP     0, R9
-                RBRA    _SOD_LOST, !Z
+                RBRA    _SOD_NO_FLUSH, !Z
 
                 ; Now the drive may go on. The acknowledge makes its cache dirty,
                 ; but the cache is the one of the new disk image.
@@ -1586,16 +1723,28 @@ _SOD_ACK        MOVE    R0, R8
                 RSUB    VD_DRV_WRITE, 1
                 RBRA    _SOD_BLOCK, 1           ; maybe one more
 
+                ; A reset of the SD card controller: the end of the file and any
+                ; other error can come from wrong bytes in the FAT. Once more.
+_SOD_ERROR      RSUB    SDG$WAS_RESET, 1
+                RBRA    _SOD_BLOCK, C
+
                 ; What is behind the end of the file has no place there. This
                 ; is the same as in FLUSH_CACHE.
-_SOD_ERROR      CMP     FAT32$EOF, R9
+                CMP     FAT32$EOF, R9
                 RBRA    _SOD_FLUSH, Z
                 CMP     FAT23$ERR_SEEKTOOLARGE, R9
                 RBRA    _SOD_ACK, Z
-_SOD_LOST       MOVE    ERR_FATAL_WRITE, R8     ; R9 contains error code
-                RBRA    FATAL, 1
+_SOD_NO_FLUSH   CMP     SDG_ERR_LATE, R9        ; not written: once more
+                RBRA    _SOD_BLOCK, Z
+_SOD_LOST       RSUB    SDG$LOST, 1
+                CMP     0, R1                   ; no old disk
+                RBRA    _SOD_RET, Z
+_SOD_NOT_SAVED  SYSCALL(leave, 1)
+                OR      0x0004, SR              ; set Carry
+                RET
 
 _SOD_RET        SYSCALL(leave, 1)
+                AND     0xFFFB, SR              ; clear Carry
                 RET
 
 ; ----------------------------------------------------------------------------
@@ -1622,6 +1771,15 @@ _SOD_RET        SYSCALL(leave, 1)
 ; 4. The state between iterations is saved in VDRIVES_* variables.
 ;
 ; 5. Only one drive is flushed at a time, see HANDLE_IO.
+;
+; 6. A drive only writes to the SD card that its disk image came from, see
+;    sdguard.asm. If the card is gone, nothing happens here: SDG$TELL tells the
+;    user and unmounts the drive.
+;
+; 7. If the iterations of a sector take too long together, SDG_BLOCK does not
+;    write it, and the process starts again. From then on until the end of the
+;    process, each iteration writes a complete sector. So it comes to an end, no
+;    matter how rarely we are called.
 ; ----------------------------------------------------------------------------
 
 ; FLUSH_CACHE
@@ -1634,8 +1792,23 @@ FLUSH_CACHE     SYSCALL(enter, 1)
                 ADD     R0, R1
                 MOVE    @R1, R1                 ; R1: image-file handle
 
+                RSUB    SDG$HAS_CARD, 1         ; same SD card?
+                RBRA    _FC_RET, !C             ; no: do not write
+
+                ; A drive that has lost its SD card is empty now, but it still
+                ; has the file handle of its last disk image. If the machine
+                ; writes to it all the same, there is no place for the data.
+                MOVE    R0, R2
+                ADD     R2, R2
+                ADD     R2, R2
+                ADD     VD_NXT_INFO, R2
+                CMP     0, @R2                  ; no disk image remembered
+                RBRA    _FC_MINE, !Z
+                CMP     0, @R1                  ; file handle: see _FC_BEGIN
+                RBRA    _FC_DONE, !Z            ; forget the data
+
                 ; has the flushing already begun earlier?
-                MOVE    VD_CACHE_FLUSHING, R9
+_FC_MINE        MOVE    VD_CACHE_FLUSHING, R9
                 RSUB    VD_DRV_READ, 1
                 CMP     1, R8
                 RBRA    _FC_CONT, Z             ; yes: continue
@@ -1648,10 +1821,11 @@ FLUSH_CACHE     SYSCALL(enter, 1)
                 CMP     1, R8  
                 RBRA    _FC_RET, !Z             ; no: return from FLUSH_CACHE
 
-                ; Prepare the flushing process
+                ; Prepare the flushing process: we also come here when a
+                ; process has to start again
 
                 ; check for valid file handle
-                CMP     0, R1
+_FC_BEGIN       CMP     0, @R1
                 RBRA    _FC_PREP, !Z
                 MOVE    ERR_FATAL_FZERO, R8
                 XOR     R9, R9
@@ -1661,7 +1835,8 @@ FLUSH_CACHE     SYSCALL(enter, 1)
                 ; RAM cache: determine size and store as counter that
                 ; will decrement to zero as we are flushing the buffer
                 ; (aka amount of bytes still to be written)
-_FC_PREP        MOVE    R1, R8
+_FC_PREP        RSUB    SDG$BEGIN, 1
+                MOVE    R1, R8
                 ADD     FAT32$FDH_SIZE_LO, R8
                 MOVE    VDRIVES_FLUSH_L, R9
                 ADD     R0, R9
@@ -1680,7 +1855,13 @@ _FC_PREP        MOVE    R1, R8
                 ADD     R0, R8
                 MOVE    0, @R8
 
-                ; seek to position 0 within the image file
+                ; Seek to position 0 within the image file. What an earlier
+                ; process has left in the sector buffer is void.
+                MOVE    R1, R8
+                ADD     FAT32$FDH_FLAGS, R8
+                MOVE    FAT32$FDHF_DIRTY, R9
+                NOT     R9, R9
+                AND     R9, @R8
                 MOVE    R1, R8
                 XOR     R9, R9
                 XOR     R10, R10
@@ -1688,16 +1869,25 @@ _FC_PREP        MOVE    R1, R8
                 CMP     0, R9                   ; seek worked?
                 RBRA    _FC_START, Z            ; yes
                 MOVE    ERR_FATAL_SEEK, R8      ; no, R9 contains err. no.
-                RBRA    FATAL, 1                ; show err msg and halt core
+                RBRA    _FC_ERROR, 1
 
                 ; set the flag that signals: flushing in progress
-_FC_START       MOVE    R0, R8
+_FC_START       MOVE    SDG_FLAGS, R8           ; nothing dropped so far
+                AND     0xFFFD, @R8             ; delete SDG_F_DROP
+                MOVE    R0, R8
                 MOVE    VD_CACHE_FLUSHING, R9
                 MOVE    1, R10
                 RSUB    VD_DRV_WRITE, 1
                 RBRA    _FC_RET, 1
 
                 ; Continue with a flushing process that alrady begun earlier
+
+                ; If a sector was dropped, then the process starts again: the
+                ; last access to the SD card was too long ago (SDG_BLOCK)
+_FC_CONT        MOVE    SDG_FLAGS, R8
+                MOVE    @R8, R8
+                AND     SDG_F_DROP, R8
+                RBRA    _FC_BEGIN, !Z
 
                 ; All files share the sector buffer of the FAT32 library, and
                 ; a mount of the SD card drops its content, for example the
@@ -1706,7 +1896,7 @@ _FC_START       MOVE    R0, R8
                 ; still marked as dirty, but it does not own the buffer any
                 ; more. These bytes are not on the card, so start again: the
                 ; disk image in the RAM is complete.
-_FC_CONT        MOVE    R1, R8
+                MOVE    R1, R8
                 ADD     FAT32$FDH_FLAGS, R8
                 MOVE    @R8, R8
                 AND     FAT32$FDHF_DIRTY, R8
@@ -1721,6 +1911,9 @@ _FC_CONT        MOVE    R1, R8
                 ; retrieve 4K window and offset and retrieve amount of
                 ; bytes that still need to be written
 _FC_CONT_1      XOR     R3, R3                  ; R3: bytes wrtn. in this itr.
+                MOVE    VDRIVES_ITERSIZ, R2
+                ADD     R0, R2
+                MOVE    @R2, R2                 ; R2: size of this iteration
                 MOVE    VDRIVES_FL_4K, R4
                 ADD     R0, R4
                 MOVE    @R4, R4                 ; R4: 4k win
@@ -1733,6 +1926,20 @@ _FC_CONT_1      XOR     R3, R3                  ; R3: bytes wrtn. in this itr.
                 MOVE    VDRIVES_FLUSH_H, R7
                 ADD     R0, R7
                 MOVE    @R7, R7                 ; R7: bytes to-be-written hi
+
+                ; Complete sectors? Check the SD card now, because at the end
+                ; of the sector it is too late, and go on to the end of the
+                ; sector.
+                MOVE    SDG_FLAGS, R8
+                MOVE    @R8, R8
+                AND     SDG_F_SLOW, R8
+                RBRA    _FC_FL, Z
+                RSUB    SDG$CHECK, 1
+                RBRA    _FC_RET, !C             ; the card is gone
+                MOVE    R5, R8
+                AND     0x01FF, R8
+                MOVE    0x0200, R2              ; size of a sector
+                SUB     R8, R2
 
                 ; access cache RAM: select device and 4k window
 _FC_FL          MOVE    M2M$RAMROM_DEV, R8
@@ -1751,7 +1958,7 @@ _FC_FL          MOVE    M2M$RAMROM_DEV, R8
                 CMP     0, R9                   ; write successful?
                 RBRA    _FC_1, Z                ; yes
                 MOVE    ERR_FATAL_WRITE, R8     ; no, R9 contains err. no.
-                RBRA    FATAL, 1                ; show err msg and halt core
+                RBRA    _FC_ERROR, 1
 
                 ; one more byte was written: handle various counters
 _FC_1           ADD     1, R3                   ; +1 in current iteration
@@ -1767,15 +1974,33 @@ _FC_1           ADD     1, R3                   ; +1 in current iteration
 
                 ; we are done: complete buffer was written
                 ; flush SD card internal buffer
-                MOVE    R1, R8
+_FC_LAST        MOVE    R1, R8
                 SYSCALL(f32_fflush, 1)
                 CMP     0, R9                   ; successful?
-                RBRA    _FC_DONE, Z             ; yes
-                MOVE    ERR_FATAL_FLUSH, R8     ; no, R9 contains err. no
-                RBRA    FATAL, 1                ; show err msg and halt core
+                RBRA    _FC_FLUSHED, Z          ; yes
+_FC_FLSH_ERR    MOVE    ERR_FATAL_FLUSH, R8     ; no, R9 contains err. no
+
+                ; Were there wrong bytes in the FAT, because the SD card
+                ; controller got a reset? Then the process starts again. Is the SD
+                ; card gone? Otherwise show the error message and halt the core
+_FC_ERROR       RSUB    SDG$WAS_RESET, 1
+                RBRA    _FC_CARD, !C
+                MOVE    SDG_FLAGS, R8
+                OR      SDG_F_DROP, @R8
+                RBRA    _FC_RET, 1
+_FC_CARD        MOVE    SD_CHANGED, R10
+                CMP     0, @R10
+                RBRA    FATAL, Z
+                RBRA    _FC_RET, 1
 
                 ; done: mark cache as clean and return from subroutine
-_FC_DONE        MOVE    R0, R8
+_FC_FLUSHED     MOVE    SDG_FLAGS, R8           ; was a sector dropped?
+                MOVE    @R8, R8
+                AND     SDG_F_DROP, R8
+                RBRA    _FC_BEGIN, !Z           ; yes: once more
+_FC_DONE        MOVE    SDG_FLAGS, R8
+                AND     0xFFF7, @R8             ; delete SDG_F_SLOW
+                MOVE    R0, R8
                 MOVE    VD_CACHE_DIRTY, R9
                 MOVE    0, R10
                 RSUB    VD_DRV_WRITE, 1
@@ -1788,14 +2013,22 @@ _FC_2           CMP     0x1000, R5
                 ADD     1, R4                   ; next window
 
                 ; iteration complete?
-_FC_3           MOVE    VDRIVES_ITERSIZ, R8
-                ADD     R0, R8
-                CMP     R3, @R8
+_FC_3           CMP     R3, R2
                 RBRA    _FC_FL, !Z              ; no: continue with iteration
+
+                ; complete sector: write it while the check still counts
+                MOVE    SDG_FLAGS, R8
+                MOVE    @R8, R8
+                AND     SDG_F_SLOW, R8
+                RBRA    _FC_4, Z
+                MOVE    R1, R8
+                SYSCALL(f32_fflush, 1)
+                CMP     0, R9
+                RBRA    _FC_FLSH_ERR, !Z
 
                 ; iteration complete: remember next valid 4k window and offset
                 ; and remember 16-bit to-be-written (tbw) counter
-                MOVE    VDRIVES_FL_4K, R8
+_FC_4           MOVE    VDRIVES_FL_4K, R8
                 ADD     R0, R8
                 MOVE    R4, @R8
                 MOVE    VDRIVES_FL_OFS, R8
@@ -1970,6 +2203,7 @@ FRAME_FULLSCR   SYSCALL(enter, 1)
 #include "vdrives.asm"
 #include "whs.asm"
 #include "remember.asm"
+#include "sdguard.asm"
 
 ; only in a release build: there is no room for the warning windows and their
 ; texts if the firmware runs in RAM

@@ -174,6 +174,10 @@ CUSTOM_MSG
 WAIT1SEC        HALT                            ; no folder is read here
 WAIT_FOR_SD
 HANDLE_IO
+VD_ANY_DIRTY    AND     0xFFFB, SR              ; nothing to save
+                RET
+SDG$LOST
+SDG$TELL
 RMB$CD_PATH
 KEYB$SCAN_ACC   RET
 

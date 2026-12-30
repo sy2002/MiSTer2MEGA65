@@ -6,7 +6,7 @@
 
 ## What you get
 
-The Shell calls the routine `HANDLE_CORE_IO` of your core all the time: in its main loop, and also while it waits for a key in the menu, in the file browser and on a help screen. There are no calls during three kinds of waiting: while the message that the SD card cannot be read waits for Return (`_HM_KEYLOOP` in `shell.asm`), during the fixed pauses of up to two seconds (`WAIT1SEC`, `WAIT333MS` and `WAIT_FOR_SD` in `tools.asm`), and while the Shell waits for the answer of the device after it has copied a ROM or a cartridge from the menu. In `HANDLE_CORE_IO` your firmware can do work that must not stop while the menu is open. The Amiga core uses it to write changed floppy tracks back to the SD card, the C64 core to show in the menu what its internal disk drive is doing.
+The Shell calls the routine `HANDLE_CORE_IO` of your core all the time: in its main loop, and also while it waits for a key in the menu, in the file browser and on a help screen. There are no calls during two kinds of waiting: during the fixed pauses of up to two seconds (`WAIT1SEC`, `WAIT333MS` and `WAIT_FOR_SD` in `tools.asm`), and while the Shell waits for the answer of the device after it has copied a ROM or a cartridge from the menu. In `HANDLE_CORE_IO` your firmware can do work that must not stop while the menu is open. The Amiga core uses it to write changed floppy tracks back to the SD card, the C64 core to show in the menu what its internal disk drive is doing.
 
 ## Who needs it
 
@@ -35,7 +35,12 @@ You need a line with `RSUB` in `shell.asm` and a routine in `m2m-rom.asm`.
 
 The rules in the comment matter: return quickly, keep all registers, and initialize your variables in `START_FIRMWARE`. The first call can come before `PREP_START`.
 
-If your code writes to the SD card: `SD_CHANGED` does not tell you about every change of the card. When the user switches the card with F1 or F3 in the file browser, it stays 0. So remember the bit `M2M$CSR_SD_ACTIVE` of the register `M2M$CSR` when you open a file, and compare it before every write. Otherwise you write into whatever lies at the same place of the other card.
+If your code writes to the SD card, it must never write to another card than the one from which you opened the file. How you check this in every call depends on one other change:
+
+- **If you have `fix-sd-slot-guard.md`**: remember the variable `VD_SDGEN` when you open the file. Any other value means that the card is gone. This variable does not notice a card that was exchanged in the same slot, but `SDG$CHECK` does: call it at the beginning of each call in which you write. The comment of `HANDLE_CORE_IO` has the complete rule, with the two errors that are not fatal.
+- **If you do not have it**: check that `SD_CHANGED` is 0, and that the bit `M2M$CSR_SD_ACTIVE` of the register `M2M$CSR` is the one from when you opened the file. `SD_CHANGED` alone is not enough: it stays 0 when the user switches the card with F1 or F3 in the file browser, and the browser sets it back to 0. A card that was exchanged in the same slot is not noticed.
+
+After one difference give up the file handle for good, together with the device handle. The next call may see the old slot again, but with another card in it.
 
 ## Test
 

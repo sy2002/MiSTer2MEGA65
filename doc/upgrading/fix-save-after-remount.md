@@ -34,7 +34,7 @@ A 0 means that you do not have it.
 
 1. Take the lines from `_FC_CONT` to `_FC_CONT_1`. They need the FAT32 library of the QNICE version that comes with this template: it writes back the data of a file before another file gets the buffer (`FAT32$FLUSH_OWNER`), and only a mount drops it. With an older library, take `fix-qnice-fat32.md` first.
 2. `FLUSH_CACHE` finds out that its bytes are gone by `FAT32$DEV_BUFFERED_FDH`: the drive does not own the sector buffer any more. Only a mount that works clears this word. So take the three instructions at `_RMBA_SD` as well: they clear it before the mount. If your core serves the drives after a failed mount at another place, clear it there, too. Otherwise the write-back goes on while the card is still busy, and the drive counts as saved with old bytes or with the partition table in its image.
-3. The write-back starts again on the card that is mounted now, and `FLUSH_CACHE` cannot tell whether this is still the card of the image. On another card, going on would write only the rest of the image, and starting again writes all of it. What keeps a drive from writing to another card is the guard against a changed SD card, a later fix of this release. Its question has to come before this restart.
+3. The write-back starts again on the card that is mounted now, and `FLUSH_CACHE` cannot tell whether this is still the card of the image. On another card, going on would write only the rest of the image, and starting again writes all of it. What keeps a drive from writing to another card is the guard of `fix-sd-slot-guard.md`. Its question `SDG$HAS_CARD` has to come before this restart, as it does in the template.
 
 ## Test
 

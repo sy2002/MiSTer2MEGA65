@@ -799,19 +799,10 @@ _RMB_AUTO       SYSCALL(enter, 1)
                 MOVE    HANDLE_DEV, R0
                 CMP     0, @R0
                 RBRA    _RMBA_MNT, Z
-                MOVE    SD_CHANGED, R0
-                CMP     0, @R0
-                RBRA    _RMBA_FLD, Z
-_RMBA_MNT       MOVE    HANDLE_DEV, R8
-                MOVE    0, @R8
-                RSUB    FB_RE_INIT, 1
-                MOVE    SD_CHANGED, R0
-                MOVE    0, @R0
-                MOVE    1, R9                   ; partition #1 hardcoded
-                SYSCALL(f32_mnt_sd, 1)          ; R9: error code
-                MOVE    VD_SDGEN, R0            ; folders remembered for
-                ADD     1, @R0                  ; VD_NEXT_DISK are void
-                RSUB    RMB$ROOT, 1
+                RSUB    SDG$CHECK, 1            ; same SD card?
+                RBRA    _RMBA_FLD, C
+_RMBA_MNT       RSUB    FB_RE_INIT, 1
+                RSUB    SDG$MOUNT, 1            ; R9: error code
                 MOVE    R9, R5
                 CMP     0, R9
                 RBRA    _RMBA_FLD, Z
@@ -952,18 +943,13 @@ _RMBA_REJ       MOVE    RMB_R_REJECT, R8
                 ; after a failed mount, too: a slow card is still busy then, or
                 ; it delivers the partition table into the buffer later. So the
                 ; buffer gets free here, and not only by a mount that works.
+                ; SDG$AGAIN keeps the card for the drives, and SDG_BLOCK then
+                ; compares it before it writes anything.
 _RMBA_SD        MOVE    HANDLE_DEV, R8
                 ADD     FAT32$DEV_BUFFERED_FDH, R8
                 MOVE    0, @R8
-                MOVE    HANDLE_DEV, R8
-                MOVE    0, @R8
-                MOVE    1, R9                   ; partition #1 hardcoded
-                SYSCALL(f32_mnt_sd, 1)          ; R9: error code
-                RSUB    RMB$ROOT, 1
-                CMP     0, R9
-                RBRA    _RMBA_SD_1, Z
-                MOVE    0, @R8                  ; the next try mounts again
-_RMBA_SD_1      MOVE    RMB_R_SD, R8
+                RSUB    SDG$AGAIN, 1
+                MOVE    RMB_R_SD, R8
                 RBRA    _RMBA_RET, 1
 
 _RMBA_EMPTY     MOVE    RMB_R_EMPTY, R8

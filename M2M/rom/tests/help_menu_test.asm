@@ -347,6 +347,10 @@ RP_OPTM_START
 WAIT333MS_IO
 WAIT_PULSE
 WAIT_FOR_SD     RET
+SDG$BEGIN       RET                             ; no reset of the SD card..
+_SDG_TRACE
+SDG$WAS_RESET   AND     0xFFFB, SR              ; ..controller: sd_guard_test.py
+                RET
 
 ; Print the name of the message at R8 and the code in R9
 FATAL_IDX

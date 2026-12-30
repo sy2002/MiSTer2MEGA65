@@ -48,7 +48,7 @@ If it finds nothing, you do not have it.
    - The first call is right before `VD_STROBE_IM`. `R9` says whether the drive had a disk image. If it was empty, a waiting block belongs to no file and is dropped.
    - The second call is right behind `VD_STROBE_IM`, for a block that has come between the last question and the strobe.
 
-   If the user picks the file again that is mounted already, the block stays where it is, and `HANDLE_IO` puts it into the new image as always. A block that is bigger than the rest of the old file is cut off at the end of the file, as in `FLUSH_CACHE`. If the SD card fails in this moment, the core stops with an error message.
+   If the user picks the file again that is mounted already, the block stays where it is, and `HANDLE_IO` puts it into the new image as always. A block that is bigger than the rest of the old file is cut off at the end of the file, as in `FLUSH_CACHE`. If the SD card fails in this moment, or somebody exchanges it, the block cannot be saved. Then the new image counts as one without its card: nothing is written to it, and the window "Unsaved data is lost" of `fix-sd-slot-guard.md` tells the user. The window names the old disk image, because this file is not complete. That is why the menu line gets the new name only behind the second call. This needs the `SUB` behind `VD_SDGEN` in the lines that fill `VD_NXT_INFO`.
 6. The window needs a screen of 45 x 33 characters, see step 4 of `feature-warning-windows.md`. With this change every core with a drive can show it.
 
 ## Test

@@ -47,7 +47,10 @@ another number with SPEEDUP.
     config.vhd,        VD_ANTI_THRASHING_DELAY and the default for it are
     vdrives.vhd        divided by 128: a virtual drive saves its data 15 ms
                        after the last write instead of 2 s.
-    m2m-rom.rom        the loops of WAIT333MS and WAIT1SEC are shorter
+    m2m-rom.rom        the loops of WAIT333MS and WAIT1SEC are shorter. The limit
+                       of the guard of the SD card (SDG_LIMIT in sdguard.asm) is
+                       longer: it is the time in which the firmware has to fill
+                       a sector, and the firmware does not run faster.
     qnice_globals.vhd  the serial line runs at 1,562,500 Baud, not at 115,200
 
 done by sy2002 in 2026 and licensed under GPL v3
@@ -238,14 +241,18 @@ def read_listing(path):
             re.findall(r"(?<!\S)([A-Za-z_$][\w$.]*)\s*: 0x([0-9A-Fa-f]{4})", text[text.index("EQU-list:"):])}
 
 
-def shorten_waits(rom, listing, speedup):
-    """Divide the inner counters of WAIT333MS and WAIT1SEC. rom is the list of the
-    lines of the ROM file."""
+def change_waits(rom, listing, speedup):
+    """Divide the inner counters of WAIT333MS and WAIT1SEC, and multiply the limit of
+    the guard of the SD card. rom is the list of the lines of the ROM file."""
     for label in ("_W333MS_L1", "_W1S_L1"):
         where = listing[label] + 1              # MOVE 0xFFFF, R1: the second word is the number
         if rom[where] != "1" * 16:
             raise SimError("%s in tools.asm does not start with MOVE 0xFFFF" % label)
         rom[where] = format(0xFFFF // speedup, "016b")
+    where = listing["_SDGF_LIMIT"] + 1          # CMP SDG_LIMIT, R1
+    if rom[where] != format(listing["SDG_LIMIT"], "016b"):
+        raise SimError("_SDGF_LIMIT in sdguard.asm does not start with CMP SDG_LIMIT")
+    rom[where] = format(min(0xFFFF, listing["SDG_LIMIT"] * speedup), "016b")
 
 
 # ---- scripts ---------------------------------------------------------------
@@ -438,7 +445,7 @@ def run(scenario, options):
                 translate(text, listing)            # before the first simulation, because of the typing errors
             with open(rom) as f:
                 lines = f.read().split("\n")
-            shorten_waits(lines, listing, speedup)
+            change_waits(lines, listing, speedup)
             with open(rom, "w") as f:
                 f.write("\n".join(lines))
         if cards is None:

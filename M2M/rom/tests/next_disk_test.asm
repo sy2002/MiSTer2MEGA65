@@ -252,6 +252,37 @@ FATAL           SYSCALL(puts, 1)
                 SYSCALL(crlf, 1)
                 SYSCALL(exit, 1)
 
+                ; the guard of the SD card (sd_guard_test.py): only the flag
+SDG$MOUNT       INCRB
+                MOVE    SD_CHANGED, R0
+                MOVE    0, @R0
+                MOVE    VD_SDGEN, R0
+                ADD     1, @R0
+                MOVE    HANDLE_DEV, R8
+                MOVE    1, R9
+                SYSCALL(f32_mnt_sd, 1)
+                DECRB
+                RET
+SDG$CHECK       INCRB
+                MOVE    SD_CHANGED, R0
+                MOVE    @R0, R0
+                DECRB
+                RBRA    TB_CARRY_1, Z
+                RBRA    TB_CARRY_0, 1
+SDG$TELL        AND     0xFFFB, SR
+                RET
+SDG$BEGIN       RET                             ; no reset of the SD card..
+SDG$WAS_RESET   AND     0xFFFB, SR              ; ..controller: sd_guard_test.py
+                RET
+VD_ACTIVE       RBRA    TB_CARRY_1, 1
+
+                ; F1 and F3 in the file browser, which never opens here
+VD_ANY_DIRTY
+SDG$LOST        RET
+
+VD_MNT_ST_OTH   AND     0xFFFB, SR
+                RET
+
 CRTROM_M_GI
 UNLOAD_CRTROM
 CRTROM_CSR_W
@@ -276,11 +307,11 @@ WAIT333MS
 WAIT1SEC
 HANDLE_IO
 SAVE_OLD_DISK                                   ; mount_wait_test.py
+VD_CAD_READ
 KEYB$SCAN
 KEYB$SCAN_ACC
 SAVE_DEVSEL
 RESTORE_DEVSEL
-RMB$ROOT
 RMB$CD_PATH
 RMB$NXT_DIR
 RMB$NOTE
@@ -302,6 +333,7 @@ VDRIVES_NUM     .DW     2
 CRTROM_MAN_DEV
 CRTROM_MAN_4KS
 CRTROM_MAN_LDF
+CRTROM_MAN_NUM
 HNDL_RM_FILES
 OPTM_SCOUNT     .DW     0
 
@@ -350,6 +382,7 @@ SCR$CUR_Y       .BLOCK 1
 SCRATCH_HEX     .BLOCK 5
 SCRATCH_DWORD   .BLOCK 2
 LOAD_IMAGE_TYPE .BLOCK 1
+LOAD_IMAGE_NAME .BLOCK 1
 TB_KEYBOARD     .BLOCK 1                        ; instead of M2M$KEYBOARD
 TB_CSR          .BLOCK 1                        ; instead of M2M$CSR
 TB_KEYS         .BLOCK 1                        ; next key

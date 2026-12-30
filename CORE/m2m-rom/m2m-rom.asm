@@ -267,7 +267,8 @@ _OSM_PRE_GO     XOR     R8, R8
 ; Gives your core a time slice for tasks that need to run all the time, for
 ; example to write changed data back to the SD card or to update a status line
 ; in the menu. The Shell calls it in every pass of its main loop and also while
-; it waits for a key in the menu, in the file browser and on a help screen.
+; it waits for a key in the menu, in the file browser and on a help screen, and
+; in the third of a second after the menu has closed.
 ;
 ; Rules:
 ; * Return quickly. While your code runs, no virtual drive is served and no key
@@ -280,11 +281,33 @@ _OSM_PRE_GO     XOR     R8, R8
 ;   fatal error. See the comment of M2M$FORCE_MENU (M2M/rom/tools.asm).
 ; * The first call can come before PREP_START, while the welcome screen is
 ;   shown. So if you need variables here, initialize them in START_FIRMWARE.
-; * Never write to a file that you opened on another SD card. SD_CHANGED does
-;   not tell you everything: it becomes 1 when the card changes, but the file
-;   browser clears it, and it stays 0 when the user switches the card there with
-;   F1 or F3. So remember the bit M2M$CSR_SD_ACTIVE of M2M$CSR when you open the
-;   file, and compare it before every write.
+; * Never write to a file that you opened on another SD card. Remember VD_SDGEN
+;   when you open the file: the number changes whenever the card is gone or
+;   another one is mounted, also when the user presses F1 or F3 in the file
+;   browser. Compare it in every call. After one difference give up the file
+;   handle and your copy of the device handle for good. The active slot alone is
+;   not enough: it can be the old one again, with another card in it.
+; * This number does not notice a card that was exchanged in the same slot before
+;   somebody uses the card. So call SDG$CHECK (sdguard.asm) at the beginning of
+;   each call in which you write. With Carry=0 the card is gone. Then write whole
+;   sectors, and call f32_fflush before you return: all files share one sector
+;   buffer.
+; * If more than a quarter of a second lies between the last access to the SD card
+;   and the moment when a sector is written, f32_fwrite, f32_fflush or f32_fseek
+;   ends with the error SDG_ERR_LATE. The sector was not written, and only you
+;   still have its data. This is not a fatal error: go back with f32_fseek to the
+;   beginning of this sector and write it again. This holds for each file handle
+;   that you open through HANDLE_DEV, also for a copy of a file handle of the
+;   Shell. FAT32$ERR_CORRUPT_DH means the same, if the Shell needed the buffer
+;   while your data was still in it. SDG$CHECK at the beginning avoids both. The
+;   same error comes once when the SD card controller got a reset, because somebody
+;   has touched a card. Your place in the file can be wrong then, so go back in each
+;   file that you write, and always call f32_fseek and f32_fwrite in the same call.
+;   What you have read can be wrong as well: see SDG$BEGIN (sdguard.asm).
+; * The Shell waits for the virtual drives before F1 and F3 switch the SD card. It
+;   does not know which data of your own files is not on the card yet. It also
+;   switches the card by itself when the file browser finds no file, but not while
+;   a drive has a disk image or a ROM from the menu is loaded.
 ;
 ; Input/Output: none; all registers are preserved
 HANDLE_CORE_IO  RET

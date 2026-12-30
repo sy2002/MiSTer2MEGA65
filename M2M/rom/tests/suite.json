@@ -365,7 +365,15 @@
     "groups": ["long"],
     "needs": ["ghdl", "qnice", "cc"],
     "run": "python3 mount_wait_test.py",
-    "timeout": 600
+    "timeout": 900
+  },
+  {
+    "name": "sd-guard",
+    "about": "The Shell never writes to another SD card than the one that a file came from, and it loses no data without a message",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 sd_guard_test.py",
+    "timeout": 1200
   },
   {
     "name": "system-start",

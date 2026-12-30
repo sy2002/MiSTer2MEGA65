@@ -347,11 +347,34 @@ KEYB$SCAN       RET
 SAVE_DEVSEL     RET
 RESTORE_DEVSEL  RET
 
-                ; mount_wait_test.py looks at the blocks of the old disk
-SAVE_OLD_DISK   RET
+                ; the guard of the SD card (sd_guard_test.py): only the flag
+SDG$MOUNT       INCRB
+                MOVE    SD_CHANGED, R0
+                MOVE    0, @R0
+                MOVE    VD_SDGEN, R0
+                ADD     1, @R0
+                RSUB    TB_MNT_SD, 1
+                DECRB
+                RET
+SDG$CHECK       INCRB
+                MOVE    SD_CHANGED, R0
+                MOVE    @R0, R0
+                DECRB
+                RBRA    TB_CARRY_1, Z
+                RBRA    TB_CARRY_0, 1
+SDG$TELL        AND     0xFFFB, SR
+                RET
+
+                ; mount_wait_test.py looks at the blocks of the old disk, and
+                ; sd_guard_test.py at the slot if the browser finds nothing
+SAVE_OLD_DISK   AND     0xFFFB, SR              ; everything is saved
+VD_CAD_READ     RET
+VD_ACTIVE       RBRA    TB_CARRY_0, 1
+
+VD_MNT_ST_OTH   AND     0xFFFB, SR              ; no other drive changes
+                RET
 
                 ; remembered files: remember_test.py looks at them
-RMB$ROOT
 RMB$NOTE
 RMB$FORGET
 RMB$TELL_DUE    RET
@@ -482,6 +505,7 @@ HM_PRESELECT    .BLOCK 1
 VD_SDGEN        .BLOCK 1
 VD_NXT_INFO     .BLOCK 12                       ; four words per drive
 VDRIVES_NUM     .BLOCK 1
+CRTROM_MAN_NUM  .DW     2
 CRTROM_MAN_LDF  .BLOCK 2                        ; 1 = the ROM is loaded
 CRTROM_MAN_DEV  .BLOCK 2
 
