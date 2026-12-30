@@ -63,6 +63,13 @@ TB_TYPE         MOVE    TB_PREP_R8, R1
                 MOVE    TB_FILE, @R8
                 RSUB    TB_LOAD, 1
 
+                ; The same for a ROM without a control register
+                MOVE    TB_PLAIN, R1
+                MOVE    1, @R1
+                RSUB    TB_LOAD, 1
+                MOVE    TB_PLAIN, R1
+                MOVE    0, @R1
+
                 ; A core that has to drop the ROM before it looks at the file:
                 ; PREP_LOAD_IMAGE sets the state "loading" itself
                 MOVE    TB_PREP_DROP, R1
@@ -178,6 +185,16 @@ CRTROM_CSR_W    SYSCALL(enter, 1)
                 SYSCALL(leave, 1)
                 RET
 
+CRTROM_HAS_CSR  INCRB                           ; Carry=0 for a plain ROM
+                MOVE    TB_PLAIN, R0
+                CMP     1, @R0
+                RBRA    TB_HAS_CSR_0, Z
+                OR      0x0004, SR
+                RBRA    TB_HAS_CSR_RET, 1
+TB_HAS_CSR_0    AND     0xFFFB, SR
+TB_HAS_CSR_RET  DECRB
+                RET
+
 HANDLE_CRTROM_M XOR     R8, R8                  ; the parser accepts it
                 XOR     R9, R9
                 RET
@@ -200,6 +217,7 @@ SF_CONTEXT      .DW 0
 SF_CONTEXT_DATA .DW 0
 
 TB_MODE         .BLOCK 1
+TB_PLAIN        .BLOCK 1                        ; 1: the ROM has no control register
 TB_PREP_DROP    .BLOCK 1
 TB_PREP_R8      .BLOCK 1
 TB_PREP_R9      .BLOCK 1

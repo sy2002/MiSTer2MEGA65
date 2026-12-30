@@ -913,10 +913,8 @@ _LI_OPENFILE    MOVE    HANDLE_DEV, R8          ; R8: sd card device handle
                 RBRA    _LI_FOPEN_OK, Z
                 CMP     0, R4
                 RBRA    _LI_OPENFATAL, Z
-                MOVE    R0, R8
-                MOVE    CRTROM_CSR_STATUS, R9
-                MOVE    CRTROM_CSR_ST_ERR, R10
-                RSUB    CRTROM_CSR_W, 1
+                MOVE    CRTROM_CSR_ST_ERR, R9
+                RSUB    _LI_CSR_STATUS, 1
 _LI_OPENFATAL   MOVE    ERR_FATAL_FNF, R8
                 MOVE    R10, R9
                 RBRA    FATAL, 1
@@ -942,10 +940,8 @@ _LI_FOPEN_OK    MOVE    R5, R8
                 ; cartridge keeps running and can still be unloaded.
                 CMP     1, R4                   ; CRT/ROM mode?
                 RBRA    _LI_PROGRESS, !Z        ; no
-                MOVE    R0, R8
-                MOVE    CRTROM_CSR_STATUS, R9   ; set CSR to "loading"
-                MOVE    CRTROM_CSR_ST_LDNG, R10
-                RSUB    CRTROM_CSR_W, 1
+                MOVE    CRTROM_CSR_ST_LDNG, R9
+                RSUB    _LI_CSR_STATUS, 1
 
                 ; For showing a progress bar: Take the remaining size of the
                 ; file, which is filesize minus current read position after
@@ -1127,6 +1123,20 @@ _LI_FREAD_RET   MOVE    R6, @--SP               ; lift return codes over ...
                 MOVE    @SP++, R9               ; R9: image type
                 MOVE    @SP++, R8               ; R8: status/error code
                 RET
+
+                ; subroutine: set the status of the CRT/ROM R12 with the
+                ; device R0 to R9, if the device has the register for it;
+                ; changes R8 and R9
+_LI_CSR_STATUS  MOVE    R12, R8
+                RSUB    CRTROM_HAS_CSR, 1
+                RBRA    _LI_CSR_RET, !C
+                MOVE    R10, @--SP
+                MOVE    R9, R10
+                MOVE    CRTROM_CSR_STATUS, R9
+                MOVE    R0, R8
+                RSUB    CRTROM_CSR_W, 1
+                MOVE    @SP++, R10
+_LI_CSR_RET     RET
 
 ; ----------------------------------------------------------------------------
 ; IO Handler:

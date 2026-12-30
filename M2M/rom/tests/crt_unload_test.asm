@@ -6,7 +6,7 @@
 ; the cartridge or ROM that belongs to a menu group.
 ;
 ; The control register of the device is a stand-in: its parser becomes idle
-; after some questions, or never.
+; after some questions, or never. The last ROM has no such register.
 ;
 ; crt_unload_test.py cuts the routines out of crts-and-roms.asm, runs this
 ; program and judges what it prints:
@@ -34,6 +34,7 @@ TB_UNLOAD       MOVE    @R0++, R1               ; R1: ROM
                 MOVE    CRTROM_MAN_LDF, R8
                 MOVE    1, @R8++
                 MOVE    1, @R8++
+                MOVE    1, @R8++
                 MOVE    1, @R8
 
                 MOVE    R1, R8
@@ -50,6 +51,9 @@ TB_UNLOAD       MOVE    @R0++, R1               ; R1: ROM
                 MOVE    STR_LOADED, R8          ; "LOADED <flag of each ROM>"
                 SYSCALL(puts, 1)
                 MOVE    CRTROM_MAN_LDF, R2
+                MOVE    @R2++, R8
+                SYSCALL(puthex, 1)
+                RSUB    TB_SPACE, 1
                 MOVE    @R2++, R8
                 SYSCALL(puthex, 1)
                 RSUB    TB_SPACE, 1
@@ -148,6 +152,13 @@ FATAL           SYSCALL(puts, 1)
                 SYSCALL(crlf, 1)
                 SYSCALL(exit, 1)
 
+                ; only the last ROM has no control register
+CRTROM_HAS_CSR  AND     0xFFFB, SR
+                CMP     TB_PLAIN, R8
+                RBRA    TB_HAS_CSR_RET, Z
+                OR      0x0004, SR
+TB_HAS_CSR_RET  RET
+
                 ; menu group with flags, and line
 CRTROM_M_GI     MOVE    ROM_GROUPS, R9
                 ADD     R8, R9
@@ -174,6 +185,6 @@ ERR_FATAL_INSTC .EQU    12
 #include "crt_unload_code.asm"
 
 CRTROM_MAN_NUM  .BLOCK 1
-CRTROM_MAN_LDF  .BLOCK 3
+CRTROM_MAN_LDF  .BLOCK 4
 TB_QUESTIONS    .BLOCK 1                        ; until the parser is idle
 TB_DEVICE       .BLOCK 1                        ; device of the last WRITE

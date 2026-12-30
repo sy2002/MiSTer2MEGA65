@@ -210,9 +210,10 @@ HM_KEYREAD      .BLOCK  1
 
 ; System to handle manually and automatically loaded cartridges and ROMs
 ; See also globals.vhd: There are multiple types of "byte streaming devices"
-; that are able to receive the CRT/ROM data. All need to obey to a certain
-; protocol that is: 4K windows 0x0000..0xFFFE can be used to recieve data and
-; the 4K window 0xFFFF is used as a control and status register
+; that are able to receive the CRT/ROM data. A device of the type
+; CRTROM_TYPE_DEVICE receives the data in the 4K windows 0x0000..0xFFFE and has
+; its control and status registers in the 4K window 0xFFFF. The other types are
+; only memory and do not have these registers (CRTROM_HAS_CSR)
 ; MAX values are autogen. from globals.vhd and included from globals.asm
 CRTROM_MAN_NUM  .BLOCK 1                        ; amount of manual CRTs/ROMs
 CRTROM_MAN_LDF  .BLOCK CRTROM_MAN_MAX           ; flag: has been loaded

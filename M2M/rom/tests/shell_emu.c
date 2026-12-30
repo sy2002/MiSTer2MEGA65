@@ -243,6 +243,17 @@ static void rom_written(unsigned device, unsigned short *word, unsigned offset, 
   word[ROM_ERROR] = value == 3 && rom_refuses ? 0x0042 : 0;
 }
 
+/* The windows from 0x8000 on are no memory: a ROM device has its registers in the
+   window 0xFFFF, and in the HyperRAM the bit 31 of the address selects the
+   registers of the chip. Report who comes here without being asked for. */
+static void window_event(unsigned device, unsigned number, unsigned offset, int write, unsigned value) {
+  static unsigned reader = 0x10000;
+  if (number < 0x8000 || device == DEV_CONFIG || device == DEV_STRINGS || device == DEV_SYSINFO || is_rom_device(device)) return;
+  if (write) say("@WINDOW %04X WRITE %04X %03X %04X", device, number, offset, value);
+  else if (reader != device) say("@WINDOW %04X READ %04X %03X", device, number, offset);     /* only the first one */
+  if (!write) reader = device;
+}
+
 /* ---- the SD cards ------------------------------------------------------- */
 
 /* sdmux.vhd: the card at the back is preferred, unless QNICE decides */
@@ -304,6 +315,7 @@ static int m2m_access(unsigned address, int write, unsigned value) {
   }
   if (address < 0x8000) {
     if (!selected) selected = find_window(registers[RAMROM_DEV - 0xFFE0], registers[RAMROM_WIN - 0xFFE0]);
+    window_event(selected->device, selected->number, offset, write, value);
     if (!write) return selected->word[offset];
     if (selected->device == DEV_CONFIG || selected->device == DEV_STRINGS || selected->device == DEV_SYSINFO) {
       say("@WRITE INTO DEVICE %04X", selected->device);

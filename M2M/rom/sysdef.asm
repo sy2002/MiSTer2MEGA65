@@ -375,14 +375,18 @@ CRTROM_MAN_BUFFERS  .EQU 0x7100     ; array of records: manually loadable
 CRTROM_AUT_BUFFERS  .EQU 0x7200     ; array of records: automatically loadable
 CRTROM_AUT_FILES    .EQU 0x7300     ; auto-load filesnames
 
-; Type of byte streaming device for receiving the CRT/ROM data
-CRTROM_TYPE_DEVICE  .EQU 0x0000     ; any QNICE compatible device
+; Type of byte streaming device for receiving the CRT/ROM data. A device of the
+; type CRTROM_TYPE_DEVICE that the user loads from the menu has the registers
+; below (CRTROM_CSR_*). The other types do not have them: see CRTROM_HAS_CSR.
+CRTROM_TYPE_DEVICE  .EQU 0x0000     ; QNICE device with these registers
 CRTROM_TYPE_HYPRAM  .EQU 0x0001     ; HyperRAM
-CRTROM_TYPE_SDRAM   .EQU 0x0002     ; @TODO/RESERVED for future R4 boards
+CRTROM_TYPE_SDRAM   .EQU 0x0002     ; not possible: the SDRAM of the boards R4
+                                    ; to R6 belongs to the HDMI scaler
 CRTROM_TYPE_MNDTRY  .EQU 0x0003     ; mandatory ROM
 CTRROM_TYPE_OPTNL   .EQU 0x0004     ; optional ROM
+CRTROM_TYPE_PLAIN   .EQU 0x0005     ; QNICE device without these registers
 
-; Control and status registers of a CRT/ROM device
+; Control and status registers of a CRT/ROM device (CRTROM_TYPE_DEVICE)
 CRTROM_CSR_4KWIN    .EQU 0xFFFF     ; 4K window in the device addr. space
    
 CRTROM_CSR_STATUS   .EQU 0x7000     ; QNICE to device: load status (see below)

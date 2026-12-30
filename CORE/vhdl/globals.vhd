@@ -199,10 +199,21 @@ constant C_DEV_DEMO_ROM       : std_logic_vector(15 downto 0) := x"0102";
 type crtrom_buf_array is array(natural range<>) of std_logic_vector;
 constant ENDSTR : character := character'val(0);
 
--- Cartridges and ROMs can be stored into QNICE devices, HyperRAM and SDRAM
+-- Cartridges and ROMs can be loaded into these memories:
+--    DEVICE    a QNICE device that has a control and status register (CSR) in its 4k window 0xFFFF, for example
+--              with qnice_csr.vhd. When the user loads a file from the menu, the Shell tells the device the size,
+--              and waits until the device has checked the file: it can refuse a bad file with a message.
+--    PLAIN     a QNICE device without this register, for example a dualport_2clk_ram. The Shell only copies the
+--              file. A PLAIN device cannot refuse a file, also not one that is larger than its memory: then the
+--              end of the file overwrites the beginning. So let PREP_LOAD_IMAGE (m2m-rom.asm) check the size.
+--    HYPERRAM  the HyperRAM, starting at a 4k window. The Shell only copies the file, as for PLAIN. Check the size
+--              here as well: a large file overwrites what your core has behind the ROM.
+-- C_CRTROMTYPE_SDRAM stops the core with a fatal error. The boards R4, R5 and R6 have an SDRAM, but the HDMI scaler
+-- uses it for its frame buffer, and QNICE has no way to it.
 constant C_CRTROMTYPE_DEVICE     : std_logic_vector(15 downto 0) := x"0000";
 constant C_CRTROMTYPE_HYPERRAM   : std_logic_vector(15 downto 0) := x"0001";
-constant C_CRTROMTYPE_SDRAM      : std_logic_vector(15 downto 0) := x"0002";           -- @TODO/RESERVED for future R4 boards
+constant C_CRTROMTYPE_SDRAM      : std_logic_vector(15 downto 0) := x"0002";
+constant C_CRTROMTYPE_PLAIN      : std_logic_vector(15 downto 0) := x"0005";
 
 -- Types of automatically loaded ROMs:
 -- If a mandatory file is missing, then the core outputs the missing file and goes fatal
@@ -215,10 +226,9 @@ constant C_CRTROMTYPE_OPTIONAL   : std_logic_vector(15 downto 0) := x"0004";
 --    C_CRTROMS_MAN_NUM   is 0
 --    C_CRTROMS_MAN       is (x"EEEE", x"EEEE", x"EEEE")
 -- Each entry of the array consists of two constants:
---    1) Type of CRT or ROM: Load to a QNICE device, load into HyperRAM, load into SDRAM
---    2) If (1) = QNICE device, then this is the device ID
---       else it is a 4k window in HyperRAM or in SDRAM
--- In case we are loading to a QNICE device, then the control and status register is located at the 4k window 0xFFFF.
+--    1) Type of CRT or ROM: C_CRTROMTYPE_DEVICE, C_CRTROMTYPE_PLAIN or C_CRTROMTYPE_HYPERRAM (see above)
+--    2) If (1) is a QNICE device, then this is the device ID, else it is the first 4k window in the HyperRAM
+-- The registers in the 4k window 0xFFFF of a C_CRTROMTYPE_DEVICE are described in doc/developers/drives.md.
 -- demo_rom.vhd is an example: it tells the firmware whether the file is right.
 -- doc/developers/drives.md explains it ("The handshake after the copy").
 constant C_CRTROMS_MAN_NUM       : natural := 1;                                       -- amount of manually loadable ROMs and carts; maximum is 16
@@ -228,7 +238,7 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
 -- Automatically loaded ROMs: These ROMs are loaded before the core starts
 --
 -- Works similar to manually loadable ROMs and cartridges and each line item has two additional parameters:
---    1) and 2) see above
+--    1) and 2) see above. Nobody checks these files, so C_CRTROMTYPE_DEVICE and C_CRTROMTYPE_PLAIN are the same here
 --    3) Mandatory or optional ROM
 --    4) Start address of ROM file name within C_CRTROMS_AUTO_NAMES
 -- If you are not using this, then make sure that:

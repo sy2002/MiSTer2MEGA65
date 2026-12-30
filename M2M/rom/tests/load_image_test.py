@@ -36,7 +36,8 @@ def test():
         compare("the core refuses the file", ["0017 4321 0000" + handle], got[5:6]),
         compare("the core refuses a ROM", ["0017 4321 0000" + handle], got[6:7]),
         compare("the core accepts a ROM", ["CSR 0105 0001 FFFF", "0000 0000 %04X" % SIZE + handle], got[7:9]),
-        compare("the core drops the ROM and refuses the file", ["CSR 0105 0001 FFFF", "0017 4321 0000" + handle], got[9:]),
+        compare("a ROM without a control register", ["0000 0000 %04X" % SIZE + handle], got[9:10]),
+        compare("the core drops the ROM and refuses the file", ["CSR 0105 0001 FFFF", "0017 4321 0000" + handle], got[10:]),
     ]
 
 

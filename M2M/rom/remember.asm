@@ -1199,8 +1199,8 @@ _RMB_SWITCH     SYSCALL(enter, 1)
                 RBRA    _RMB_RET_C, 1
 
 ; Is a slot filled? A drive: a disk image is mounted. A CRT/ROM: it is loaded
-; and its parser accepted it (after a parser error, CRTROM_MAN_LDF and the CSR
-; status say "loaded" all the same).
+; and its parser, if it has one, accepted it (after a parser error,
+; CRTROM_MAN_LDF and the CSR status say "loaded" all the same).
 ; Input: R8: slot; Output: Carry=1: yes; all registers stay unchanged
 _RMB_FILLED     SYSCALL(enter, 1)
                 XOR     R7, R7                  ; R7: result
@@ -1216,6 +1216,11 @@ _RMBFL_CRT      MOVE    CRTROM_MAN_LDF, R0
                 ADD     R9, R0
                 CMP     1, @R0
                 RBRA    _RMBFL_RET, !Z
+                MOVE    1, R7
+                MOVE    R9, R8
+                RSUB    CRTROM_HAS_CSR, 1       ; no parser?
+                RBRA    _RMBFL_RET, !C          ; then it is filled
+                XOR     R7, R7
                 MOVE    CRTROM_MAN_DEV, R8
                 ADD     R9, R8
                 MOVE    @R8, R8                 ; R8: device
