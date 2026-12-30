@@ -30,6 +30,7 @@ The first command has to print the name of the file. The second one has to print
 - `CORE/make_qasm.sh`
 - `CORE/m2m-rom/make_rom.sh`, the check at the top
 - `.gitignore`
+- `M2M/rom/tests/make_rom_test.py`, which comes with `fix-rom-ceiling-guard.md`
 
 ## How to take it over
 
@@ -41,7 +42,15 @@ The script needs a C compiler and Perl, and the path of the clone must not conta
 
 ## Test
 
-`python3 M2M/rom/tests/make_rom_test.py` tests the build of the firmware. One of its cases is the missing assembler.
+Take the assembler away and build the firmware. The build has to end with status 1:
+
+```
+mv M2M/QNICE/assembler/qasm M2M/QNICE/assembler/qasm.away
+( cd CORE/m2m-rom && ./make_rom.sh ); echo "status $?"
+mv M2M/QNICE/assembler/qasm.away M2M/QNICE/assembler/qasm
+```
+
+`python3 M2M/rom/tests/make_rom_test.py` has this case, too. The test comes with `fix-rom-ceiling-guard.md` and expects the complete `make_rom.sh` of the template. In a core that has only this card it ends at its first case with `RESULT: FAIL the firmware of the core builds`, although this change is right.
 
 There is no automatic test for `make_qasm.sh`. Rename `M2M/QNICE/assembler/qasm`, run the script and build the firmware.
 
