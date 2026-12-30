@@ -131,7 +131,7 @@ A read that comes one clock later than before, or old data in the place of new d
 
 **Source.** A ROM like the one above that the user may want to exchange, for example the system ROM of a disk drive.
 
-**Replacement.** Use the RAM of the template, `dualport_2clk_ram` in `M2M/vhdl/2port2clk_ram.vhd`. It can read a file at build time, and its second port is made for QNICE, the small CPU that loads files from the SD card. A thin module with the old name keeps the instances in the MiSTer core as they are. This is the C64 core's, without its port list:
+**Replacement.** Use the RAM of the template, `dualport_2clk_ram` in `M2M/vhdl/2port2clk_ram.vhd`. It can read a file at build time, and each of its two ports can work on the falling edge of the clock. QNICE needs this, the small CPU that loads files from the SD card. A thin module with the old name keeps the instances in the MiSTer core as they are. This is the C64 core's, without its port list:
 
 ```
 module iecdrv_mem_rom #(parameter DATAWIDTH, ADDRWIDTH, INITFILE=" ", FALLING_A=1'b0, FALLING_B=1'b0)
@@ -243,6 +243,8 @@ An `initial` block in front of it sets all words to zero. Vivado uses such a blo
 		severity failure;
 ```
 
+**Vivado looks at an assertion only if `synth_design` runs with the option `-assert`.** Without it the build goes on as if these lines were not there. The projects of the template do not set the option, and the suites `core-vhdl` and `project-vhdl` do not notice a false assertion either, because they do not start a simulation. So search all instances for the option yourself before you leave it out. [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) has another example of such an assertion.
+
 **Example.** `AExp: CORE/Minimig_MiSTerMEGA65/rtl/bram.vhd`, and `gbc4mega65: CORE/GameBoy/gb.v` and `sprites.v`.
 
 ### A RAM with two different widths
@@ -299,9 +301,9 @@ If you want Vivado to read MiSTer's own top file for a first look at its errors,
 
 **Replacement.** Make all the frequencies all the time, and switch between them. `BUFGMUX_CTRL` is a part of the FPGA that changes from one running clock to another without a short pulse in between, and `BUFGCTRL` is the same with more options. All three cores work like this: the C64 core has four clocks (PAL and NTSC, each in two speeds that are very close together), the Amiga core and the Game Boy core have two speeds.
 
-Then no part of the core may count with a fixed frequency any more. The C64 core hands the true frequency in Hertz into the MiSTer sources, `clk32_speed` for the module with the time of day, and what measures time counts with it. [Clocks and resets](clocks-and-resets.md) shows such a counter.
+Then no part of the core may count with a fixed frequency any more. The C64 core hands the frequency of its PAL clock or of its NTSC clock in Hertz into the MiSTer sources, `clk32_speed` for the module with the time of day, and what measures time counts with it. It keeps this number also while the second clock of the standard runs, the one that fits the HDMI picture. The next paragraph has the reason. [Clocks and resets](clocks-and-resets.md) shows such a counter.
 
-Decide for each counter whether it has to follow real time or the clock of the machine. The simulated disk drive of the C64 has to follow the machine: when the C64 runs 0.25 percent slower to fit the HDMI picture, the drive has to become slower by the same amount, otherwise fast loaders fail. These are programs that load faster because they count on the exact time that the drive needs. **Example.** `C64MEGA65: CORE/C64_MiSTerMEGA65/rtl/fpga64_sid_iec.vhd` (`clk32_speed`) and `iec_drive_ce_proc` in `C64MEGA65: CORE/vhdl/main.vhd`, with the reason in its comment.
+Decide for each counter whether it has to follow real time or the clock of the machine. The simulated disk drive of the C64 has to follow the machine: when the C64 runs 0.25 percent slower to fit the HDMI picture, the drive has to become slower by the same amount, otherwise fast loaders fail. With the number of the original clock it does. Fast loaders are programs that load faster because they count on the exact time that the drive needs. **Example.** `C64MEGA65: CORE/C64_MiSTerMEGA65/rtl/fpga64_sid_iec.vhd` (`clk32_speed`) and `iec_drive_ce_proc` in `C64MEGA65: CORE/vhdl/main.vhd`, with the reason in its comment.
 
 ### Divided and gated clocks
 
@@ -408,9 +410,9 @@ wire fd_motor = EXT_MOTOR ? floppy_motor : motor_on;
 
 In the C64 core this happened twice. The simulated 1581, a disk drive, did not see its motor, and its disk images never became ready. Later the same drive hung with a missing file on the SD card, because the ROM that it used in this case had no address.
 
-**Replacement.** Move the declarations in front of the `generate` block. Do this for every signal that goes into an instance inside of a `generate`. Names that are used too early in other places, in an `always` block or on the right side of an `assign`, are connected correctly. Leave them: every moved line makes the next merge with MiSTer harder.
+**Replacement.** Move the declarations in front of the `generate` block. Do this for every signal that goes into an instance inside of a `generate`. Names that are used too early in other places, in an `always` block or on the right side of an `assign`, are connected correctly. Leave them: every moved line makes the next merge with MiSTer harder. There is one exception: the test suite `project-verilog` (`python3 run_tests.py project-verilog`) stops at an expression inside of a `generate` block that uses a signal above its declaration. Move this declaration up too, so that the suite passes.
 
-Icarus Verilog finds these places in a second with the option `-Wimplicit` ([Checks without Vivado](#checks-without-vivado)). The suite `project-verilog` does not use this option, so it does not show them. For the old file of the C64 core it names all five lost signals: `warning: implicit definition of wire 'fd_any'.` Only a warning for a line inside of a `generate` block is a lost signal. Outside of it, the wire and the later declaration belong to the same module and become one signal: the Amiga core has six such warnings, for example for `hpos` in `agnus.v`, and works.
+The suite does not show the lost signals of this entry. Icarus Verilog, a free simulator for Verilog, finds them in a second with the option `-Wimplicit`, which the suite does not use ([Checks without Vivado](#checks-without-vivado) has the command). For the old file of the C64 core Icarus names all five lost signals: `warning: implicit definition of wire 'fd_any'.` Only a warning for a line inside of a `generate` block is a lost signal. Outside of it, the wire and the later declaration belong to the same module and become one signal: the Amiga core has six such warnings, for example for `hpos` in `agnus.v`, and works.
 
 **Example.** Commits [`cd2368b`](https://github.com/MJoergen/C64_MiSTerMEGA65/commit/cd2368bbf623a436a9a069625669d800a0e3cdb0) (`fdc1772.v`) and [`1377b8d`](https://github.com/MJoergen/C64_MiSTerMEGA65/commit/1377b8d5160de6ceeb50ede482ebb7cfeae6d5b1) (`c1581_multi.sv`) of `C64_MiSTerMEGA65`.
 
@@ -420,7 +422,7 @@ MiSTer cores have less VHDL than Verilog, but it is often old.
 
 ### An instance without the word `entity`
 
-**Source.** `cpu: work.T65 port map (...)` **Vivado** rejects it, and so do GHDL and nvc. The standard wants the word `entity`.
+**Source.** `cpu: work.T65 port map (...)` **Vivado** rejects it, and so do GHDL and nvc, two free simulators for VHDL. The standard wants the word `entity`.
 
 **Replacement.** `cpu: entity work.T65 port map (...)`
 
@@ -459,7 +461,7 @@ This one comes from your own code and not from MiSTer. If a RAM gets a generic f
 
 ## The border between VHDL and Verilog
 
-A core for the MEGA65 always has both languages: `M2M/`, `main.vhd` and `mega65.vhd` are VHDL, and most MiSTer cores are Verilog or SystemVerilog. No simulator here reads both together, so mistakes at this border show up in Vivado, or only on the machine.
+A core for the MEGA65 always has both languages: `M2M/`, `main.vhd` and `mega65.vhd` are VHDL, and most MiSTer cores are Verilog or SystemVerilog. No simulator here runs both together, but two suites compare the ports at this border, in seconds and without Vivado. Where VHDL uses a Verilog module, `project-vhdl` compares the names, the directions and the widths that are plain numbers. Where Verilog uses a VHDL entity, `project-verilog` compares the names of the ports and of the generics. What neither of them sees is in the entries below: upper and lower case, parameters by position, and the order of the elements of an array.
 
 ### How the two languages find each other
 
@@ -470,7 +472,7 @@ By name, and nothing else is needed. Verilog instantiates a VHDL entity as if it
 | a `component` with the name and the ports of the module, then `reu_inst : component reu` | `reu` in `C64MEGA65: CORE/vhdl/main.vhd`, `minimig_m65` in `AExp: CORE/vhdl/main.vhd`, `video_mixer` in `M2M/vhdl/av_pipeline/analog_pipeline.vhd` |
 | `entity work.gb`, without a declaration | `gb` in `gbc4mega65: CORE/vhdl/main.vhd`, `iec_drive` in `C64MEGA65: CORE/vhdl/main.vhd` |
 
-**Prefer the component.** The suite `core-vhdl` checks the VHDL of your core in seconds, and it does not read Verilog. It accepts a component whose module it does not know. At `entity work.gb` it stops, because this entity does not exist for it. The price of the component is that you copy the port list, and that nobody compares the copy with the module before Vivado does.
+**Prefer the component.** The suite `core-vhdl` checks the VHDL of your core in seconds, and it does not read Verilog. It accepts a component whose module it does not know. At `entity work.gb` it stops, because this entity does not exist for it. The price of the component is that you copy the port list. `project-vhdl` compares the copy with the module.
 
 A Verilog vector `[15:0]` fits to a `std_logic_vector(15 downto 0)`, and `unsigned` works as well. Write a Verilog port `[23:1]` as `23 downto 1`.
 
@@ -478,7 +480,7 @@ A Verilog vector `[15:0]` fits to a `std_logic_vector(15 downto 0)`, and `unsign
 
 **Source.** A SystemVerilog file calls a VHDL entity and spells a port in another way than the entity does: `.res_n(~reset)` for the port `Res_n`. For Quartus, and for VHDL, these are the same. **Vivado:** `[Synth 8-448] named port connection '...' does not exist for instance 'cpu' of module 'T65'`
 
-**Replacement.** Use the same letters on both sides. The spelling of the VHDL file counts. The Game Boy core shows that capital letters are fine: `gb.v` calls the VHDL entity `GBse` with `.RESET_n`, `.CLK_n`, `.DI` and `.DO`, exactly as the entity declares them.
+**Replacement.** Use the same letters on both sides. The spelling of the VHDL file counts. The Game Boy core shows that capital letters are fine: `gb.v` calls the VHDL entity `GBse` with `.RESET_n`, `.CLK_n`, `.DI` and `.DO`, exactly as the entity declares them. The suites `project-verilog` and `project-vhdl` do not notice a different spelling, so compare the letters yourself, or let "Open Elaborated Design" do it.
 
 The C64 core chose lower case for all ports of its CPU `T65`. That led to one more change: `DO` became `dout` and `DI` became `din`, because `do` in lower case is a reserved word in SystemVerilog. **Example.** The comment above the entity in `C64MEGA65: CORE/C64_MiSTerMEGA65/rtl/t65/T65.vhd`, and `gbc4mega65: CORE/GameBoy/T80/GBse.vhd`.
 
@@ -539,7 +541,7 @@ The C64 core uses `xpm_cdc_array_single` for five bits that tell the drive how l
 set_false_path -to   [get_pins CORE/i_main/iec_drive_inst/c1541/drives[*].c1541_drv/c1541_track/track_sync/s1_reg[*]/D]
 ```
 
-A false path sets no limit at all. The module needs all bits of a word within one period of the receiving clock, so `set_max_delay -datapath_only` with this period is the stricter choice for a wide word. `M2M/common.xdc` does it like this for `cdc_stable`. **Example.** `iecdrv_sync` in `C64MEGA65: CORE/C64_MiSTerMEGA65/rtl/iec_drive/iecdrv_misc.sv`, and `C64MEGA65: CORE/CORE.xdc`.
+A false path sets no limit at all. The module needs all bits of a word within one period of the receiving clock, so `set_max_delay -datapath_only` with this period is the stricter choice for a wide word. `M2M/common.xdc` has such a line for `cdc_stable`, with 8 ns for all clocks. This is a little less than the 10 ns of the fastest clocks that receive words this way. **Example.** `iecdrv_sync` in `C64MEGA65: CORE/C64_MiSTerMEGA65/rtl/iec_drive/iecdrv_misc.sv`, and `C64MEGA65: CORE/CORE.xdc`.
 
 ### Constraints that match nothing
 
@@ -547,13 +549,13 @@ A constraint finds its objects by their names in the finished design. If the nam
 
 - **An instance or a register got another name.** `CORE/clk_gen/i_clk_main/CLKOUT0` in the template's `CORE/CORE.xdc` is a chain of instance names. When you rename one of them, change the constraint in the same step.
 - **The hierarchy is gone.** By default Vivado may dissolve the borders between modules, and then the names change. The four projects of the template keep the hierarchy (`FlattenHierarchy` in the `.xpr`). Leave this setting alone.
-- **The pin has another name.** A flip-flop starts a path at its pin `C`. A LUT RAM starts it at `CLK`. The false paths of the scaler in `M2M/common.xdc` end with `/C`, so they do not cover its two buffers, which are LUT RAMs. Two lines of their own cover these.
+- **The pin has another name.** A flip-flop starts a path at its pin `C`. A LUT RAM starts it at `CLK`. The false paths of the scaler in `M2M/common.xdc` start at pins that end with `/C`, so they do not cover its two buffers, which are LUT RAMs. Two lines of their own cover these.
 - **The pattern has to match the whole name.** With `-regexp`, a pattern without `.*` at the beginning finds only names that begin with it. All such patterns in `M2M/common.xdc` therefore begin with `.*/`.
-- **`-quiet` hides the warning.** The template uses it for constraints on parts that a core may leave out. Do not use it in your own `CORE.xdc`.
+- **`-quiet` hides the warning.** The five false paths of the scaler in `M2M/common.xdc` have this option. Do not use it in your own `CORE.xdc`.
 
-`python3 run_tests.py build-tcl` finds the first of these mistakes without Vivado. It walks through the VHDL files from the board top down and looks for every instance, register and port that a constraint names. It does not look into Verilog modules, and it does not know which registers Vivado merges or removes.
+`python3 run_tests.py build-tcl` finds the first of these mistakes without Vivado. It walks through the VHDL files from the board top down and looks for every instance, register and pin that a constraint names with `get_cells` or `get_pins`. It skips a search with `-filter` or `-of_objects` without a message, and also one with a short form like `-hier`, so write `-hierarchical` in full. It does not look into Verilog modules, and it does not know which registers Vivado merges or removes.
 
-To see whether a line finds something, open the finished design in Vivado and type the inner part into the Tcl console, for example `llength [get_pins CORE/clk_gen/i_clk_main/CLKOUT0]`. The answer has to be larger than 0. For the constraints that matter most, the script `CORE/signoff_gates.tcl` does this after each build (these checks are called sign-off gates): [Timing closure](timing-closure.md). Add your own ones there.
+To see whether a line finds something, open the finished design in Vivado and type the inner part into the Tcl console, for example `llength [get_pins CORE/clk_gen/i_clk_main/CLKOUT0]`. The answer has to be larger than 0. For the constraints that matter most, the script `CORE/signoff_gates.tcl` does this after each build with `CORE/build_all.sh` (these checks are called sign-off gates). Add your own ones there. A build in the window of Vivado does not run them: [Timing closure](timing-closure.md#after-a-build-in-the-ide) shows how you start them there.
 
 A message that is harmless: `[Project 1-236]` says that some constraints are ignored in the synthesis and used in the implementation. They name parts that do not exist earlier.
 
@@ -583,6 +585,7 @@ In Quartus, the path of a `.mif` file starts in the folder of the project. In Vi
 | `../font/...`, the font of the menu (`FONT_FILE` in the template's `CORE/vhdl/globals.vhd`) | a RAM in `M2M/vhdl/` | the folder of this VHDL file, `M2M/vhdl/` |
 | `../../BootROMs/cgb_boot.rom` (Game Boy) | `M2M/vhdl/tdp_ram.vhd` | the folder of this VHDL file, `M2M/vhdl/` |
 | `./roms/chargen.mif.hex` (C64) | `dprom.vhd` in the folder `rtl` | the folder of this VHDL file |
+| `../../../CORE/m2m-rom/m2m-rom.rom`, the firmware (`QNICE_FIRMWARE_M2M` in the template's `CORE/vhdl/globals.vhd`) | `M2M/QNICE/vhdl/block_rom.vhd` | it fits both places: the folder of this VHDL file and the folder of the synthesis run, `CORE/CORE-R6.runs/synth_1/`, are both three levels below the root of the repository |
 | `../../C64_MiSTerMEGA65/rtl/iec_drive/c1541_rom.mif.hex` (C64) | `M2M/vhdl/tdp_ram.vhd` | the folder of the synthesis run, `CORE/CORE-R6.runs/synth_1/` |
 | `../../Minimig_MiSTerMEGA65/rtl/fx68k/microrom.mem` (Amiga) | `$readmemb` in `fx68k.sv` | the folder of the synthesis run |
 
@@ -591,7 +594,7 @@ Two rules follow:
 - **If VHDL opens the file, both places work.** Prefer the folder of the VHDL file, because it does not depend on the way in which you build. It is the file with `file_open` in it that counts, and not the one in which you write the path. For `ROM_FILE` of `dualport_2clk_ram` this is `M2M/vhdl/tdp_ram.vhd`, so `../../` is the root of your repository.
 - **If Verilog opens the file, start at the folder of the synthesis run.** From there `../../` is the folder `CORE`. The files of the MiSTer core have a bare name here, `$readmemb("microrom.mem", uRam)`, so each of these lines has to be changed.
 
-You can check a path before the build, because the shell follows it in the same way, for example with `ls M2M/vhdl/../../BootROMs/cgb_boot.rom` in the root of the repository. A simulator starts somewhere else, usually in the folder in which you call it. If a test bench needs the same file, give it the path in a generic or a parameter.
+`python3 run_tests.py project-vhdl` checks the paths before the build: it opens every file that the VHDL of the design reads, tries both places, and fails if there is no file. It does not see a file that Verilog opens, and it does not see a `dualport_2clk_ram` inside of a Verilog module, like those in the disk drives of the C64. For these let the shell follow the path from the folder where it starts. Call it in the root of the repository, for example `ls M2M/vhdl/../../BootROMs/cgb_boot.rom` for a path that starts at `M2M/vhdl/`. The folder of the synthesis run does not exist before the first build, but `../../` leads from it to `CORE`, so in the Amiga core the check for the last row of the table is `ls CORE/Minimig_MiSTerMEGA65/rtl/fx68k/microrom.mem`. A simulator starts somewhere else, usually in the folder in which you call it. If a test bench needs the same file, give it the path in a generic or a parameter.
 
 ### Did Vivado read the file?
 
@@ -669,7 +672,7 @@ These messages are harmless too. Look at each of them once, then hide them as sh
 | `Synth 8-4747` | `shared variables must be of a protected type`. This is how a RAM with two writing ports is written in VHDL, for example `dpram_dif` in the Amiga's `bram.vhd`. The block RAM is right |
 | `Synth 8-6014` | a register that nobody reads was removed |
 | `Synth 8-3936` | a register is wider than needed and was made smaller |
-| `Synth 8-7129` | a port is not connected. Harmless inside of Xilinx's own FIFO. In your own code it can be a forgotten connection, so read the names |
+| `Synth 8-7129` | a port is not connected. Harmless inside of Xilinx's own FIFO, a queue that leads from one clock to another. In your own code it can be a forgotten connection, so read the names |
 | `Synth 8-7137` | a register has a set and a reset, and the simulation may show another priority than the hardware |
 | `Synth 8-7052` | a block RAM could use an additional output register. Do not add it: a read would take one clock more |
 | `Synth 8-10180` | a local variable is neither `static` nor `automatic`. Vivado takes `static`, which is what the MiSTer sources mean |
@@ -685,9 +688,9 @@ A look into Vivado takes minutes, and an error in the last file shows up after a
 python3 run_tests.py core-vhdl project-vhdl vivado-projects board-tops
 ```
 
-`core-vhdl` analyzes all VHDL files in `CORE/vhdl` and elaborates `MEGA65_Core`, so it finds wrong names, widths and types. Add your files to `CORE/vhdl/tests/static/files.txt`. If your MiSTer core has VHDL files, add those that `main.vhd` uses as well, and declare Verilog modules as components.
+`core-vhdl` analyzes all VHDL files in `CORE/vhdl` and elaborates `MEGA65_Core`, so it finds wrong names, widths and types. Add your files to `CORE/vhdl/tests/static/files.txt`. If your MiSTer core has VHDL files, add those that `main.vhd` uses as well, and declare Verilog modules as components. The suite reads all files as VHDL-2008. If a file is only right as [VHDL-93](#vhdl-93-or-vhdl-2008), leave it out of the list and declare a component for its entity, too.
 
-`project-vhdl` reads all VHDL files of the four Vivado projects, those of the MiSTer core included, and elaborates the complete design of each board. Where VHDL uses a Verilog module, it compares the names of the ports. Some files of MiSTer cores are right for Vivado and not for a simulator, for example old ones that are read as VHDL-93. Write such a file into `CORE/tests/projects/unchecked.txt`, with the tool and the reason, and the suite goes on without its content. [Testing](testing.md#every-file-of-the-vivado-projects) explains the suites.
+`project-vhdl` reads all VHDL files of the four Vivado projects, those of the MiSTer core included, and elaborates the complete design of each board. Where VHDL uses a Verilog module, it compares the ports: their names, directions and widths. Some files of MiSTer cores are right for Vivado and not for a simulator, for example old ones that are read as VHDL-93. Write such a file into `CORE/tests/projects/unchecked.txt`, with the tool and the reason, and the suite goes on without its content. [Testing](testing.md#every-file-of-the-vivado-projects) explains the suites.
 
 **Verilog.** The suite `project-verilog` lets Icarus Verilog read all Verilog files of the four projects:
 
@@ -695,9 +698,9 @@ python3 run_tests.py core-vhdl project-vhdl vivado-projects board-tops
 python3 run_tests.py project-verilog
 ```
 
-It finds wrong syntax, a name that does not exist, and a module that is missing in the projects. A file that Icarus cannot read although Vivado can goes into `unchecked.txt` as well.
+It finds wrong syntax, a name that does not exist, a module that is missing in the projects, a wrong name of a port or generic where Verilog uses a VHDL entity, and an expression in a `generate` block that uses a signal above its declaration. A file that Icarus cannot read although Vivado can goes into `unchecked.txt` as well.
 
-The suite does not see everything in this catalog. It reads each file as SystemVerilog, so it accepts what is only wrong in a `.v` file. And it does not show [a name used in an instance before its declaration](#a-name-used-in-an-instance-before-its-declaration), because that is a warning of the option `-Wimplicit`. For both, and for the original files of the MiSTer core, call Icarus yourself. Once for all files together, and once more with `-g2005` for each `.v` file that has no type in the project:
+The suite does not see everything in this catalog. It reads each file as SystemVerilog, so it accepts what is only wrong in a `.v` file. And it does not show [a name used in an instance before its declaration](#a-name-used-in-an-instance-before-its-declaration), because that is a warning of the option `-Wimplicit`. For both, and for the original files of the MiSTer core, call Icarus yourself. Once for all files together, and once more with `-g2005` for each `.v` file that has no type in the project. In the first call, the files that contain a `package` come first:
 
 ```
 iverilog -g2012 -i -Wimplicit -t null <all .v and .sv files of your core>
