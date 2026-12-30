@@ -45,8 +45,26 @@ array set clocks {}
 # The full names of the objects that a search with -hierarchical -regexp looks at
 set objects {}
 
-# The text of report_bus_skew
-set bus_skew "Bus Skew Report\n\nNo bus skew constraints\n"
+# The texts of report_bus_skew: one each time the script asks, the last one stays
+set bus_skew {{Bus Skew Report
+
+No bus skew constraints
+}}
+
+# The table in the text of report_timing_summary, as Vivado 2018 to 2025 write it
+set timing_summary {
+------------------------------------------------------------------------------------------------
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------
+      0.312        0.000                      0               104013        0.036        0.000                      0               104013        0.264        0.000                       0                 48271
+
+
+All user specified timing constraints are met.
+}
 
 # {setup hold} slacks of a re-roll: one pair each time the script looks at the
 # timing, the last pair stays
@@ -71,7 +89,7 @@ foreach command {
 
 # These write the file that their last argument names.
 foreach command {
-    write_checkpoint report_timing_summary write_mem_info write_bitstream
+    write_checkpoint write_mem_info write_bitstream
 } {
     proc $command {args} "note $command {*}\$args; write_file $command \[lindex \$args end\]"
 }
@@ -118,8 +136,16 @@ proc get_clocks {args} {
 
 proc report_bus_skew {args} {
     note report_bus_skew {*}$args
-    if {[lsearch $args -return_string] >= 0} { return $::bus_skew }
-    write_file report_bus_skew [lindex $args end]
+    if {[lsearch $args -return_string] < 0} { return [write_file report_bus_skew [lindex $args end]] }
+    set text [lindex $::bus_skew 0]
+    if {[llength $::bus_skew] > 1} { set ::bus_skew [lrange $::bus_skew 1 end] }
+    return $text
+}
+
+proc report_timing_summary {args} {
+    note report_timing_summary {*}$args
+    if {[lsearch $args -return_string] >= 0} { return $::timing_summary }
+    write_file report_timing_summary [lindex $args end]
 }
 
 proc get_property {name object} {

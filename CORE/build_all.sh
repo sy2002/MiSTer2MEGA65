@@ -18,9 +18,12 @@
 #   RESULT R6 OK WNS=.. WHS=.. bit=..
 #   RESULT R6 FAILED ..                  synthesis or implementation failed
 #   RESULT R6 TIMING-FAILED WNS=.. WHS=..
+#   RESULT R6 TIMING-FAILED WNS=.. WHS=.. BUS-SKEW=..
 #   RESULT R6 SIGNOFF-FAILED WNS=.. WHS=..
 #
-# WNS is the worst setup slack and WHS the worst hold slack, in ns. After
+# WNS is the worst setup slack and WHS the worst hold slack, in ns. BUS-SKEW is
+# there if setup and hold are met and a bus skew constraint is not: the bits of a
+# word that crosses between two clocks arrive too far apart. After
 # SIGNOFF-FAILED the lines "GATE R6: .." below the result name the problems, for
 # example a constraint that does not find its object, see signoff_gates.tcl. The
 # complete log of a board is build_R?.log. The exit code is 0 only if every board
@@ -46,8 +49,9 @@
 #
 # Environment:
 #   JOBS=<n>              parallel Vivado jobs per run (default 4)
-#   REROLL_MAX_MISS=<ns>  largest setup or hold miss that gets re-rolled
-#                         (default 0.3); a bigger miss is a real timing problem
+#   REROLL_MAX_MISS=<ns>  largest setup, hold or bus skew miss that gets
+#                         re-rolled (default 0.3); a bigger miss is a real
+#                         timing problem
 #   STOP_WAIT=<s>         seconds that Vivado gets to end after Ctrl-C, before it
 #                         is ended by force (default 10)
 #
@@ -204,8 +208,9 @@ for i in "${!boards[@]}"; do
     fi
     wns=$(sed -n 's/.* WNS=\([^ ]*\).*/\1/p' <<< "${result}")
     whs=$(sed -n 's/.* WHS=\([^ ]*\).*/\1/p' <<< "${result}")
-    if ! awk -v w="${wns}" -v h="${whs}" -v m="${max_miss}" \
-            'BEGIN { exit !(w != "" && h != "" && w + 0 >= -m && h + 0 >= -m) }'; then
+    skew=$(sed -n 's/.* BUS-SKEW=\([^ ]*\).*/\1/p' <<< "${result}")
+    if ! awk -v w="${wns}" -v h="${whs}" -v s="${skew}" -v m="${max_miss}" \
+            'BEGIN { exit !(w != "" && h != "" && w + 0 >= -m && h + 0 >= -m && s + 0 >= -m) }'; then
         note[$i]="not re-rolled: the miss is larger than REROLL_MAX_MISS=${max_miss} ns"
         continue
     fi
@@ -225,7 +230,7 @@ for i in "${!boards[@]}"; do
     echo "=== ${board}: re-roll started $(date) ==="
     run_vivado -source reroll_bitstream.tcl \
                -log "build_${board}_reroll.log" -journal "build_${board}_reroll.jou" \
-               -tclargs "${board}" "${jobs}" "${wns}" "${whs}"
+               -tclargs "${board}" "${jobs}" "${wns}" "${whs}" ${skew:+"${skew}"}
     rerolled[$i]=1
 done
 

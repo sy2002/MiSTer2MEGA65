@@ -1,16 +1,18 @@
 # Re-roll one board whose build only missed timing. Normally called by
 # build_all.sh after build_bitstream.tcl reported TIMING-FAILED:
 #
-#   vivado -mode batch -source reroll_bitstream.tcl -tclargs <board> <jobs> <wns> <whs>
+#   vivado -mode batch -source reroll_bitstream.tcl -tclargs <board> <jobs> <wns> <whs> [<bus skew>]
 #
-# <wns> and <whs> are the slacks of the failed build. Every attempt continues
-# from a checkpoint of that build (same netlist, same constraints) and redoes
-# only placement, routing and phys_opt with other directives. A hold miss gets
-# new placements first, because the placement decides the fabric route of the
-# HyperRAM read strobe. A setup-only miss gets harder optimization and routing
-# of the existing placement first. See doc/developers/timing-closure.md.
+# <wns> and <whs> are the slacks of the failed build, and <bus skew> is the worst
+# slack of its bus skew constraints if one of them is violated. Every attempt
+# continues from a checkpoint of that build (same netlist, same constraints) and
+# redoes only placement, routing and phys_opt with other directives. A hold miss
+# gets new placements first, because the placement decides the fabric route of the
+# HyperRAM read strobe, and so does a bus skew miss: the bits of a word arrive too
+# far apart. A setup-only miss gets harder optimization and routing of the
+# existing placement first. See doc/developers/timing-closure.md.
 #
-# The first attempt that meets setup and hold and passes the sign-off gates
+# The first attempt that meets setup, hold and bus skew and passes the sign-off gates
 # replaces mega65_<board>.bit and .mmi in CORE-<board>.runs/impl_1, and leaves
 # mega65_<board>_reroll.dcp, _reroll_timing.rpt and _reroll.txt next to them.
 # Prints one "REROLL <board> ..." line per attempt and one final
@@ -23,6 +25,9 @@ set board [lindex $argv 0]
 set jobs  [expr {[llength $argv] > 1 ? [lindex $argv 1] : 4}]
 set wns0  [lindex $argv 2]
 set whs0  [lindex $argv 3]
+set skew0 [lindex $argv 4]
+set first "WNS=$wns0 WHS=$whs0"         ;# what the failed build has missed
+if {$skew0 ne ""} { append first " BUS-SKEW=$skew0" }
 
 # Vivado accepts at most 8 threads.
 set_param general.maxThreads [expr {min($jobs, 8)}]
@@ -112,19 +117,27 @@ foreach p $placements { lappend new_placement [list opt $p $proj_route] }
 set new_routing {}
 foreach r $routes { lappend new_routing [list phys - $r] }
 
-if {[is_num $whs0] && $whs0 < 0} {
+if {([is_num $whs0] && $whs0 < 0) || $skew0 ne ""} {
     set attempts [concat $new_placement $new_routing]
 } else {
     set attempts [concat [list {routed - -}] $new_routing $new_placement]
 }
 set total [llength $attempts]
 
-# No attempt can repair a gate, so check them once before spending hours.
+# No attempt can repair a gate, so check them once before spending hours. The
+# pulse width needs a routed design, so it is asked for the one of the failed build.
+# That build has missed setup or hold, so without the slack "not met" says nothing
+# about the pulse width, and the attempts ask again.
 open_checkpoint $ckpt(opt)
 set gate [signoff_gates]
 close_design
+open_checkpoint $ckpt(routed)
+foreach g [signoff_pulse_width] {
+    if {![string match "*constraints are not met*" $g]} { lappend gate $g }
+}
+close_design
 if {[llength $gate] > 0} {
-    signoff_failed $board $gate "before the first re-roll attempt (first pass WNS=$wns0 WHS=$whs0)"
+    signoff_failed $board $gate "before the first re-roll attempt (first pass $first)"
 }
 
 set n 0
@@ -174,7 +187,14 @@ foreach a $attempts {
         continue
     }
 
-    set gate [concat [signoff_gates] [signoff_bus_skew "BUS-SKEW $board:"]]
+    set gate [concat [signoff_gates] [signoff_pulse_width] [signoff_bus_skew "BUS-SKEW $board:"]]
+    set skew [signoff_bus_skew_miss $gate]
+    if {$skew ne ""} {
+        puts "$tag fail WNS=$wns WHS=$whs BUS-SKEW=$skew ($mins min)"
+        foreach g $gate { puts "GATE $board: attempt $n/$total: $g" }
+        close_design
+        continue
+    }
     if {[llength $gate] > 0} {
         signoff_failed $board $gate "on the design of attempt $n/$total ($what)"
     }
@@ -200,7 +220,7 @@ foreach a $attempts {
     }
     set fh [open $run/mega65_${b}_reroll.txt w]
     puts $fh "mega65_${b}.bit and mega65_${b}.mmi were written by a build_all.sh re-roll on [clock format [clock seconds]]."
-    puts $fh "The first pass with the strategy of CORE-${board}.xpr missed timing: WNS=$wns0 WHS=$whs0."
+    puts $fh "The first pass with the strategy of CORE-${board}.xpr missed timing: $first."
     puts $fh "Winning attempt $n of $total: $what."
     puts $fh "Result: WNS=$wns WHS=$whs. Details: mega65_${b}_reroll_timing.rpt and mega65_${b}_reroll.dcp."
     puts $fh "All other reports in this folder describe the failed first pass."
@@ -211,5 +231,5 @@ foreach a $attempts {
     exit 0
 }
 
-puts "RESULT $board REROLL-FAILED none of $total attempts met timing (first pass WNS=$wns0 WHS=$whs0)"
+puts "RESULT $board REROLL-FAILED none of $total attempts met timing (first pass $first)"
 exit 2

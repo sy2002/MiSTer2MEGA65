@@ -426,6 +426,11 @@ Slack ({'MET' if slack >= 0 else 'VIOLATED'}) :             {slack:.3f}ns  (requ
     return text
 
 
+def bus_skews(*reports):
+    """Tcl for the stub: what report_bus_skew says, one text each time that the script asks."""
+    return "set bus_skew [list " + " ".join("{%s}" % report for report in reports) + "]\n"
+
+
 GATED = "RESULT R6 SIGNOFF-FAILED WNS=0.312 WHS=0.036"
 
 
@@ -695,17 +700,23 @@ def case_several_clocks(name, box):
 
 def case_gate_bus_skew(name, box):
     def build(report):
-        box.run("build_bitstream.tcl", "R6", scenario=f"set bus_skew {{{report}}}")
+        box.run("build_bitstream.tcl", "R6", scenario=bus_skews(report))
 
     for slacks, bad, line in (
             ((), 0, "no constraints in this design, nothing was checked"),
             ((8.7, 9.1), 0, "2 constraints, 0 violated, 0 without paths"),
             ((8.7, None), 0, "2 constraints, 0 violated, 1 without paths"),
             ((8.7, -0.2, 9.1), 1, "3 constraints, 1 violated, 0 without paths"),
-            ((-1, -2), 2, "2 constraints, 2 violated, 0 without paths")):
+            ((-1, -2), 2, "2 constraints, 2 violated, 0 without paths"),
+            ((-2, -1), 2, "2 constraints, 2 violated, 0 without paths")):
         build(bus_skew_report(*slacks))
+        # Another placement can repair a violation, so this is a miss of the timing: status 2
         check(name, f"slacks {slacks}: {bad} problems",
-              len(box.gates) == bad and box.status == (3 if bad else 0), box.out)
+              len(box.gates) == bad and box.status == (2 if bad else 0), box.out)
+        if bad:
+            worst = min(slack for slack in slacks if slack is not None)
+            expect(name, box, f"slacks {slacks}: the result names the worst one", 2,
+                   f"RESULT R6 TIMING-FAILED WNS=0.312 WHS=0.036 BUS-SKEW={worst:.3f}")
         check(name, f"slacks {slacks}: a line with the numbers",
               f"BUS-SKEW R6: {line}" in box.lines, box.out)
 
@@ -724,6 +735,61 @@ def case_gate_bus_skew(name, box):
     box.run("build_bitstream.tcl", "R6", scenario="""
         proc report_bus_skew {args} { error "no routed design" }""")
     expect(name, box, "no report is a problem, too", 3, GATED)
+    box.run("build_bitstream.tcl", "R6", scenario="unset clocks(hr_clk)\n" + bus_skews(bus_skew_report(-0.2)))
+    expect(name, box, "a violation next to a lost clock is not repaired by another placement", 3, GATED)
+    check(name, "both have a GATE line", len(box.gates) == 2, box.out)
+
+
+def case_gate_pulse_width(name, box):
+    """A clock can be too fast for a part of the FPGA, for example for a block RAM. This is neither
+    in WNS nor in WHS, and no other placement repairs it."""
+    def build(change):
+        box.run("build_bitstream.tcl", "R6", scenario=f"set timing_summary [{change}]")
+
+    def slack(text):
+        return "string map {{      0.264} {%11s}} $timing_summary" % text
+
+    for text, good in (("0.264", True), ("0.000", True), ("NA", True), ("-0.345", False), ("-12.500", False)):
+        build(slack(text))
+        if good:
+            check(name, f"a pulse width slack of {text} is fine", box.status == 0 and not box.gates, box.out)
+        else:
+            expect(name, box, f"a pulse width slack of {text}", 3, GATED)
+            check(name, f"{text}: one GATE line with the number", len(box.gates) == 1
+                  and box.gates[0].startswith("pulse width") and text in box.gates[0], box.out)
+    met = "All user specified timing constraints are met."
+    for what, change in (("an empty report", "format %s {}"),
+                         ("another text", "format %s {ERROR: no routed design}"),
+                         ("a table without this column", "string map {WPWS(ns) Other(ns)} $timing_summary"),
+                         ("a row that is too short", "string map {{    0.264   } {}} $timing_summary"),
+                         ("a word in the place of the number", slack("bad")),
+                         ("a table without a row", "string range $timing_summary 0 [string last -- $timing_summary]")):
+        build(f"string map {{{{{met}}} {{}}}} [{change}]")
+        expect(name, box, f"{what} is a problem, too", 3, GATED)
+        check(name, f"{what}: one GATE line that names the setting", len(box.gates) == 1
+              and box.gates[0].startswith("pulse width: cannot read")
+              and "signoff_check_pulse_width" in box.gates[0], box.out)
+        if "table" in what or "row" in what:
+            build(f"format %s\\n%s\\n [{change}] {{{met}}}")
+            check(name, f"{what}, but Vivado says that all is met", box.status == 0 and not box.gates, box.out)
+    box.run("build_bitstream.tcl", "R6", scenario="""
+        proc report_timing_summary {args} { error "no routed design" }""")
+    expect(name, box, "no report is a problem, too", 3, GATED)
+
+    # Setup and hold are met here, so this sentence is about the pulse width
+    box.run("build_bitstream.tcl", "R6", scenario='set timing_summary "Timing constraints are not met."')
+    expect(name, box, "a report with nothing but 'not met'", 3, GATED)
+    check(name, "'not met': the GATE line does not send the user to the setting", len(box.gates) == 1
+          and "too fast" in box.gates[0] and "signoff_check_pulse_width" not in box.gates[0], box.out)
+
+    # A Vivado whose report the gate cannot read
+    box.change("signoff_gates.tcl", r"^set signoff_check_pulse_width 1$", "set signoff_check_pulse_width 0")
+    build("format %s {another text}")
+    check(name, "the gate can be switched off", box.status == 0 and not box.gates
+          and not any(c.startswith("report_timing_summary") for c in box.calls), box.out)
+    check(name, "switched off: one line says so",
+          sum(line.startswith("PULSE-WIDTH: nothing was checked") for line in box.lines) == 1, box.out)
+    box.change("signoff_gates.tcl", r"^set signoff_check_pulse_width 0$", "set signoff_check_pulse_width 1")
 
 
 RUN = "CORE-R3.runs/impl_1"
@@ -732,7 +798,7 @@ STEPS = ("open_checkpoint", "place_design", "phys_opt_design", "route_design",
          "close_design")
 
 
-def reroll(box, wns, whs, slacks="", scenario="", jobs="4", missing=""):
+def reroll(box, wns, whs, slacks="", scenario="", jobs="4", missing="", skew=None):
     """Re-roll R3 after a first pass with these slacks."""
     folder = box.core / RUN
     shutil.rmtree(folder, ignore_errors=True)
@@ -743,13 +809,13 @@ def reroll(box, wns, whs, slacks="", scenario="", jobs="4", missing=""):
     (folder / "mega65_r3.bit").write_text(FIRST_BIT)
     if slacks:
         scenario = f"set slacks {{{slacks}}}\n" + scenario
-    box.run("reroll_bitstream.tcl", "R3", jobs, wns, whs, scenario=scenario)
+    box.run("reroll_bitstream.tcl", "R3", jobs, wns, whs, *([skew] * (skew is not None)), scenario=scenario)
     box.bit = (folder / "mega65_r3.bit").read_text()
     # What each attempt does, as one line without its checkpoint names. The
-    # first checkpoint is opened for the gates only.
+    # first two checkpoints are opened for the gates only.
     steps = [c.replace(RUN + "/mega65_r3_", "").replace("-directive ", "")
              for c in box.calls if c.split()[0] in STEPS]
-    box.attempts = " ".join(steps).split("open_checkpoint ")[2:]
+    box.attempts = " ".join(steps).split("open_checkpoint ")[3:]
     box.attempts = [a.replace(" close_design", "").strip() for a in box.attempts]
     box.log = [line for line in box.lines if re.match(r"REROLL R3 \d+/\d+ ", line)]
 
@@ -847,10 +913,52 @@ def case_reroll_gates(name, box):
            " (first pass WNS=0.345 WHS=-0.055)")
     check(name, "without an attempt",
           box.attempts == [] and len(box.gates) == 1, box.out)
-    reroll(box, "0.345", "-0.055", scenario=f"set bus_skew {{{bus_skew_report(-1)}}}")
-    check(name, "a winner with a bus skew violation is no winner", box.status == 3
-          and box.results[0].startswith("RESULT R3 SIGNOFF-FAILED on the design of attempt 1/15")
-          and box.bit == FIRST_BIT, box.out)
+    too_fast = "set timing_summary [string map {{  0.264} { -0.264}} $timing_summary]"
+    for wns, whs in (("0.345", "-0.055"), ("-0.100", "0.036")):
+        reroll(box, wns, whs, scenario=too_fast)
+        expect(name, box, f"WNS {wns}: a clock that is too fast stops it at once", 3,
+               f"RESULT R3 SIGNOFF-FAILED before the first re-roll attempt (first pass WNS={wns} WHS={whs})")
+        check(name, "without an attempt, and with the slack", box.attempts == [] and len(box.gates) == 1
+              and "-0.264" in box.gates[0] and not any(c.startswith("place_design") for c in box.calls), box.out)
+    reroll(box, "0.345", "-0.055", scenario="set timing_summary {another text}")
+    check(name, "a timing summary that nobody can read stops it as well", box.status == 3 and box.attempts == []
+          and len(box.gates) == 1 and "signoff_check_pulse_width" in box.gates[0], box.out)
+
+    # The first pass has missed its timing, so "not met" says nothing about the pulse width there
+    reroll(box, "0.345", "-0.055", scenario="""
+        set timing_summary "Timing constraints are not met."
+        proc place_design {args} { set ::timing_summary "All user specified timing constraints are met." }""")
+    check(name, "a timing summary without its table does not stop it", box.status == 0 and not box.gates, box.out)
+
+    late = "proc place_design {args} { global timing_summary; %s }" % too_fast
+    for what, scenario in (("a report that nobody can read", bus_skews("another text")),
+                           ("a clock that is too fast", late)):
+        reroll(box, "0.345", "-0.055", scenario=scenario)
+        check(name, f"a winner with {what} is no winner", box.status == 3
+              and box.results[0].startswith("RESULT R3 SIGNOFF-FAILED on the design of attempt 1/15")
+              and box.bit == FIRST_BIT, box.out)
+
+
+def case_reroll_bus_skew(name, box):
+    """The bits of a word can arrive too far apart in one placement and not in the next one."""
+    bad, good = bus_skew_report(8.7, -0.212), bus_skew_report(8.7, 0.3)
+    reroll(box, "0.345", "-0.055", scenario=bus_skews(bad, good))
+    check(name, "a violated bus skew costs one attempt, the next one wins", box.status == 0 and len(box.log) == 2
+          and ": fail WNS=0.312 WHS=0.036 BUS-SKEW=-0.212 (" in box.log[0] and ": PASS WNS=0.312 WHS=0.036 (" in box.log[1], box.out)
+    check(name, "a line names the constraint and the attempt", len(box.gates) == 1
+          and box.gates[0].startswith("attempt 1/15: bus skew constraint 2 is violated"), box.out)
+    check(name, "the winner replaces the bitstream", box.bit == "written by write_bitstream\n", box.bit)
+
+    # The first pass has met setup and hold and has only missed a bus skew
+    reroll(box, "0.312", "0.036", skew="-0.212", scenario=bus_skews(good))
+    check(name, "a first pass with a violated bus skew gets a new placement first",
+          box.status == 0 and box.attempts[0].startswith("opt.dcp place_design"), box.out)
+    text = (box.core / RUN / "mega65_r3_reroll.txt").read_text()
+    check(name, "the text file names what the first pass missed", "WNS=0.312 WHS=0.036 BUS-SKEW=-0.212." in text, text)
+    reroll(box, "0.312", "0.036", skew="-0.212", scenario=bus_skews(bad))
+    expect(name, box, "no attempt repairs it", 2, "RESULT R3 REROLL-FAILED none of 15 attempts met timing"
+           " (first pass WNS=0.312 WHS=0.036 BUS-SKEW=-0.212)")
+    check(name, "all attempts were made, and the bitstream stays", len(box.log) == 15 and box.bit == FIRST_BIT, box.out)
 
 
 def case_reroll_threads(name, box):

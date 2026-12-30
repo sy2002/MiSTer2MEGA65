@@ -308,14 +308,14 @@ def case_old_log(name, box):
           and box.summary == ["RESULT R6 FAILED - see build_R6.log"], box.out)
 
 
-def missed(board, wns, whs, old=None, without=None):
+def missed(board, wns, whs, old=None, without=None, skew=""):
     """The plan of a build that misses timing, with its checkpoints."""
     lines = []
     for name in ("opt", "physopt", "postroute_physopt"):
         path = f"CORE-{board}.runs/impl_1/mega65_{board.lower()}_{name}.dcp"
         if name != without:
             lines.append(("@old " if name == old else "@touch ") + path)
-    return lines + [f"RESULT {board} TIMING-FAILED WNS={wns} WHS={whs}", "@exit 2"]
+    return lines + [f"RESULT {board} TIMING-FAILED WNS={wns} WHS={whs}" + (f" BUS-SKEW={skew}" if skew else ""), "@exit 2"]
 
 
 def reroll_call(board, wns, whs, jobs="4"):
@@ -362,6 +362,24 @@ def case_reroll_fails(name, box):
         box.run("R3")
         check(name, f"{lines[-2:]}: exit status 1", box.status == 1, box.out)
         check(name, f"{lines[-2:]}: summary", box.summary == summary, box.out)
+
+
+def case_reroll_bus_skew(name, box):
+    """A board that has only missed a bus skew is re-rolled, too, and the script gets the number."""
+    result = "RESULT R3 OK after re-roll 1/15 (..) WNS=0.312 WHS=0.036 bit=CORE-R3.runs/impl_1/mega65_r3.bit"
+    gate = "GATE R3: bus skew constraint 2 is violated: requirement 10.000 ns, slack -0.212 ns (..)"
+    box.plan("build_bitstream", "R3", gate, *missed("R3", "0.312", "0.036", skew="-0.212"))
+    box.plan("reroll_bitstream", "R3", result)
+    box.run("R3")
+    check(name, "exit status 0", box.status == 0, box.out)
+    check(name, "the re-roll starts with the three slacks",
+          box.calls[-1] == reroll_call("R3", "0.312", "0.036") + " -0.212", "\n".join(box.calls))
+    check(name, "the summary says what the first pass missed", box.summary
+          == [result, "    first pass: TIMING-FAILED WNS=0.312 WHS=0.036 BUS-SKEW=-0.212"], box.out)
+    box.plan("build_bitstream", "R3", gate, *missed("R3", "0.312", "0.036", skew="-0.301"))
+    box.run("R3")
+    check(name, "a large miss is not re-rolled", box.status == 1 and not any("reroll_bitstream" in c for c in box.calls[-1:])
+          and "larger than REROLL_MAX_MISS=0.3 ns" in box.summary[-1] and "    " + gate in box.summary, box.out)
 
 
 def case_no_reroll(name, box):

@@ -29,6 +29,14 @@ grep -n "signoff\|GATE" CORE/*.tcl
 
 No output means no. AExp and gbc4mega65 have a short list inside `CORE/build_bitstream.tcl`, C64MEGA65 has its own `CORE/signoff_gates.tcl`.
 
+If your core has `CORE/signoff_gates.tcl`, run this as well:
+
+```
+grep -c signoff_pulse_width CORE/signoff_gates.tcl
+```
+
+`0`: you have only the older part. It does not look at the pulse width, and a violated bus skew constraint ends the board without a re-roll. Take the last two points of "How to take it over".
+
 ## Files
 
 - `CORE/signoff_gates.tcl`
@@ -50,6 +58,13 @@ No output means no. AExp and gbc4mega65 have a short list inside `CORE/build_bit
 4. Add a gate for each constraint of your own in `CORE/CORE.xdc` whose loss would not show in the timing report: other clocks, `set_case_analysis`, `set_false_path`, `set_max_delay`, `set_bus_skew`. `CORE/signoff_gates.tcl` of C64MEGA65 has examples of each kind. If a gate counts the cells of a vector, the test takes the right number from the VHDL. It cannot do this for a vector in a Verilog module, or if the range needs a constant of a package: then write the number into `SIZES` in `test_build_tcl.py`.
 
 A gate that names a wrong object fails every build. So build one board first.
+
+Two results have a way of their own:
+
+- **Bus skew:** the bits of a word that crosses between two clocks arrive too far apart. Another placement can repair this. So if nothing else is wrong, the board ends with `TIMING-FAILED` and `BUS-SKEW=<slack>`, and the re-roll of `tool-timing-reroll.md` takes care of it. Take the lines with `skew` in `build_bitstream.tcl`, `reroll_bitstream.tcl` and `build_all.sh` together.
+- **Pulse width:** a clock is too fast for a part of the FPGA, for example for a block RAM. No other placement repairs it, so it is a gate (`signoff_pulse_width`). It reads the first table of `report_timing_summary`, and if it cannot read the table, the sentence `All user specified timing constraints are met.` below it. The re-roll asks this gate before its first attempt, too, with the lines behind `open_checkpoint $ckpt(routed)` in `reroll_bitstream.tcl`.
+
+  This gate has never read a report of a real Vivado. If a board ends with `pulse width: cannot read the output of report_timing_summary`, open the timing summary of the board and look at the column `WPWS(ns)`. If the number is not negative, write 0 into `signoff_check_pulse_width` in `CORE/signoff_gates.tcl` and build again. From then on nobody checks the pulse width for you. Do not switch the gate off when it names a slack: then the clock is really too fast.
 
 ## Test
 

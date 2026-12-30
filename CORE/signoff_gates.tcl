@@ -8,7 +8,8 @@
 # the important lines of M2M/common.xdc, M2M/MEGA65-R?.xdc and CORE.xdc on the
 # open design and returns a list of problems (empty: all passed).
 #
-# signoff_bus_skew checks the bus skew constraints, which need a routed design.
+# signoff_bus_skew checks the bus skew constraints, which need a routed design,
+# and signoff_pulse_width the limits of the parts for the speed of their clock.
 #
 # This list belongs to the stock template. Extend it for your core:
 #
@@ -35,6 +36,12 @@
 # @PORT-TODO: Replace it by the period of the fastest clock of your core, or write "" if
 # your core has one clock, and delete the gate of hr_core_speed below in this case.
 set signoff_main_clk_period 18.475
+
+# 1: a clock that is too fast for a part of the FPGA fails the build, see
+# signoff_pulse_width. That gate has never read the report of a real Vivado. If it
+# says "cannot read the output of report_timing_summary", look at the pulse width in
+# the timing summary of your build yourself and write 0 here.
+set signoff_check_pulse_width 1
 
 # The folder CORE
 set signoff_folder [file dirname [file normalize [info script]]]
@@ -228,4 +235,65 @@ proc signoff_bus_skew_parse {tag rpt} {
     }
     puts "$tag [llength $ids] constraints, $violated violated, $empty without paths"
     return $gate
+}
+
+# The clock of a part of the FPGA must not be too fast, and its pulses must not
+# be too short: a block RAM, a clock buffer and an MMCM have limits of their own.
+# Vivado calls this the pulse width check. A violation appears neither in WNS nor
+# in WHS, and no other placement repairs it. Returns a list of problems like
+# signoff_gates.
+proc signoff_pulse_width {} {
+    if {!$::signoff_check_pulse_width} {
+        puts "PULSE-WIDTH: nothing was checked, signoff_check_pulse_width is 0 in signoff_gates.tcl"
+        return {}
+    }
+    if {[catch {report_timing_summary -max_paths 1 -return_string} rpt]} {
+        return [list "pulse width: report_timing_summary failed: $rpt"]
+    }
+    return [signoff_pulse_width_parse $rpt]
+}
+
+# The part of signoff_pulse_width that works on the text of the report: the first
+# table, "Design Timing Summary". Its headline has the names of the columns with
+# two or more blanks between them, then comes a line of dashes, and then one row
+# of numbers. The column WPWS(ns) is the worst slack, NA if there is no check. If
+# a version of Vivado writes another table, the sentence below it counts, which is
+# about setup, hold and pulse width together. A build asks when it has met setup and
+# hold, so "not met" is about the pulse width there. Before a re-roll it is not.
+proc signoff_pulse_width_parse {rpt} {
+    set column -1
+    foreach line [split $rpt \n] {
+        if {$column < 0} {
+            set names [regexp -all -inline {\S+(?: \S+)*} $line]
+            set column [lsearch -exact $names WPWS(ns)]
+        } elseif {![regexp {^[- ]*$} $line]} {
+            set values [regexp -all -inline {\S+} $line]
+            set slack [lindex $values $column]
+            if {[llength $values] != [llength $names]} { break }
+            if {$slack eq "NA"} { return {} }
+            if {![string is double -strict $slack]} { break }
+            if {$slack >= 0} { return {} }
+            return [list "pulse width: a clock is too fast for a part of the design, or its pulses are too\
+                short: the worst slack is $slack ns. The section Pulse Width Checks of the timing summary names it"]
+        }
+    }
+    if {[regexp -line {^All user specified timing constraints are met\.} $rpt]} { return {} }
+    if {[regexp -line {^Timing constraints are not met\.} $rpt]} {
+        return [list "pulse width: Vivado says that the timing constraints are not met. If WNS and WHS are fine, a\
+            clock is too fast for a part of the design. See the section Pulse Width Checks of the timing summary"]
+    }
+    return [list "pulse width: cannot read the output of report_timing_summary. Look at the pulse width in the\
+        timing summary yourself. If it is fine, set signoff_check_pulse_width to 0 in signoff_gates.tcl"]
+}
+
+# The worst slack of the violated bus skew constraints, if $gate has no other
+# problem, otherwise "". Such a design has only missed its timing: another
+# placement can repair it.
+proc signoff_bus_skew_miss {gate} {
+    set worst ""
+    foreach g $gate {
+        if {![regexp {^bus skew constraint \d+ is violated: .*, slack ([-0-9.]+) ns} $g -> slack]} { return "" }
+        if {$worst eq "" || $slack < $worst} { set worst $slack }
+    }
+    return $worst
 }

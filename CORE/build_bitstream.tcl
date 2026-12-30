@@ -75,9 +75,14 @@ if {$wns eq "" || $whs eq "" || $wns < 0 || $whs < 0} {
 }
 
 open_run impl_1
-set gate [concat [signoff_gates] [signoff_bus_skew "BUS-SKEW $board:"]]
+set gate [concat [signoff_gates] [signoff_pulse_width] [signoff_bus_skew "BUS-SKEW $board:"]]
 if {[llength $gate] > 0} {
     foreach g $gate { puts "GATE $board: $g" }
+    set skew [signoff_bus_skew_miss $gate]
+    if {$skew ne ""} {
+        puts "RESULT $board TIMING-FAILED WNS=$wns WHS=$whs BUS-SKEW=$skew"
+        exit 2
+    }
     puts "RESULT $board SIGNOFF-FAILED WNS=$wns WHS=$whs"
     exit 3
 }
