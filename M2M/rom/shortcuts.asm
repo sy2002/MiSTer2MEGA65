@@ -282,6 +282,7 @@ _SCPI_FOUND     MOVE    SC_P_TARGET, R0
                 MOVE    @R6, R7                 ; record on every open)
                 MOVE    _SC_GETKEY, @R6
 
+                RSUB    OPTM_READ_BITS, 1       ; the core may have changed one
                 MOVE    R2, R8                  ; cursor on the target line
                 RSUB    OPTM_RUN, 1
 

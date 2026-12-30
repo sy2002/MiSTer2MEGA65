@@ -189,6 +189,46 @@ def window(slot, reason, path):
                     " Cursor up/down and Return: choose", " Run/Stop: Not now"]
 
 
+def background():
+    """The machine switches a menu line on by itself while the window of a file that is gone is open. Then the
+    user selects another file. In this moment the Shell already works with a copy of the menu that nobody sees."""
+    menu = [(" A:%s", DRIVE | START | 1), (" Keep A", SINGLE | 4, "KEEP_A"), (" Turbo", SINGLE | 5, "TURBO"),
+            (" Close Menu", CLOSE)]
+    callbacks = {name: CALLBACKS[name] for name in ("PREP_LOAD_IMAGE", "OSM_SEL_POST")}
+    # F13 plays the switch of the machine. The menu is closed, so M2M$SET_SETTING is enough (see M2M$FORCE_MENU)
+    callbacks["HANDLE_CORE_IO"] = """ SYSCALL(enter, 1)
+                MOVE    M2M$KEYBOARD, R0
+                MOVE    @R0, R0
+                AND     M2M$KEY_F13, R0                 ; 0: the key is down
+                RBRA    TB_IO_RET, !Z
+                MOVE    OPTM_STRUCT, R0
+                CMP     0, @R0
+                RBRA    TB_IO_RET, !Z
+                MOVE    OSM_TURBO, R8
+                MOVE    1, R9
+                RSUB    M2M$SET_SETTING, 1
+TB_IO_RET       SYSCALL(leave, 1)
+                RET"""
+    code = CODE.replace("OSM_KEEP_B", "0").replace("OSM_KEEP_ROM", "0")
+    results = []
+    with Shell(Core(menu, drives=1, callbacks=callbacks, code=code, settings={"RMB_FILES": 1})) as shell:
+        for what, path, keys in (("while no window is open", "", []),
+                                 ("while the window of a missing file is open, and another file follows", "/none.d64",
+                                  ["DOWN", "RETURN", "DOWN", "DOWN", "DOWN", "RETURN"])):
+            fat = Fat32()
+            for name in (ONE, GAME, LONGEST, "/root.d64"):
+                fat.add_file(name, b"1" * 1024)
+            fat.add_file("/settings", bytes([0, 1, 0, 0] + record(path)))
+            user = User().screen().press("F13").settings().press(*keys).settings().wait(1000).press("HELP").screen()
+            trace = shell.run(user, card=Card(fat), size=(45, 36))
+            window, menu_lines = trace.screens
+            results.append(compare("the machine switches a line on " + what,
+                                   ["END", bool(path), bool(path), 1, 1, "=Turbo"],
+                                   [trace.end, window is not None, bool(trace.of("MOUNT")), trace.settings[0][2], trace.settings[1][2],
+                                    menu_lines and menu_lines.lines[2]]))
+    return results
+
+
 class Test:
     def __init__(self, shell):
         self.shell, self.results = shell, []
@@ -443,6 +483,7 @@ def test(full):
     core = lambda more: Core(MENU, flags=["WARN"], drives=2, roms=1, callbacks=CALLBACKS, code=CODE, settings=dict(settings, **more))
     with Shell(core({})) as shell:
         t = Test(shell)
+        t.results += background()
         t.order()
         t.busy()
         t.taken_out()

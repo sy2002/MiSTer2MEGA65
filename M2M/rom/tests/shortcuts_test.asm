@@ -197,6 +197,8 @@ SC_KEY_RET      SYSCALL(leave, 1)
 ; The Shell around the code under test
 ; ----------------------------------------------------------------------------
 
+OPTM_READ_BITS  RET                             ; here nobody changes a line
+
                 ; the head of HELP_MENU: the core is paused and gets no keys
 HELP_MENU       SYSCALL(enter, 1)
                 MOVE    STR_HELP, R8

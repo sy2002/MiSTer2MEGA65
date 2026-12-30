@@ -95,26 +95,7 @@ HELP_MENU       SYSCALL(enter, 1)
                 MOVE    HEAP, R8                ; modify the menu data struct.
                 ADD     OPTM_IR_STDSEL, R8
                 MOVE    R9, @R8
-
-                MOVE    R3, R4                  ; R4: amount of menu items                
-                MOVE    M2M$CFM_ADDR, R5        ; R5: "bank" selector
-                MOVE    0, @R5                  ; start with bank 0
-                MOVE    M2M$CFM_DATA, R6        ; R6: the flag register
-
-                XOR     R7, R7                  ; bit within current "bank"
-_HLP_SSICA      ADD     1, R7                   ; at 16 bits we need to switch
-                CMP     17, R7                  ; the bank, i.e. R7 = 17
-                RBRA    _HLP_SSICS, !Z
-                ADD     1, @R5                  ; next "bank"
-                MOVE    1, R7
-_HLP_SSICS      MOVE    @R6, R8                 ; SHR is a destructive op.
-                SHR     R7, R8                  ; shift into X
-                RBRA    _HLP_SSIC0, !X          ; X = 0 (R7th bit = 0)?
-                MOVE    1, @R9++                ; selector true at this pos.
-                RBRA    _HLP_SSIC1, 1
-_HLP_SSIC0      MOVE    0, @R9++                ; selector false at this pos.
-_HLP_SSIC1      SUB     1, R4                   ; one less menu item to go
-                RBRA    _HLP_SSICA, !Z          ; next menu item
+                RSUB    OPTM_READ_BITS, 1
 
                 ; Copy positions of separator lines & modify men. dta. struct.
                 MOVE    M2M$CFG_OPTM_LINES, @R0
@@ -289,6 +270,42 @@ _HLP_RECONN     MOVE    M2M$CSR, R0
                 OR      M2M$CSR_KBD_JOY, @R0
 
 _HLP_RET_DIRECT SYSCALL(leave, 1)
+                RET
+
+; ----------------------------------------------------------------------------
+; Copy the bit of each menu line from M2M$CFM_DATA into the menu on the heap
+; (OPTM_IR_STDSEL). A selection writes the bits of all lines back, so the copy
+; has to be as new as the start of the menu: before the menu runs invisibly,
+; the core may have changed a line with M2M$SET_SETTING.
+; ----------------------------------------------------------------------------
+
+OPTM_READ_BITS  SYSCALL(enter, 1)
+
+                MOVE    HEAP, R0
+                ADD     OPTM_IR_STDSEL, R0
+                MOVE    @R0, R0                 ; R0: the copy
+                MOVE    OPTM_ICOUNT, R4
+                MOVE    @R4, R4                 ; R4: amount of menu items
+                MOVE    M2M$CFM_ADDR, R5        ; R5: "bank" selector
+                MOVE    0, @R5                  ; start with bank 0
+                MOVE    M2M$CFM_DATA, R6        ; R6: the flag register
+
+                XOR     R7, R7                  ; bit within current "bank"
+_HLP_SSICA      ADD     1, R7                   ; at 16 bits we need to switch
+                CMP     17, R7                  ; the bank, i.e. R7 = 17
+                RBRA    _HLP_SSICS, !Z
+                ADD     1, @R5                  ; next "bank"
+                MOVE    1, R7
+_HLP_SSICS      MOVE    @R6, R8                 ; SHR is a destructive op.
+                SHR     R7, R8                  ; shift into X
+                RBRA    _HLP_SSIC0, !X          ; X = 0 (R7th bit = 0)?
+                MOVE    1, @R0++                ; selector true at this pos.
+                RBRA    _HLP_SSIC1, 1
+_HLP_SSIC0      MOVE    0, @R0++                ; selector false at this pos.
+_HLP_SSIC1      SUB     1, R4                   ; one less menu item to go
+                RBRA    _HLP_SSICA, !Z          ; next menu item
+
+                SYSCALL(leave, 1)
                 RET
 
 ; ----------------------------------------------------------------------------
