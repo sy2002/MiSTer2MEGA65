@@ -503,7 +503,7 @@ From bit 0 upwards the vector has one byte each for seconds, minutes, hours (0 t
 - [`C64_MiSTerMEGA65: rtl/rtcF83.sv`](https://github.com/MJoergen/C64_MiSTerMEGA65/blob/9026e14683df93c98c90a20b2a9eddcb84db2ea0/rtl/rtcF83.sv), MiSTer's model of that chip.
 - In your core: `M2M/vhdl/i2c/rtc_controller.vhd`, the source of the vector.
 
-**How it works.** The template reads the clock chip once, at the start. After that a counter in the FPGA goes on, so the lower 56 bits always show the current time. But **bit 64 changes only when the chip was read**, and not every second. Most MiSTer cores take the time over when bit 64 changes, and never look at the vector again. From then on they count by themselves. This is where the two cores differ:
+**How it works.** The template reads the clock chip once, at the start. After that a counter in the FPGA goes on. It knows the length of each month and the leap years from 2000 to 2099, so the lower 56 bits always show the current date and time. But **bit 64 changes only when the chip was read**, and not every second. Most MiSTer cores take the time over when bit 64 changes, and never look at the vector again. From then on they count by themselves. This is where the two cores differ:
 
 - The model of the PCF8583 is a complete clock. It takes the time over once and then runs by itself. It needs nothing more.
 - The clock in the Amiga core counts only the seconds. On a MiSTer most cores get the time once, when they start, but the Linux side sends it to the Amiga core again each minute. Here nobody does that, so the time would stand still after the first minute. The firmware of the core does the job: when the minute in the RTC device of the template changes, `RTC_STEP` writes a stop and then `RTC_CMD_RESYNC` into the command register. The template reads the chip again, bit 64 changes, and the Amiga takes the new time.
@@ -517,7 +517,6 @@ From bit 0 upwards the vector has one byte each for seconds, minutes, hours (0 t
 **Traps**
 
 - **The day of the week.** MiSTer sends 0 for Sunday. `rtc_controller.vhd` says that 0 is Monday. Nobody has checked which of the two a machine really gets. If your machine shows the day, compare it with a calendar.
-- **The end of a month.** The counter of the template does not know how long a month is. It counts every month up to day 31, and after that it goes on with day 0 of the next one. So a machine that looks at the vector all the time gets a wrong date after midnight at the end of a month, until the chip is read again. This was read in the code and not tried. `RTC_STEP` avoids it, because it reads the chip every minute.
 - **The century is not there.** Software from before 2000 may show the year 26 as 1926 or refuse it. The Workbench 1.3 of the Amiga then falls back to 1978. That is the software and not the core.
 - **A clock can look like another device.** The C64 finds the PCF8583 on the lines of the datasette, so programs believe that a tape is attached, and some games and demos stop. Make such a clock a menu line and leave it off by default.
 - **The dates of files on the SD card stay as they are.** The FAT32 code of QNICE does not write a date when it changes a file.
