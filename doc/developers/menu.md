@@ -261,8 +261,12 @@ The rules, which the Shell checks when it starts:
 
 - Only the items 0 to 3 of a mother can be named, because the entry has four bits for them. A mother can have more items. While one of those is selected, all its dependent lines are hidden.
 - All lines of one group have the same mother, or none of them has one. They may name different items of it.
-- A mother can have a mother itself. A line cannot depend on its own group.
+- A mother can have a mother itself. Only the selected item of the mother counts, not whether the user can see the mother at this moment. A line cannot depend on its own group.
 - The lines that open or close a submenu, "Close Menu" and help lines cannot depend on anything. Everything else can: texts, headlines, separators, lines that mount or load, and the start line. If the start line is hidden, the cursor starts on the next visible line.
+
+One rule the Shell does not check: two mothers must not depend on each other, also not through a third one. The user might never see any of them.
+
+The mother can also change without a key of the user, because your firmware selects another item with `M2M$FORCE_MENU` or because a reset takes out the disk of a mount line. The menu then draws its lines again before it takes the next key.
 
 Different items of the same mother within one group are for a choice that shrinks and grows. The Amiga core has a choice "Drives" with the items 1, 2 and 3, and the choice "Drive df1" depends on it:
 
@@ -653,6 +657,7 @@ Some mistakes show only when the menu is opened or drawn:
 - **A decoder that does the wrong thing.** The checker knows that a constant points to the right line. It does not know what your VHDL does with the bit.
 - **Two groups with the same number by accident.** For the Shell they are one group: selecting an item here clears the mark there.
 - **A selected item that becomes hidden** when the user changes the mother.
+- **Mothers that depend on each other.** The Shell accepts such a menu, and the user may never see these lines.
 - **A settings file of an old menu that has the same number of lines.**
 
 So go through the menu once on the MEGA65 after a change: select every new line, look at what the core does, close the menu, switch off and on, and see that the setting is still there.
@@ -664,8 +669,6 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 - **A decoder must survive a moment without a bit and with two bits.** The Shell writes the bits one after the other. A default like "full volume" is heard.
 - **Do not use `M2M$SET_SETTING` while the menu is open.** The next selection writes the menu's own copy over it. Use `M2M$FORCE_MENU`.
 - **Do not use `M2M$FORCE_MENU` while the menu is closed or the file browser is open.** The Shell stops with a fatal error. A job in `HANDLE_CORE_IO` calls it only while `OPTM_FOREGROUND` is 1, and only when something has changed.
-- **Do not force a mother while the user selects something else in the same view.** The menu makes a list of the visible lines when it opens a view, and makes it again only when the user changes the mother. If your callback changes it with `M2M$FORCE_MENU`, the lines on the screen stay as they were. When the menu is drawn again for another reason, for example after a help page or the file browser, the screen shows the right lines, but the cursor still uses the old list. Then the highlighted line and the line that Return selects are different ones, until the user leaves the view. It is safe if the dependent lines are in another submenu, because their list is made when the user opens it.
-- **A line that mounts or loads is a bad mother.** Its state can change without the user, for example when a reset takes the disk out, and then the menu does not make its list again either.
 - **Hiding a line never changes a selection.** If a choice loses its selected item, select another one in `OSM_SEL_POST`.
 - **The memory of the menu grows with the menu.** Each line needs 4 words and its text, and each submenu, mount line and load line needs a buffer that is as wide as the window. All of this has to fit into `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, which is 1,024 words in the template. The Shell stops with `Heap corruption` when it does not fit. If you make it larger, make both `HEAP_SIZE` constants below it smaller by the same amount: the file browser loses these words. The second constant, in the `#else` branch, is the one of the normal build. The C64 core sets `MENU_HEAP_SIZE` to 5,824 for its 339 lines, the Amiga core to 2,336 for 148. When the menu opens for the first time, the serial console shows how much is left (`Free menu heap space`, `Free OPTM heap space`).
 - **The open menu keeps one word per line on the stack, and a second one while it is drawn.** With some hundred lines this is a large part of the stack. [The firmware](firmware.md) explains how to check it.
