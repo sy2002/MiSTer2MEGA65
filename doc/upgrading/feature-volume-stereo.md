@@ -65,14 +65,14 @@ grep -nE 'i_audio_volume *:|volume_decode_proc *:' CORE/vhdl/*.vhd
 4. Connect the bits of the menu lines in `mega65.vhd`. The numbers are the lines of the menu, the lowest one is 100% or Full Stereo:
 
    ```
-   subtype C_MENU_VOLUME is natural range 62 downto 42;       -- 100% is line 42, 0% is line 62
-   subtype C_MENU_STEREO is natural range 71 downto 68;       -- Full Stereo is line 68, Mono is line 71
+   subtype C_MENU_VOLUME is natural range 62 downto 42;       -- menu: "0%" .. "100%"
+   subtype C_MENU_STEREO is natural range 71 downto 68;       -- menu: "Mono" .. "Full Stereo"
 
    volume_menu_i => main_osm_control_i(C_MENU_VOLUME),
    stereo_menu_i => main_osm_control_i(C_MENU_STEREO),
    ```
 
-   With steps of 10%, connect the even bits of `volume_menu_i` to your eleven lines and the odd bits to `'0'`.
+   `check_menu.py` compares the texts in the comments with the lines of the menu. With steps of 10%, connect the even bits of `volume_menu_i` to your eleven lines and the odd bits to `'0'`.
 5. Take `main_osm_control_i` and not `qnice_osm_control_i`: the entity runs with the clock of the core.
 6. If you check your VHDL with `M2M/tools/check_vhdl.py`, add `M2M/vhdl/audio_volume.vhd` to `CORE/vhdl/tests/static/files.txt`.
 

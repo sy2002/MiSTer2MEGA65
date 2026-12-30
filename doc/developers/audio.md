@@ -159,7 +159,7 @@ So the frequency of the audio clock is not free. The clock itself comes from `i_
 | `G_AUDIO_CLOCK_RATE => 12_288_000` in `framework.vhd` | the same frequency as a number, written by hand. It sets `CLK_RATE` of the stage, and how often HDMI takes a sample |
 | `M2M/vhdl/controllers/M65/audio.vhd` | the driver of the DAC chip counts 256 clocks for each sample. It works with 12.288 MHz only |
 
-If you change the clock generator and forget `G_AUDIO_CLOCK_RATE`, nothing complains: the suite `audio_out` takes this number for the frequency of the clock and compares the other two with it.
+If you change the clock generator and forget `G_AUDIO_CLOCK_RATE`, no build complains. The suite `audio_out` does: it calculates the frequency from the numbers of `i_clk_audio`, compares it with `G_AUDIO_CLOCK_RATE`, and compares the other two places with that. It is in the group `long`, so start it yourself.
 
 The slower clock leaves one difference to MiSTer. The low-pass works on both channels in turns and would like to get 2 x 7,056,000 steps per second, more than the audio clock has. It gets almost every clock, which is 6.14 million steps per channel instead of 7.06. This is why its corner is at 18 kHz and not at 20.6 kHz as on MiSTer.
 
@@ -232,8 +232,8 @@ Each setting is one *choice*: a group of lines of which exactly one is selected.
 Then connect the bits in `mega65.vhd`, in the place of the two constants. With the line of 100% at number 42 and "Full Stereo" at number 68 this is:
 
 ```vhdl
-subtype C_MENU_VOLUME is natural range 62 downto 42;       -- 100% is line 42, 0% is line 62
-subtype C_MENU_STEREO is natural range 71 downto 68;       -- Full Stereo is line 68, Mono is line 71
+subtype C_MENU_VOLUME is natural range 62 downto 42;       -- menu: "0%" .. "100%"
+subtype C_MENU_STEREO is natural range 71 downto 68;       -- menu: "Mono" .. "Full Stereo"
 ```
 
 ```vhdl
@@ -241,11 +241,13 @@ subtype C_MENU_STEREO is natural range 71 downto 68;       -- Full Stereo is lin
          stereo_menu_i        => main_osm_control_i(C_MENU_STEREO),
 ```
 
+The comments have the texts of the two ends, in the order of the numbers. With them, [the menu checker](menu.md#the-menu-checker) finds a range that points to the wrong lines.
+
 Take `main_osm_control_i` and not `qnice_osm_control_i`, because the entity runs on the clock of the core.
 
-The submenu "Volume" is high: 21 steps, a headline, two separator lines and the line that leads back are 25 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the largest view, which is the main menu or one of the submenus. The main menu grows too, by one line for each submenu: in the demo core it has 27 lines with both of them, so `OPTM_DY` has to be 27 there and not 25. If it is too small, the Shell stops with a fatal error when it starts. There is an upper limit as well: 25 lines and the two of the frame are 27 rows of 16 pixels, so `VGA_DY` in `globals.vhd` has to be at least 432, and 464 for a menu of 27 lines. This is the height behind the scandoubler, which shows each line of a 15 kHz machine twice: a machine with 224 visible lines has 448, enough for 26 lines. If `VGA_DY` is too small, the Shell stops with another fatal error. Then use steps of 10%: connect the even bits of `volume_menu_i` to your 11 lines and the odd bits to `'0'`.
+The submenu "Volume" is high: 21 steps, a headline, two separator lines and the line that leads back are 25 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the largest view, which is the main menu or one of the submenus. The main menu grows too, by one line for each submenu: in the demo core it has 27 lines with both of them, so `OPTM_DY` has to be 27 there and not 25. If it is too small, the Shell stops with a fatal error when it starts. `python3 M2M/tools/check_menu.py`, the menu checker, counts the lines for you and finds this before a build. There is an upper limit as well: 25 lines and the two of the frame are 27 rows of 16 pixels, so `VGA_DY` in `globals.vhd` has to be at least 432, and 464 for a menu of 27 lines. This is the height behind the scandoubler, which shows each line of a 15 kHz machine twice: a machine with 224 visible lines has 448, enough for 26 lines. If `VGA_DY` is too small, the Shell stops with another fatal error. Then use steps of 10%: connect the even bits of `volume_menu_i` to your 11 lines and the odd bits to `'0'`.
 
-The menu also takes more memory, about 300 words for the volume and 160 for the Stereo Mix. If `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` is too small for it, everything builds, and the Shell stops when the user opens the menu for the first time. `python3 run_tests.py menu-heap` finds this before. [The on-screen menu](menu.md#things-that-break-easily) has the rule for this size and says what to change together with it.
+The menu also takes more memory, about 300 words for the volume and 160 for the Stereo Mix. If `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` is too small for it, everything builds, and the Shell stops when the user opens the menu for the first time. The menu checker finds this before as well, and it says how many words the menu needs. [The on-screen menu](menu.md#things-that-break-easily) has the rule for this size and says what to change together with it.
 
 ### Why the decoder is a register
 
@@ -333,11 +335,11 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 
 - Samples are signed, and silence is 0. The template cannot see that a core delivers something else, and nothing reports it.
 - `audio_left_o` and `audio_right_o` are samples and not a stream of single bits, and a sample has to stay the same for at least 163 ns. The crossing into the audio clock skips shorter values, and single bits that are looked at now and then are noise.
-- The audio clock stays at 12.288 MHz. `sample_rate` of `i_audio_out`, `G_AUDIO_CLOCK_RATE` in `framework.vhd` and the driver of the DAC chip belong to this frequency: the clock divided by 256 is 48,000. Nothing compares them with the clock generator.
+- The audio clock stays at 12.288 MHz. `sample_rate` of `i_audio_out`, `G_AUDIO_CLOCK_RATE` in `framework.vhd` and the driver of the DAC chip belong to this frequency: the clock divided by 256 is 48,000. The suite `audio_out` compares all of them with the clock generator in `clk_m2m.vhd`, but the gate does not run it.
 - The `audio_*` constants of `globals.vhd` are one set. Take over all of them from one `sys_top.v`, or none.
 - `audio_att` and `audio_mix` stay at zero. They act only while "Audio improvements" is on, and together with the Stereo Mix of the menu the channels would be mixed twice.
 - The decoder of a choice is a register that keeps its value while no bit of the group is set. Otherwise every change of the setting passes through the fallback value.
-- `C_MENU_VOLUME`, `C_MENU_STEREO` and `C_MENU_IMPROVE_AUDIO` in `mega65.vhd` are positions in the menu. A line that you insert above them moves them, and the volume then reacts to the wrong lines.
+- `C_MENU_VOLUME`, `C_MENU_STEREO` and `C_MENU_IMPROVE_AUDIO` in `mega65.vhd` are positions in the menu. A line that you insert above them moves them, and the volume then reacts to the wrong lines. The menu checker sees it if the comments behind them have the texts of their lines.
 
 ## How to test a change
 
@@ -345,18 +347,19 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 
 | You changed | Run | What it checks |
 | --- | --- | --- |
-| `audio_out.v`, `iir_filter.v`, the instance `i_audio_out`, `G_AUDIO_CLOCK_RATE`, the `audio_*` constants | `python3 run_tests.py audio_out` | the real stage with the values from your sources: 48,000 new samples per second, the levels of 1, 11 and 15 kHz in the table above, no mirrored tones, the DC blocker, the silent start. It does not read the clock generator in `clk_m2m.vhd`. Icarus Verilog, one to three minutes |
-| the same, at the end of a bigger change | `python3 run_tests.py audio_out_mutants` | whether the bench above finds 20 errors that are built in on purpose. About 45 minutes with one job |
+| `audio_out.v`, `iir_filter.v`, the instance `i_audio_out`, `G_AUDIO_CLOCK_RATE`, the `audio_*` constants | `python3 run_tests.py audio_out` | the real stage with the values from your sources: 48,000 new samples per second, the levels of 1, 11 and 15 kHz in the table above, no mirrored tones, the DC blocker, the silent start. It also calculates the audio clock from the clock generator in `clk_m2m.vhd` and compares it with `G_AUDIO_CLOCK_RATE`. Icarus Verilog, one to three minutes |
+| the same, at the end of a bigger change | `python3 run_tests.py audio_out_mutants` | whether the bench above finds 21 errors that are built in on purpose. About 45 minutes with one job |
 | `cdc_stable.vhd`, the block of the crossing `i_main2audio` | `python3 run_tests.py cdc-stable` | no mix of two values gets through, although each of the 32 bits has a delay of its own. It needs GHDL and takes seconds |
 | `audio_volume.vhd` | `python3 run_tests.py audio-volume` | the output in every clock cycle against a model in Python that follows MiSTer's arithmetic: the largest and smallest samples, all steps, and thousands of moves in the menu with no bit or two bits in between. It needs GHDL and takes seconds |
 | a video mode, `p_pcm_acr` | `python3 run_tests.py hdmi-audio-clock` | in every HDMI mode, and after each change of the mode, the average of CTS is exactly the pixel clock that the registers of the clock generator make. It needs nvc and takes seconds |
-| `main.vhd`, `mega65.vhd` | `python3 run_tests.py core-vhdl board-tops` | types and port maps of the core side, and that `mega65.vhd` drives each of its outputs. They do not see an output of `main.vhd` that nothing drives, for example a forgotten `audio_right_o`, and not how it sounds. Less than a minute each |
+| `main.vhd`, `mega65.vhd` | `python3 run_tests.py core-vhdl board-tops` | types and port maps of the core side, and that `mega65.vhd` and `main.vhd` drive each of their outputs, so a forgotten `audio_right_o` is found. They do not show how it sounds. Less than a minute each |
+| the menu lines for volume and Stereo Mix | `python3 run_tests.py menu-rules` | the menu checker: the height of the submenu, the memory of the menu, and whether `C_MENU_VOLUME` and `C_MENU_STEREO` point to their lines. Less than a second |
 
 If your core has its own `audio_*` constants, the levels of the first suite change and its check `response` fails, while the check `formula` has to pass. Enter your levels in `RESPONSE_DB` in `M2M/vhdl/tests/audio_out/stage.py` and in the table of the `README.md` next to it. The bench prints them.
 
 The conversion in your `main.vhd` has no suite, because it is different in every core. It is worth a small bench: feed it the lowest value, the highest value and silence, and look at the three results. The suite `audio-volume` in `M2M/vhdl/tests/audio_volume/` is a pattern for it: a script calculates the right answers with a model in Python, and a short bench compares them with what comes out.
 
-No suite covers the menu lines that you connect to `i_audio_volume`, the frequency of the clock generator, the connection of `i_main2audio`, the switch `select_or_mute_audio`, the samples on their way through HDMI, the driver of the DAC chip or the bit stream of R3. For these, and for the question whether it sounds right, listen on the hardware, on both outputs.
+No suite covers the wires from the menu bits to `i_audio_volume`, the connection of `i_main2audio`, the switch `select_or_mute_audio`, the samples on their way through HDMI, the driver of the DAC chip or the bit stream of R3. For these, and for the question whether it sounds right, listen on the hardware, on both outputs.
 
 ## Where to read next
 
