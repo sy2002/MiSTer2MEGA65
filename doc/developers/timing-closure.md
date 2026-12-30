@@ -78,7 +78,7 @@ A constraint that names a renamed object constrains nothing, and Vivado only war
 | the SDRAM controller exists (R4 to R6) | its placement block keeps it next to its pins, which no timing constraint watches |
 | the bus skew report can be read, and no constraint in it is violated | a bus skew violation shows neither in WNS nor in WHS |
 
-A failed gate ends the board with `SIGNOFF-FAILED` and one line `GATE R3: ...` per problem. If you rename something that a constraint names, change the constraint and `signoff_gates.tcl` in the same commit. `python3 run_tests.py build-tcl` tells you in seconds whether you have found all places: it looks for the names of the constraints and gates in the VHDL files. What Vivado has merged or removed, only the gates can see. The header of `signoff_gates.tcl` says how to add the constraints of your own core, and what a core with several clocks does.
+A failed gate ends the board with `SIGNOFF-FAILED` and one line `GATE R3: ...` per problem. If you rename something that a constraint names, change the constraint and `signoff_gates.tcl` in the same commit. `python3 run_tests.py build-tcl` tells you in seconds whether you have found all places: it looks for the names of the constraints and gates in the VHDL files, and it counts the cells of a vector there. If it cannot read a number, for example the width of a register in a Verilog module, write it into the list `SIZES` in `CORE/tests/build_scripts/test_build_tcl.py`. What Vivado has merged or removed, only the gates can see. The header of `signoff_gates.tcl` says how to add the constraints of your own core, and what a core with several clocks does.
 
 ## After a build in the IDE
 

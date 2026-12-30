@@ -470,7 +470,7 @@ set_bus_skew -from [get_cells {i_framework/i_qnice2main_paddles/input_reg_gen.sr
 
 The number at the end is in nanoseconds and has to be smaller than one period of the clock of your core, so 10 is right for clocks below 100 MHz. Vivado shows a violation only in its bus skew report and not in the timing summary. The sign-off gates read this report, but a constraint whose names find nothing does not appear in it. So add a gate to `CORE/signoff_gates.tcl` that expects 32 cells for each of the two `get_cells`, as the C64 core has it. [Timing closure](timing-closure.md#the-sign-off-gates) explains the gates.
 
-The suite `build-tcl` runs the gates without Vivado, on a small model of the finished design. This model has 8 cells for every name with `[*]` in a constraint, and so the suite fails although the gate is right ("resolve to 8 cells instead of 32"). Give the two names 32 cells there, in the function `design` of `CORE/tests/build_scripts/test_build_tcl.py`.
+Then run `python3 run_tests.py build-tcl`. It tries the constraint and the gate without Vivado and takes the number of cells from the VHDL, so a gate with another number than 32 fails.
 
 ### Atari paddles
 

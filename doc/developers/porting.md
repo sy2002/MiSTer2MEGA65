@@ -381,7 +381,7 @@ The check:
 python3 run_tests.py core-vhdl build-tcl
 ```
 
-`build-tcl` calculates the frequency from `clk.vhd` and compares it with `CORE_CLK_SPEED`. If they do not fit, look for the line `GATE R3: main_clk has a period of ...` in its output, because the first line of the failure does not name the reason. The suite finds only a difference of more than 0.1 percent, and a clock that is 0.09 percent wrong already loses more than a minute per day. So calculate the number yourself, down to the Hertz: 100 MHz times the multiplier, divided by both dividers. Whether the generator can make this frequency is for Vivado to say.
+`build-tcl` calculates the frequency from `clk.vhd` and compares it with `CORE_CLK_SPEED`. If they do not fit, its last line names both numbers and the files that they come from. The suite finds only a difference of more than 0.1 percent, and a clock that is 0.09 percent wrong already loses more than a minute per day. So calculate the number yourself, down to the Hertz: 100 MHz times the multiplier, divided by both dividers. Whether the generator can make this frequency is for Vivado to say.
 
 If your MiSTer core counts time somewhere, for example in a real-time clock or a serial port, search its files for the frequency of MiSTer as a number. The machine of the C64 core had `31527954` in the lines that make the time of day for its two CIAs, the chips of the C64 with the timers and a clock. Replace such a number with an input that gets `clk_main_speed_i`.
 
