@@ -3,10 +3,19 @@
 --
 -- Overscan of the analog picture: moves the four edges of the visible window
 --
--- The output is a new blanking for the analog pipeline. The picture itself stays
--- where it is: this block hides or reveals pixels at its edges, and
--- analog_positioner.vhd moves it. The scaler and thereby HDMI keep the blanking
--- of the core. The On-Screen-Menu follows the new window.
+-- The output is a new blanking for the analog pipeline. This block hides or
+-- reveals pixels at the edges of the picture, and analog_positioner.vhd moves the
+-- picture. The scaler and thereby HDMI keep the blanking of the core. The
+-- On-Screen-Menu follows the new window.
+--
+-- The scandoubler starts its lines at the end of the horizontal blanking, and it
+-- works in whole pixels. So behind it a new left edge does two things more:
+--
+-- * It moves HSYNC once, for about two lines inside of VSYNC. After a large step one
+--   pulse can be much longer there, and one can be missing. If a position is set,
+--   the positioner has to measure the syncs again: for some pictures the position does
+--   not count.
+-- * If edge_left_i is not a whole number of pixels, the picture can move by one pixel.
 --
 -- How it works: measure where the core starts and ends its window, add the four
 -- offsets, and blank everything outside of the result. So the window of a picture is
@@ -15,16 +24,19 @@
 --
 -- * If all offsets are zero, the blanking of the core passes through without any
 --   logic in between.
--- * It starts after a few complete pictures, when the window has been measured. A line
---   with more than 4094 clocks cannot be measured, then the offsets have no effect. The
---   same is true for a core that has no horizontal blanking between two pictures.
+-- * It starts after a few complete pictures, when the window has been measured. If there
+--   are more than 4094 clocks between two HSYNC pulses, the line cannot be measured and the
+--   offsets have no effect. The same is true for a core that has no horizontal blanking
+--   between two pictures.
 -- * New offsets are taken over at the first HSYNC after the start of VSYNC. So each
 --   picture has one window.
 -- * An edge that moves outwards stops before the sync pulses, because a monitor takes
 --   its black level around them: 8 clocks stay blank on each side of HSYNC, one line
 --   before VSYNC and two lines after it. The blocks behind this one can make the pulses
 --   longer and the picture later, hs_width_i, vs_lines_i and delay_i tell how much. An
---   edge with the offset zero stays where the core has it.
+--   edge with the offset zero stays where the core has it. Without the scandoubler the mixer
+--   shows HSYNC and the picture with the next pixel, so there the black behind HSYNC can
+--   be almost one pixel shorter than 8 clocks.
 -- * If the offsets would hide more than half of the columns or of the lines, the offsets
 --   of this direction do not count. Otherwise a wrong setting could make the screen
 --   black, and with it the menu that the user needs to correct it.

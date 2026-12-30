@@ -9,7 +9,7 @@
 A CRT shows the picture where the sync pulses put it, and many cores are not centered there. Now the core can adjust its analog picture while it runs:
 
 - **Position:** the whole picture moves, with the menu. This changes the time between the sync pulses and the picture.
-- **Edges:** each of the four edges of the visible window moves. This hides or reveals something at the edge, the picture itself stays where it is. The menu fits into the new window.
+- **Edges:** each of the four edges of the visible window moves. This hides or reveals something at the edge, the picture itself stays where it is, or moves by one pixel at most. The menu fits into the new window.
 
 HDMI does not change. A flat panel that centers the picture by itself can undo the position.
 
@@ -90,14 +90,22 @@ A core with several screen modes needs values for each of them. AExp reads them 
 | `EDGE_LEFT`, `EDGE_RIGHT` | edge to the right | one clock of `video_clk_o` |
 | `EDGE_TOP`, `EDGE_BOTTOM` | edge down | one line of the core |
 
-No value makes the screen black, because both blocks have limits. But a vertical position that is too large costs lines: if it is larger than the blanking beside VSYNC, the pulse lies on the first or last lines of the picture, and the monitor does not show them. The position stops where 8 clocks of black are left next to HSYNC, after an eighth of a line, or after 64 lines; a vertical position of more than a quarter of the picture counts as zero. An edge that moves outwards stops 8 clocks beside HSYNC, one line before VSYNC and two lines behind it. While the scandoubler is on, the right edge stops 3 pixels and 9 clocks earlier, because the scandoubler shows the picture a little later than HSYNC. At 15 kHz it stops one pixel earlier. If the edges would hide more than half of the columns or lines, the edges of this direction do not move.
+In VGA Standard the scandoubler starts its lines at the left edge, and it works in whole pixels. So `EDGE_LEFT` is special there:
+
+- Use whole pixels, for example 4, 8 or -12 for a core with four clocks per pixel. With other values the picture can move by one pixel.
+- A new value moves HSYNC once. This lasts about two lines and happens inside of VSYNC, where nothing is visible. After a large step one of these pulses can be much longer than the others, and one can be missing.
+- If a position is set, the picture jumps when `EDGE_LEFT` changes: for about seven pictures it is at its place without the position, then it goes back. This is over after a fifth of a second. With a vertical position two VSYNC pulses can follow each other within a few lines at this moment. A user who moves the edge step by step sees the jump with every step.
+
+The other three edges do not do this, and neither does the left one at 15 kHz.
+
+No value makes the screen black, because both blocks have limits. But a vertical position that is too large costs lines: if it is larger than the blanking beside VSYNC, the pulse lies on the first or last lines of the picture, and the monitor does not show them. The position stops where 8 clocks of black are left next to HSYNC, after an eighth of a line, or after 64 lines; a vertical position of more than a quarter of the picture counts as zero. An edge that moves outwards stops 8 clocks beside HSYNC, one line before VSYNC and two lines behind it. While the scandoubler is on, the right edge stops 3 pixels and 9 clocks earlier, because the scandoubler shows the picture a little later than HSYNC. At 15 kHz it stops one pixel earlier, because HSYNC and the picture reach the connector with the next pixel there. For the same reason the black between HSYNC and the left edge can be almost one pixel shorter than 8 clocks at 15 kHz. If the edges would hide more than half of the columns or lines, the edges of this direction do not move.
 
 What the picture of the core has to be like:
 
 - Every picture has the same number of lines as the one before, and in an interlaced picture each kind of field has its own number. The overscan makes the blanking of a picture from the measured values of the last one. In the moment in which a machine changes its video mode one picture can have wrong edges.
 - The pixels of a line may have different lengths. The limit of the right edge is calculated from the longest one. But the plain line doubler needs a regular `video_ce_o`, with or without the edges: a core without one sets `VGA_LINEDOUBLER` to `false`, see `feature-line-doubler.md`.
 - In VGA Standard every line has the same, even number of clocks. If the number is odd, or if the core leaves out a clock in some lines, the position has no effect, because the positioner waits for equal lines. The edges work.
-- A line has at most 4000 clocks of `video_clk_o`, that is 62 MHz at 15.6 kHz. With a faster clock the settings have no effect.
+- The edges need at most 4094 clocks of `video_clk_o` from the end of an HSYNC pulse to the start of the next one. The position needs lines of at most 4000 clocks at the connector: at 15 kHz this is a clock of 62 MHz, and in VGA Standard, where the lines are half as long, twice as much. With longer lines the settings have no effect.
 - The horizontal blanking is there in every line, also between two pictures. Otherwise the edges have no effect.
 - Pixels that an edge reveals count for the longest line that the scandoubler can store, see `feature-line-doubler.md`.
 
