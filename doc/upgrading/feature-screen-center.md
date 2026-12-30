@@ -33,7 +33,7 @@ AExp has the first file and an older form of the second one inside of `av_pipeli
 - `M2M/vhdl/av_pipeline/video_modes_pkg.vhd` (the record `vga_adjust_t`)
 - `M2M/vhdl/av_pipeline/analog_pipeline.vhd`, `M2M/vhdl/av_pipeline/av_pipeline.vhd`, `M2M/vhdl/framework.vhd`, the four files `M2M/vhdl/top_mega65-r*.vhd`
 - `CORE/vhdl/globals.vhd` (`VGA_ADJUST`), `CORE/vhdl/mega65.vhd` (`qnice_vga_adjust_o`)
-- `M2M/vhdl/tests/analog_adjust/`, `M2M/vhdl/tests/hdmi/test_av_wiring.py`
+- `M2M/vhdl/tests/analog_adjust/`, and in `M2M/vhdl/tests/hdmi/` the files `test_av_wiring.py`, `tb_av_wiring.vhd` and `stage.py`
 
 ## How to take it over
 
@@ -61,9 +61,9 @@ The values belong to the clock of QNICE, and `analog_pipeline.vhd` needs them in
    - `gen_overscan` and `gen_no_overscan` in front of `i_video_mixer`. The overscan makes a new blanking. The block also has the process `p_pixel_length` and the signal `core_delay`: the scandoubler shows the picture a little later than HSYNC, and the overscan has to leave room for it.
    - `i_video_mixer` gets the new blanking (`video_hblank`, `video_vblank`). Nothing else gets it: HDMI and the measurement of the picture keep the one of the core.
    - `i_video_overlay` passes on `vga_de_o => vga_de_ps`, which was `open`. The positioner needs it to find the picture.
-   - `gen_positioner` and `gen_no_positioner` behind it. `i_csync` and `i_vga_sync_reshaper` get the moved pulses `vga_hs_pos` and `vga_vs_pos`.
+   - `gen_positioner` and `gen_no_positioner` behind it. `i_csync` and `i_vga_sync_reshaper` get the moved pulses `vga_hs_pos` and `vga_vs_pos`. A core without `feature-vga-sync-reshaper.md` has no `i_vga_sync_reshaper`: there the two lines that drive `vga_hs_o` and `vga_vs_o` take `vga_hs_pos` and `vga_vs_pos` in place of `vga_hs_ps` and `vga_vs_ps`.
    - The order is menu, positioner, then composite sync and `vga_sync_reshaper.vhd`. The positioner needs high-active syncs, and the reshaper can invert them.
-   - The reshaper can also make the pulses longer. Both blocks have to know this, otherwise the pulse can run into the picture. `vga_hs_width` tells it to the positioner, `core_hs_width` and `core_vs_lines` tell it to the overscan. The signals are 0 while the reshaper is off, and the "+ 1" in them is the register of the reshaper.
+   - The reshaper can also make the pulses longer. Both blocks have to know this, otherwise the pulse can run into the picture. `vga_hs_width` tells it to the positioner, `core_hs_width` and `core_vs_lines` tell it to the overscan. The signals are 0 while the reshaper is off, and the "+ 1" in them is the register of the reshaper. In a core without the reshaper assign 0 to all three.
 4. Set `VGA_ADJUST` to `true` and drive the record. A core with one screen mode takes menu items, for example a group of five lines at the positions 60 to 64:
 
 ```
@@ -111,7 +111,7 @@ What the picture of the core has to be like:
 
 ## Test
 
-All of them are in `M2M/vhdl/tests/analog_adjust/`, except the last one:
+All of them are in `M2M/vhdl/tests/analog_adjust/`, except the last one. `analog-overscan` needs only this card. `analog-adjust` and `analog-pins` also need `feature-vga-sync-reshaper.md`, `feature-line-doubler.md` and `feature-osm-scale.md`. `av-wiring` needs `feature-interlace.md`, `feature-osm-scale.md` and `M2M/tools/vhdl_reader.py` of `tool-board-top-lint.md`. Without them the benches do not compile, or a check of the size of the menu fails.
 
 - `python3 run_tests.py analog-adjust` (nvc, about a minute): both files alone, and `analog_pipeline.vhd` together with the sync reshaper. `analog-adjust-full` has more rasters, one of them with the real numbers of a 54 MHz core and PAL timing.
 - `python3 run_tests.py analog-overscan` (nvc, less than a minute): the edges on the rasters of an interlaced Amiga and of a C64 and on random ones, every clock compared with a model. The offsets change in the middle of a picture. `analog-overscan-full` takes 600 random rasters.
