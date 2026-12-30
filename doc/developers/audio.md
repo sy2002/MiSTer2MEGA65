@@ -362,6 +362,6 @@ No suite covers the menu lines that you connect to `i_audio_volume`, the frequen
 
 - [Clocks and resets](clocks-and-resets.md): the audio clock among the other clocks, the blocks for crossings, and what each reset reaches.
 - [The on-screen menu](menu.md): choices, submenus, default settings, and the way of a menu bit into the core.
-- [Video](video.md): the other half of `av_pipeline.vhd`, with the HDMI modes and DVI.
-- [Recipes](recipes.md): filters of the machine in the core, and modes with a pixel clock of their own.
+- [Video](video.md): the other half of `av_pipeline.vhd`, with the HDMI modes, DVI, and modes with a pixel clock of their own.
+- [Recipes](recipes.md): filters of the machine in the core.
 - The files to open first: `CORE/vhdl/main.vhd` and `CORE/vhdl/mega65.vhd` (your side), `M2M/vhdl/audio_volume.vhd` (volume and Stereo Mix), `M2M/vhdl/av_pipeline/av_pipeline.vhd` (the filter stage and the switch), `CORE/vhdl/globals.vhd` (the constants).
