@@ -46,11 +46,20 @@ If your core has no `HDMI_VIEW` yet (C64MEGA65 and AExp do not have it), take th
 4. In `av_pipeline.vhd` and `digital_pipeline.vhd`, delete the generic `G_VIDEO_MODE_VECTOR`. In `digital_pipeline.vhd`, take the type `hdmi_output_rect_table_t`, the function `make_hdmi_output_rect_table`, the five constants with the rectangles and the signal `hdmi_video_mode` with its new assignment. Delete the functions `video_mode_from_index`, `video_mode_to_index` and `make_hdmi_output_rect_vector` there: `video_mode_to_index` is in the package now, and a copy in this file would be used instead of it.
 5. A core without `HDMI_VIEW` still has chains with one line per mode for `hdmi_hmin`, `hdmi_hmax`, `hdmi_vmin` and `hdmi_vmax`. Step 2 of `feature-hdmi-view.md` replaces them. In "576p 5:4" the picture is then 540 rows high instead of 541, which is what the calculation always wanted.
 6. The code of a mode has 4 bits (`video_mode_code_t`), so 16 modes are possible, and the template uses 15 of them. More modes need a wider code there and in the clock domain crossing `i_qnice2hdmi` of `av_pipeline.vhd`.
-7. The files of the template also carry the raw modes, see `feature-hdmi-genlock.md`. If you do not want them, leave out the rows and names that end in `_RAW`, the field `GENLOCK` and the function `video_mode_raw`, and keep `CLK_SEL` at 3 bits.
+7. The files of the template also carry the raw modes of `feature-hdmi-genlock.md`. Take them along, also if you do not want the genlock: the rows and names that end in `_RAW`, the timing record `C_HDMI_720p_5994_RAW`, the field `GENLOCK` and the function `video_mode_raw`. They change nothing as long as no menu line selects a raw mode, and the test needs them. `CLK_SEL` can stay at 3 bits, then it is `"010"` in the new record. Two lines of the function name the modes of `feature-ntsc-hdmi-modes.md`, `C_VIDEO_HDMI_16_9_5994` and `C_VIDEO_HDMI_5_4_5994`: leave these two out until you take that card.
 
 ## Test
 
 `python3 run_tests.py hdmi-modes` (nvc, seconds). It selects every mode at the port of `framework.vhd` and compares what arrives at the scaler, at the menu and at the HDMI encoder with two lists, `modes_default.txt` and `modes_aspect.txt`. It also checks rules that do not come from the VHDL code: the frame rate and the audio clock with the pixel clock that is really made, and the shape of the picture on the screen.
+
+The two lists and the table `MODES` in `test_modes.py` describe the fifteen modes of the template. So the suite passes as it is only in a core that has all of this:
+
+- `HDMI_VIEW` in `globals.vhd`, see `feature-hdmi-view.md`. The test replaces its value.
+- The two modes of `feature-ntsc-hdmi-modes.md`.
+- The raw modes, the field `GENLOCK` and the function `video_mode_raw` (step 7), and the selector of the pixel clock with 4 bits (the steps 2 and 3 of `feature-hdmi-genlock.md`).
+- The assignment of `hdmi_shift` in `digital_pipeline.vhd` from step 2 of `fix-osm-rows-fit.md`. It is the value `menu` in the lists.
+
+Without the field and the function the bench does not compile. If something else is missing, the suite says FAIL although your change is right. Read its lines with `ERROR` then: they name the mode, and where a line differs from a list, they show the line of the list (`there`) and the one of your core (`now`).
 
 If you add a mode, add its display and its frame rate to `MODES` in `test_modes.py`. The test then prints the lines for the lists.
 
