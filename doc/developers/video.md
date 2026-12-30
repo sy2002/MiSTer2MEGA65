@@ -228,7 +228,7 @@ The position works by moving the sync pulses against the picture (`analog_positi
 
 The values can come from lines of the menu or be constants. The Amiga core reads them from a file on the SD card and has one set for each of its screen modes, see [Recipes](recipes.md#a-picture-that-the-user-can-move-and-crop). With `VGA_ADJUST` at `false`, the default, the logic is not built and the values do nothing.
 
-### The last step to the pins
+### The last step to the VGA pins
 
 Colors and sync signals leave the FPGA from registers that work on the falling edge of the video clock (the block `VGA_OUT_PHASE_SHIFTED`). The VDAC takes them at the rising edge, half a cycle later, when they are stable. A placement rule in the constraint files of the boards keeps these registers next to the pins. If you change this block, keep its name, or the rule finds nothing.
 
@@ -412,7 +412,7 @@ The frame rate is the pixel clock divided by the size of the whole raster, the b
 
 Everything else follows from the row: the pixel clock, the timing of the scaler, the rectangle of the picture, the audio clock and the place of the menu.
 
-### The last step to the pins
+### The last step to the HDMI pins
 
 `vga_to_hdmi.vhd` turns the picture and the sound into the code that HDMI uses on its wires, and four serializers send it with a clock of five times the pixel clock. It also sets the polarity of the sync signals that the mode wants. With `qnice_dvi_o` at `'1'` it leaves out the sound and all additional information. The result is a DVI signal, and some displays that stay black with HDMI show a picture then. The Amiga core has the menu line `DVI (no sound)` for it.
 
