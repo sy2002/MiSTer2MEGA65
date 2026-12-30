@@ -32,7 +32,7 @@ The commands below assume that your shell is in the root of the core and that th
 git clone https://github.com/sy2002/MiSTer2MEGA65.git ../MiSTer2MEGA65
 ```
 
-Do not make the clone shallow (`--depth`): step 2 needs the tags of the old releases. The default branch is the newest release. If the folder exists already, refresh it with `git -C ../MiSTer2MEGA65 pull`. If that clone is shallow, the tool of step 2 stops and prints the command that completes it. You never change anything in that clone. You read the cards there and copy files from there.
+Do not make the clone shallow (`--depth`): step 2 needs the tags of the old releases. The default branch is the newest release. If the folder exists already, refresh it with `git -C ../MiSTer2MEGA65 pull`. If that clone is shallow, the tool of step 2 stops and prints the command that completes it. You never change anything in that clone. You read the cards there and take the changes from there.
 
 ### 2. Find out where the core started
 
@@ -79,7 +79,13 @@ What the result means for the next steps:
 - **V1.0.0 or older.** These versions had another layout: one Vivado project for one board, with its top file and its constraints in `CORE/`. The cards assume the layout of V2, with four boards and their tops and constraints in `M2M/`. Tell your user that the core needs the step from V1 to V2 first, and stop here. The note that describes this step is in the history of the template: `git -C ../MiSTer2MEGA65 show V2.0.1:doc/m2m/m2m_migration.md`.
 - **A weak result,** which the tool marks as such. The core changed most of `M2M/`, or it started from a commit between two releases. Go on with step 3: the check of a card looks for the change itself and not for a version.
 
-Keep the list of files that the tool prints. A file marked `changed` is one that the core made its own. A card that touches such a file is taken over by hand in step 5, not by copying the file.
+Keep the list of files that the tool prints. The mark `changed` means that the core has neither the version of its start nor the one of today. It does not say who made the difference. Most of the time it is a change of the core. It can also be a newer file of the template that the core took and that the template has changed again since: `M2M/vhdl/av_pipeline/av_pipeline.vhd`, one of the files counted as `changed` above, is the template's own file from a commit after V2.0.1. This command tells the two apart. It prints commits if the template once had exactly this file, and nothing if the core has a version of its own:
+
+```
+git -C ../MiSTer2MEGA65 log --oneline --find-object=$(git hash-object <file>) -- <file>
+```
+
+In both cases, a card that touches such a file is taken over by hand in step 5, not by copying the file.
 
 ### 3. Check every card
 
@@ -125,7 +131,14 @@ Then ask which cards to take. If your user wants advice: first the card `tool-te
 ### 5. Take over what was picked, card by card
 
 - **One card at a time,** and a card that another one needs comes before it. If two cards name each other and neither says which one is first, their order does not matter. Make one commit per card in the core. The commit message names the card and the version of the template.
-- **Follow the card's section "How to take it over".** Where the core never changed a file, copy the file from the template. Where it did (step 2 marked it `changed`), move the change by hand; the card names the identifiers to look for. `M2M/` of the core is the core's own code: never replace a changed file by the template's.
+- **Follow the card's section "How to take it over", and take the change, not the file.** A file of the template carries every change up to this version, those of other cards included, and some of them need other files. An example is the card `fix-menu-close-two-drives`: if you copy its file `M2M/rom/options.asm` into a core that has everything else as in V2.0.1, the build of the firmware stops with `Unresolved label`, because the file calls the routine `OPTM_CHK_WIN`. This routine belongs to the card `fix-osm-size-checks` and is in `M2M/rom/menu.asm`. So move only the change of the card into the file of the core. The card names the identifiers to look for, and `git -C ../MiSTer2MEGA65 show <commit> -- <file>` shows the change as a diff. The commit is the one of MiSTer2MEGA65 that the section "Origin" names. If it names none, it is the commit that brought the card: `git -C ../MiSTer2MEGA65 log --oneline --diff-filter=A -- doc/upgrading/<card>.md`.
+- **Copy a whole file only if every change in it belongs to cards that the core takes,** and only if the core does not have the file or still has it as it was in the release of its start (step 2 did not list it). This lists the changes, here for a core that started from V2.0.1:
+
+```
+git -C ../MiSTer2MEGA65 log --oneline V2.0.1..HEAD -- <file>
+```
+
+- **Never replace a file that the core has changed by the template's.** `M2M/` of the core is the core's own code.
 - **A new source file needs its line in every Vivado project** of the core (`CORE/CORE-R3.xpr` to `CORE/CORE-R6.xpr`), written like its neighbors.
 - **Take the test of the card along and run it.** Then run the tests that the core already had, and build the firmware if a file of the firmware changed (`CORE/m2m-rom/make_rom.sh`).
 - **Write it down.** The file `M2M/TEMPLATE.md` of the core records where its copy of M2M comes from. Add one row per card to its table "Taken over from newer versions of the template". If the core has no such file, copy the template's and fill in the part "The start" with the result of step 2.
@@ -139,7 +152,7 @@ Tell him also how far the template itself was tested: by its own tests, which ar
 
 ## After V2.1.0
 
-Bug fix releases (V2.1.1 and later) bring their fixes as cards as well. Such a card has a line `Since` with its version, and `upgrading.py list --since <version>` shows the cards from that version on. A core that keeps its `M2M/TEMPLATE.md` current knows at any time which cards it has taken and which are new.
+A later version of the template describes its changes as cards of the same form. Such a card has a line `Since` with its version, and `upgrading.py list --since <version>` shows the cards from that version on. A core that keeps its `M2M/TEMPLATE.md` current knows at any time which cards it has taken and which are new.
 
 ## The cards
 
