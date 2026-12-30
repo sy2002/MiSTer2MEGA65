@@ -37,7 +37,7 @@ New:
 
 - `M2M/rom/strrom.asm`: `STRROM$OPEN` and `STRROM$CLOSE`, the table of the strings, and the rules
 - `M2M/tools/asm_strrom.sh`: assembles the firmware and moves the strings. It replaces the `asm` wrapper of QNICE
-- `M2M/rom/tests/strrom_test.py`, `strrom_tool_test.py`, `strrom_sim_test.py`, `strrom_sim_test.asm`, `strrom_sim_tb.vhd`
+- `M2M/rom/tests/strrom_test.py`, `strrom_tool_test.py`, `strrom_sim_test.py`, `strrom_sim_test.asm`, `strrom_sim_tb.vhd`. `strrom_sim_test.py` imports `menu_bits_test.py` and `testbed.py`, so take them as well
 
 Changed:
 
@@ -58,7 +58,7 @@ The strings between the two comment lines do not become a part of the firmware R
 A handle that reaches other code, for example `strlen`, `strcpy` or `M2M$RPL_S`, assembles without an error and prints garbage on the machine. The suite `strrom` looks at every use of every handle.
 
 1. Take `fix-rom-ceiling-guard.md` first if you do not have it. Then take the files and the changes above. In `qnice_wrapper.vhd` these are the device id, the two constants, the three signals, the line `when C_DEV_STRROM` and the instance `i_strrom`. Your core needs `ROM_FILE_HEX` in `dualport_2clk_ram`; every core that is based on V2.0.0 or newer has it.
-2. If you do not have the `make_rom.sh` of the template, keep the parts of yours that generate files and take everything from the comment "Assemble and generate various output files" on. The script reads the size of the string ROM from `C_STRROM_ADDR_WIDTH`, so that line has to stay on one line.
+2. If you do not have the `make_rom.sh` of the template, keep the parts of yours that generate files and take everything from the comment "Assemble and generate various output files" on, and also the line `export LC_ALL=C` from the top of the script. Without it, the `awk` in this part stops at a letter in Latin-1 in the firmware sources, with a misleading message about `END_OF_ROM`. The script reads the size of the string ROM from `C_STRROM_ADDR_WIDTH`, so that line has to stay on one line.
 3. Build. The Vivado projects do not change: `synth_pre.tcl` calls `make_rom.sh`, which writes `CORE/m2m-rom/m2m-strings.rom`, and `.gitignore` ignores `CORE/m2m-rom/*.rom`. If you list the files one by one in your `.gitignore`, add this one, and also `m2m-strings.lis` and `m2m-strings.out`.
 4. If the files of your Shell have messages that the ones of the template do not have, put them between the two comment lines as well.
 5. Move the messages of your own `m2m-rom.asm`. A message that is only printed goes between the two comment lines. Everything that your code compares, copies, measures or changes stays outside: file extensions, texts for `OPTM_LIVE_TEXT` and `SC$TOAST`, texts for the `%s` of a menu line. `python3 M2M/rom/tests/strrom_test.py --report` lists the strings that are still in the firmware ROM and says which ones could move.
