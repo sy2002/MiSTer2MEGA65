@@ -2,7 +2,7 @@
 
 - Kind: feature
 - Area: video
-- Size: S
+- Size: M
 
 ## What you get
 
@@ -74,7 +74,7 @@ What HDMI makes of the window, the whole frame or a real picture shape, is the s
 
 ## Test
 
-`python3 run_tests.py zoom-window` (nvc, seconds). It sends a picture into `framework.vhd` and checks which pixels arrive at the scaler, for your numbers in `globals.vhd` and for two different windows, in both orders of the blanking. It starts at the ports of `framework.vhd`, so it does not see a missing line in a board top. The command above and the suite `board-tops` (card `tool-board-top-lint.md`) do.
+`python3 run_tests.py zoom-window` (nvc, seconds). It sends a picture into `framework.vhd` and checks which pixels arrive at the scaler, for your numbers in `globals.vhd` and for two different windows, in both orders of the blanking. It starts at the ports of `framework.vhd`, so it does not see a missing line in a board top. The command above and the suite `board-tops` (card `tool-board-top-lint.md`) do. The test also uses `M2M/tools/vhdl_reader.py` of that card.
 
 ## Origin
 
