@@ -163,25 +163,26 @@ architecture synthesis of rtc_master is
 
   -- Call this after reading from RTC
   pure function post_read(board : string; arg : std_logic_vector) return std_logic_vector is
+    variable hours : std_logic_vector(7 downto 0);
   begin
     if board = "MEGA65_R3" then
-      if arg(23) = '1' then
+      hours := arg(23 downto 16);
+      if hours(7) = '1' then
         -- 24 hour format
-        return (arg(55 downto 0) and X"FFFFFFFF7FFFFF") & X"00";
+        hours(7) := '0';
       else
-        -- 12 hour format
-        if arg(21) = '1' then
-          -- PM
-          if arg(19 downto 16) < "1000" then
-            return ((arg(55 downto 0) and X"FFFFFFFFDFFFFF") + X"000000120000") & X"00";
-          else
-            return ((arg(55 downto 0) and X"FFFFFFFFDFFFFF") + X"000000080000") & X"00";
-          end if;
-        else
-          -- AM
-          return arg(55 downto 0) & X"00";
-        end if;
+        -- 12 hour format: 12, 1, 2 .. 11 for each half of the day. Bit 5 is set for PM.
+        case hours is
+          when X"12"         => hours := X"00";                 -- 12 AM is midnight
+          when X"32"         => hours := X"12";                 -- 12 PM is noon
+          when X"28" | X"29" => hours := hours - X"20" + X"18"; -- 8 PM and 9 PM are 20 and 21 (BCD)
+          when others        =>
+            if hours(5) = '1' then
+              hours := hours - X"20" + X"12";
+            end if;
+        end case;
       end if;
+      return arg(55 downto 24) & hours & arg(15 downto 0) & X"00";
     else
       -- Valid for R4, R5, and R6
       return arg(39 downto 32) & arg(63 downto 40) & arg(31 downto 0);

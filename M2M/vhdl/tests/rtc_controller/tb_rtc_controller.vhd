@@ -18,7 +18,8 @@
 -- clock of their own at each flip, also over a time that the software of the machine
 -- has set there. A flip at each second would take that time away.
 -- The chip gets a new time only by a command, never by a reset, and it gets the time
--- that was set.
+-- that was set. The time arrives at every hour of the day, also from the chip of R3
+-- when it counts the hours from 1 to 12.
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -83,6 +84,22 @@ architecture simulation of tb_rtc_controller is
       return res;
    end function to_regs;
 
+   -- The hours in the chip of R3. Bit 7: it counts from 0 to 23. Without this bit it counts 12, 1, 2
+   -- .. 11 for each half of the day, and bit 5 is set in the second half.
+   pure function hours_r3(hours : std_logic_vector(7 downto 0); twelve : boolean) return std_logic_vector is
+      variable number : natural;
+   begin
+      if not twelve then
+         return hours or X"80";
+      end if;
+      number := to_integer(unsigned(hours(7 downto 4))) * 10 + to_integer(unsigned(hours(3 downto 0)));
+      if number < 12 then
+         return bcd((number + 11) mod 12 + 1);
+      else
+         return bcd((number + 11) mod 12 + 1) or X"20";
+      end if;
+   end function hours_r3;
+
    pure function to_text(regs : regs_t) return string is
    begin
       return "20" & to_hstring(regs(6)) & "-" & to_hstring(regs(5)) & "-" & to_hstring(regs(4)) & " " &
@@ -111,6 +128,7 @@ architecture simulation of tb_rtc_controller is
    type words_t is array (natural range <>) of std_logic_vector(15 downto 0);
    signal chip        : regs_t := to_regs(0, 0);
    signal chip_words  : words_t(0 to 3);
+   signal chip_twelve : boolean := false;                   -- R3: the chip counts from 1 to 12
 
    signal flips       : natural := 0;
    signal wrong_flips : natural := 0;
@@ -150,8 +168,7 @@ begin
    ----------------------------------------------------------------------------------
 
    chip_r3 : if G_BOARD = "MEGA65_R3" generate
-      -- bit 7 of the hours: the chip counts from 0 to 23
-      chip_words <= (chip(1) & chip(2), (chip(3) or X"80") & chip(4), chip(5) & chip(6), chip(7) & X"00");
+      chip_words <= (chip(1) & chip(2), hours_r3(chip(3), chip_twelve) & chip(4), chip(5) & chip(6), chip(7) & X"00");
    else generate
       chip_words <= (chip(0) & chip(1), chip(2) & chip(3), chip(7) & chip(4), chip(5) & chip(6));
    end generate chip_r3;
@@ -391,6 +408,23 @@ begin
          expected := expected + 1;
          check_flips(expected, "read of the chip");
       end loop;
+
+      -- Every hour of the day
+      for twelve in false to true loop
+         exit when twelve and G_BOARD /= "MEGA65_R3";
+         chip_twelve <= twelve;
+         for hour in 0 to 23 loop
+            chip <= to_regs(C_NEW_YEARS_EVE, hour * 360_000 + 209_600);
+            write_reg(8, C_STOP);
+            write_reg(8, C_READ);
+            wait_for_chip;
+            check(to_regs(C_NEW_YEARS_EVE, hour * 360_000 + 209_600), "read of the chip with hours register " &
+                  to_hstring(chip_words(1)(15 downto 8)));
+            expected := expected + 1;
+         end loop;
+         check_flips(expected, "reads of the chip at every hour");
+      end loop;
+      chip_twelve <= false;
 
       -- A read that starts the timer again: the timer goes on from the time of the chip
       chip <= to_regs(C_LEAP_DAY, C_DAY - 100);

@@ -45,6 +45,8 @@ copies = {
     "writeagain":    ("write           <= '0';", "null;"),
     "midnight":      ("arg(63 downto 56) & arg(31 downto 0) & X\"00\";", "arg(63 downto 56) & X\"0000000000\";"),
     "midnight_r3":   ("arg(63 downto 8) & X\"00\") or", "arg(63 downto 32) & X\"00000000\") or"),
+    "12am_r3":       ("when X\"12\"         => hours := X\"00\";", "when X\"12\"         => null;"),
+    "evening_r3":    ("X\"18\"", "X\"12\""),
 }
 for name, (old, new) in copies.items():
     os.mkdir(os.path.join(work, name))
@@ -85,7 +87,8 @@ for run in "MEGA65_R6 2 100" "MEGA65_R3 0 1"; do
    echo "${run%% *}: $(sed -n 's/.*tb_rtc_controller: \(.* midnights.*\)/\1/p' "$work/current/log")"
 done
 
-for copy in always31 from0 noleapyear tensdigit flipatnight noflip writeagain midnight midnight_r3; do
+for copy in always31 from0 noleapyear tensdigit flipatnight noflip writeagain \
+            midnight midnight_r3 12am_r3 evening_r3; do
    case $copy in *_r3) board=MEGA65_R3 ;; *) board=MEGA65_R6 ;; esac
    build $copy
    simulate $copy $board 0 12 && fail "the bench does not find the defect of the copy '$copy'"

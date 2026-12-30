@@ -33,7 +33,7 @@ Add `write <= '0';` to the reset branch at the end of the process `fsm_proc` in 
 
 ## Test
 
-`M2M/vhdl/tests/rtc_controller/run.sh` (GHDL, less than a minute). It writes to the clock chip and checks that the chip gets the time that was set. Then it presses reset and checks that the chip is read and not written again. The bench plays the I2C controller, so it sees the commands and not the wires of the bus. It belongs to `fix-rtc-day-rollover.md` as well: take both fixes together, or the test fails.
+`M2M/vhdl/tests/rtc_controller/run.sh` (GHDL, less than a minute). It writes to the clock chip and checks that the chip gets the time that was set. Then it presses reset and checks that the chip is read and not written again. The bench plays the I2C controller, so it sees the commands and not the wires of the bus. It belongs to `fix-rtc-day-rollover.md` and `fix-rtc-12-hour.md` as well: take the three fixes together, or the test fails.
 
 ## Origin
 
