@@ -270,6 +270,7 @@ The numbers are divided between the two sides. **Numbers below `0x0100` belong t
 | `0x0005` | `C_DEV_I2C` | the small chips of the board that speak I2C, a slow bus of two wires |
 | `0x0006` | `C_DEV_RTC` | the clock chip |
 | `0x0007` | `M2M$STRROM` | the string ROM with the messages of the Shell |
+| `0x0008` | `M2M$VFILTERS` | the tables of the HDMI filters, only for reading |
 | `0x00FF` | `M2M$SYS_INFO` | facts about the design, only for reading: drives and ROMs from `globals.vhd`, size of the screen, video timing of the core, name of the board |
 | from `0x0100` | `C_DEV_...` in `CORE/vhdl/globals.vhd` | the devices of your core |
 
@@ -397,7 +398,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 
 - **Name every port in every instance.** VHDL allows an instance that leaves out an output, or an input with a default value, so the build goes on. The feature is then dead on one board, and nobody sees why.
 - **A new source file goes into all four Vivado projects, in the same commit.** Vivado does not look for files. The board that was left out stops with an error weeks later, on the computer of somebody else. A new file in `CORE/vhdl/` also gets a line in `CORE/vhdl/tests/static/files.txt`, and the quick check of the VHDL fails until it is there.
-- **Device numbers below `0x0100` belong to the template.** A device of a core at `0x0008` gets what the firmware writes, but every read answers `0xEEEE` and its wait signal is ignored, because `qnice_ramrom_devices` answers all low numbers itself.
+- **Device numbers below `0x0100` belong to the template.** A device of a core at `0x0009` gets what the firmware writes, but every read answers `0xEEEE` and its wait signal is ignored, because `qnice_ramrom_devices` answers all low numbers itself.
 - **The number of a device stands in two files,** in `M2M/rom/sysdef.asm` for the firmware and in `M2M/vhdl/qnice_wrapper.vhd` for the hardware. Nothing compares them. A number below `0x0100` that only the firmware knows answers `0xEEEE`.
 - **Do not rename the instances `CORE`, `i_framework` and `clk_gen` or those below them without a search in the constraint files.** Constraints find parts of the design by these names. One that finds nothing does nothing, and Vivado only writes a warning into a long log.
 - **Edit the QNICE files that are really used.** `mmio_mux.vhd` and `env1_globals.vhd` in the submodule are not in the projects.

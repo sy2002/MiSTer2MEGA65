@@ -111,6 +111,7 @@ The numbers below `0x0100` belong to `M2M/`:
 | `0x0004` | `M2M$HYPERRAM` | the whole HyperRAM |
 | `0x0005`, `0x0006` | | the I2C bus and the real-time clock. `sysdef.asm` has the name `M2M$SDRAM` for `0x0005`: do not use it |
 | `0x0007` | `M2M$STRROM` | the string ROM, see [below](#the-string-rom) |
+| `0x0008` | `M2M$VFILTERS` | the tables of the HDMI filters, see [Video](video.md) |
 | `0x00FF` | `M2M$SYS_INFO` | facts about the hardware: the lists of drives and ROMs from `globals.vhd`, the size of the screen, the video timing of the core, the board |
 
 **The numbers from `0x0100` on are yours.** Define a constant `C_DEV_<name>` in `CORE/vhdl/globals.vhd` and connect the device in the process `core_specific_devices` of `CORE/vhdl/mega65.vhd`. The firmware gets the number under the name `DEV_<name>`, because `make_rom.sh` reads the constants ([How the firmware is built](#how-the-firmware-is-built)). A device that does not exist answers `0xEEEE`.

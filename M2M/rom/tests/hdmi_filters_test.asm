@@ -2,7 +2,8 @@
 ; MiSTer2MEGA65 (M2M) QNICE ROM
 ;
 ; Test program for the HDMI filters: M2M$SET_FILTER and M2M$SET_FLT_MENU of
-; filters.asm, M2M$LOAD_POLYPHASE of tools.asm, and ASCAL_INIT of gencfg.asm.
+; filters.asm, M2M$LOAD_POLYPHASE of tools.asm, and ASCAL_INIT of gencfg.asm,
+; together with the block RAM that holds the tables.
 ;
 ; The emulator has neither the devices of QNICE nor the register with the mode
 ; of the scaler. So this program is a complete ROM with the Monitor, like the
@@ -47,6 +48,7 @@ _TB_RB          SUB     1, R8                   ; R8: bank 63 .. 0
                 MOVE    0, R12
                 MOVE    OPTM_ICOUNT, R0         ; a menu of the maximum size
                 MOVE    512, @R0
+                MOVE    0x1234, R4              ; R4: second argument
                 XOR     R7, R7                  ; R7: number of the step
 
                 ; Start of the Shell
@@ -86,6 +88,17 @@ _TB_NOLINE      MOVE    TB_OTHER_LINE, R8
                 MOVE    M2M$SET_FLT_MENU, R2
                 RSUB    TB_CALL, 1
 
+                ; A table in the memory of QNICE and one of the core in the block
+                ; RAM, and the other way round
+                MOVE    M2M$LOAD_POLYPHASE, R2
+                MOVE    TB_TABLE, R1
+                MOVE    M2M$VF_CORE, R4
+                RSUB    TB_CALL, 1
+                MOVE    M2M$VF_CORE, R1
+                ADD     2, R1
+                MOVE    TB_TABLE, R4
+                RSUB    TB_CALL, 1
+
                 ; The core controls the mode of the scaler (ASCAL_USAGE is 2):
                 ; the tables arrive, but the mode is the one of the core
                 MOVE    M2M$CSR, R8
@@ -101,16 +114,17 @@ _TB_NOLINE      MOVE    TB_OTHER_LINE, R8
 ; Helpers
 ; ----------------------------------------------------------------------------
 
-; Call the routine in R2 with R8 = R1 and make sure that it keeps R8 to R12
+; Call the routine in R2 with R8 = R1 and R9 = R4 and make sure that it keeps
+; R8 to R12
 TB_CALL         MOVE    R1, R8
-                MOVE    0x1234, R9
+                MOVE    R4, R9
                 MOVE    0x5678, R10
                 MOVE    0x9ABC, R11
                 MOVE    0xDEF0, R12
                 ASUB    R2, 1
                 CMP     R1, R8
                 RBRA    TB_BAD, !Z
-                CMP     0x1234, R9
+                CMP     R4, R9
                 RBRA    TB_BAD, !Z
                 CMP     0x5678, R10
                 RBRA    TB_BAD, !Z
@@ -156,6 +170,10 @@ TB_OTHER_LINE   .EQU 18
 
 #include "../filters.asm"
 #include "hdmi_filters_code.asm"
+
+; A table that is not in the block RAM
+TB_TABLE
+#include "../../video_filters/Scanlines_80.asm"
 
 ERR_FATAL_TS    .DW 0
 ERR_FATAL_TG    .DW 0

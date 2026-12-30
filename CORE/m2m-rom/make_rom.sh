@@ -146,6 +146,22 @@ export_names ../vhdl/config.vhd  OPTM_G_ OPTM_G_ "menu group"
 export_names ../vhdl/globals.vhd C_DEV_  DEV_    "device"
 
 ##############################################################################
+# Generate video_filters.rom: the tables of the HDMI filters
+#
+# They are in a block RAM of their own and not in the firmware ROM, see
+# ../../M2M/rom/filters.asm. It has room for three tables of the core: write
+# their files into CORE_FILTERS, each with its path as seen from this folder:
+#    CORE_FILTERS=(../../M2M/video_filters/SharpBilinear_080.asm)
+# ../../M2M/video_filters/README.md explains how to make a table. The firmware
+# finds them in the slots M2M$VF_CORE, M2M$VF_CORE + 1 and M2M$VF_CORE + 2.
+##############################################################################
+
+CORE_FILTERS=()
+
+# Called through bash, so that it also runs when the file mode got lost
+bash ../../M2M/tools/make_filter_rom.sh video_filters.rom "${CORE_FILTERS[@]}" || exit 1
+
+##############################################################################
 # M2M framework: Generate globals.asm
 ##############################################################################
 

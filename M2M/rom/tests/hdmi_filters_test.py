@@ -5,6 +5,7 @@ hdmi_filters_test.asm switches through the filters with the routines of the
 Shell. It runs on the real CPU together with the real qnice_wrapper.vhd, and
 hdmi_filters_tb.vhd prints what arrives at the scaler. This script knows which
 tables each filter needs and compares them with the files in M2M/video_filters.
+The tables come from the block RAM, whose file make_filter_rom.sh has made.
 
 done by sy2002 in 2026 and licensed under GPL v3
 """
@@ -30,6 +31,7 @@ FILES = menu_bits_test.FILES + """M2M/vhdl/av_pipeline/video_modes_pkg.vhd M2M/v
 # scaler, as in a core with a menu of filters.
 CHANGES = dict(menu_bits_test.CHANGES)
 CHANGES["globals.vhd"] = (r'(constant QNICE_FIRMWARE_M2M .*:= ).*;', r'\1"hdmi_filters_test.rom";')
+CHANGES["qnice_wrapper.vhd"] = (r'"\.\./\.\./CORE/m2m-rom/([\w-]+\.rom)"', r'"\1"')
 CHANGES["config.vhd"] = (r'(constant ASCAL_USAGE .*:= ).*;', r'\1 1;')
 
 # The testbench does not have to know the inputs of qnice_wrapper that do not matter
@@ -54,6 +56,11 @@ FILTERS = {
 # on, and ASCAL_INIT only stops that.
 CORE_MODE = POLYPHASE + BICUBIC
 
+# The tables of the core in the block RAM, and the one that hdmi_filters_test.asm
+# has in its memory
+CORE_TABLES = ["SharpBilinear_080", "Scan_Br_105_80", "Scan_Br_120_80"]
+MEMORY_TABLE = "Scanlines_80"
+
 # The steps of hdmi_filters_test.asm
 STEPS = [("start of the Shell", (CORE_MODE, "lanczos2_12", "Scan_Br_110_80"))]
 STEPS += [("filter " + name, FILTERS[name]) for name in
@@ -64,6 +71,8 @@ STEPS += [("filter NONE again", FILTERS["NONE"]), ("filter 0x0008 does not exist
 STEPS += [("menu line %d" % line, FILTERS[name]) for line, name in
           ((511, "BICUBIC"), (300, "SVIDEO"), (17, "NONE"), (16, "SMOOTH"))]
 STEPS += [("no menu line selected: the default", FILTERS["LANCZOS"]),
+          ("memory and first table of the core", (POLYPHASE, MEMORY_TABLE, CORE_TABLES[0])),
+          ("last table of the core and memory", (POLYPHASE, CORE_TABLES[2], MEMORY_TABLE)),
           ("the core controls the mode", (CORE_MODE, "lanczos2_12", "Scan_Br_110_80"))]
 
 
@@ -80,14 +89,15 @@ def simulate(folder):
     files = []
     for name in FILES:
         path, name = os.path.join(ROOT, name), os.path.basename(name)
-        if name in CHANGES or name == "qnice_wrapper.vhd":
+        if name in CHANGES:
             with open(path) as f:
-                text = f.read()
-            if name in CHANGES:
-                text, found = re.subn(CHANGES[name][0], CHANGES[name][1], text)
-                if not found:
-                    raise TestbedError("%s does not contain the line that the test changes" % name)
-            else:
+                text, found = re.subn(CHANGES[name][0], CHANGES[name][1], f.read())
+            if not found:
+                raise TestbedError("%s does not contain the line that the test changes" % name)
+            if name == "qnice_wrapper.vhd":
+                # A block RAM that has nothing to do with the filters gets an empty file
+                for rom in re.findall(r'"([\w-]+\.rom)"', text):
+                    open(os.path.join(folder, rom), "a").close()
                 ports, end, rest = text.partition("end entity qnice_wrapper;")
                 for pattern, new in DEFAULTS:
                     ports = re.sub(pattern, new, ports, flags=re.M)
@@ -108,16 +118,21 @@ def simulate(folder):
 
 def test():
     code = "".join(routine("tools.asm", name) for name in
-                   ("M2M$GET_SETTING", "_M2M$GOSSTTNG", "M2M$SET_SETTING", "M2M$LOAD_POLYPHASE"))
+                   ("M2M$GET_SETTING", "_M2M$GOSSTTNG", "M2M$SET_SETTING", "M2M$LOAD_POLYPHASE", "_M2M$LOAD_TABLE"))
     code += routine("gencfg.asm", "ASCAL_INIT")
     with tempfile.TemporaryDirectory() as folder:
         out = assemble("hdmi_filters_test", folder, {"hdmi_filters_code.asm": code})
         subprocess.run([os.path.join(QNICE, "assembler", "qasm2rom"), out,
                         os.path.join(folder, "hdmi_filters_test.rom")], stdout=subprocess.DEVNULL)
+        done = subprocess.run(["bash", os.path.join(ROOT, "M2M", "tools", "make_filter_rom.sh"), "video_filters.rom"] +
+                              [os.path.join(TABLES, name + ".asm") for name in CORE_TABLES],
+                              cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if done.returncode != 0:
+            raise TestbedError("make_filter_rom.sh failed:\n" + done.stdout.decode("latin-1"))
         lines = simulate(folder)
 
-    found = {tuple(table(name)): name for name in
-             ("lanczos2_12", "Scan_Br_110_80", "GS_Sharpness_050", "CRT_Sim_SVideo_H", "CRT_Sim_Composite_H")}
+    names = {name for _, horizontal, vertical in FILTERS.values() for name in (horizontal, vertical) if name}
+    found = {tuple(table(name)): name for name in sorted(names) + CORE_TABLES + [MEMORY_TABLE]}
     results, previous = [], (None, None)
     for number, (name, (mode, horizontal, vertical)) in enumerate(STEPS, 1):
         # A filter without tables does not touch the memory of the scaler

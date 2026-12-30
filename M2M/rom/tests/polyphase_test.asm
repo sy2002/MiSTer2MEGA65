@@ -1,11 +1,13 @@
 ; ****************************************************************************
 ; MiSTer2MEGA65 (M2M) QNICE ROM
 ;
-; Test program for M2M$LOAD_POLYPHASE in tools.asm and for LOAD_ASCAL_FLT in
-; filters.asm, which copy a pair of filters into the scaler.
+; Test program for M2M$LOAD_POLYPHASE in tools.asm, which copies a pair of
+; filter tables into the scaler.
 ;
 ; The emulator has no scaler. Behind the address of the device window there is
 ; plain RAM, and the two registers that select the device are plain RAM as well.
+; So this program can only use tables in the memory of QNICE. The tables in the
+; block RAM are the subject of hdmi_filters_test.asm.
 ;
 ; Run it and compare its output with polyphase_test.exp:
 ;    python3 M2M/rom/tests/testbed.py polyphase_test
@@ -21,16 +23,6 @@
                 MOVE    STR_TITLE, R8
                 SYSCALL(puts, 1)
 
-                ; The pair that the Shell loads when it starts
-                MOVE    STR_DEFAULT, R8
-                SYSCALL(puts, 1)
-                RSUB    TB_CLEAR, 1
-                RSUB    LOAD_ASCAL_FLT, 1
-                MOVE    LANCZOS2_12, R8
-                MOVE    SCAN_BR_110_80, R9
-                RSUB    TB_JUDGE, 1
-
-                ; Another pair, as a menu of the core would load it
                 MOVE    STR_PAIR, R8
                 SYSCALL(puts, 1)
                 RSUB    TB_CLEAR, 1
@@ -122,7 +114,6 @@ _TBJ_B1         SUB     1, R3
                 RET
 
 STR_TITLE       .ASCII_W "polyphase filter testbed\n"
-STR_DEFAULT     .ASCII_W "DEFAULT:"
 STR_PAIR        .ASCII_W "PAIR:"
 STR_DEV         .ASCII_W " DEV "
 STR_WIN         .ASCII_W " WINDOW "
@@ -137,11 +128,15 @@ TB_WINLEN       .EQU    0x0400
 ; Code under test and what it needs
 ; ----------------------------------------------------------------------------
 
+#include "../../video_filters/lanczos2_12.asm"
+#include "../../video_filters/Scan_Br_110_80.asm"
+
 ; The constants of sysdef.asm, but the two registers are plain RAM
 M2M$RAMROM_DEV      .EQU 0x6FF4
 M2M$RAMROM_4KWIN    .EQU 0x6FF5
 M2M$RAMROM_DATA     .EQU 0x7000
 M2M$ASCAL_MODE      .EQU 0x6FF3
+M2M$VFILTERS        .EQU 0x0008
 M2M$ASCAL_NEAREST   .EQU 0x0000
 M2M$ASCAL_SBILINEAR .EQU 0x0002
 M2M$ASCAL_BICUBIC   .EQU 0x0003

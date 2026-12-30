@@ -460,41 +460,60 @@ _PRINTSLF_RET   MOVE    R7, R8
                 RET
 
 ; ----------------------------------------------------------------------------
-; Load a pair of filters into the polyphase RAM of the scaler (ascal)
+; Load a pair of filter tables into the polyphase RAM of the scaler (ascal)
 ;
-; The new filters are visible at once. The core keeps running, and the mode of
-; the scaler (M2M$ASCAL_MODE) is not changed: The filters only have an effect
+; The new tables are visible at once. The core keeps running, and the mode of
+; the scaler (M2M$ASCAL_MODE) is not changed: The tables only have an effect
 ; in the mode M2M$ASCAL_POLYPHASE.
 ;
-; Each filter has ASCAL_FILTER_LEN words, see filters.asm.
-; M2M/video_filters/convert.py makes such a table from a filter of MiSTer.
+; A table is one of the slots of the block RAM M2M$VFILTERS, or it is anywhere
+; in the memory of QNICE and has ASCAL_FILTER_LEN words. filters.asm explains
+; the slots and the tables.
 ;
-; Input:  R8 = pointer to the horizontal filter
-;         R9 = pointer to the vertical filter
+; Input:  R8 = horizontal table: number of the slot (M2M$VF_*) or pointer
+;         R9 = vertical table: number of the slot or pointer
 ; Output: none, all registers are kept, but the device selection changes
 ; ----------------------------------------------------------------------------
 
 M2M$LOAD_POLYPHASE  SYSCALL(enter, 1)
 
-                ; select the polyphase RAM
-                MOVE    M2M$RAMROM_DEV, R0
-                MOVE    M2M$ASCAL_PPHASE, @R0
-                MOVE    M2M$RAMROM_4KWIN, R0
-                MOVE    0, @R0
-
-                MOVE    ASCAL_FILTER_LEN, R10
-
-                ; copy the horizontal filter: R8 already points to it
-                MOVE    R9, R0                  ; R0: vertical filter
-                MOVE    M2M$RAMROM_DATA, R9
-                ADD     M2M$ASCAL_PP_HORIZ, R9
-                SYSCALL(memcpy, 1)
-
-                ; copy the vertical filter
+                MOVE    R9, R0                  ; R0: vertical table
+                MOVE    M2M$ASCAL_PP_HORIZ, R9
+                RSUB    _M2M$LOAD_TABLE, 1
                 MOVE    R0, R8
-                MOVE    M2M$RAMROM_DATA, R9
-                ADD     M2M$ASCAL_PP_VERT, R9
-                SYSCALL(memcpy, 1)
+                MOVE    M2M$ASCAL_PP_VERT, R9
+                RSUB    _M2M$LOAD_TABLE, 1
 
                 SYSCALL(leave, 1)
+                RET
+
+; Copy one table
+; Input: R8 = number of the slot or pointer, R9 = address in the polyphase RAM
+_M2M$LOAD_TABLE INCRB
+
+                MOVE    M2M$RAMROM_4KWIN, R0    ; both devices use window 0
+                MOVE    0, @R0
+                MOVE    M2M$RAMROM_DEV, R0      ; R0: device selector
+                MOVE    M2M$ASCAL_PPHASE, R1    ; R1: device to read from
+                MOVE    R8, R2                  ; R2: source
+                MOVE    M2M$RAMROM_DATA, R3     ; R3: destination
+                ADD     R9, R3
+                MOVE    ASCAL_FILTER_LEN, R4    ; R4: words to copy
+
+                ; No pointer is as small as the number of a slot
+                CMP     M2M$VF_SLOTS, R8
+                RBRA    _M2M$LOADTAB_1, !N
+                MOVE    M2M$VFILTERS, R1
+                SWAP    R8, R2                  ; a slot has 0x0100 words
+                ADD     M2M$RAMROM_DATA, R2
+
+                ; Only one device can be selected at a time
+_M2M$LOADTAB_1  MOVE    R1, @R0
+                MOVE    @R2++, R5
+                MOVE    M2M$ASCAL_PPHASE, @R0
+                MOVE    R5, @R3++
+                SUB     1, R4
+                RBRA    _M2M$LOADTAB_1, !Z
+
+                DECRB
                 RET

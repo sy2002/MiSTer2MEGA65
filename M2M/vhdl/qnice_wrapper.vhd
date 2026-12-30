@@ -143,6 +143,7 @@ constant C_DEV_VRAM_DATA      : std_logic_vector(15 downto 0) := x"0000";
 constant C_DEV_VRAM_ATTR      : std_logic_vector(15 downto 0) := x"0001";
 constant C_DEV_OSM_CONFIG     : std_logic_vector(15 downto 0) := x"0002";
 constant C_DEV_ASCAL_PPHASE   : std_logic_vector(15 downto 0) := x"0003";
+constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"0008";
 constant C_DEV_HYPERRAM       : std_logic_vector(15 downto 0) := x"0004";
 constant C_DEV_I2C            : std_logic_vector(15 downto 0) := x"0005";
 constant C_DEV_RTC            : std_logic_vector(15 downto 0) := x"0006";
@@ -157,6 +158,12 @@ constant C_SYS_CORE           : std_logic_vector(15 downto 0) := x"0030";
 constant C_SYS_BOARD          : std_logic_vector(15 downto 0) := x"0040";
 constant C_SYS_HYPERRAM       : std_logic_vector(15 downto 0) := x"0041";
 
+-- Tables of the HDMI filters: the firmware copies them from this block RAM into the scaler (C_DEV_ASCAL_PPHASE).
+-- It has eight slots of 256 words, see M2M/rom/filters.asm. CORE/m2m-rom/make_rom.sh generates the file.
+-- Its name is relative to M2M/vhdl/tdp_ram.vhd.
+constant C_VFILTERS_ADDR_WIDTH : natural := 11;
+constant C_VFILTERS_FILE       : string  := "../../CORE/m2m-rom/video_filters.rom";
+
 -- Device management
 signal qnice_ramrom_data_in          : std_logic_vector(15 downto 0);
 signal qnice_ramrom_data_in_hyperram : std_logic_vector(15 downto 0);
@@ -164,6 +171,7 @@ signal qnice_ramrom_wait             : std_logic;
 signal qnice_ramrom_wait_hyperram    : std_logic;
 signal qnice_ramrom_ce_hyperram      : std_logic;
 signal qnice_ramrom_address          : std_logic_vector(31 downto 0);
+signal qnice_vfilters_data           : std_logic_vector(15 downto 0);
 
 -- Shell configuration (config.vhd)
 signal qnice_config_data             : std_logic_vector(15 downto 0);
@@ -278,6 +286,33 @@ begin
          data_o                  => qnice_config_data
       ); -- shell_cfg
 
+   -- Tables of the HDMI filters. QNICE reads at the falling clock edge, so that no wait state is needed.
+   i_vfilters : entity work.dualport_2clk_ram
+      generic map (
+         ROM_PRELOAD             => true,
+         ROM_FILE                => C_VFILTERS_FILE,
+         ROM_FILE_HEX            => false,         -- 16 binary digits per line
+         ADDR_WIDTH              => C_VFILTERS_ADDR_WIDTH,
+         DATA_WIDTH              => 16,
+         FALLING_A               => false,
+         FALLING_B               => true
+      )
+      port map (
+         -- not used
+         clock_a                 => clk_i,
+         address_a               => (others => '0'),
+         data_a                  => (others => '0'),
+         wren_a                  => '0',
+         q_a                     => open,
+
+         -- QNICE
+         clock_b                 => clk_i,
+         address_b               => qnice_ramrom_addr_o(C_VFILTERS_ADDR_WIDTH - 1 downto 0),
+         data_b                  => (others => '0'),
+         wren_b                  => '0',
+         q_b                     => qnice_vfilters_data
+      ); -- i_vfilters
+
    -- QNICE devices selected via qnice_ramrom_dev
    --    Devices with IDs < x"0100" are framework devices
    --    All others are user specific / core specific devices
@@ -319,6 +354,10 @@ begin
             when C_DEV_ASCAL_PPHASE =>
                qnice_ramrom_data_in       <= x"EEEE"; -- write-only
                qnice_poly_wr_o            <= qnice_ramrom_we_o;
+
+            -- Tables of the HDMI filters: read-only
+            when C_DEV_VFILTERS =>
+               qnice_ramrom_data_in       <= qnice_vfilters_data;
 
             -- HyperRAM access
             when C_DEV_HYPERRAM =>

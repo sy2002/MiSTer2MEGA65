@@ -9,17 +9,26 @@
 ; done by sy2002 in 2022 - 2026 and licensed under GPL v3
 ; ****************************************************************************
 
-; Tables of coefficients, made by convert.py from the filters of MiSTer.
-; ../video_filters/README.md explains them.
-#include "../video_filters/lanczos2_12.asm"
-#include "../video_filters/Scan_Br_110_80.asm"
-#include "../video_filters/GS_Sharpness_050.asm"
-#include "../video_filters/CRT_Sim_SVideo_H.asm"
-#include "../video_filters/CRT_Sim_Composite_H.asm"
+; ----------------------------------------------------------------------------
+; Tables of coefficients
+; ----------------------------------------------------------------------------
 
-; currently, we only support filters with 4 signed 10-bit integers per line,
-; 64 lines, i.e. 256 data points
+; Most filters need two tables, one for the horizontal and one for the vertical
+; direction. A table has 64 lines with 4 signed 10-bit integers, i.e. 256 data
+; points. ../video_filters/README.md explains the tables and how to make one.
 ASCAL_FILTER_LEN    .EQU 0x0100
+
+; The tables are not in the ROM of the firmware but in a block RAM of their own
+; (device M2M$VFILTERS), which has eight slots. ../tools/make_filter_rom.sh fills
+; them in this order.
+M2M$VF_LANCZOS      .EQU 0x0000     ; lanczos2_12
+M2M$VF_SCAN_BR      .EQU 0x0001     ; Scan_Br_110_80
+M2M$VF_GS_SHARP     .EQU 0x0002     ; GS_Sharpness_050
+M2M$VF_SVIDEO_H     .EQU 0x0003     ; CRT_Sim_SVideo_H
+M2M$VF_COMPOSITE_H  .EQU 0x0004     ; CRT_Sim_Composite_H
+M2M$VF_CORE         .EQU 0x0005     ; first of three slots for the core, see
+                                    ; CORE/m2m-rom/make_rom.sh
+M2M$VF_SLOTS        .EQU 0x0008     ; number of slots
 
 ; ----------------------------------------------------------------------------
 ; The eight HDMI filters
@@ -44,19 +53,19 @@ M2M$FLT_END         .EQU 0xFFFF
 
 ; What each filter needs, in the order of the numbers above: the mode of the
 ; scaler, the horizontal and the vertical table. The first three are built into
-; the scaler and have no tables.
+; the scaler and use no tables.
 ;
 ; Both CRT filters use the vertical table of Scanlines. The vertical tables
 ; that MiSTer has for them (CRT_Sim_*_V) need a gamma correction and a shadow
 ; mask, which M2M does not have. Without these the picture is much too dark.
-_M2M$FLT_TAB    .DW M2M$ASCAL_NEAREST,   0,                   0
-                .DW M2M$ASCAL_SBILINEAR, 0,                   0
-                .DW M2M$ASCAL_BICUBIC,   0,                   0
-                .DW M2M$ASCAL_POLYPHASE, GS_SHARPNESS_050,    GS_SHARPNESS_050
-                .DW M2M$ASCAL_POLYPHASE, LANCZOS2_12,         LANCZOS2_12
-                .DW M2M$ASCAL_POLYPHASE, LANCZOS2_12,         SCAN_BR_110_80
-                .DW M2M$ASCAL_POLYPHASE, CRT_SIM_SVIDEO_H,    SCAN_BR_110_80
-                .DW M2M$ASCAL_POLYPHASE, CRT_SIM_COMPOSITE_H, SCAN_BR_110_80
+_M2M$FLT_TAB    .DW M2M$ASCAL_NEAREST,   0,                  0
+                .DW M2M$ASCAL_SBILINEAR, 0,                  0
+                .DW M2M$ASCAL_BICUBIC,   0,                  0
+                .DW M2M$ASCAL_POLYPHASE, M2M$VF_GS_SHARP,    M2M$VF_GS_SHARP
+                .DW M2M$ASCAL_POLYPHASE, M2M$VF_LANCZOS,     M2M$VF_LANCZOS
+                .DW M2M$ASCAL_POLYPHASE, M2M$VF_LANCZOS,     M2M$VF_SCAN_BR
+                .DW M2M$ASCAL_POLYPHASE, M2M$VF_SVIDEO_H,    M2M$VF_SCAN_BR
+                .DW M2M$ASCAL_POLYPHASE, M2M$VF_COMPOSITE_H, M2M$VF_SCAN_BR
 
 ; ----------------------------------------------------------------------------
 ; M2M$SET_FILTER
@@ -88,7 +97,7 @@ _M2M$SETFLT_0   MOVE    _M2M$FLT_TAB, R0        ; R0: row of the filter
 
                 ; Load the tables before the scaler starts to use them
                 CMP     M2M$ASCAL_POLYPHASE, R1
-                RBRA    _M2M$SETFLT_1, !Z       ; filter without tables
+                RBRA    _M2M$SETFLT_1, !Z       ; built-in filter
                 RSUB    M2M$LOAD_POLYPHASE, 1
 
 _M2M$SETFLT_1   MOVE    M2M$ASCAL_MODE, R0
@@ -147,8 +156,8 @@ _M2M$SFM_SET    RSUB    M2M$SET_FILTER, 1
 ; ----------------------------------------------------------------------------
 
 LOAD_ASCAL_FLT  SYSCALL(enter, 1)
-                MOVE    LANCZOS2_12,    R8
-                MOVE    SCAN_BR_110_80, R9
+                MOVE    M2M$VF_LANCZOS, R8
+                MOVE    M2M$VF_SCAN_BR, R9
                 RSUB    M2M$LOAD_POLYPHASE, 1
                 SYSCALL(leave, 1)
                 RET

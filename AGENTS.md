@@ -322,7 +322,9 @@ clock-enables (in the core's `video_clk` domain) and signed 16-bit stereo PCM (a
 - **Eight HDMI filters** (`M2M/rom/filters.asm`, tables in `M2M/video_filters/`): `M2M$SET_FILTER` sets the
   mode of the scaler and loads the tables, `M2M$SET_FLT_MENU` does it for the selected menu line. With
   `ASCAL_USAGE` = 2 in `config.vhd` the mode comes from the core and they cannot change it: the demo core has
-  2 and a single switch, "CRT emulation".
+  2 and a single switch, "CRT emulation". The tables are in a block RAM (device `0x0008`, `i_vfilters` in
+  `qnice_wrapper.vhd`), which `make_rom.sh` fills with `video_filters.rom`; three of its eight slots are free
+  for the core (`CORE_FILTERS` in `make_rom.sh`).
 - **Audio**: signed 16-bit PCM at 12.288 MHz → optional MiSTer biquad filter (`audio_out.v`,
   coefficients are **core-owned constants** in `globals.vhd:168`, copied from the MiSTer core's
   `sys/sys_top.v`) → both the analog jack and HDMI.
@@ -433,7 +435,8 @@ stale. **`dev-V1.61` is THE only branch that matters.** The delta vs `V1.6` is d
   candidate for a *future* M2M V2.1+).
 
 Other M2M QNICE glue: `qnice_wrapper.vhd` (framework device decode: VRAM `0x0000/0x0001`, OSM config
-`0x0002`, ascal `0x0003`, HyperRAM `0x0004`, I2C `0x0005`, RTC `0x0006`, SysInfo `0x00FF`);
+`0x0002`, ascal `0x0003`, HyperRAM `0x0004`, I2C `0x0005`, RTC `0x0006`, tables of the HDMI
+filters `0x0008`, SysInfo `0x00FF`);
 `qnice2hyperram.vhd` (QNICE→Avalon single-beat bridge, device `0x0004`); `sdmux.vhd` (dual-SD-slot
 mux — auto-prefers the external/back slot; **the bottom-tray card can't be detected on R3**, a bug
 fixed on R3A); `qnice_csr.vhd` (a file-parse request/response CSR helper the framework *offers* to

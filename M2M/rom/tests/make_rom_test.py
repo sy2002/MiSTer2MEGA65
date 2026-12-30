@@ -146,6 +146,27 @@ def names_test(tree):
     change("a core without names for its menu is an error", "mega65.vhd", "", "no constant C_MENU_", remove="C_MENU_")
 
 
+def filters_test(tree):
+    """make_rom.sh hands the tables of the core to make_filter_rom.sh."""
+    with open(tree.path("make_rom.sh")) as f:
+        script = f.read()
+    # The comment above the list shows how to write a table into it
+    example = re.search(r"^# +CORE_FILTERS=\((.+)\)$", script, re.M)
+    check("make_rom.sh has an example for a filter table of the core", example is not None)
+    for name, table, error in (("a filter table of the core", example.group(1) if example else "", None),
+                               ("a filter table that is missing is an error", "no-such-table.asm", "not found")):
+        with open(tree.path("make_rom.sh"), "w") as f:
+            f.write(re.sub(r"^CORE_FILTERS=\([^)]*\)", "CORE_FILTERS=(%s)" % table, script, flags=re.M))
+        status, out = tree.build_stand_in()
+        if error:
+            check(name, status == 1 and error in out and not os.path.exists(tree.path("m2m-rom.rom")) and
+                  not os.path.exists(tree.path("video_filters.rom")), out)
+        else:
+            check(name, status == 0 and "6/8 slots" in out and len(tree.words("video_filters.rom")) == 8 * 256, out)
+    with open(tree.path("make_rom.sh"), "w") as f:
+        f.write(script)
+
+
 def run(folder):
     tree = Tree(folder)
 
@@ -164,6 +185,7 @@ def run(folder):
           len(image) > size and all(int(record[0], 16) >= 0x8000 for record in image[size:]))
 
     names_test(tree)
+    filters_test(tree)
 
     # START and END_OF_ROM are two words of the stand-in
     status, out = tree.build_stand_in(fill=ROM_MAX - 2)

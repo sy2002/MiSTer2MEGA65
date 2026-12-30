@@ -24,8 +24,11 @@ the new pixel lies between the old ones, in 64 steps. So a table has 64 rows of
 four numbers, which makes 256 words. There is one table for the horizontal and
 one for the vertical direction.
 
-`_M2M$FLT_TAB` in `M2M/rom/filters.asm` contains the list of filters, and
-`M2M$SET_FILTER` switches to one of them. A core with a menu calls
+The tables are in a block RAM that only the firmware can read (device `0x0008`,
+`i_vfilters` in `M2M/vhdl/qnice_wrapper.vhd`). `M2M/tools/make_filter_rom.sh`
+collects them for it. `_M2M$FLT_TAB` in `M2M/rom/filters.asm` contains the list
+of filters, and `M2M$SET_FILTER` copies the tables of a filter into the scaler and
+switches to its mode. A core with a menu calls
 `M2M$SET_FLT_MENU`, which finds the selected line. The upgrade card
 `doc/upgrading/feature-hdmi-filters.md` shows what the menu and the core need.
 
@@ -90,6 +93,20 @@ convert_file(MODE_ASM, '<source>.txt', '<name>.asm', <address>, 10,
 | `lanczos2_12` | 6 | 4 | 0 |
 | `SharpBilinear_*`, `Scanlines_*`, `Scan_Br_*`, `CRT Simulation (*)` | 7 | 1 | 1 |
 | `GS_Sharpness_*` | 11 | 1 | 1 |
+
+Then bring the table to the firmware in one of these ways:
+
+- **Block RAM.** Write the `.asm` file into `CORE_FILTERS` in
+  `CORE/m2m-rom/make_rom.sh`, with its path as seen from `CORE/m2m-rom`:
+  `CORE_FILTERS=(../../M2M/video_filters/SharpBilinear_080.asm)`. There is room
+  for three tables of the core. The firmware uses their numbers: `M2M$VF_CORE`
+  for the first one, `M2M$VF_CORE + 1` and `M2M$VF_CORE + 2` for the others. A
+  slot without a table contains zeros, and with it the picture is black.
+- **Firmware ROM.** Include the `.asm` file in `CORE/m2m-rom/m2m-rom.asm`. It
+  takes 256 words of the ROM. The firmware uses its label.
+
+`M2M$LOAD_POLYPHASE` in `M2M/rom/tools.asm` loads two tables into the scaler and
+accepts both, a number and a label.
 
 ### 256 is 100%
 
