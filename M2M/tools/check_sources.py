@@ -19,6 +19,9 @@ iverilog  reads all Verilog and SystemVerilog files with Icarus Verilog and elab
           The word "generate" is optional in Verilog, and the check does not need it. The same
           name in an expression, such as the right side of an assign, is harmless, and so is
           an element or a part of a vector at a port, because it makes no new signal.
+          Icarus Verilog 12.0 does not see such a signal. The check tries it out first. A version
+          like this counts as a missing tool: the check stops there and says so, because a suite
+          that passes looks the same as one that has checked everything.
 
 At the border between the languages the check compares the names of the ports in both directions:
 nvc and ghdl for a Verilog module in a VHDL file, where the directions and the widths have to fit
@@ -33,7 +36,8 @@ nobody checks. A Verilog file is only readable if the design can be elaborated w
 Verilog uses the default values of the parameters, and stops at a mistake in a part of the
 file that the design has switched off. The list of the template is CORE/tests/projects/unchecked.txt.
 
-The last line is "RESULT: PASS" or "RESULT: FAIL ...".
+The last line is "RESULT: PASS" or "RESULT: FAIL ...", and "RESULT: SKIP ..." with the status 2 if
+the tool is too old for the check.
 
 MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 """
@@ -67,9 +71,25 @@ BUILD_PRODUCTS = ("CORE/m2m-rom/m2m-rom.rom", "CORE/m2m-rom/m2m-strings.rom", "C
 NVC = ["--std=2008", "-L", "."]
 GHDL = ["-a", "--std=08", "-frelaxed", "-fsynopsys", "-P."]
 IVERILOG = ["-g2012", "-t", "null", "-Wimplicit"]
-LATE_DECLARATION = ["-gno-strict-declaration"]
+LATE_DECLARATION = ["-gno-strict-declaration"]  # an older Icarus Verilog does not know it
+IMPLICIT_WIRE = r"^(\S+?):(\d+): warning: implicit definition of wire '(\S+?)'"
+LATE_SIGNAL = """module late(input d, output q);
+if (1) begin : g
+stage s(.d(any), .q(q));
+end
+wire any;
+assign any = d;
+endmodule
+module stage(input d, output q);
+assign q = d;
+endmodule
+"""
 
 errors = []
+
+
+class TooOld(Exception):
+    """The tool cannot find what the check is there for."""
 
 
 def error(text):
@@ -465,10 +485,29 @@ class Checker:
             status, output = self.run(*(options + paths + [shells]))
         return status, output
 
-    def check_verilog(self, name, files, vhdl):
-        options = IVERILOG + ["-I" + self.path(folder) for folder in sorted({os.path.dirname(f) for f in files})]
-        if "Unsupported" not in self.run(*(IVERILOG + LATE_DECLARATION + [os.devnull]))[1]:
-            options += LATE_DECLARATION                 # an older Icarus Verilog does not know it
+    def late_signals(self):
+        """Return the options for a late declaration, or None if the program does not work at all. An Icarus
+        Verilog that does not warn about a signal above its declaration is too old, although it can read the
+        files: nobody would look for these signals, and Vivado builds a design in which they are lost."""
+        options = [] if "Unsupported" in self.run(*(IVERILOG + LATE_DECLARATION + [os.devnull]))[1] else LATE_DECLARATION
+        probe = os.path.join(self.folder, "late_signal.v")
+        with open(probe, "w") as f:
+            f.write(LATE_SIGNAL)
+        status, output = self.run(*(IVERILOG + options + [probe]))
+        if re.search(IMPLICIT_WIRE, output, re.M):
+            return options
+        version = re.search(r"^Icarus Verilog version \d.*", self.run("-V")[1], re.M)
+        if status == 0 and version:
+            raise TooOld("found {0}, but the check needs one that warns about a signal above its declaration. Tested is "
+                         "14.0 (devel), as in the OSS CAD Suite of December 2026. Without the warning nobody looks for "
+                         "signals that Vivado loses".format(version.group(0)))
+        first = (output.splitlines() or ["no output"])[0]
+        error("{0} does not work: {1}".format(self.program, "it prints nothing about a module with a mistake" if status == 0
+                                              and not output else "status {0}, {1}".format(status, first)))
+        return None
+
+    def check_verilog(self, name, files, vhdl, late):
+        options = IVERILOG + ["-I" + self.path(folder) for folder in sorted({os.path.dirname(f) for f in files})] + late
         paths = collections.OrderedDict()
         # Packages come first, like in Vivado
         for source in sorted(files, key=lambda source: not re.search(r"^\s*package\s", read(self.path(source)), re.M)):
@@ -477,8 +516,7 @@ class Checker:
         status, output = self.run_verilog(options, list(paths.values()), vhdl)
         if not self.report(name, status, output):
             return
-        for source, line, signal in sorted(set(re.findall(r"^(\S+?):(\d+): warning: implicit definition of wire '(\S+?)'",
-                                                          output, re.M))):
+        for source, line, signal in sorted(set(re.findall(IMPLICIT_WIRE, output, re.M))):
             text = read(self.path(source)) if source in files else ""
             if text and used_above(text, int(line), signal):
                 error("{0}:{1}: a generate block connects {2} above its declaration. Vivado makes another signal of "
@@ -547,14 +585,17 @@ def main():
             files = list(collections.OrderedDict((source, None) for files in projects.values() for source in files))
             checker.check_vhdl("all projects", of_kind(files, VHDL), of_kind(files, VERILOG))
         else:
-            done = {}
-            for board, files in projects.items():
+            done, late = {}, checker.late_signals()
+            for board, files in projects.items() if late is not None else ():
                 name, vhdl, files = "CORE-{0}.xpr".format(board), of_kind(files, VHDL), of_kind(files, VERILOG)
                 if sorted(files) in done.values():
                     print("   {0}: the same Verilog files".format(name))
                 else:
-                    checker.check_verilog(name, files, vhdl)
+                    checker.check_verilog(name, files, vhdl, late)
                     done[board] = sorted(files)
+    except TooOld as reason:
+        print("RESULT: SKIP {0}".format(reason))
+        return 2
     finally:
         shutil.rmtree(work)
 

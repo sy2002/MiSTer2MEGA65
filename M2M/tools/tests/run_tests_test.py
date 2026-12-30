@@ -89,6 +89,9 @@ def test_results(repo):
         suite("folder", "test -f suite.json && echo RESULT: PASS"),
         suite("clipboard", "echo x | pbcopy && echo x | xclip -selection clipboard && echo RESULT: PASS"),
         suite("tool", 'echo "RESULT: PASS"; test "$GHDL" = /bin/sh', needs=["ghdl"]),
+        suite("too-old", "echo first line; echo 'RESULT: SKIP tool 1.0 is too old'; exit 2"),
+        suite("skip-status", "echo 'RESULT: SKIP tool 1.0 is too old'"),
+        suite("skip-reason", "echo 'RESULT: SKIP'; exit 2"),
         suite("slow", "echo RESULT: PASS", groups=["long"]),
         suite("hang", "sleep 60 & echo $! > pid; echo waiting; sleep 60", groups=["long"], timeout=1),
         suite("endless", "sleep 60 & echo $! > pid; sleep 60", groups=["long"], timeout=60),
@@ -104,9 +107,19 @@ def test_results(repo):
     log = out.split("full output: ")[1].splitlines()[0]
     check("the log of a failed suite is kept", os.path.exists(log), out)
     for name, text in (("wrong-status", "status is 3"), ("silent", "not a RESULT line"),
-                       ("not-last", "not a RESULT line"), ("partly", "not a RESULT line")):
+                       ("not-last", "not a RESULT line"), ("partly", "not a RESULT line"),
+                       ("skip-status", "status is 0"), ("skip-reason", "not a RESULT line")):
         status, out = repo.run(name)
         check('the suite "%s" fails' % name, status == 1 and text in out, out)
+
+    status, out = repo.run("too-old", "good")
+    check("a suite can say that it cannot run here", status == 0 and "SKIP" in out and "tool 1.0 is too old" in out
+          and "1 passed, 0 failed, 1 skipped" in out, out)
+    status, out = repo.run("too-old")
+    check("nothing but such a suite is no success either", status == 2, out)
+    status, out = repo.run("--no-skip", "too-old", "good")
+    check("with --no-skip this is a failure as well", status == 1 and "tool 1.0 is too old" in out
+          and "first line" in out and "1 passed, 1 failed, 0 skipped" in out, out)
 
     status, out = repo.run("umlaut", PYTHONIOENCODING="ascii")
     check("output that the terminal cannot show does not stop the runner",
@@ -120,6 +133,12 @@ def test_results(repo):
     check("a missing tool skips the suite", status == 0 and "missing: ghdl" in out and "1 skipped" in out, out)
     status, out = repo.run("tool", GHDL="/no/such/program")
     check("nothing but skipped suites is no success", status == 2, out)
+    status, out = repo.run("--no-skip", "tool", "good", GHDL="/no/such/program")
+    check("with --no-skip a missing tool is a failure, and the other suites run",
+          status == 1 and "missing: ghdl" in out and "1 passed, 1 failed, 0 skipped" in out, out)
+    status, out = repo.run("--no-skip", "tool", "good", GHDL="/bin/sh")
+    check("with --no-skip and all tools nothing changes",
+          status == 0 and "2 passed, 0 failed, 0 skipped" in out, out)
 
     start = time.monotonic()
     status, out = repo.run("hang")

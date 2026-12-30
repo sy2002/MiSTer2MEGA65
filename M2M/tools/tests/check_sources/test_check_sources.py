@@ -237,9 +237,60 @@ def run(root, tool):
     return status, output.getvalue()
 
 
+# Programs in the place of Icarus Verilog: what it is, the program, the status and a part of the last line. {0} is
+# Python and {1} the real program.
+#
+# Version 12.0 does not know the option for late declarations, and it never warns about a signal that is declared
+# further down. It does not see the mistake that this suite is there for, so the suite must not pass without a word.
+# A program that is broken is no old version: this is a failure.
+OLD_ICARUS = """#!{0}
+import subprocess, sys
+if "-V" in sys.argv:
+    print("Icarus Verilog version 12.0 (stable) (v12_0)")
+    sys.exit(0)
+if "-gno-strict-declaration" in sys.argv:
+    print("Warning: Unknown/Unsupported Language generation no-strict-declaration.")
+arguments = [a for a in sys.argv[1:] if a != "-gno-strict-declaration"]
+if len(arguments) == len(sys.argv) - 1:
+    arguments.insert(0, "-gno-strict-declaration")
+done = subprocess.run([{1!r}] + arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+print("".join(line for line in done.stdout.splitlines(True) if "implicit definition of wire" not in line), end="")
+sys.exit(done.returncode)
+"""
+PROGRAMS = (
+    ("a version that does not see a late signal", OLD_ICARUS, 2, "RESULT: SKIP found Icarus Verilog version 12.0 "),
+    ("a program that prints nothing", "#!/bin/sh\nexit 0\n", 1, "does not work: it prints nothing"),
+    ("a program that prints rubbish", "#!/bin/sh\necho 'no licence for version 1.0'\nexit 3\n", 1,
+     "does not work: status 3, no licence for version 1.0"),
+    ("a program that says its version and fails", "#!/bin/sh\necho 'Icarus Verilog version 12.0 (stable)'\nexit 1\n", 1,
+     "does not work: status 1"),
+    ("a good program that does not know -V", '#!/bin/sh\n[ "$1" = -V ] && exit 1\nexec "{1}" "$@"\n', 0, "RESULT: PASS"),
+)
+
+
+def play_icarus(text):
+    """Run the script with this program in the place of Icarus Verilog."""
+    root = tempfile.mkdtemp(prefix="m2m-test-sources.")
+    real = os.environ.get("IVERILOG")
+    try:
+        write_repository(root)
+        program = os.path.join(root, "played-iverilog")
+        with open(program, "w") as f:
+            f.write(text.format(sys.executable, shutil.which(real or "iverilog")))
+        os.chmod(program, 0o755)
+        os.environ["IVERILOG"] = program
+        return run(root, "iverilog")
+    finally:
+        os.environ.pop("IVERILOG")
+        if real:
+            os.environ["IVERILOG"] = real
+        shutil.rmtree(root)
+
+
 def main():
     failed = []
-    for tool in sys.argv[1:]:
+    all_tools = sys.argv[1:]                            # run() changes the arguments
+    for tool in all_tools:
         for name, tools, path, old, new, message in (("no mistake", (tool,), "", "", "", None),) + CASES:
             if tool not in tools:
                 continue
@@ -257,6 +308,9 @@ def main():
             finally:
                 shutil.rmtree(root)
             last = output.splitlines()[-1] if output else ""
+            if name == "no mistake" and status == 2:    # the installed tool is too old for this suite, too
+                print(last)
+                return 2
             if message is None:
                 good = status == 0 and last == "RESULT: PASS" and (changes or not path)
             else:
@@ -265,6 +319,14 @@ def main():
             if not good:
                 failed.append("{0}: {1}".format(tool, name))
                 print("     " + output.replace("\n", "\n     "))
+    for name, program, wanted, message in PROGRAMS if "iverilog" in all_tools else ():
+        status, output = play_icarus(program)
+        last = output.splitlines()[-1] if output else ""
+        good = status == wanted and message in last and (status != 1 or "1 error," in last)
+        print("{0} iverilog: {1}: {2}".format("ok  " if good else "BAD ", name, last))
+        if not good:
+            failed.append(name)
+            print("     " + output.replace("\n", "\n     "))
     print("RESULT: FAIL " + ", ".join(failed) if failed else "RESULT: PASS")
     return 1 if failed else 0
 

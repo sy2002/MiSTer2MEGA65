@@ -27,7 +27,7 @@ git ls-files CORE M2M | grep -E '/(suites\.py|run_all\.sh)'
 
 The first command names each part that is missing. The second one finds a runner of another kind. C64MEGA65 has `CORE/vhdl/test/suites.py`, and AExp has `CORE/sim/run_all.sh`.
 
-A core with a runner of its own can keep it. The command of each test is the value `run` in its `suite.json`. It ends with the line `RESULT: PASS` or with `RESULT: FAIL` and a reason, and with the status 0 or 1, so every runner can call it. The entries for the test `menu-size` look like this:
+A core with a runner of its own can keep it. The command of each test is the value `run` in its `suite.json`. It ends with the line `RESULT: PASS` or with `RESULT: FAIL` and a reason, and with the status 0 or 1, so every runner can call it. The two tests that need a new Icarus Verilog (`project-verilog` and `check-sources-verilog`) can also end with `RESULT: SKIP`, a reason and the status 2. The entries for the test `menu-size` look like this:
 
 ```
 suites.py    "menu_size": ("M2M/rom/tests", ["python3", "testbed.py", "menu_test"], r"^RESULT: PASS$", 60),
@@ -61,7 +61,7 @@ CORE/make_qasm.sh
 
 What to look out for:
 
-- A test whose tool is missing is skipped, and this is not a failure. So read the last line, for example `17 passed, 0 failed, 1 skipped`. If nothing could run at all, the status is 2.
+- A test whose tool is missing is skipped, and this is not a failure. The same happens with a test that finds out by itself that a tool is too old. So read the last line, for example `17 passed, 0 failed, 1 skipped`. If nothing could run at all, the status is 2. With the option `--no-skip` each of these tests counts as failed.
 - The test `vhdl-stubs` reads 14 files, among them your `CORE/vhdl/globals.vhd`. If your core has renamed or removed one of them, or if your `globals.vhd` uses a package of your own, change the list `users` in `M2M/vhdl/tests/stubs/run.sh`.
 - One of these 14 files is `M2M/vhdl/vdrives.vhd`. The version of M2M V2.0.0 and V2.0.1 has port maps that nvc cannot read: `vhdl-stubs` says FAIL, and the reason is `formal name must be locally static`. Take over the port maps of the template first, as step 5 of `tool-fullsystem-sim.md` says, or run only `vhdl-stubs-ghdl`.
 - The scripts `run.sh` have to stay executable when you copy them.

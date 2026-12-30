@@ -4,6 +4,7 @@
     python3 run_tests.py gate               the suites that every change should pass
     python3 run_tests.py long vdrives       groups and names can be mixed
     python3 run_tests.py all                everything
+    python3 run_tests.py --no-skip gate     a suite without its tool is a failure
     python3 run_tests.py --list             show what there is
 
 A suite is described by a file suite.json in its folder, somewhere below M2M/ or
@@ -30,6 +31,11 @@ timeout  in seconds
 A suite passes if the last line of its output is exactly "RESULT: PASS" and its
 status is 0. Otherwise the last line is "RESULT: FAIL <reason>". Programs that a
 suite has started and left behind are stopped when it ends.
+
+A suite that finds out by itself that it cannot do its work here, for example
+because the version of a tool is too old, ends with "RESULT: SKIP <reason>" and
+the status 2. It counts like a suite whose tool is missing. With --no-skip both
+are failures: for a machine that has to run everything.
 
 GHDL and NVC in the environment name the programs to use. Without them ghdl and
 nvc are searched in the path. The suites find the result in the same variables.
@@ -64,6 +70,10 @@ TAIL = 25               # lines of output that are shown of a failed suite
 
 class ManifestError(Exception):
     pass
+
+
+class Skipped(str):
+    """The reason of a suite that could not run here."""
 
 
 def read_manifest(path):
@@ -171,7 +181,7 @@ def stop(process):
 
 
 def run_suite(suite, env, log_path):
-    """Return None if the suite passed, otherwise the reason."""
+    """Return None if the suite passed, otherwise the reason, which is a Skipped if it could not run."""
     with open(log_path, "wb") as log:
         process = subprocess.Popen(suite["run"], shell=True, cwd=suite["folder"], env=env,
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
@@ -186,6 +196,8 @@ def run_suite(suite, env, log_path):
     last = "".join(tail(log_path, 1))
     if last.startswith("RESULT: FAIL"):
         return last[len("RESULT: FAIL"):].strip() or "no reason given"
+    if last.startswith("RESULT: SKIP "):
+        return Skipped(last[len("RESULT: SKIP "):]) if status == 2 else "RESULT: SKIP, but the status is %d" % status
     if last != "RESULT: PASS":
         return "status %d, and the last line is not a RESULT line" % status
     if status != 0:
@@ -217,6 +229,8 @@ def main():
                                      epilog="The head of this file explains suite.json.")
     parser.add_argument("what", nargs="*", metavar="name", help='a suite or a group, for example "gate"')
     parser.add_argument("--list", action="store_true", help="show all suites and stop")
+    parser.add_argument("--no-skip", action="store_true",
+                        help="a suite fails if one of its tools is missing, instead of being skipped")
     arguments = parser.parse_args()
 
     try:
@@ -251,6 +265,10 @@ def main():
         for suite in selected:
             print("%-*s " % (width, suite["name"]), end="", flush=True)
             missing = missing_tools(suite, there)
+            if missing and arguments.no_skip:
+                failed += 1
+                print("FAIL         missing: %s" % missing, flush=True)
+                continue
             if missing:
                 skipped += 1
                 print("SKIP         missing: %s" % missing, flush=True)
@@ -262,6 +280,9 @@ def main():
             if reason is None:
                 passed += 1
                 print("PASS %s" % seconds, flush=True)
+            elif isinstance(reason, Skipped) and not arguments.no_skip:
+                skipped += 1
+                print("SKIP %s  %s" % (seconds, reason), flush=True)
             else:
                 failed += 1
                 print("FAIL %s  %s" % (seconds, reason))
