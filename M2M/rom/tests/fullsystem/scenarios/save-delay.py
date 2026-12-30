@@ -38,7 +38,8 @@ def card():
 
 
 def check(run):
-    written = run.times("drives.log", "drive 0 unsaved data")[0]
+    # the delay begins when the Shell has taken the block; "unsaved data" begins earlier, when the drive hands it in
+    written = run.times("drives.log", "drive 0 wrote")[0]
     saved = [when for when in run.times("sd.log", "write") if when > written][0]
     waited = (saved - written) / 1000 * sim.SPEEDUP
     run.expect(DELAY + 400 <= waited < DELAY + 1000, "the drive starts to save after the time in config.vhd",

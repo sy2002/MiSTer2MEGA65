@@ -146,6 +146,8 @@ port (
 
    -- Cache output signals: The dirty flags can be used to enforce data consistency
    -- (for example by ignoring/delaying a reset or delaying a drive unmount/mount, etc.)
+   -- A drive is dirty from the moment in which it hands in a block (sd_wr_i) until QNICE has written
+   -- the block to the SD card. QNICE itself sees the two parts of this one by one: registers 0x9 and 0xC.
    -- The flushing flags can be used to signal the fact that the caches are currently
    -- flushing to the user, for example using a special color/signal for example
    -- at the drive led
@@ -215,6 +217,9 @@ signal sd_blk_cnt_bytes : vd_vec_array(VDNUM - 1 downto 0)(31 downto 0);
 signal sd_lba_4k_win    : vd_vec_array(VDNUM - 1 downto 0)(15 downto 0);
 signal sd_lba_4k_offs   : vd_vec_array(VDNUM - 1 downto 0)(11 downto 0);
 
+-- QNICE clock domain: this drive has handed in a block, and QNICE has not taken it yet
+signal sd_wr_waits      : std_logic_vector(VDNUM - 1 downto 0) := (others => '0');
+
 -- CDC signals for QNICE to core clock domain
 signal img_mounted_out  : std_logic_vector(VDNUM - 1 downto 0);
 signal img_mounted_d    : std_logic_vector(VDNUM - 1 downto 0);
@@ -265,7 +270,7 @@ begin
    cache_dirty_o     <= cache_dirty_r_core;
    cache_flushing_o  <= cache_flushing_r_core;
 
-   cdc_q2m_in            <= cache_flushing_r_qnice & cache_dirty_r_qnice & img_mounted;
+   cdc_q2m_in            <= cache_flushing_r_qnice & (cache_dirty_r_qnice or sd_wr_waits) & img_mounted;
    img_mounted_out       <= cdc_q2m_out((VDNUM * 1) - 1 downto VDNUM * 0);
    cache_dirty_r_core    <= cdc_q2m_out((VDNUM * 2) - 1 downto VDNUM * 1);
    cache_flushing_r_core <= cdc_q2m_out((VDNUM * 3) - 1 downto VDNUM * 2);
@@ -316,6 +321,19 @@ begin
          dest_clk => clk_qnice_i,
          dest_out => cdc_m2q_out
       );
+
+   -- A block that waits for QNICE is unsaved data, too, and QNICE may let it wait for a long time, for
+   -- example while it loads a file. The acknowledge makes the cache dirty before the drive takes back
+   -- sd_wr_i, so there is no gap between the two. During a reset a request does not count: the drive takes
+   -- it back.
+   handle_waiting_blocks : process(clk_qnice_i)
+   begin
+      if falling_edge(clk_qnice_i) then
+         for i in 0 to VDNUM - 1 loop
+            sd_wr_waits(i) <= sd_wr_i(i) and not reset_qnice;
+         end loop;
+      end if;
+   end process;
 
    -- speed up the QNICE firmware by doing certain calculations in hardware instead of software
    g_bytecalc : for i in 0 to VDNUM - 1 generate

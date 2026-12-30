@@ -57,12 +57,33 @@ run_nvc() {
    done
 }
 
+# vdrives_reset_test puts reset_manager.vhd behind vdrives.vhd. It takes the complete stub of xpm, so it
+# has a folder of its own.
+m2m=$(CDPATH= cd -- "${test_dir}/.." && pwd)
+reset_sources=("${test_dir}/globals_stub.vhd" "${vdrives}" "${m2m}/debounce.vhd" "${m2m}/reset_manager.vhd"
+   "${test_dir}/vdrives_reset_test.vhd")
+reset_stub="${test_dir}/stubs/xpm_vcomponents.vhd"
+
+run_reset_ghdl() {
+   "${ghdl}" -a --std=08 --work=xpm "${reset_stub}" && "${ghdl}" -a --std=08 -frelaxed -P. "${reset_sources[@]}" &&
+      "${ghdl}" -e --std=08 -frelaxed -P. vdrives_reset_test || fail "GHDL: analysis of vdrives_reset_test"
+   simulate "vdrives_reset_test: PASS" "${ghdl}" -r --std=08 -frelaxed -P. vdrives_reset_test --assert-level=error
+}
+
+run_reset_nvc() {
+   "${nvc}" --std=2008 --work=xpm -a "${reset_stub}" && "${nvc}" --std=2008 -L . -a "${reset_sources[@]}" ||
+      fail "nvc: analysis of vdrives_reset_test"
+   simulate "vdrives_reset_test: PASS" "${nvc}" --std=2008 -L . -e --no-save vdrives_reset_test -r --exit-severity=error
+}
+
 done=0
 for tool in ghdl nvc; do
    if [ $# -eq 0 ] || [ "$1" = "${tool}" ]; then
       if command -v "${!tool}" > /dev/null; then
          mkdir "${test_workdir}/${tool}" && cd "${test_workdir}/${tool}" || exit 1
          "run_${tool}"
+         mkdir "${test_workdir}/${tool}_reset" && cd "${test_workdir}/${tool}_reset" || exit 1
+         "run_reset_${tool}"
          done=1
       elif [ $# -ne 0 ]; then
          fail "${tool} not found"

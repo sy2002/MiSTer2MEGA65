@@ -353,10 +353,11 @@ begin
          check(disk = expected, C_NAME & ": the disk image is wrong");
       end procedure write_blocks;
 
+      -- For the core a drive is also dirty while a block of it waits. The register shows only the cache.
       procedure check_cache(constant dirty, flushing : in std_logic_vector(1 downto 0); constant text : in string) is
       begin
          wait for 200 ns;                       -- into the clock domain of the core
-         check(cache_dirty = dirty, text & ": cache_dirty_o is " & to_string(cache_dirty));
+         check(cache_dirty = (dirty or (sd_wr(1) & sd_wr(0))), text & ": cache_dirty_o is " & to_string(cache_dirty));
          check(cache_flushing = flushing, text & ": cache_flushing_o is " & to_string(cache_flushing));
          wait_cycles(1);
          for drive in 0 to C_VDNUM - 1 loop
@@ -524,6 +525,17 @@ begin
       check_cache("11", "00", "drive 0 waits with a write");
       firmware;
       check_cache("11", "00", "drive 0 has written");
+
+      -- The same with clean caches: the block waits, and there is nothing to flush
+      qnice_write(1, C_DIRTY, 0);
+      qnice_write(2, C_DIRTY, 0);
+      request(1, 0, 1, true);
+      check(sd_wr = "10", "drive 1 does not wait");
+      check_cache("00", "00", "drive 1 waits with the first block");
+      firmware;
+      expected := disk;
+      check_cache("10", "00", "drive 1 has written its first block");
+      write_blocks(0, 0, 1, 36);
 
       -- "Clean" also ends a flush
       qnice_write(1, C_FLUSHING, 1);
