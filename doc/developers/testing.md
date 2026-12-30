@@ -69,10 +69,10 @@ A script or an agent reads the exit status of the command:
 
 | Depth | Which files |
 | --- | --- |
-| executed, and the result is checked | some routines of the firmware in `M2M/rom/`; in `M2M/vhdl/` the events and registers of `vdrives.vhd`, one device in `qnice_wrapper.vhd`, `qnice_csr.vhd`, the memory blocks `avm_cache`, `avm_decrease` and `avm_increase`, the resets of the HDMI scaler `ascal.vhd` (not its picture) and of `video_out_clock.vhd`, and in the group `long` `audio_out.v` with `iir_filter.v`; `CORE/build_all.sh` and the Tcl scripts next to it |
-| compiled, but not executed | the complete firmware, the VHDL of your core in `CORE/vhdl/`, the demo core, `framework.vhd`, the four board tops, and a few files that use Xilinx parts, for example the clock generators |
-| only the ports, that is the names, types and widths of the inputs and outputs | what `framework.vhd`, a board top or `qnice_wrapper.vhd` uses directly: the reset manager, the keyboard, the video pipeline, the HyperRAM controller, the real-time clock, the QNICE system |
-| only that the file exists and is in the Vivado projects | everything below these: the HDMI encoder, the drawing of the menu, the parts of the QNICE system, I2C, and all other Verilog files |
+| executed, and the result is checked | some routines of the firmware in `M2M/rom/`; in `M2M/vhdl/` the events and registers of `vdrives.vhd`, one device in `qnice_wrapper.vhd`, `qnice_csr.vhd`, the memory blocks `avm_cache`, `avm_decrease` and `avm_increase`; the way of the picture to HDMI, from the ports of `framework.vhd` through `av_pipeline.vhd`, `crop.vhd` and `digital_pipeline.vhd` to the scaler: the timing of each mode, the place of the picture, the zoom window, the audio clock; the scaler `ascal.vhd` itself with small pictures, with and without interlace, and with a reset in the middle of a write (not its filters); the reset of `video_out_clock.vhd`; and in the group `long` `audio_out.v` with `iir_filter.v`; `CORE/build_all.sh` and the Tcl scripts next to it |
+| compiled, but not executed | the complete firmware, the VHDL of your core in `CORE/vhdl/`, the demo core, the rest of `framework.vhd`, the four board tops, and a few files that use Xilinx parts, for example the clock generators |
+| only the ports, that is the names, types and widths of the inputs and outputs | what `framework.vhd`, `av_pipeline.vhd`, `digital_pipeline.vhd`, `qnice_wrapper.vhd` or a board top uses directly: the reset manager, the keyboard, the VGA path `analog_pipeline.vhd`, the stage that puts the menu into the picture, the HDMI encoder, the HyperRAM controller, the real-time clock, the QNICE system |
+| only that the file exists and is in the Vivado projects | everything below these: the parts of the HDMI encoder, `vga_osm.vhd`, which draws the menu, the parts of the QNICE system, I2C, and all other Verilog files |
 
 In the last two rows not even a syntax error inside of a file is noticed. If you change such a file, the gate says nothing about your change, and only a build and a MEGA65 can judge it, or a test that you write.
 
@@ -413,8 +413,9 @@ Find your change on the left. The third column is as important as the second: it
 | `vdrives.vhd` | `vdrives`, `core-vhdl` | the transfer of blocks and the write-back cache: no suite tests them. Also the real SD card |
 | `avm_cache.vhd`, `avm_decrease.vhd` or `avm_increase.vhd` in `M2M/vhdl/memory/` | the suite with the same name | the timing of the real HyperRAM |
 | `qnice_wrapper.vhd` or `qnice_csr.vhd` | `qnice-devices`, `board-tops` | all other devices of the wrapper: the memory of the menu, the scaler, HyperRAM, I2C, the clock |
-| `video_out_clock.vhd` | `mmcm-tables` for the tables, `video_out_clock` for the code around them | whether a display accepts the picture |
-| `ascal.vhd` | `ascal_reset` | the picture: the suite only looks at a reset in the middle of a memory access |
+| `video_modes_pkg.vhd`, `av_pipeline.vhd`, `digital_pipeline.vhd` or `crop.vhd` | `hdmi-modes hdmi-audio-clock zoom-window interlace`; also `board-tops`, if a port changes | the menu in the picture, the filters, flicker-free, and whether a display accepts the mode |
+| `video_out_clock.vhd` | `mmcm-tables hdmi-modes hdmi-audio-clock` for the tables, `video_out_clock` for the code around them | whether a display accepts the picture |
+| `ascal.vhd` | `ascal_reset interlace` | the filters: the pictures of `interlace` are small and use none |
 | any other VHDL file in `M2M/vhdl/` | `board-tops`, which checks the ports of the entities that `framework.vhd` and the tops use directly; `vhdl-stubs`, if `M2M/vhdl/tests/stubs/run.sh` names the file | everything inside. If no suite compiles the file, not even a syntax error is found |
 | a new, renamed or deleted source file | `vivado-projects`, and `core-vhdl` for a file in `CORE/vhdl` | whether a Verilog file that only Verilog files use, or a constraint file, is missing in all four projects |
 | a constraint file (`.xdc`) | `board-tops` (pins), `build-tcl` (the clocks and cells that the sign-off gates look up) | whether the names exist in the finished design, and timing: Vivado |
@@ -434,7 +435,7 @@ M2M/vhdl/tests/suite.json
 M2M/vhdl/tests/vdrives_test.vhd
 ```
 
-The search misses the suites that take whole folders: `make-rom` and `firmware-carry` (the firmware), `board-tops` (the ports) and `vivado-projects` (the lists of files). If it prints nothing, these are the only suites that can notice your change, and none of them executes the file. If it prints only `files.txt` or `stubs/run.sh`, your file is compiled as well, and still not executed. In both cases the gate says nothing about the behavior of your change. Write a test, or say in your report that the behavior is not tested.
+The search misses the suites that take whole folders: `make-rom` and `firmware-carry` (the firmware), `board-tops` (the ports) and `vivado-projects` (the lists of files). It also misses the suites in `M2M/vhdl/tests/hdmi/`, which find their files by the names of the entities: they execute `av_pipeline.vhd`, `crop.vhd`, `digital_pipeline.vhd` and `ascal.vhd`. For all other files: if the search prints nothing, the suites named first are the only ones that can notice your change, and none of them executes the file. If it prints only `files.txt` or `stubs/run.sh`, your file is compiled as well, and still not executed. In both cases the gate says nothing about the behavior of your change. Write a test, or say in your report that the behavior is not tested.
 
 ## What simulation cannot tell
 
@@ -448,7 +449,7 @@ A bench proves that the VHDL means what you think. It does not prove that Vivado
 - **The border between VHDL and Verilog.** GHDL and nvc read VHDL, Icarus Verilog reads Verilog, and none of them simulates both together. The C64 core has two drives and hands an array with one entry for each drive from VHDL to SystemVerilog. The array counts down on one side (`downto`) and up on the other, and Vivado matched the elements from the left: drive 8 got the requests of drive 9. Look at such a place with two different values, on the machine.
 - **Memories.** Vivado puts an array into the memory blocks of the FPGA only if the VHDL follows a pattern that it knows. Otherwise it builds the memory from thousands of flip-flops, or fails. The simulator is happy with both. Look at the RAM tables of the synthesis report and compare the size of the design with the last build.
 - **Pins and cells that do not exist.** The `board-tops` check knows the names of the ports, and not which pins the package of the FPGA has.
-- **The files that no suite compiles.** That is most of `M2M/vhdl/`, as the table at the beginning of this chapter shows. Vivado is the first program that reads them after your change, and it finds even a missing semicolon. Some of the video files do not pass GHDL at all, because Vivado is more tolerant than the language standard.
+- **The files that no suite compiles.** That is most of `M2M/vhdl/`, as the table at the beginning of this chapter shows. Vivado is the first program that reads them after your change, and it finds even a missing semicolon. One file cannot be compiled here as it is: `analog_pipeline.vhd` uses the Verilog module `csync` with `entity work.csync`. Vivado accepts this, but GHDL and nvc look for a VHDL entity with this name.
 
 So read the log of a build after a change: the `RESULT` line of `CORE/build_all.sh`, the critical warnings compared with the last build, `does not have driver`, signals with several drivers, and the size of the design. The chapter [Building](building.md) says how to get these lines when the build runs on another machine.
 
