@@ -199,6 +199,9 @@ The second line puts Vivado on the path; the folder depends on your installation
 | `./build_all.sh --help` | prints the description from the head of the script |
 | `JOBS=8 ./build_all.sh` | tells Vivado to use up to 8 parallel jobs instead of 4, and in a re-roll 8 threads, which is the maximum there |
 | `REROLL_MAX_MISS=0.1 ./build_all.sh` | only boards that miss by at most 0.1 ns get another try; the default is 0.3 |
+| `STOP_WAIT=60 ./build_all.sh` | when you stop the run, Vivado gets 60 seconds to end by itself instead of 10 |
+
+**To stop a run,** press Ctrl-C at the terminal. If it runs in the background, call `kill` with the number of `build_all.sh`, which the shell has printed at the start. Vivado starts processes of its own for the synthesis and the implementation, and they would go on for hours. So the script ends all of them, by force if they are still there after ten seconds. It starts no other board and no re-roll, it prints no summary, and its exit status is 130 after Ctrl-C and 143 after `kill`. This was tried with a program that acts like Vivado and not with Vivado itself, so look once with `ps -A | grep -i vivado` whether something is left.
 
 ### What happens in which order
 
@@ -539,7 +542,7 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 
 | You changed | Suite | Time | What it does |
 | --- | --- | --- | --- |
-| `CORE/build_all.sh` | `build-all` | 9 seconds | runs the script with a program that only acts like Vivado, and compares every form of the summary |
+| `CORE/build_all.sh` | `build-all` | 20 seconds | runs the script with a program that only acts like Vivado, compares every form of the summary, and stops the script in the middle of a build in every way that a user has |
 | `build_bitstream.tcl`, `reroll_bitstream.tcl`, `signoff_gates.tcl`, a clock, a constraint file, the name of an instance or a register | `build-tcl` | 10 seconds, needs `tclsh` | runs the Tcl scripts with stand-ins for the Vivado commands, compares the gates with the constraint files and with `CORE/vhdl/clk.vhd`, and looks for every name of a constraint in the VHDL files |
 | `make_release.py`, `CORE/release.toml` | `make-release` | 20 seconds | packs a release in a temporary folder, with small files as bitstreams and a stand-in for `coretool`, and tries every result of a build that the script has to refuse. It uses your `release.toml` and your `config.vhd`, but not your `release_hooks.py` |
 | a file list in a `.xpr` project | `vivado-projects` | less than a second | compares the four projects with each other and with the files on the disk |

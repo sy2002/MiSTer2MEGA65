@@ -481,7 +481,7 @@ A model is somebody's idea of the real part, so a bench that passes proves your 
 
 `CORE/build_all.sh` builds the bitstreams of all boards, which takes a night. A mistake in this script costs the night, so it has tests that need no Vivado.
 
-The suite `build-all` puts a small program with the name `vivado` in front of the `PATH`. It writes down how it was called and prints the lines that the test case tells it to print. The case then looks at the calls and at the summary of the script.
+The suite `build-all` puts a small program with the name `vivado` in front of the `PATH`. It writes down how it was called and prints the lines that the test case tells it to print. The case then looks at the calls and at the summary of the script. Other cases stop the script in the middle of a build, with Ctrl-C or with `kill`, and check that nothing of the fake Vivado is left.
 
 The suite `make-release` does the same with `make_release.py`. It writes small files in the place of the bitstreams, the logs and the reports of Vivado, packs a release from them, and checks that the script stops when the build of a board has failed.
 
