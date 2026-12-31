@@ -43,6 +43,8 @@ The suite also tests `feature-rom-without-csr.md`. In a core without that card, 
 
 The test runs the complete firmware in the emulator. It needs `shell_emu.py`, `shell_emu.c`, `shell_devices.vhd`, `make_rom_test.py`, `mkfat32.py` and `testbed.py` from the same folder. The HyperRAM is a plain memory there.
 
+The firmware of the test also needs `feature-string-rom.md`, `feature-settings-flags.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them the test stops with a message like `config.vhd: the constant OPTM_FLAGS is there 0 times`. Then leave it out and look at the serial console when the core starts. The Shell prints one line for each ROM of `C_CRTROMS_AUTO`. The one for the HyperRAM has to say `device=0004` and your first 4k window behind `4k window=`.
+
 ## Origin
 
 Issue #85, found and repaired by Samuel (sho3string). The test is new.
