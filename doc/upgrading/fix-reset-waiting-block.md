@@ -41,9 +41,9 @@ What a drive holds in its own buffer and has not handed in yet is not protected.
 
 ## Test
 
-`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed, a few seconds). `vdrives_reset_test.vhd` connects `vdrives.vhd` with `reset_manager.vhd` in the same way as `mega65.vhd` and `framework.vhd` do. It presses the button while a block waits, while it is in the cache, while a second block waits, when everything is saved, and while a drive waits for data to read. `vdrives_transfer_test.vhd` checks that the register `0x000C` keeps its meaning while a block waits. The first of the two needs the reset manager of `fix-reset-hold-unsaved.md` and `M2M/vhdl/tests/stubs/` of `tool-board-top-lint.md`.
+`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed; about 20 seconds with nvc and one and a half minutes with GHDL). `vdrives_reset_test.vhd` connects `vdrives.vhd` with `reset_manager.vhd` in the same way as `mega65.vhd` and `framework.vhd` do. It presses the button while a block waits, while it is in the cache, while a second block waits, when everything is saved, and while a drive waits for data to read. `vdrives_transfer_test.vhd` checks that the register `0x000C` keeps its meaning while a block waits. The first of the two needs the reset manager of `fix-reset-hold-unsaved.md` and `M2M/vhdl/tests/stubs/` of `tool-board-top-lint.md`.
 
-The script also runs `vdrives_test.vhd`. This bench and `vdrives_transfer_test.vhd` need `fix-vdrives-blkcnt-7bit.md`, `fix-vdrives-reset-unmount-strobe.md` and `feature-vdrives-mount-toggle.md`. In a core without them, delete the line `"run_${tool}"` in the script: then only `vdrives_reset_test.vhd` runs.
+The script also runs `vdrives_test.vhd` and `vdrives_keep_test.vhd`. The first one and `vdrives_transfer_test.vhd` need `fix-vdrives-blkcnt-7bit.md`, `fix-vdrives-reset-unmount-strobe.md` and `feature-vdrives-mount-toggle.md`, the transfer test also `fix-vdrives-delay.md`, and `vdrives_keep_test.vhd` needs `feature-vdrives-keep-mounted.md`. Commit `62008311` of the template has the script and `vdrives_transfer_test.vhd` without these last two cards. In a core that lacks one of the first three, delete the line `"run_${tool}"` in the script: then only `vdrives_reset_test.vhd` runs.
 
 ## Origin
 
