@@ -392,6 +392,10 @@ end function selected_line;
 -- list are hidden, but one of them is still selected. So the core has to look at "60 Hz", too.
 -- HDMI 640x480 is not in the menu: the scaler only makes pictures larger, so of the 720 pixels per line of the demo
 -- core the last 95 would be missing. The test M2M/vhdl/tests/hdmi/test_flicker_free.py checks which modes are complete.
+--
+-- @PORT-TODO: Choose the HDMI modes of your core. The first one of each list has to be the default of config.vhd. In
+-- p_menu_qnice, "Sync" works only with the list for 50 Hz, because the demo core makes 50 pictures per second: a machine
+-- with 60 needs the list for 60 Hz there.
 type hdmi_modes_t is array (natural range <>) of video_mode_type;
 constant C_HDMI_50_LINES : menu_lines_t := (C_MENU_HDMI_16_9_50, C_MENU_HDMI_4_3_50, C_MENU_HDMI_5_4_50);
 constant C_HDMI_50_MODES : hdmi_modes_t(C_HDMI_50_LINES'range) := (
@@ -476,7 +480,7 @@ signal hr_flicker_free        : std_logic;
 signal hr_core_speed          : std_logic := '0';        -- 0 = original clock, 1 = the faster one, see clk.vhd
 
 ---------------------------------------------------------------------------------------------
--- Democore & example stuff: Delete before starting to port your own core
+-- Demo core: the signals of i_demo_rom, i_demo_paddle and i_vdrives, which go away with these instances
 ---------------------------------------------------------------------------------------------
 
 -- QNICE clock domain
@@ -522,7 +526,7 @@ begin
       severity failure;
 
    -- Tristate all expansion port drivers that we can directly control
-   -- @TODO: As soon as we support modules that can act as busmaster, we need to become more flexible here
+   -- A core that uses the port drives these three signals itself, for example for a module that takes over the bus
    cart_ctrl_oe_o       <= '0';
    cart_addr_oe_o       <= '0';
    cart_data_oe_o       <= '0';
@@ -596,7 +600,7 @@ begin
 
 
    -- MMCME2_ADV clock generators:
-   --   @TODO YOURCORE:       54 MHz, and the faster twin for "flicker-free"
+   --   demo core:            54 MHz, and the faster twin for "flicker-free"
    clk_gen : entity work.clk
       port map (
          sys_clk_i         => clk_i,           -- expects 100 MHz
@@ -789,7 +793,7 @@ begin
    qnice_ascal_polyphase_o    <= '0';
 
    -- ascal triple-buffering
-   -- @TODO: Right now, the M2M framework only supports OFF, so do not touch until the framework is upgraded
+   -- M2M only supports OFF, so do not touch it
    -- (The scaler would need three frame buffers. The check at the beginning of the architecture counts one.)
    qnice_ascal_triplebuf_o    <= '0';
 
@@ -848,7 +852,7 @@ begin
       qnice_dev_data_o     <= x"EEEE";
       qnice_dev_wait_o     <= '0';
 
-      -- Demo core specific: Delete before starting to port your core
+      -- Demo core: these five lines go away with i_vdrives, i_demo_rom and i_demo_paddle
       qnice_demo_vd_ce     <= '0';
       qnice_demo_vd_we     <= '0';
       qnice_demo_rom_ce    <= '0';
@@ -857,7 +861,7 @@ begin
 
       case qnice_dev_id_i is
 
-         -- Demo core specific stuff: delete before porting your own core
+         -- Demo core: these three devices go away with i_vdrives, i_demo_rom and i_demo_paddle
          when C_DEV_DEMO_VD =>
             qnice_demo_vd_ce     <= qnice_dev_ce_i;
             qnice_demo_vd_we     <= qnice_dev_we_i;
@@ -873,7 +877,7 @@ begin
             qnice_demo_paddle_we <= qnice_dev_ce_i and qnice_dev_we_i;
             qnice_dev_data_o     <= x"00" & qnice_demo_paddle_data;
 
-         -- @TODO YOUR RAMs or ROMs (e.g. for cartridges) or other devices here
+         -- The RAMs, ROMs (e.g. for cartridges) and other devices of your core go here
          -- Device numbers need to be >= 0x0100
 
          when others => null;
@@ -890,6 +894,10 @@ begin
    -- and make sure that the you configure the port that works with QNICE as a falling edge
    -- by setting FALLING_A or FALLING_B (depending on which port you use) to true.
 
+   -- @PORT-TODO: Put the memories of your core in the place of the two of the demo core: i_demo_rom with
+   -- i_cdc_demo_rom_loaded, and i_demo_paddle. The signals with demo_rom and demo_paddle in their names and the devices
+   -- C_DEV_DEMO_ROM and C_DEV_DEMO_PADDLE in core_specific_devices go away with them.
+   --
    -- Demo core: the picture of the ball. The RAM is inside of it.
    i_demo_rom : entity work.demo_rom
       port map (
@@ -948,11 +956,13 @@ begin
    -- Only added for demo-purposes at this place, so that we can demonstrate the
    -- firmware's ability to browse files and folders. It is very likely, that the
    -- virtual drive handler needs to be placed somewhere else, for example inside
-   -- main.vhd. We advise to delete this before starting to port a core and re-adding
-   -- it later (and at the right place), if and when needed.
+   -- main.vhd.
+   --
+   -- @PORT-TODO: Delete i_vdrives, its signals and the device C_DEV_DEMO_VD in core_specific_devices, and
+   -- write '0' to main_prevent_reset_o. A core with drives adds them again later, at the right place.
    ---------------------------------------------------------------------------------------
 
-   -- @TODO:
+   -- If your core has virtual drives:
    -- a) In case that this is handled in main.vhd, you need to add the appropriate ports to i_main
    -- b) You might want to change the drive led's color (just like the C64 core does) as long as
    --    the cache is dirty (i.e. as long as the write process is not finished, yet)

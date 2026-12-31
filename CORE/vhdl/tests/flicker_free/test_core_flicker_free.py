@@ -39,6 +39,7 @@ from core_box import CORE, ROOT, CoreBox, Failure, menu_lines, read  # noqa: E40
 HDMI_TESTS = os.path.join(ROOT, "M2M", "vhdl", "tests", "hdmi")
 
 # The numbers of the core
+# @PORT-TODO: Replace them by the numbers of your core, and the ones at the top of tb_core_flicker_free.vhd as well.
 ORIGINAL, SECOND = "i_clk_main", "i_clk_fast"       # clk.vhd: the generators of the original clock and of the other one
 LINES = 313                                         # lines per picture of the core
 PICTURE = 4 * 864 * LINES                           # clock cycles per picture

@@ -1,8 +1,9 @@
 ; ****************************************************************************
+; @PORT-TODO: Fill in this head: project, repository, your name and the year.
 ; YOUR-PROJECT-NAME (GITHUB-REPO-SHORTNAME) QNICE ROM
 ;
 ; Main program that is used to build m2m-rom.rom by make_rom.sh.
-; The ROM is loaded by TODO-ADD-NAME-OF-VHDL-FILE-HERE.
+; The ROM is loaded by qnice.vhd (QNICE_FIRMWARE in CORE/vhdl/globals.vhd).
 ;
 ; The execution starts at the label START_FIRMWARE.
 ;
@@ -66,8 +67,9 @@ START_FIRMWARE  RBRA    START_SHELL, 1
 ;       the first one of the submenu
 ;   R10: unchanged
 ;
-; @PORT-TODO: These are the examples of the demo core. Without them this function
-; consists of two instructions: XOR R8, R8 and RET.
+; @PORT-TODO: Keep the examples below that fit to the submenus of your core, and
+; add your own. Without any, this function consists of two instructions:
+; XOR R8, R8 and RET.
 ; M2M/tools/check_menu.py knows an empty function by these two. Only then it
 ; reports a submenu with a %s and without a choice as an error, because the Shell
 ; stops with "No selected menu group item" when the menu opens. With examples it
@@ -171,11 +173,11 @@ FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
 ; writes changes back into such a file finds in
 ; doc/upgrading/feature-unload-crtrom.md what it has to do.
 ;
-; @PORT-TODO: This is the example of the demo core. The colors of its paddle go
-; into a RAM that cannot refuse a file (C_CRTROMTYPE_PLAIN in globals.vhd), so the
-; size is checked here. The device for the picture of the ball checks its file
-; itself: demo_rom.vhd. Without the example this function consists of the three
-; instructions XOR R8, R8 and XOR R9, R9 and RET.
+; @PORT-TODO: Check the files of your core here, in the place of this example. The
+; colors of the paddle go into a RAM that cannot refuse a file (C_CRTROMTYPE_PLAIN
+; in globals.vhd), so the size is checked here. The device for the picture of the
+; ball checks its file itself: demo_rom.vhd. If your core loads no file, this
+; function consists of the three instructions XOR R8, R8 and XOR R9, R9 and RET.
 PREP_LOAD_IMAGE INCRB
                 CMP     OPTM_G_Paddle, R10
                 RBRA    _PREP_LI_OK, !Z
@@ -225,6 +227,9 @@ WRN_PADDLE_SIZE .ASCII_W "\n\nThe colors of the paddle have 100 bytes.\n"
 ;   Carry: 1=Space is handled: the Shell updates the menu line
 ;          0=Space works like Return and opens the file browser
 ;   R8, R9: unchanged
+;
+; @PORT-TODO: Write what Space does in your core. If the menu has no line
+; with OPTM_G_LOAD_ROM, this function consists of AND 0xFFFB, SR and RET.
 ;
 ; Demo core: Space always unloads. The ball and the paddle then get their old
 ; look back at once, and nothing else in the core depends on the two files.
@@ -389,9 +394,10 @@ _OSM_PRE_GO     XOR     R8, R8
 ;
 ; Input/Output: none; all registers are preserved
 ;
-; @PORT-TODO: The demo core shows the time in the first line of the menu. If you
-; do not want this, delete CLOCK_SHOW, CLOCK_COLUMN and CLOCK_SECOND, the text
-; 00:00:00 in the first line of OPTM_ITEMS (config.vhd) and C_MENU_CLOCK
+; @PORT-TODO: Decide whether your core shows the time in the first line of the
+; menu, as the demo core does. If it does, CLOCK_COLUMN has to be the place of the
+; text 00:00:00 in this line of OPTM_ITEMS (config.vhd). If it does not, delete
+; CLOCK_SHOW, CLOCK_COLUMN and CLOCK_SECOND, this text and C_MENU_CLOCK
 ; (mega65.vhd). Then HANDLE_CORE_IO consists of a RET.
 HANDLE_CORE_IO  SYSCALL(enter, 1)
                 RSUB    CLOCK_SHOW, 1
@@ -592,7 +598,7 @@ HEAP            .BLOCK 1
 ; are left, and it stops if the sum is too high. The suite stack-room does the
 ; same for a firmware in RAM.
 
-                .ORG    0xFEE0                  ; TODO: automate calculation
+                .ORG    0xFEE0                  ; see the calculation above
 #endif
 
 ; STACK_SIZE: both stacks together. The general stack gets

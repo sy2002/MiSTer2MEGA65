@@ -32,7 +32,7 @@ entity keyboard is
       key_num_i            : in integer range 0 to 79;   -- cycles through all MEGA65 keys
       key_pressed_n_i      : in std_logic;               -- low active: debounced feedback: is kb_key_num_i pressed right now?
                
-      -- @TODO: Create the kind of keyboard output that your core needs
+      -- @PORT-TODO: Create the kind of keyboard output that your core needs, here and in the process at the end
       -- "example_n_o" is a low active register and used by the demo core: one bit per key
       example_n_o          : out std_logic_vector(79 downto 0)
    );

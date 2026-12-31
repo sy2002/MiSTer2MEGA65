@@ -85,7 +85,7 @@ end entity main;
 
 architecture synthesis of main is
 
--- @TODO: Remove these demo core signals
+-- These two signals belong to the demo core
 signal keyboard_n          : std_logic_vector(79 downto 0);
 
 signal ball_color          : std_logic_vector(23 downto 0);        -- RGB
@@ -98,7 +98,9 @@ begin
 
    ball_color <= x"FFFFFF" when ball_white_i = '1' else x"EE4020";
 
-   -- @TODO: Add the actual MiSTer core here
+   -- @PORT-TODO: Put the MiSTer core here, in the place of i_democore. The ports for the ball, the paddle and "New game",
+   -- their lines at i_main and in p_menu_main in mega65.vhd, and the folder M2M/vhdl/democore go away with the demo core.
+   --
    -- The demo core's purpose is to show a test image and to make sure, that the MiSTer2MEGA65 framework
    -- can be synthesized and run stand-alone without an actual MiSTer core being there, yet
    i_democore : entity work.democore
@@ -163,7 +165,7 @@ begin
 
    video_ce_ovl_o <= video_ce when video_retro15khz_i = '1' else video_ce or video_ce_d(1);
 
-   -- @TODO: Keyboard mapping and keyboard behavior
+   -- Keyboard mapping and keyboard behavior
    -- Each core is treating the keyboard in a different way: Some need low-active "matrices", some
    -- might need small high-active keyboard memories, etc. This is why the MiSTer2MEGA65 framework
    -- lets you define literally everything and only provides a minimal abstraction layer to the keyboard.
@@ -176,7 +178,7 @@ begin
          key_num_i            => kb_key_num_i,
          key_pressed_n_i      => kb_key_pressed_n_i,
 
-         -- @TODO: Create the kind of keyboard output that your core needs
+         -- The output of keyboard.vhd: it changes together with that file
          -- "example_n_o" is a low active register and used by the demo core: one bit per key, and
          -- the number of the bit is the number of the key (constants m65_* in keyboard.vhd)
          example_n_o          => keyboard_n

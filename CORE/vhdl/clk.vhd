@@ -3,7 +3,7 @@
 --
 -- Clock Generator using the Xilinx specific MMCME2_ADV:
 --
---   @TODO YOURCORE expects 54 MHz
+--   The demo core expects 54 MHz
 --
 -- The core has two clocks: its original one, and a second one that is a little faster ("flicker-free").
 --
@@ -47,7 +47,7 @@ entity clk is
       -- 0 = original clock, 1 = the faster one. The signal can change at any time and in any clock domain.
       core_speed_i    : in  std_logic;
 
-      main_clk_o      : out std_logic;   -- main's @TODO 54 MHz main clock
+      main_clk_o      : out std_logic;   -- main's 54 MHz main clock
       main_rst_o      : out std_logic    -- main's reset, synchronized
    );
 end entity clk;

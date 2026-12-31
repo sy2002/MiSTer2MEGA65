@@ -41,7 +41,8 @@ constant CHR_LINE_50 : string := CHR_LINE_10 & CHR_LINE_10 & CHR_LINE_10 & CHR_L
 
 -- START YOUR CONFIGURATION BELOW THIS LINE
 
--- @PORT-TODO: Write the version of your core here, and its name into SCR_WELCOME, HELP_1, CFG_FILE and CORENAME below.
+-- @PORT-TODO: Write the version of your core here, its name into CFG_FILE and CORENAME below, and its folder on the SD card
+-- into DIR_START and CFG_FILE.
 --
 -- This is the only place that has the version: the texts for the user, the name of the config file (CFG_FILE) and the
 -- name on the serial console (CORENAME) are built from it. make_release.py compares it with the version of the release.
@@ -89,6 +90,8 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- Within a selector's address range, address 0 is the beginning of the string itself, while address 0xFFF of the 4k
 -- window contains the amount of pages, so each zero-terminated string can be up to 4095 bytes = 4094 characters long.
 
+-- @PORT-TODO: Write the welcome screen of your core, with its name and the credits. Keep the line "Press Space to continue.",
+-- because the suite sim-boot looks for it.
 constant SCR_WELCOME : string :=
 
    "Name of the Demo Core " & CORE_VERSION & "\n" &
@@ -112,7 +115,8 @@ constant SCR_WELCOME : string :=
    "\n\n    Press Space to continue.\n\n\n";
 
 -- @PORT-TODO: Write the help pages for the users of your core. HELP_2 and HELP_3 explain the settings for HDMI and VGA: keep
--- them, and correct the numbers that belong to the demo core: 50 pictures per second, 0.2% and 12 seconds.
+-- them, and correct what belongs to the demo core: the titles, the ball, the numbers (50 pictures per second, 0.2% and
+-- 12 seconds) and what "Zoom-in" cuts off.
 constant HELP_1 : string :=
 
    "\n Demo Core for MEGA65 ============= 1 of 3\n\n" &
@@ -322,15 +326,15 @@ constant SAVE_SETTINGS     : boolean := true;
 -- The default is 2 seconds (2000 ms). Should be reasonable for many systems, but if you have a very fast
 -- or very slow system, you might need to change this constant.
 --
--- Constraint (@TODO): Currently we have only one constant for all virtual drives, i.e. the delay is
+-- Constraint: We have only one constant for all virtual drives, i.e. the delay is
 -- the same for all virtual drives. This might be absolutely OK; future will tell. If we need to have
 -- more flexibility: vdrives.vhd already supports one delay per virtual drive. All what would need
 -- to be done in such a case is: Enhance config.vhd to have more constants plus enhance the initialization
--- routine VD_INIT in vdrives.asm (tagged by @TODO) to store different values in the appropriate registers.
+-- routine VD_INIT in vdrives.asm to store different values in the appropriate registers.
 constant VD_ANTI_THRASHING_DELAY : natural := 2000;
 
 -- Amount of bytes saved in one iteration of the background saving (buffer flushing) process
--- Constraint (@TODO): Similar constraint as in VD_ANTI_THRASHING_DELAY: Only one value for all drives.
+-- Constraint: Similar constraint as in VD_ANTI_THRASHING_DELAY: Only one value for all drives.
 -- shell.asm and shell_vars.asm already supports distinct values per drive; config.vhd and VD_INIT would
 -- needs to be updated in case we would need this feature in future
 constant VD_ITERATION_SIZE       : natural := 100;
@@ -438,8 +442,8 @@ constant OPTM_DY           : natural := 30;
 
 -- @PORT-TODO: Write the menu of your core. The lines from "Drive X" to the separator behind "New game" belong to the demo
 -- and go away with it. "Drive X" has OPTM_G_START, so give this flag to another line of the main menu, for example to
--- "HDMI: %s": without it the menu does not open. All other lines are the settings for picture and sound that the users of
--- the MEGA65 know from other cores: keep them, with the display modes that fit to your machine.
+-- "HDMI: %s": without it the core stops with an error when it starts. All other lines are the settings for picture and
+-- sound that the users of the MEGA65 know from other cores: keep them, with the display modes that fit to your machine.
 -- doc/upgrading/feature-standard-menu.md says which wire belongs to which of them.
 --
 -- The menu has an example of everything that a line can do, except for OPTM_DEP2 (see below).

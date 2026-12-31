@@ -27,6 +27,8 @@ Prints "RESULT: PASS" or "RESULT: FAIL ..." as its last line. Needs nvc.
 MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 """
 
+# @PORT-TODO: This folder only tests the demo core: delete it together with the demo core.
+
 import os
 import re
 import shutil

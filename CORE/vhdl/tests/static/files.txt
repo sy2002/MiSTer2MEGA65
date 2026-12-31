@@ -18,7 +18,9 @@ M2M/vhdl/qnice_csr.vhd
 M2M/vhdl/vdrives.vhd
 M2M/vhdl/audio_volume.vhd
 
-# The demo core: delete these lines together with the instance of democore in main.vhd
+# @PORT-TODO: Write the VHDL files of your machine here that main.vhd uses as entities, in the place of the demo core:
+# delete these lines together with the instance of democore in main.vhd, and the line of demo_rom.vhd below together with
+# that file.
 M2M/vhdl/democore/vga_controller.vhd
 M2M/vhdl/democore/democore_audio.vhd
 M2M/vhdl/democore/democore_game.vhd

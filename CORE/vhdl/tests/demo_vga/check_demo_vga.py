@@ -26,6 +26,8 @@ connector (quick and full) Icarus Verilog, and GHDL for the last run.
 MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 """
 
+# @PORT-TODO: This folder only tests the demo core: delete it together with the demo core.
+
 import argparse
 import bisect
 import itertools

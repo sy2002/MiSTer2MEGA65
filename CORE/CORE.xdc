@@ -1,3 +1,4 @@
+## @PORT-TODO: Fill in this head: your project and its repository, the MiSTer core, your name and the year.
 ## NAME-OF-YOUR-PROJECT for MEGA65 (NAME-OF-THE-GITHUB-REPO)
 ##
 ## Core specific constraints

@@ -41,8 +41,8 @@ constant QNICE_FIRMWARE           : string  := QNICE_FIRMWARE_M2M;
 ----------------------------------------------------------------------------------------------------------
 
 -- With "flicker-free" the core has a second clock (clk.vhd). The original one counts here.
--- @TODO: Your core's clock speed
-constant CORE_CLK_SPEED       : natural := 54_000_000;   -- @TODO YOURCORE expects 54 MHz
+-- @PORT-TODO: Write the clock of your core here, in Hz: the frequency that the factors of i_clk_main in clk.vhd really make.
+constant CORE_CLK_SPEED       : natural := 54_000_000;   -- the demo core expects 54 MHz
 
 -- System clock speed (crystal that is driving the FPGA) and QNICE clock speed
 -- !!! Do not touch !!!
@@ -59,6 +59,7 @@ constant QNICE_CLK_SPEED      : natural := 50_000_000;   -- a change here has de
 --            480 lines, the On-Screen-Menu gets smaller by itself so that it stays visible.
 --    If in doubt, use twice the values found in this link:
 --    https://mister-devel.github.io/MkDocs_MiSTer/advanced/nativeres/#arcade-core-default-native-resolutions
+-- @PORT-TODO: Replace the two numbers by the ones of your core. The demo core has 720 x 288 pixels, and VGA gets each line twice.
 constant VGA_DX               : natural := 720;
 constant VGA_DY               : natural := 576;
 
@@ -177,6 +178,9 @@ constant C_HMAP_DEMO          : std_logic_vector(15 downto 0) := x"0200";     --
 -- Virtual Drive Management System
 ----------------------------------------------------------------------------------------------------------
 
+-- @PORT-TODO: Replace the three drives of the demo core by the ones of your core: C_DEV_DEMO_VD, C_DEV_DEMO_BUFFER_*, C_VDNUM,
+-- C_VD_DEVICE and C_VD_BUFFER. The comment above C_VDNUM says what a core without drives writes.
+--
 -- example virtual drive handler, which is connected to nothing and only here to demo
 -- the file- and directory browsing capabilities of the firmware
 constant C_DEV_DEMO_VD        : std_logic_vector(15 downto 0) := x"0101";
@@ -207,6 +211,10 @@ constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_DEMO_BUFFER_X,
 -- System for handling simulated cartridges and ROM loaders
 ----------------------------------------------------------------------------------------------------------
 
+-- @PORT-TODO: Replace the two files of the demo core by the ones that the user of your core loads: C_DEV_DEMO_ROM,
+-- C_DEV_DEMO_PADDLE, C_CRTROMS_MAN_NUM and C_CRTROMS_MAN. The comment above C_CRTROMS_MAN_NUM says what a core without such
+-- files writes.
+--
 -- The demo core loads a picture for the ball of its game: see demo_rom.vhd
 constant C_DEV_DEMO_ROM       : std_logic_vector(15 downto 0) := x"0102";
 
