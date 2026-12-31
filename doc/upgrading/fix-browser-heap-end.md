@@ -25,7 +25,7 @@ If it finds a line, you have the defect.
 ## Files
 
 - `M2M/rom/dirbrowse.asm`: the routine `_DIRBR_NEWELM`, from its beginning to the first lines behind the label `_DIRBR_NEWELM2`
-- `M2M/rom/tests/dirbrowse_test.asm` and `dirbrowse_test.py` (the test)
+- `M2M/rom/tests/dirbrowse_test.asm` and `dirbrowse_test.py` (the test), and `mkfat32.py` in the same folder, which makes the SD card for it
 
 ## How to take it over
 
@@ -37,6 +37,8 @@ The lines are the same in every version of the file since V2.0.0.
 ## Test
 
 `python3 run_tests.py dirbrowse`. It opens folders in which the last file or folder ends exactly with the heap, or one to four words behind it, and folders with one more file when zero to three words are free. It looks at the words behind the heap.
+
+For each entry the test counts 7 words besides the name. Two of them are the start cluster of the file, which `feature-next-disk.md` adds to the entries. If `_DIRBR_NEWELM` in your `dirbrowse.asm` has `ADD 1, R9` with the comment "space for attributes" (in the template it is `ADD 3, R9`), your entries do not have these two words. Then nearly all of these folders say FAIL, although your change is right: write 5 in place of each 7 in the functions `fits` and `full_folder` of `dirbrowse_test.py`.
 
 ## Origin
 
