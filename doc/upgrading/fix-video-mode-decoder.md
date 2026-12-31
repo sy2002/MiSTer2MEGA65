@@ -45,6 +45,8 @@ grep -nE 'qnice_video_mode_o *<=' CORE/vhdl/mega65.vhd
 
 The test needs some tools: `M2M/tools/check_vhdl.py` and `CORE/vhdl/tests/static/files.txt` with the VHDL files of your core come with the card `tool-static-vhdl-chain.md`, `M2M/tools/cut_entity.py` and `M2M/vhdl/tests/stubs/` with `tool-test-runner.md`, `M2M/tools/vhdl_reader.py` with `tool-board-top-lint.md`, and `CORE/vhdl/tests/config/config_test.py` with `feature-osm-deps.md`.
 
+The benches `tb_menu_wiring.vhd` and `tb_core_flicker_free.vhd` (`feature-flicker-free.md`) are written for a menu with 512 bits, see `feature-menu-512-items.md`. If `qnice_osm_control_i` and `main_osm_control_i` have 256 bits in your core, write `255 downto 0` in place of `511 downto 0` everywhere in the bench: in its own signals, and in the external names that begin with `<<signal`. Otherwise the external names do not fit to the ports, and the bench does not start.
+
 ## Origin
 
 Found while the documents of the template were written. The three cores (C64MEGA65, AExp and gbc4mega65) have the chain. Simulated only.
