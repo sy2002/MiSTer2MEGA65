@@ -51,9 +51,9 @@ You have it if the first file exists. AExp has its predecessor, the second file,
 3. Write the text of the line behind each constant in `mega65.vhd`. Without it the script cannot know which line you mean, and a note names the constants that nobody checks:
 
 ```vhdl
-constant C_MENU_HDMI_ZOOM : natural := 31;   -- menu: "HDMI: Zoom-in"
-constant C_MENU_DF1_IMG   : natural := 24;   -- menu: "Drive 1" > "Disk Image"
-subtype  C_MENU_VOLUME is natural range 162 downto 142;   -- menu: "0%" .. "100%"
+constant C_MENU_HDMI_ZOOM  : natural := 47;   -- menu: "Zoom-in"
+constant C_MENU_VOLUME_100 : natural := 67;   -- menu: "Volume: %s" > "100%"
+subtype  C_MENU_VOLUME is natural range 87 downto 67;   -- menu: "Volume: %s" > "0%" .. "100%"
 ```
 
    With `--strict` such a constant is an error, and so is a menu with settings and without any constant. The suite `menu-rules` uses this option, because the test runner does not show the notes of a suite that passes.
