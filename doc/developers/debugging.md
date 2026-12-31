@@ -205,7 +205,9 @@ and press C R 1957 to restart the Shell.
 QMON>
 ```
 
-The two addresses are different in every build. Three situations make the keys useless. While a welcome screen, the menu or the file browser is open, the firmware does not look for them. Without the clock of the core no key arrives at all. And if the menu key of the core is a pair with Run/Stop (`osm_combo_o` in `CORE/vhdl/mega65.vhd` is `'1'`), nobody can press this combination.
+The two addresses are different in every build. The firmware looks for the three keys only while no window is open. If the welcome screen, the menu, a help page or the file browser is open, the keys close it first: Run/Stop leaves a page or the browser and goes up one level in the menu, and the menu key closes the menu. So your user presses the keys one after the other and then holds all three for about a second. (Tried in the emulator with the complete firmware, not on hardware.) A message that waits for Space has to be closed with Space before.
+
+Two situations make the keys useless. Without the clock of the core no key arrives at all. And if the menu key of the core is a pair with Run/Stop (`osm_combo_o` in `CORE/vhdl/mega65.vhd` is `'1'`), nobody can press this combination.
 
 The user types only letters and hexadecimal digits in the terminal, without Return and without spaces, and the Monitor writes the rest. `M` `D` shows memory from one address to another, `M` `C` changes one word, `C` `R` goes to an address, and `H` shows the full list. While the Monitor is active, the menu does not open, and nobody serves the virtual drives. Go back with `C` `R` and the first address before you judge anything else. Do not use the commands that begin with `F` while a disk image is mounted. They read the SD card through the same buffer of 512 bytes that the firmware needs to write an image back, and a piece of another file or of a folder can end up in the image. Without a mounted image they are safe, but restart the Shell with the second address afterwards, because it does not know that the content of the buffer has changed.
 
