@@ -13,13 +13,14 @@ python3 run_tests.py gate
 A *suite* is a test program that ends with one result. The *gate* is the group of suites that every change should pass. The command runs them one after the other and prints one line for each:
 
 ```
-make-rom              PASS   77.7 s
-bank-depth            PASS   24.6 s
-stack-room            PASS   46.1 s
+make-rom              PASS   95.9 s
+bank-depth            PASS   43.2 s
+stack-room            PASS   50.8 s
 ...
-framebuffer_budget    PASS    3.3 s
-core-vhdl             PASS    1.0 s
-119 passed, 0 failed, 0 skipped
+core-flicker-free     PASS   46.8 s
+framebuffer_budget    PASS    3.6 s
+...
+120 passed, 0 failed, 0 skipped
 ```
 
 This takes about three quarters of an hour on a computer that does other work at the same time, and less on a free one. Many tools that run commands for an agent stop a command after ten minutes. So start the gate in the background and look at the log later:
