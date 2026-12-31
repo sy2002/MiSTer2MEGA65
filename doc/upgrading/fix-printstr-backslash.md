@@ -39,7 +39,7 @@ A few lines below, the routine prints the two original characters and calls `_PS
 
 ## Test
 
-`python3 run_tests.py printstr`. It needs `M2M/rom/tests/testbed.py` and `menu_model.py`. Behind each text stands another one that must not appear on the screen. A second call prints a word that has to stand right behind the text.
+`python3 run_tests.py printstr`. It needs `M2M/rom/tests/testbed.py` and `menu_model.py`, and the test program includes `M2M/rom/strrom.asm` of `feature-string-rom.md`. In a core without that card delete the line `#include "../strrom.asm"` in `printstr_test.asm`: there `SCR$PRINTSTR` calls nothing of this file. Behind each text stands another one that must not appear on the screen. A second call prints a word that has to stand right behind the text.
 
 ## Origin
 
