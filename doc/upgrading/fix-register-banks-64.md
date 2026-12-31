@@ -34,7 +34,7 @@ The file with the same constant in `M2M/QNICE/vhdl/` is not used by the cores.
 ## How to take it over
 
 1. Change the constant.
-2. Copy the test and run it. It stops at every call through a register that it does not know. Add the targets of your calls to the table `INDIRECT`, and remove the entries of features that your core does not have.
+2. Copy the test and run it. It stops at every call through a register that it does not know. Add the targets of your calls to the table `INDIRECT`, and remove the entries of features that your core does not have. In a core without `fix-sd-slot-guard.md` these are the names `_SDG_SESSION`, `_SDG_READ` and `SDG_BLOCK`.
 3. If it reports too few free banks, `--report` shows the deepest call chains.
 
 **What it costs.** No block RAM: the registers are read without a clock (`M2M/QNICE/vhdl/register_file.vhd`), so Vivado builds them out of logic. 32 more banks are 256 more words with two read ports. By calculation this takes about 300 LUTs, and it adds one more step to the selection of a register. Nobody has measured it for this template.
