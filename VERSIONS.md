@@ -402,7 +402,7 @@ Bug fixes
 * Fixed up to 512 wrong bytes in a disk image when somebody touches an SD card
   while the Shell copies the image, and settings that were all off when it
   happened at the start. Now the Shell copies the image again and reads the
-  settings again (the same upgrade card).
+  settings again. The card of the fix above describes this one, too.
 
 * Fixed the core stopping when the user picks a file that the SD card cannot
   read and `PREP_LOAD_IMAGE` refuses it. Now the Shell mounts the card again,
