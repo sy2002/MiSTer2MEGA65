@@ -6,7 +6,7 @@
 
 ## What you get
 
-A reset of the core unmounts all virtual drives. With this change your core decides it for each drive: `unmount_on_reset_i` of `vdrives.vhd` has one bit per drive. A drive whose bit is `'0'` keeps its image, and it keeps its unsaved data as well and goes on saving it. The user sees it as a menu line "Unmount on reset" that he can switch off, for example to boot a machine from the same disk again and again.
+A reset of the core unmounts all virtual drives. With this change your core decides it for each drive: `unmount_on_reset_i` of `vdrives.vhd` has one bit per drive. A drive whose bit is `'0'` keeps its image and the unsaved data that the Shell has already taken from it, and the Shell goes on saving this data. A block that the drive has handed in and that the Shell has not taken yet is lost, because the drive takes it back in the reset. The user sees it as a menu line "Unmount on reset" that he can switch off, for example to boot a machine from the same disk again and again.
 
 A hard reset always unmounts (`reset_hard_core_i`). Without the two ports nothing changes: every reset unmounts every drive.
 
@@ -51,7 +51,7 @@ unmount_on_reset_i(0) => main_osm_control_i(C_MENU_UNMOUNT_X),
 7. **The same reset has to reset the drive.** A block that is on its way to the drive when the reset comes is cut off, and only a drive that was reset asks for it again.
    If the drive waits with a block to be written when the reset comes, it must take back `sd_wr_i` no later than it changes `sd_lba_i`. `HANDLE_DRV_WR` reads the address and then asks for `VD_WR` again: take these lines, too. Without them, the block of a drive that clears its address in the reset goes to the beginning of the disk image.
 8. **The memory with the disk image must survive the reset.** Block RAM and the HyperRAM keep their content. If your image is in the HyperRAM, take `fix-reset-during-image-copy.md` as well.
-9. A short press of the reset button does nothing while a drive has unsaved data (`fix-reset-hold-unsaved.md`). Your own resets do not know this rule. With the switch off they are harmless for this drive now.
+9. A short press of the reset button does nothing while a drive has unsaved data (`fix-reset-hold-unsaved.md`). Your own resets do not know this rule. With the switch off they cost this drive only a block that still waits for the Shell, which can take seconds while the Shell copies a file. To lose nothing, do such a reset when all bits of `cache_dirty_o` are `'0'`; `fix-reset-waiting-block.md` makes these bits count a waiting block, too.
 10. The settings file gets one byte longer for each new menu line.
 
 ### If you have the ports from the C64 core
