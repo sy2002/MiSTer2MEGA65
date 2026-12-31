@@ -52,7 +52,7 @@ A constant (`'0'` or `'1'`) behind all three: you do not have it. Expressions wi
 - `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` (nvc, seconds): the three signals and the distance of the pulses for each line. It also goes through the lines of the HDMI modes. If your core still decodes them with a chain of `when ... else`, the test says FAIL (`from ... to ...: mode is ... in between`), although your three VGA modes are right.
 - `CORE/vhdl/tests/demo_vga/check_demo_vga.py quick` (nvc and Icarus Verilog, a few minutes): the picture of the demo core through `main.vhd`, the scandoubler and the overlay to the pins, in all three modes and with a switch from one to the other while the picture runs. It compares each pixel, the pulses on the pins 13 and 14, and a menu that fills the whole picture. This is a test of the demo core only: it compiles its game and the `main.vhd` of the template, and it knows the colors of the ball and the paddle. In your core leave it out and use the first test.
 
-The tools that the first test needs are listed in the card `fix-video-mode-decoder.md`.
+The card `fix-video-mode-decoder.md` lists the tools that the first test needs, and what you change in it for your menu.
 
 Not tested: a real monitor.
 
