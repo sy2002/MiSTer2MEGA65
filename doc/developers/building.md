@@ -574,7 +574,7 @@ None of them starts Vivado. An option or a command that Vivado does not know, an
 
 The logs and reports in the suite `make-release` are written after public ones, and `make_release.py` was not tried with the files of a real build. So read its summary at your first release.
 
-`make_qasm.sh` has no test. After a change, rename `M2M/QNICE/assembler/qasm`, run the script and build the firmware.
+`make_qasm.sh` has no suite. After a change, rename `M2M/QNICE/assembler/qasm`, run the script and build the firmware. On GitHub the workflow `.github/workflows/gate.yml` starts the script with every push, before [the gate](testing.md#the-short-answer), so a mistake that only shows on Linux stops the run there.
 
 ## Where to read next
 
