@@ -37,7 +37,7 @@ Two lines mean that you have it. If only the first one is there, you have the ve
 3. Call the routine from `HANDLE_CORE_IO`, see `feature-core-io-hook.md`. Check first whether `OPTM_FOREGROUND` is 1. Paint only when the status has changed.
 4. Forget your last status while `OPTM_FOREGROUND` is 0. Every time the menu opens, the Shell copies the texts of `config.vhd` anew, so your line shows the text of `config.vhd` again. If you still remember the old status, you see no change and never paint it.
 
-`CLOCK_SHOW` in `CORE/m2m-rom/m2m-rom.asm` of the template does the steps 2 to 4 for the time in the first line of the demo menu.
+`CLOCK_SHOW` in `CORE/m2m-rom/m2m-rom.asm` of the template is an example for the steps 3 and 4: it shows the time in the first line of the demo menu. Step 2 is the text `00:00:00` in this line.
 
 ## Test
 
