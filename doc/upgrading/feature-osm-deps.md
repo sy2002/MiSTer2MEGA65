@@ -6,7 +6,7 @@
 
 ## What you get
 
-A menu line can depend on an item of another group, its "mother". It is only visible while this item is selected. The C64 core shows the HDMI modes that fit to PAL or to NTSC, and each drive shows either a line for a disk image or a status line for the real drive.
+A menu line can depend on an item of another group, its "mother". It is only visible while this item is selected. The demo core shows the HDMI modes with 50 Hz or the ones with 60 Hz. The C64 core shows the HDMI modes that fit to PAL or to NTSC, and each drive shows either a line for a disk image or a status line for the real drive.
 
 The hardware does not notice this. A hidden line keeps its bit, its selection and its byte in the config file, and the numbers of the menu lines do not change while the core runs.
 
