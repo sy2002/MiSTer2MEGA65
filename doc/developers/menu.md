@@ -205,7 +205,7 @@ The list in `config.vhd` is flat, and the indices run through all submenus. In t
 
 ### The text behind `%s`
 
-A line can contain one `%s`. A second one would stay in the line as it is, and the menu checker does not notice it. The Shell replaces the `%s` each time it draws the menu. What appears there depends on the line:
+A line can contain one `%s`. A second one would stay in the line as it is, so [the menu checker](#the-menu-checker) reports it. The Shell replaces the `%s` each time it draws the menu. What appears there depends on the line:
 
 | Line | Text for `%s` |
 | --- | --- |
@@ -270,7 +270,7 @@ The rules, which the Shell checks when it starts:
 
 Two rules the Shell does not check, so run the [menu checker](#the-menu-checker), which finds both mistakes:
 
-- Only the items 0 to 3 of a mother can be named, because the entry has four bits for them. With item 4 the entry gets another meaning: for the Shell, `OPTM_DEP(mother, 4)` is a line that is always visible and has the flag of a [line that starts an action](#lines-that-start-an-action). A mother can have more than four items. While one of the others is selected, all its dependent lines are hidden.
+- Only the items 0 to 3 of a mother can be named, because the entry has four bits for them, and the next bit is the flag of a [line that starts an action](#lines-that-start-an-action). The two functions accept no other number: with `OPTM_DEP(mother, 4)` the suite `core-vhdl` stops with `value 4 outside of NATURAL range 0 to 3 for parameter ITEM`. Whether Vivado stops as well was not tried. A mother can have more than four items. While one of the others is selected, all its dependent lines are hidden.
 - Two mothers must not depend on each other, also not through a third one. The user might never see any of them.
 
 The mother can also change without a key of the user, because your firmware selects another item with `M2M$FORCE_MENU` or because a reset takes out the disk of a mount line. The menu then draws its lines again before it takes the next key.
@@ -562,7 +562,7 @@ While the menu is open, use `M2M$FORCE_MENU`. The menu has its own copy of the s
 
 While the menu is closed, for example in the action of a keyboard shortcut, use `M2M$SET_SETTING`. In a choice, set the new item first and clear the old one afterwards, so that the hardware never sees the moment without a bit. `M2M$FORCE_MENU` is the wrong routine here. It looks for the old item in the menu's own copy, and this copy is as old as the last opening of the menu. If your firmware has changed the choice since then, two items stay selected. Before the menu was opened for the first time, there is no copy at all. The Shell saves settings when the menu closes and compares with the state at its opening, so it does not notice this change. Call `SC$SAVE_LATER`: it saves the settings about three seconds after the last change.
 
-**In the background, look at `OPTM_FOREGROUND` first.** The callback `HANDLE_CORE_IO` runs all the time, whatever is on the screen. The variable `OPTM_FOREGROUND` is 1 only while the menu is open and waits for a key, and only then this callback may call `M2M$FORCE_MENU`. Otherwise remember the change and do it in a later call: while the file browser is open, the Shell would stop, and while a help page is open, the mark of the line would be painted into the page. While the menu is closed (the variables `OPTM_STRUCT` and `OPTM_DIRECT` are both 0), you do not have to wait: use `M2M$SET_SETTING` as above. `OPTM_DIRECT` is 1 while the Shell works with the invisible menu, for example when a keyboard shortcut selects a line or a remembered file comes back. The menu has its own copy of the selection then, too, so a change can get lost.
+**In the background, look at `OPTM_FOREGROUND` first.** The callback `HANDLE_CORE_IO` runs all the time, whatever is on the screen. The variable `OPTM_FOREGROUND` is 1 only while the menu is open and waits for a key, and only then this callback may call `M2M$FORCE_MENU`. Otherwise remember the change and do it in a later call: while the file browser is open, the Shell would stop, and while a help page is open, the mark of the line would be painted into the page. While the menu is closed (the variable `OPTM_STRUCT` is 0), you do not have to wait: use `M2M$SET_SETTING` as above. This also holds while the window for a [remembered file that does not come back](#what-happens-at-the-start) waits for the user. When a keyboard shortcut selects a line or a remembered file comes back, the Shell runs the menu without showing it. It reads all bits into the menu's own copy right before, and until this selection is done `OPTM_STRUCT` is not 0. A change with `M2M$SET_SETTING` in this short time can get lost, so do it later.
 
 Call `M2M$FORCE_MENU` there only when the state has really changed. If other lines [depend on the item](#lines-that-depend-on-another-item), the menu draws its lines again before it takes the next key. An item of this kind that changes in every call of `HANDLE_CORE_IO` locks the menu: it never reads a key again.
 
@@ -687,7 +687,7 @@ Each file that can be remembered has a *slot*: a virtual drive, or a menu line t
 
 The machinery is in `M2M/rom/remember.asm`. Your core says what its slots are, in these places:
 
-1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256. A core that remembers nothing sets `RMB_FILES` to 0, and the firmware contains no code for remembered files. The example has to go as well, because it names a menu line: delete the file `CORE/m2m-rom/remembered_files.asm`, its `#include` and the call of `RMB_POST` in `m2m-rom.asm`, and the line "Remember Drive X" with `OPTM_G_Remember_X` and `C_MENU_REMEMBER_X`. `OPTM_SIZE` becomes smaller by one, and the [settings file](#making-the-file) has to be made again.
+1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256. A core that remembers nothing sets `RMB_FILES` to 0, and the firmware contains no code for remembered files. Then delete the line "Remember Drive X" with `OPTM_G_Remember_X` and `C_MENU_REMEMBER_X`. `OPTM_SIZE` becomes smaller by one, and the [settings file](#making-the-file) has to be made again. The example in `CORE/m2m-rom/remembered_files.asm` can stay, because with `RMB_FILES` at 0 only an empty `RMB_POST` is left of it. If your core never remembers a file, delete this file, its `#include` and the call of `RMB_POST` in `m2m-rom.asm`.
 2. **Each slot gets a switch,** a normal line with `OPTM_G_SINGLESEL` and a group number of its own, and a constant `C_MENU_*` in `mega65.vhd`. Only the firmware uses its number.
 3. **The callback `RMB_SLOT`** in `CORE/m2m-rom/remembered_files.asm` describes a slot. It gets the number of the slot in `R8`, counted from 0. The demo core has only one, so it does not look at the number. Here is its code, with the meaning of each register that it returns:
 
@@ -858,7 +858,7 @@ It reads `config.vhd`, `globals.vhd` and `mega65.vhd` in `CORE/vhdl/`, `CORE/m2m
 Then come lines with `note:`, which are worth a look, and lines with `error:`, which are mistakes. The last line is `RESULT: PASS` or `RESULT: FAIL` with the number of mistakes. With the option `--list` the script also prints every line of the menu with its index, its kind and its group. It finds:
 
 - a different number of lines in `OPTM_ITEMS`, `OPTM_GROUPS` and `OPTM_SIZE`,
-- a line that can be selected and has no leading space, a line that is wider than `OPTM_DX`, and a `%s` in a kind of line where nothing replaces it,
+- a line that can be selected and has no leading space, a line that is wider than `OPTM_DX`, a `%s` in a kind of line where nothing replaces it, and a second `%s` in a line,
 - submenus that are not balanced, a menu without exactly one `OPTM_G_START`, and flags that do not fit together,
 - a choice without exactly one default, and a default that is hidden when the core starts while other items of the same choice are visible,
 - a group number outside of 1 to 254, two groups that have the same number by accident, and a line that mounts, loads, opens a help page or starts an action and shares its number,
