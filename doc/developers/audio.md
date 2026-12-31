@@ -354,7 +354,14 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 | a video mode, `p_pcm_acr` | `python3 run_tests.py hdmi-audio-clock` | in every HDMI mode, and after each change of the mode, the average of CTS is exactly the pixel clock that the registers of the clock generator make. It needs nvc and takes seconds |
 | `main.vhd`, `mega65.vhd` | `python3 run_tests.py core-vhdl board-tops` | types and port maps of the core side, and that `mega65.vhd` and `main.vhd` drive each of their outputs, so a forgotten `audio_right_o` is found. They do not show how it sounds. Less than a minute each |
 | the menu line "Audio improvements" | `python3 run_tests.py menu-wiring` | the line switches `qnice_audio_filter_o`. It needs nvc and takes seconds |
-| the menu lines for volume and Stereo Mix | `python3 run_tests.py menu-rules` | the menu checker: the height of the submenu, the memory of the menu, and whether `C_MENU_VOLUME` and `C_MENU_STEREO` point to their lines. Less than a second |
+| the menu lines for volume and Stereo Mix | `python3 run_tests.py menu-rules menu-wiring` | `menu-rules` is the menu checker: the height of the submenu, the memory of the menu, and whether `C_MENU_VOLUME` and `C_MENU_STEREO` point to their lines. `menu-wiring` does not look at the sound here, but it fails at the lines of the volume until you change one line of its script, see below. Seconds |
+
+The suite `menu-wiring` stops at the submenu "Volume" with `the test does not know the line " 95%"`. Its table `MEANING` finds a line by its text, and there 100%, 75% and 50% are sizes of the menu, so the suite takes the volume for a second list of sizes. Tell it to leave out the group that has the line 0%, because this is not a size of the menu. In `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` the list `checked` becomes:
+
+```python
+        checked = [group for group in groups.values() if any(text[line] in MEANING for line in group)
+                   and " 0%" not in [text[line] for line in group]]
+```
 
 If your core has its own `audio_*` constants, the levels of the first suite change and its check `response` fails, while the check `formula` has to pass. Enter your levels in `RESPONSE_DB` in `M2M/vhdl/tests/audio_out/stage.py` and in the table of the `README.md` next to it. The bench prints them.
 
