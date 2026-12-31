@@ -72,7 +72,7 @@ grep -nE 'i_audio_volume *:|volume_decode_proc *:' CORE/vhdl/*.vhd
    stereo_menu_i => main_osm_control_i(C_MENU_STEREO),
    ```
 
-   `check_menu.py` compares the texts in the comments with the lines of the menu. With steps of 10%, connect the even bits of `volume_menu_i` to your eleven lines and the odd bits to `'0'`.
+   `check_menu.py` compares the texts in the comments with the lines of the menu. If "100%" is there a second time, for example as a size of the menu (`feature-osm-scaling-menu.md`), write `menu: "Volume: %s" > "0%" .. "100%"`. With steps of 10%, connect the even bits of `volume_menu_i` to your eleven lines and the odd bits to `'0'`.
 5. Take `main_osm_control_i` and not `qnice_osm_control_i`: the entity runs with the clock of the core.
 6. If you check your VHDL with `M2M/tools/check_vhdl.py`, add `M2M/vhdl/audio_volume.vhd` to `CORE/vhdl/tests/static/files.txt`.
 
