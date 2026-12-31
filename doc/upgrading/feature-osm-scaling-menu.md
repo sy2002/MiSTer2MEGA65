@@ -48,9 +48,9 @@ qnice_osm_cfg_scaling_o <= qnice_osm_control_i(C_MENU_OSM_SCALING);
 
 ## Test
 
-`CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` (nvc, seconds) selects each line and compares the port with the text of the line. The card `fix-video-mode-decoder.md` lists the tools that this test needs.
+`CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` (nvc, seconds) selects each line and compares the port with the text of the line. The card `fix-video-mode-decoder.md` lists the tools that this test needs, and what you change in it for your menu.
 
-The test also checks the change of that card. It goes through all lines of the HDMI modes, and in a core that still decodes them with a chain of `when ... else` it says FAIL (`from ... to ...: mode is ... in between`), although your nine sizes are right. So take `fix-video-mode-decoder.md` first. Or take the lines of the HDMI modes out of the table `MEANING` in `test_menu_wiring.py`, and write their constants (`C_MENU_HDMI_16_9_50` and so on) with the texts of the lines into the table `ELSEWHERE`: then the test leaves this group out.
+The test also checks the change of that card. It goes through all lines of the HDMI modes, and in a core that still decodes them with a chain of `when ... else` it says FAIL (`from ... to ...: mode is ... in between`), although your nine sizes are right. So take `fix-video-mode-decoder.md` first. Or add `"mode"` to `IN_BETWEEN_IS_HARMLESS` in `test_menu_wiring.py`: then the test only looks at the mode after the firmware has written all bits of the group.
 
 `M2M/vhdl/tests/hdmi/test_av_wiring.py` checks that both outputs get the size and keep it while no bit is set. It needs three more cards and stops without them: see the section "Test" of `feature-osm-scale.md`.
 
