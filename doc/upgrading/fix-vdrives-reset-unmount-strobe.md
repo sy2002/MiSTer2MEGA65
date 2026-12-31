@@ -46,7 +46,7 @@ grep -c rst_unmount_pulse M2M/vhdl/vdrives.vhd
 
 `M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed, a few seconds). It has three model drives that no reset stops: one follows the edge of `img_mounted_o`, one its level and one the toggle. It lets a second reset or a new image come at every moment around the strobe.
 
-The bench fits the complete file of the template. If you took the parts by hand, it also needs the port `img_mounted_toggle_o` with its assignment (`feature-vdrives-mount-toggle.md`) and the fix of `fix-vdrives-blkcnt-7bit.md`. nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
+The script fits the complete file of the template. If you took the parts by hand, it also needs the port `img_mounted_toggle_o` with its assignment (`feature-vdrives-mount-toggle.md`), the fix of `fix-vdrives-blkcnt-7bit.md`, and `fix-reset-waiting-block.md` with its bench `vdrives_reset_test.vhd`. This bench also needs the reset manager of `fix-reset-hold-unsaved.md`. In a core without it, delete the line `"run_reset_${tool}"` in the script. nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
 
 ## Origin
 
