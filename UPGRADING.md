@@ -18,7 +18,7 @@ The agent finds out which version of M2M your core started from. It checks for e
 
 With V2.1.0, M2M became a template. A core starts as a copy of it and owns that copy from then on, the folder `M2M/` included: it changes whatever it needs. Most cores did that long before V2.1.0. And a repository that was made with GitHub's "Use this template" shares no history with the template, so git has nothing to merge.
 
-That is why a change travels alone. Each fix, each feature and each tool of the template has a *card*: one file in [`doc/upgrading/`](doc/upgrading/) that says what the change is, who needs it, how to see whether a core has it, which files carry it, how to take it over, and which test proves it. [The list of all cards](#the-cards) is at the end of this file. [`VERSIONS.md`](VERSIONS.md) is the short form of the same story, for readers who only want to know what is new.
+That is why a change travels alone. Each fix, each feature and each tool of the template has a *card*: one file in [`doc/upgrading/`](doc/upgrading/) that says what the change is, who needs it, how to see whether a core has it, which files carry it, how to take it over, and which test proves it. [The list of all cards](#the-cards) is at the end of this file. [`VERSIONS.md`](VERSIONS.md) is the short form of the same story, for readers who only want to know what is new. Its part "What an existing core has to know" lists what stops the build of a core that copies whole files of `M2M/`, and what changes without a message.
 
 ## For the agent
 
@@ -150,7 +150,7 @@ git -C ../MiSTer2MEGA65 show --oneline --name-only <commit>
 git -C ../MiSTer2MEGA65 show <commit> -- <file>
 ```
 
-- **Copy a whole file only if every change in it belongs to cards that the core takes,** and only if the core does not have the file or still has it as it was in the release of its start (step 2 did not list it). The command below lists the commits that changed the file, here for a core that started from V2.0.1, and the names of all files of each commit. The ones in `doc/upgrading/` are its cards. If there is none, search the cards for the first seven digits of the commit's hash, because the section "Origin" of a card can name it. A commit that you do not find there either belongs to no card:
+- **Copy a whole file only if every change in it belongs to cards that the core takes,** and only if the core does not have the file or still has it as it was in the release of its start (step 2 did not list it). The command below lists the commits that changed the file, here for a core that started from V2.0.1, and the names of all files of each commit. The ones in `doc/upgrading/` are its cards. If there is none, search the cards for the first seven digits of the commit's hash, because the section "Origin" of a card can name it. A commit that you do not find there either belongs to no card. Before you copy the file, look for its name, and for the names of its ports and constants, in the part "What an existing core has to know" of `VERSIONS.md`: some files need a new constant or a new port in `CORE/`, and some change a behavior without a message.
 
 ```
 git -C ../MiSTer2MEGA65 log --oneline --name-only --full-diff V2.0.1..HEAD -- <file>
