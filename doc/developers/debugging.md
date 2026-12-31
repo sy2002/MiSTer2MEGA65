@@ -9,7 +9,7 @@ The agent sees neither the screen nor the window of Vivado. Its user sees both, 
 A *bitstream* is the file that configures the FPGA, the chip in the MEGA65 in which the core lives. Building one often takes an hour, and a bad one can cost an evening in front of the machine. Check these five points first. None of them needs a MEGA65.
 
 1. **The tests pass.** `python3 run_tests.py gate` runs all quick tests. This takes about three quarters of an hour, so start it in the background as [Testing](testing.md#the-short-answer) shows. It has to end with `0 failed`, and the number in front of `skipped` tells you what was not looked at.
-2. **The firmware was built and fits.** The template contains a second small computer, QNICE, which runs the menu. Its program, the *firmware*, is a part of the bitstream. `grep "Shell ROM" CORE/build_all.out` prints a line like `Shell ROM: 22475/28672 words.` In a build with `build_all.sh`, no line means that no firmware was built.
+2. **The firmware was built and fits.** The template contains a second small computer, QNICE, which runs the menu. Its program, the *firmware*, is a part of the bitstream. `grep "Shell ROM" CORE/build_all.out` prints a line like `Shell ROM: 22857/28672 words.` In a build with `build_all.sh`, no line means that no firmware was built.
 3. **The `RESULT` line of the board says `OK`.** The build script ends with one such line per board. Vivado also leaves a bitstream behind after `TIMING-FAILED` and `SIGNOFF-FAILED`. Such a file can show a first picture, and it is worth a look on the first day. But every fault that you see with it may come from the timing: it works on one day and not on the next. Do not search for the reason of a fault with such a build. [Building](building.md) explains every form of the line.
 4. **The log of Vivado has no surprise.** Vivado only warns when a Verilog source names a ROM file that is not there, or when a signal has no source. Both give a perfect bitstream with a dead machine in it. The section [What Vivado has written](#what-vivado-has-written) has the search commands.
 5. **The bitstream belongs to the board.** The MEGA65 exists in the revisions R3, R3A, R4, R5, R6 and R6A, and most of them differ in their pins or in some of their chips. `mega65_r3.bit` is for R3 and R3A, `mega65_r4.bit` for R4, `mega65_r5.bit` for R5, and `mega65_r6.bit` for R6 and R6A.
@@ -118,7 +118,7 @@ The place where the log ends tells where the firmware stands:
 
 ### The report about the picture
 
-About 2.5 seconds after the machine has started, the firmware writes what it has measured at the video outputs of your core. With an active welcome screen this is about 2.5 seconds after Space. If the core first mounts a [remembered file](menu.md#files-that-the-core-remembers), the report can come later. It comes once per start. For the demo core with "HDMI: Flicker-free" switched off it looks like this:
+About 2.5 seconds after the machine has started, the firmware writes what it has measured at the video outputs of your core. With an active welcome screen this is about 2.5 seconds after Space. If the core first mounts a [remembered file](menu.md#files-that-the-core-remembers), the report can come later. It comes once per start. For the demo core with "Sync: Off" in the HDMI menu it looks like this:
 
 ```
 Core's visible area in pixels:
@@ -282,7 +282,7 @@ A related case: the LED is green and the picture is there, but keys react wrongl
 
 The core runs, and the monitor does not accept what comes out of the HDMI connector.
 
-- **The mode.** The demo core starts with 1280 x 720 at 50 Hz, and not every monitor takes 50 Hz. If there is a VGA monitor, open the menu there and select a mode with 60 Hz. Without one, move `OPTM_G_STDSEL` in `CORE/vhdl/config.vhd` to a line with 60 Hz and build again. A settings file on the SD card wins over this default, so rename the file for the test.
+- **The mode.** The demo core starts with 1280 x 720 at 50 Hz, and not every monitor takes 50 Hz. If there is a VGA monitor, open the menu there and select "60 Hz" in the submenu for HDMI. Without one, move `OPTM_G_STDSEL` in `CORE/vhdl/config.vhd` from the line "50 Hz" to the line "60 Hz" and build again. A settings file on the SD card wins over this default, so rename the file for the test.
 - **Sound inside the HDMI signal.** Some old monitors stay dark when the signal contains sound. Set `qnice_dvi_o` in `CORE/vhdl/mega65.vhd` to `'1'` for a test: the signal is then plain DVI.
 - **Cable and monitor.** Try the untouched template, another cable and a television. On R3 and R3A, switch on the MEGA65 first, see [A](#a-nothing-reacts).
 - **The scaler is in reset.** This happens if your core drives `video_rst_o` with something else than the reset of `clk.vhd`. Connect it as the demo core does.
@@ -346,7 +346,7 @@ A picture that is wrong on both outputs is wrong in the signals of the core. A p
 | the picture on HDMI is garbled, and the machine has more than 1,322 visible pixels per line | the scaler moves a line in at most 31 pieces of 128 bytes, with 3 bytes per pixel (`i_hburst` in `M2M/vhdl/av_pipeline/ascal.vhd`). Check first whether `video_ce_o` comes too often |
 | the menu is too wide, too narrow, too small or in the wrong place, on VGA only | `video_ce_ovl_o`, and `VGA_DX` and `VGA_DY` in `CORE/vhdl/globals.vhd` |
 | red and blue are exchanged, or everything is much too dark | the order of the colors, or a color with 4 bits that is connected to the lower half of the 8 bits. Repeat the 4 bits in both halves |
-| a tear line wanders slowly through the picture on HDMI | the machine and the monitor have different frame rates. "HDMI: Flicker-free" is off, or the second clock in `clk.vhd` does not fit your machine, see [Video](video.md#a-frame-rate-that-does-not-fit) |
+| a tear line wanders slowly through the picture on HDMI | the machine and the monitor have different frame rates. The menu does not say "Sync: Flicker-free", or the second clock in `clk.vhd` does not fit your machine, see [Video](video.md#a-frame-rate-that-does-not-fit) |
 
 ### J. The machine starts and hangs
 
@@ -501,14 +501,14 @@ Many first-day problems can be found without a machine. These suites cover what 
 | --- | --- | --- |
 | `core-vhdl` | a VHDL file of the core that does not compile, a wrong width, a table `OPTM_GROUPS` that does not have `OPTM_SIZE` entries, an assertion that stops the build | a second |
 | `menu-rules` | a menu whose parts do not fit together: a missing line, a constant `C_MENU_*` that points to the wrong line, if the text of its line stands in a comment behind it ([the menu checker](menu.md#the-menu-checker)), a window that is larger than the screen, or a menu that needs more memory than it has, which stops the core when the menu is opened for the first time | less than a second |
-| `menu-wiring` | a line of the menu that does something else than its text says: a wrong `C_MENU_*` constant, a wrong HDMI or VGA mode. It knows the lines in its tables | 3 seconds |
+| `menu-wiring` | a line of the menu that does something else than its text says: a wrong `C_MENU_*` constant, a wrong HDMI or VGA mode, a wrong shape of the picture. It knows the lines in its tables | 10 seconds |
 | `shell-session` | a Shell that stops at the start or when the menu is opened, for example because the menu has more lines than `OPTM_DY`. It starts the real firmware with your `config.vhd` in the emulator of QNICE, and the message of the Shell is in its output | 45 seconds |
 | `sim-boot` | the same for the start alone, with the VHDL of QNICE in a simulation. It also sees whether the machine leaves its reset at the right moment | a minute |
 | `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages, a Verilog signal that Vivado loses because it is [declared too late](quartus-to-vivado.md#a-name-used-in-an-instance-before-its-declaration) | seconds |
 | `vivado-projects` | a source file that is missing in the project of one board | a second |
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |
 | `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a second clock that does not belong to the first one, a wrong period for the sign-off gate, a constraint with a wrong name | seconds |
-| `core-flicker-free` | a reset that does not end because a clock generator does not start, numbers that the MMCM does not allow, and two clocks that do not fit to HDMI | 40 seconds |
+| `core-flicker-free` | a reset that does not end because a clock generator does not start, numbers that the MMCM does not allow, and two clocks that do not fit to HDMI | 45 seconds |
 | `make-rom` | a firmware that does not assemble, that does not fit into its ROM or its RAM, or that has code in the RAM or a variable in the ROM | one to two minutes |
 
 None of them knows your machine. They do not see an inverted reset, a blanking that is a pixel too long, or a ROM with the wrong content. For the part that you have written yourself, a small simulation is quicker than a second build: [Testing](testing.md) shows how to write one.
