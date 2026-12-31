@@ -79,9 +79,10 @@ A firmware for RAM (without `RELEASE`) and the test programs do not use the stri
 - `strrom-sim` runs the real CPU with the real `qnice_wrapper.vhd` in GHDL and prints strings from all four 4k windows.
 - `make-rom` checks the complete `make_rom.sh` of the template, so it needs `fix-qasm-bootstrap.md` and `fix-rom-ceiling-guard.md`.
 
-Three functions of `make-rom` test other cards. Without such a card the suite says FAIL, although this change is right. Then remove the call of this function from `run` in `make_rom_test.py`:
+Four functions of `make-rom` test other cards. Without such a card the suite says FAIL, although this change is right. Then remove the call of this function from `run` in `make_rom_test.py`:
 
-- `ram_test` needs the constant `RMB_FILES` of `feature-remember-files.md` in `config.vhd` (0 is enough).
+- `ram_test` needs the constant `RMB_FILES` of `feature-remember-files.md` in `config.vhd` (0 is enough), and `tool-menu-checker.md` if it is not 0.
+- `remembered_files_test` needs the lines with `REMEMBER_FILES` in `remembered_files.asm`, see `feature-remember-files.md`. Without that file it does nothing.
 - `names_test` needs `tool-osm-const-export.md` and `feature-settings-flags.md`.
 - `filters_test` needs `feature-filter-rom-device.md`.
 
