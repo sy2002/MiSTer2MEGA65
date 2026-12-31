@@ -62,7 +62,11 @@ The C64 core clears the registers for the transfer of a block (`sd_buff_addr_o`,
 
 `python3 run_tests.py vdrives keep-mounted drive-block`. The bench of `vdrives.vhd` lets a reset come at 1,500 random moments of a write and a write-back, soft and hard, from one clock cycle to 2,000, and with all combinations for two drives. In some of the runs, a second reset hits the block that a drive reads after the first one. (1,500 moments with GHDL in the suite `vdrives-ghdl`, 400 with nvc in `vdrives`.)
 
-`vdrives` also tests `fix-vdrives-blkcnt-7bit.md`, `feature-vdrives-mount-toggle.md` and `fix-reset-waiting-block.md`, so it needs these cards, too.
+All three suites need more than this card:
+
+- `vdrives` also tests `fix-vdrives-blkcnt-7bit.md`, `feature-vdrives-mount-toggle.md` and `fix-reset-waiting-block.md`, so it needs these cards, too. The bench of the last one also needs the reset manager of `fix-reset-hold-unsaved.md`. In a core without it, delete the line `"run_reset_${tool}"` in `M2M/vhdl/tests/run_vdrives_test.sh`. The suite `vdrives` uses nvc, and nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, run `vdrives-ghdl` in its place, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
+- `drive-block` also tests `fix-drive-read-wren.md`, a change of one instruction. Without that card its first line says FAIL, although this change is right: take it as well.
+- `keep-mounted` builds the complete firmware and runs it in the QNICE emulator. So it needs `feature-string-rom.md`, `feature-settings-flags.md`, and in `config.vhd` the constants `RMB_FILES` (0 is enough) and `RMB_PATH_SIZE` (256) of `feature-remember-files.md`. Without them it stops with a message like `config.vhd: the constant OPTM_FLAGS is there 0 times`.
 
 ## Origin
 
