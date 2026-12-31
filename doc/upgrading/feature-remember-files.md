@@ -68,6 +68,7 @@ If the file is not there, you do not have it.
 Some of these suites need more than the cards of step 1. Without the other cards they stop, or they say FAIL although your change is right:
 
 - `remember`, `remember-full` and the suite of `feature-next-disk.md`: `fix-image-type.md`, because they look at the type of each image. `remember-full` also mounts files with very long paths and needs `fix-shell-stack-sizes.md`.
+- `remember` and `remember-full`: `feature-core-io-hook.md` and `fix-menu-change-in-session.md`. In one session the machine switches a menu line on in the callback `HANDLE_CORE_IO` while a window is open, and the line has to stay on.
 - `remember` and `remember-full`: `fix-sd-slot-guard.md` and `fix-picked-file-read-error.md`. For a core without them take `M2M/rom/tests/remember_test.py` from commit `62008311`.
 - `mounting` and the suite of `feature-next-disk.md`: the cards that the section "Test" of that card names. It also says how to run the two without the guard of the SD card.
 - `make-rom`: `feature-filter-rom-device.md`.
