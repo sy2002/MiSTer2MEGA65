@@ -60,7 +60,9 @@ The C64 core clears the registers for the transfer of a block (`sd_buff_addr_o`,
 
 ## Test
 
-`python3 run_tests.py vdrives keep-mounted drive-block`. The bench of `vdrives.vhd` lets a reset come at 1,500 random moments of a write and a write-back, soft and hard, from one clock cycle to 2,000, and with all combinations for two drives. In some of the runs, a second reset hits the block that a drive reads after the first one.
+`python3 run_tests.py vdrives keep-mounted drive-block`. The bench of `vdrives.vhd` lets a reset come at 1,500 random moments of a write and a write-back, soft and hard, from one clock cycle to 2,000, and with all combinations for two drives. In some of the runs, a second reset hits the block that a drive reads after the first one. (1,500 moments with GHDL in the suite `vdrives-ghdl`, 400 with nvc in `vdrives`.)
+
+`vdrives` also tests `fix-vdrives-blkcnt-7bit.md`, `feature-vdrives-mount-toggle.md` and `fix-reset-waiting-block.md`, so it needs these cards, too.
 
 ## Origin
 
