@@ -39,7 +39,7 @@ If it finds nothing, you do not have it.
 
 ## How to take it over
 
-1. Take `fix-load-wait.md` first. It has the same wait for cartridges and ROMs, and this change makes one piece of code of both: a ROM waits for all drives (`VD_ALL`), a disk image only for its own drive.
+1. Take `fix-load-wait.md` first. It has the same wait for cartridges and ROMs, and this change makes one piece of code of both: a ROM waits for all drives (`VD_ALL`), a disk image only for its own drive. Take `fix-sd-slot-guard.md` in the same step as this card. `SAVE_OLD_DISK` and `WARN$WAIT_FOR` call routines of the guard (`SDG$...`), and the firmware does not assemble without them.
 2. `VD_DIRTY` comes with `fix-load-wait.md`. Take `VD_ALL` with its two lines there, and `WARN$WAIT_FOR`. `WARN$WAIT` stays as it is for your own calls.
 3. Take the lines with `R4`. A file that "Next disk" or a remembered file has chosen does not wait here: `HANDLE_MOUNTING` has looked at the drive at `_HM_MOUNTED`, and nobody has called `HANDLE_IO` since then.
 4. The rule of `fix-load-wait.md` counts for drives as well: from the last look at the drive to the end of `LOAD_IMAGE` nobody may call `HANDLE_IO`, also not your `PREP_LOAD_IMAGE`.
@@ -53,7 +53,9 @@ If it finds nothing, you do not have it.
 
 ## Test
 
-`python3 run_tests.py mount-wait load-wait mounting next-disk warnings`, and `sim-new-disk` if you have the full-system simulation (`tool-fullsystem-sim.md`): there the real `vdrives.vhd` hands in the block
+`python3 run_tests.py mount-wait load-wait mounting next-disk warnings`, and `sim-new-disk` if you have the full-system simulation (`tool-fullsystem-sim.md`): there the real `vdrives.vhd` hands in the block.
+
+All of these suites test this card together with `fix-sd-slot-guard.md`. `mounting` and the suite of `feature-next-disk.md` need more cards, see the section "Test" of that one.
 
 ## Origin
 
