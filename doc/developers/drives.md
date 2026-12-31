@@ -126,7 +126,7 @@ In a MiSTer core, the module `hps_io.sv` connects the drives with the ARM proces
 
 The size of a block is a property of the drive. The generic `BLKSZ` of `vdrives.vhd` sets it for all drives together: 0 stands for 128 bytes, 1 for 256, 2 for 512 (the default), and so on up to 7 for 16,384. One request may ask for at most 16,384 bytes, because the buffer address has 14 bits.
 
-`drive_mounted_o` is an addition of the template: a level that stays high as long as an image is mounted. The C64 core uses it to hold a drive in reset while it has no disk, if the user has chosen the mode "If mounted" for this drive. `cache_dirty_o` and `cache_flushing_o` belong to the write-back, see "Following a write".
+`drive_mounted_o` is an addition of the template: a level that stays high as long as an image is mounted. The C64 core uses it to hold a drive in reset while it has no disk, if the user has chosen the mode "If mounted" for this drive. `cache_dirty_o` and `cache_flushing_o` belong to the write-back, see "Following a write". Your core needs the first one for its resets.
 
 Four differences to a MiSTer system decide whether an unmodified drive works:
 
@@ -164,6 +164,8 @@ The registers hang on the device bus of QNICE, in the process `core_specific_dev
 ```
 
 Above the `case`, the process sets `qnice_demo_vd_ce` and `qnice_demo_vd_we` to 0. Keep these defaults when you rename the signals: `vdrives.vhd` takes every write as its own while `qnice_we_i` is 1, so without them a write to another device changes a register of the drives.
+
+The dirty flag in `0xC` and the output `cache_dirty_o` differ in one point. The flag says that the mount buffer is newer than the file. The output is also `'1'` while the drive has handed in a block that the Shell has not taken yet, which the firmware sees in `sd_wr` (`0x9` in the window of the drive). So the firmware asks both registers when it wants to know what your core sees.
 
 The hardware does the arithmetic (bytes, window, offset), because it costs nothing there and a 16-bit CPU would need many instructions per request.
 
@@ -312,20 +314,21 @@ Example: drive 8 of the C64 core has a D64 image, so it works as a 1541, and a p
 
 The machine saves a file, and the drive writes a block. The way back has two halves. The first one is as fast as a read and ends in the mount buffer. The second one brings the change to the SD card, and it starts later.
 
-1. The drive sets `sd_lba` and `sd_blk_cnt` and raises `sd_wr`.
+1. The drive sets `sd_lba` and `sd_blk_cnt` and raises `sd_wr`. From this moment on its bit of `cache_dirty_o` is `'1'`, the output with which `vdrives.vhd` tells your core that data is not saved yet.
 2. `HANDLE_IO` sees the request and calls `HANDLE_DRV_WR`. For each byte it sets `sd_buff_addr`, reads `sd_buff_din` and writes the byte into the mount buffer. Then it pulses `sd_ack`, and the drive is done.
 3. The acknowledge of a write sets the *dirty flag* of the drive in `vdrives.vhd`. Dirty means: the mount buffer is newer than the file. The flag also starts a delay of two seconds, and every further write starts the delay again.
 4. When two seconds have passed without a write, `vdrives.vhd` reports that the write-back may start. `HANDLE_IO` calls `FLUSH_CACHE`, which goes to the first byte of the file and writes the complete image back, 100 bytes per call. Meanwhile the *flushing flag* of the drive is set, and its bit of `cache_flushing_o` is high. A core can use this output to show that the card is being written, for example with an LED.
-5. After the last byte, `FLUSH_CACHE` empties the sector buffer of the FAT32 library (`f32_fflush`) and clears the dirty flag.
+5. After the last byte, `FLUSH_CACHE` empties the sector buffer of the FAT32 library (`f32_fflush`) and clears the dirty flag. `cache_dirty_o` goes back to `'0'`.
 
 ```
-  the machine           saves a file
-  sd_wr                 __|-|____|-|______________________________________________________________
-  dirty flag            ____|-----------------------------------------------------------------|___
-  delay                     |-2 s  |------- 2 s -------| (the second write starts it again)
-  write-back            ________________________________|-------------------------------------|___
-  menu line             name <Saving>                                                         name
-  reset of the core     works held back                                                       works
+  the machine         saves a file
+  sd_wr               _______|-|____|-|___________________________________________________________
+  cache_dirty_o       _______|-----------------------------------------------------------------|__
+  dirty flag (0xC)    _________|---------------------------------------------------------------|__
+  delay                        |-2 s| |--------- 2 s -------|  (the second write starts it again)
+  write-back          ______________________________________|----------------------------------|__
+  menu line           name     <Saving>                                                        name
+  reset of the core   works  held back                                                         works
 ```
 
 **Why the delay?** Saving one file means several writes: the data, the table of used blocks, the directory. Each of them would stop a write-back that is running and start it again from the beginning, because the part that is already on the card may be out of date. Two seconds of silence are a good sign that the machine has finished.
@@ -348,13 +351,13 @@ The library has one buffer for one sector of 512 bytes, the buffer of the SD car
 
 ### While a drive holds unsaved data
 
-Between the first write and the end of the write-back, the only complete copy of the user's data is in the mount buffer. During this time three things must not happen: an unmount, a mount of another image, and a reset.
+From the moment in which a drive hands in a block until the end of the write-back, the file on the SD card is not complete. The new data is in the drive first and then in the mount buffer. During this time three things must not happen: an unmount, a mount of another image, and a reset.
 
 The Shell takes care of the first two. `HANDLE_MOUNTING` ignores Return and Space on the line of a dirty drive, and the line shows `<Saving>`. The same holds for a drive that has handed in a block which the Shell has not taken yet: the routine `VD_DIRTY` in `M2M/rom/vdrives.asm` looks at both.
 
 For Return, this check has a gap: it runs once, before the file browser opens, and the machine may save while the user is already choosing a new image for the same drive. If the write-back has not started when the user picks the file, the new image overwrites the unsaved data in the buffer. If it has started, the old file stays partly new and partly old, and the write-back goes on with the new file. It finds the handle at the end of that file, and the core stops with `Write disk: Writing failed.` A block that the drive hands in while the new image is copied is not seen either, and [Next disk](#next-disk-the-image-that-follows-with-one-key) has this second gap as well. (This follows from the code. It was not tried on hardware.)
 
-**The reset is the job of your core.** `vdrives.vhd` clears the dirty flags and stops the write-back when its input `reset_core_i` goes high. If that happens in the middle of a write-back, the file on the card is partly new and partly old. The C64 core shows the solution in `C64MEGA65: CORE/vhdl/main.vhd`. It combines the dirty flags of all drives (`cache_dirty_o` of `vdrives.vhd`) into one signal:
+**The reset is the job of your core.** `vdrives.vhd` clears the dirty flags and stops the write-back when its input `reset_core_i` goes high. If that happens in the middle of a write-back, the file on the card is partly new and partly old. The C64 core shows the solution in `C64MEGA65: CORE/vhdl/main.vhd`. It combines the bits of all drives in `cache_dirty_o` of `vdrives.vhd` into one signal:
 
 ```vhdl
   prevent_reset     <= '0' when unsigned(cache_dirty) = 0 else '1';
@@ -573,14 +576,14 @@ Many machines have to start again when a cartridge or a program is loaded. Such 
 
 **The Shell waits for the drives before it loads.** When the user has picked a file for a line with `OPTM_G_LOAD_ROM`, `HANDLE_MOUNTING` calls `HANDLE_IO`, which also notices a new SD card. Then it asks the routine `VD_ANY_DIRTY` in `M2M/rom/vdrives.asm`, which looks at two things of each drive: at the dirty flag, and at `sd_wr`, because a drive may have handed in a block that the Shell has not taken yet. If one of them is set, a window "Please wait" says that a drive is still saving. It closes by itself when everything is on the SD card. Closing it takes time, and a drive can hand in the next block meanwhile, so the Shell asks once more before the load begins. Space, Run/Stop and Return leave the window without loading. A device of your core cannot do this work: if it stops QNICE with the wait signal until all drives are clean, it waits forever, because QNICE does the write-back as well.
 
-From the end of this wait until the file is loaded, the Shell does not call `HANDLE_IO`, and a drive becomes dirty only while `HANDLE_IO` serves it. So no drive can become dirty in this time, and **this is the time in which your core has to reset the machine:**
+At the end of this wait everything that the drives have handed in is on the SD card, and the Shell does not call `HANDLE_IO` until the file is loaded. **This is the time in which your core has to reset the machine:**
 
 - in the device, when it sees state 1 or when it has parsed the file, as the two devices of the C64 core do,
 - or in the callback `PREP_LOAD_IMAGE`, if `R9` is `CTX_LOAD_ROM`. Never call `HANDLE_IO` in this callback, also not for a disk image: when the callback runs for the second time, the file handle of the drive points to the new file already, and a write-back would put the old disk into it. For a [remembered file](#a-disk-that-comes-back-at-the-next-start) the callback runs twice at the start, and the first time comes before the wait. The machine is reset twice then. It does no harm if the cartridges and ROMs come before the disks.
 
 `OSM_SEL_POST` is the wrong place. The Shell calls it also when the user has left the file browser or the window without loading, and then a drive may still hold unsaved data.
 
-One gap remains, and the firmware cannot close it. The machine runs while the file is copied. If it hands a block to a drive in this time, nobody takes the block, and the reset takes it away.
+One case remains, and only your core can take care of it. The machine runs while the file is copied. If it writes to a disk in this time and the drive hands in a block, `cache_dirty_o` of this drive goes to `'1'` at once, although nobody takes the block before the end of the load. A hard reset takes the block away. A gate for soft resets throws the reset away instead, and the machine runs on with the new cartridge and without a reset. So remember such a reset, and do it as soon as all bits of `cache_dirty_o` are `'0'`: after the load the Shell takes the block and saves it, and then the reset follows. The C64 core does this for the change between PAL and NTSC, see `mode_change_reset_proc` in `C64MEGA65: CORE/vhdl/main.vhd`.
 
 If a load does not reset your machine, nobody has to wait. Then take the block out of `HANDLE_MOUNTING`, from the comment that begins with "A cartridge or ROM resets the machine" to the label `_HM_SDMOUNTED3L`. The line with this label stays, because the copy begins there. Also take the entry `load-wait` out of `M2M/rom/tests/suite.json`: this suite tests the wait and fails without it.
 
@@ -651,7 +654,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
-| `vdrives.vhd` | `python3 run_tests.py vdrives` | mount toggle, unmount after a reset at every moment around the strobe, block counts for all block sizes, two drives that read and write blocks, when the cache is dirty and when the write-back may start. The bench plays the firmware. It runs with nvc, and `vdrives-ghdl` in the group `long` is the same with GHDL |
+| `vdrives.vhd` | `python3 run_tests.py vdrives` | mount toggle, unmount after a reset at every moment around the strobe, block counts for all block sizes, two drives that read and write blocks, when the cache is dirty and when the write-back may start, and that a short press of the reset button does nothing while a block waits for the Shell or is not saved yet. The benches play the firmware. It runs with nvc, and `vdrives-ghdl` in the group `long` is the same with GHDL |
 | `hyperram_mount_buffer.vhd` | `python3 run_tests.py hyperram-mount-buffer` | loads an image byte by byte as the Shell does, reads it back, and reads and writes single bytes in random order. Resets of the HyperRAM come in between, and the words around the region have to stay as they are |
 | `HANDLE_MOUNTING` | `python3 run_tests.py mounting` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file and the name in the menu line after it, an empty folder, a new SD card, loading a ROM, and Space on a loaded one |
 | `OPTM_CB_SHOW` in `options.asm`, which writes the text of a mount line | `python3 run_tests.py drive-lines` | three drives save in every order, with short and long names, and each line gets its own name back |

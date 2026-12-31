@@ -440,9 +440,9 @@ The queue between QNICE and the memory is not emptied by a short press: the QNIC
 
 ### A short press waits for unsaved data
 
-A virtual drive works on a copy of the disk image in the memory. When the machine writes to the disk, only the copy changes. The Shell writes it back to the SD card later: it waits until the drive has been quiet for two seconds, and then it saves the image in small pieces. In the meantime the drive is *dirty*, and `M2M/vhdl/vdrives.vhd` shows this with `cache_dirty_o`, one bit per drive.
+A virtual drive works on a copy of the disk image in the memory. When the machine writes to the disk, only the copy changes. The Shell writes it back to the SD card later: it waits until the drive has been quiet for two seconds, and then it saves the image in small pieces. A drive is *dirty* from the moment in which it hands in a block until this block is on the card, and `M2M/vhdl/vdrives.vhd` shows this with `cache_dirty_o`, one bit per drive. A block can wait for seconds before the Shell takes it into the copy, for example while the Shell loads a file, and in this time the drive is dirty as well.
 
-A reset in this time destroys the data in two ways. `vdrives.vhd` unmounts the disk in a reset and forgets that something was dirty. And while the HyperRAM is in reset, the Shell cannot read the image that it has to save. So the core reports unsaved data with the output `main_prevent_reset_o`, and the reset manager then ignores a short press as a whole. The demo core shows the wiring in `CORE/vhdl/mega65.vhd`:
+A reset while a drive is dirty destroys the data in two ways. `vdrives.vhd` unmounts the disk in a reset and forgets that something was dirty, and the drive takes back a block that was waiting. And while the HyperRAM is in reset, the Shell cannot read the image that it has to save. So the core reports unsaved data with the output `main_prevent_reset_o`, and the reset manager then ignores a short press as a whole. The demo core shows the wiring in `CORE/vhdl/mega65.vhd`:
 
 ```vhdl
    main_prevent_reset_o <= '0' when main_demo_cache_dirty = (main_demo_cache_dirty'range => '0') else '1';
@@ -519,7 +519,7 @@ If your firmware changes `M2M$CSR` itself, use `OR` and `AND` with the constants
         reset_core_int_n <= prevent_reset and (not reset_hard_i);
 ```
 
-Give the same guarded reset to `reset_core_i` of `vdrives.vhd`, because this input unmounts all disks and forgets the unsaved data. And if a menu line restarts the machine, let the firmware wait first until the drives have saved. Otherwise the core drops the reset, and the user sees a setting that does nothing. `WARN$CONFIRM` does this in `OSM_SEL_PRE`, before the selection takes effect, if its input `R10` is 1 ([Warning windows](menu.md#warning-windows)). [Drives and loading](drives.md) describes how the Shell saves.
+Give the same guarded reset to `reset_core_i` of `vdrives.vhd`, because this input unmounts all disks and forgets the unsaved data. And if a menu line restarts the machine, let the firmware wait first until the drives have saved. Otherwise the core drops the reset, and the user sees a setting that does nothing. `WARN$CONFIRM` does this in `OSM_SEL_PRE`, before the selection takes effect, if its input `R10` is 1 ([Warning windows](menu.md#warning-windows)). [Drives and loading](drives.md) describes how the Shell saves, and which reset your core has to remember instead of dropping it ([A load that resets the machine](drives.md#a-load-that-resets-the-machine)).
 
 ### A reset that the core makes itself
 
@@ -596,7 +596,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `M2M$RESET_CORE` or `WAIT_PULSE` in `tools.asm`, or a call of the routine | `reset-core` | half a minute | the reset is long enough, the other bits of `M2M$CSR` keep their values, and the four lines above do not reset the machine while a drive has unsaved data. A call in your own callback needs a test of its own |
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | more than a minute, 25 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, and no write in the queue is lost |
 | `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables`, `pixel-clock-tables` | half a minute, 3 s, half a minute | the pixel clock never pauses; the numbers for each HDMI mode are right; each code of `sel` loads its own table, also when its bits arrive one after the other |
-| `vdrives.vhd` | `vdrives`, and `sim-unmount` from the group `long` | 6 s, 3 min | a reset unmounts the disks and tells the drives. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |
+| `vdrives.vhd` | `vdrives`, and `sim-unmount` from the group `long` | 10 s, 3 min | a reset unmounts the disks and tells the drives. A short press of the button does nothing while a drive is dirty, also with a block that the Shell has not taken yet. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |
 | any VHDL file of the core | `core-vhdl` | 1 s | all files compile and fit together, and no *assertion* with `severity failure` is false. An assertion is a condition in the VHDL that has to be true |
 
 `python3 run_tests.py gate` runs all quick suites, and `python3 run_tests.py --list` shows what exists.
