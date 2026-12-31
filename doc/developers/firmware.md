@@ -24,7 +24,7 @@ On MiSTer, a core sits next to an ARM processor that runs Linux. Linux reads the
 
 The machine in your core does not know that QNICE exists. It sees the results: a menu bit changes, a disk image appears in a buffer, the reset line goes low.
 
-The firmware consists of three parts, and all of them end up in one ROM. The *Monitor* is the operating system of QNICE: it has the routines for strings, numbers, the serial port, the SD card and its FAT32 file system. The *Shell* is in `M2M/rom/` and is the same for every machine. The part of your core is in `CORE/m2m-rom/`, and it is short: in the demo core it is little more than a list of routines that do nothing.
+The firmware consists of three parts, and all of them end up in one ROM. The *Monitor* is the operating system of QNICE: it has the routines for strings, numbers, the serial port, the SD card and its FAT32 file system. The *Shell* is in `M2M/rom/` and is the same for every machine. The part of your core is in `CORE/m2m-rom/`, and it is short: in the demo core it is a list of small routines, most of them with one example.
 
 ## QNICE in ten minutes
 
@@ -269,7 +269,7 @@ All files are in `M2M/rom/`. The first four are the ones that you will open most
 
 ## The callbacks of the core
 
-The Shell does not know which machine it serves. Everything that is special about your machine reaches it in two ways: as data in `CORE/vhdl/config.vhd` and `CORE/vhdl/globals.vhd`, and through *callbacks*. A callback is a routine with a fixed name in `CORE/m2m-rom/m2m-rom.asm` that the Shell calls at a fixed moment. In the demo core most of them only say "nothing special".
+The Shell does not know which machine it serves. Everything that is special about your machine reaches it in two ways: as data in `CORE/vhdl/config.vhd` and `CORE/vhdl/globals.vhd`, and through *callbacks*. A callback is a routine with a fixed name in `CORE/m2m-rom/m2m-rom.asm` that the Shell calls at a fixed moment. In the demo core only `FILTER_FILES` and `CUSTOM_MSG` say "nothing special", and most of the others have an example.
 
 | Callback | The Shell calls it | Input | Output |
 | --- | --- | --- | --- |
@@ -332,7 +332,7 @@ A reset takes away what a virtual drive has not saved, so ask the drives before 
 
 ### `SUBMENU_SUMMARY`: the text of a submenu line
 
-A line such as `VGA: %s` opens a submenu, and the menu replaces `%s` with the selected item of the first group inside: "VGA: Standard". If another group is the right one, return 0 in R8, and in R9 the group entry of a line in front of this group. The demo core does this for `HDMI: %s`, because the first group there is the choice between 50 and 60 Hz, and the user wants to see the display mode: "HDMI: 720p 50 Hz 16:9".
+A line such as `VGA: %s` opens a submenu, and the menu replaces `%s` with the selected item of the first group inside: "VGA: Standard". If another group is the right one, return 0 in R8, and in R9 the address of the group entry of a line in front of this group. The demo core does this for `HDMI: %s`, because the first group there is the choice between 50 and 60 Hz, and the user wants to see the display mode: "HDMI: 720p 50 Hz 16:9".
 
 If you want a text of your own, build the complete line in memory and return its address in R8. The demo core returns " Volume: Mute" at 0%. The C64 core shows three groups in one line, "Model: PAL C128 2x": the machine, the turbo mode and its speed. The menu draws the line right after the callback returns, so one buffer is enough for all submenus. For all other lines return 0 and leave R9 as it is. [The on-screen menu](menu.md#the-text-behind-s) says how you recognize the line and how long the text may be.
 
