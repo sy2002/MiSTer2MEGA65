@@ -782,10 +782,16 @@ These changes give no message:
   `fix-sd-slot-guard`).
 
 * A core that opens a file of its own through `CONFIG_DEVH`, the device handle
-  of the settings file, cannot read it any more once the SD card is gone: each
-  read ends with an error, mostly `SDG_ERR_CARD`, until the next start, also
-  when the card is back. A write is dropped without an error. The Amiga core
-  opens its screen file this way. Use `HANDLE_DEV` (card `fix-sd-slot-guard`).
+  of the settings file, has to use `HANDLE_DEV` in its place, also if it only
+  reads the file. A read through `CONFIG_DEVH` while a drive saves destroys a
+  sector of the disk image. After a change of the SD card it ends with an
+  error, mostly until the next start. The Amiga core opens its screen file
+  this way (card `fix-sd-slot-guard`).
+
+* No core may call `f32_mnt_sd` for `CONFIG_DEVH`, as the Amiga core does for
+  "Reload Screen Config". This takes the guard out of the handle, and the next
+  save of the settings lands in a file of the other SD card (card
+  `fix-sd-slot-guard`).
 
 * Firmware of the core that mounts `HANDLE_DEV` with `f32_mnt_sd` switches the
   guard of the SD card off: it has to call `SDG$MOUNT`. A loop that waits
