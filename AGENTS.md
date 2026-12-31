@@ -156,7 +156,7 @@ Most of these cost one of the three cores days, a broken build or lost data, and
 - One change per commit, with its test and, in the template, its card `doc/upgrading/<kind>-<key>.md` (the format is the one of `doc/upgrading/tool-test-runner.md`) and its entry in `VERSIONS.md`. A subject of at most 72 characters that says what is different, a body in plain words, an issue as "(issue #52)".
 - Changelogs have the newest entry on top; older entries are never rewritten (`VERSIONS.md`, `M2M/video_filters/README.md`).
 - Markdown: one long line per paragraph, ASCII, relative links; a dollar sign and a double equals sign only inside code; a fence gets a language only if all of its content is that language.
-- The marker `@PORT-TODO` stands at places that a new core replaces by its own content. `git grep -n "@PORT-TODO" -- CORE AUTHORS` lists them.
+- The marker `@PORT-TODO` stands at every place in `CORE/` and in `AUTHORS` that a new core replaces by its own content, and its comment says what to put there. `git grep -n "@PORT-TODO" -- CORE AUTHORS` lists them.
 - A new test is a folder with a `suite.json` next to the code it tests: [testing.md](doc/developers/testing.md), "Writing a new test".
 
 ## 5. Build and tools
