@@ -36,7 +36,13 @@ You have it if the first command finds the signal with its start value and the s
 
 ## Test
 
-`python3 run_tests.py vdrives`. The bench writes the delay before, during and after a reset, with another value for each drive, and measures when the drive may save.
+`python3 run_tests.py vdrives`. The bench `vdrives_transfer_test.vhd` writes the delay before, during and after a reset, with another value for each drive, and measures when the drive may save.
+
+The suite also runs the benches of other cards. The section "Test" of `fix-reset-waiting-block.md` names what they need. For a core without `feature-vdrives-keep-mounted.md` take only the script as it is in commit `62008311` of the template, and `vdrives_transfer_test.vhd` as it is today:
+
+```
+git -C ../MiSTer2MEGA65 archive 62008311 M2M/vhdl/tests/run_vdrives_test.sh | tar x
+```
 
 ## Origin
 
