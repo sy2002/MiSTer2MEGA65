@@ -31,6 +31,7 @@ M2M/vhdl/top_mega65-r3.vhd to -r6.vhd    the board top: the pins of one board
       |
       +-- clk                            the clock of the machine, in two speeds
       +-- demo_rom                       CORE/vhdl/demo_rom.vhd: a ROM from the SD card
+      +-- dualport_2clk_ram              M2M/vhdl/2port2clk_ram.vhd: a RAM for another one
       +-- vdrives                        M2M/vhdl/vdrives.vhd: virtual disk drives
       +-- audio_volume                   M2M/vhdl/audio_volume.vhd: volume, stereo mix
       +-- main                           CORE/vhdl/main.vhd: all that runs on this clock
@@ -70,7 +71,7 @@ The split is still worth keeping, for a practical reason. Later changes of the t
 
 ### The demo core
 
-The template is a complete core, although it contains no machine. In the place of the machine is a small game: a ball, a paddle and a few lives, with a sound that follows the ball. Its picture is like the one of a home computer for PAL televisions: 720 x 288 pixels, 15,625 lines per second and 49.92 pictures per second. Its files are in `M2M/vhdl/democore/`, and `CORE/vhdl/main.vhd` contains the instance. The demo has a welcome screen, a menu, three virtual drives that are connected to nothing and only show the file browser, and a small ROM that the user can load from the SD card: another picture for the ball.
+The template is a complete core, although it contains no machine. In the place of the machine is a small game: a ball, a paddle and a few lives, with a sound that follows the ball. Its picture is like the one of a home computer for PAL televisions: 720 x 288 pixels, 15,625 lines per second and 49.92 pictures per second. Its files are in `M2M/vhdl/democore/`, and `CORE/vhdl/main.vhd` contains the instance. The demo has a welcome screen, a menu with all settings for picture and sound, three virtual drives that are connected to nothing and only show the file browser, and two small ROMs that the user can load from the SD card: another picture for the ball, and colors for the paddle.
 
 It exists so that the template builds and runs on a MEGA65 before your machine is in it. When something does not work later, you can go back to a design that is known to work and see whether your change, your tools or your board is the reason. The examples of all chapters come from the demo first, because you can look at them in your own copy.
 
@@ -280,7 +281,7 @@ The numbers are divided between the two sides. **Numbers below `0x0100` belong t
 
 The names with `M2M$` are those of the firmware in `sysdef.asm`. The names with `C_DEV_` are constants in VHDL, and `make_rom.sh` gives those of the core to the firmware as `DEV_<name>`. The devices of `M2M/` have both: `M2M$I2C` is `C_DEV_I2C` in `qnice_wrapper.vhd`. Only the device `0x0002` has two different names, `M2M$CONFIG` and `C_DEV_OSM_CONFIG`. The *suite* `qnice-devices`, a small test program that needs no Vivado ([Testing](testing.md#what-a-suite-is)), compares the two lists.
 
-On the side of the core the process `core_specific_devices` in `mega65.vhd` does the same job. The demo core has two devices, the registers of its virtual drives with the number `0x0101` and the ROM with the picture of the ball with the number `0x0102`:
+On the side of the core the process `core_specific_devices` in `mega65.vhd` does the same job. The demo core has three devices: the registers of its virtual drives with the number `0x0101`, the ROM with the picture of the ball with the number `0x0102`, and a plain RAM with the colors of the paddle with the number `0x0103`:
 
 ```vhdl
          when C_DEV_DEMO_VD =>
@@ -293,6 +294,10 @@ On the side of the core the process `core_specific_devices` in `mega65.vhd` does
             qnice_demo_rom_we    <= qnice_dev_we_i;
             qnice_dev_data_o     <= qnice_demo_rom_data_o;
             qnice_dev_wait_o     <= qnice_demo_rom_wait_o;
+
+         when C_DEV_DEMO_PADDLE =>
+            qnice_demo_paddle_we <= qnice_dev_ce_i and qnice_dev_we_i;
+            qnice_dev_data_o     <= x"00" & qnice_demo_paddle_data;
 ```
 
 A device that nobody has connected answers `0xEEEE`. So do the windows of the device `0x00FF` that have no content, and the device `0x0003`, which can only be written. If you see this number in the log of the firmware, the number of the device or of the window is wrong, or the device cannot be read. The C64 core has twelve devices of its own, the Amiga core five, the Game Boy core two: its cartridge and its boot ROM.
@@ -303,7 +308,7 @@ A device that nobody has connected answers `0xEEEE`. So do the windows of the de
 
 **Picture.** The core delivers one picture, and it goes to two outputs at the same time. VGA gets the lines of the machine as they come, on request doubled, so that a PC monitor can show them. HDMI needs the timing of a standard mode, which no old machine has. So the scaler (`ascal.vhd`) writes each picture into a memory and reads it out again in the size and at the speed of the HDMI mode. The menu is drawn into both outputs, behind the core, which never sees it. [Video](video.md) has the modes, the filters, the shape of the picture and the cure for tears in it.
 
-**Sound.** The core delivers signed samples of 16 bits, left and right. In `mega65.vhd` they pass the volume and the stereo mix, which a core can connect to lines of its menu. Then they cross into the clock of the sound, go through a filter that the user can switch on, and leave the MEGA65 through HDMI and through the 3.5 mm jack. [Audio](audio.md) follows them.
+**Sound.** The core delivers signed samples of 16 bits, left and right. In `mega65.vhd` they pass the volume and the stereo mix, which the user sets in the menu. Then they cross into the clock of the sound, go through a filter that the user can switch on, and leave the MEGA65 through HDMI and through the 3.5 mm jack. [Audio](audio.md) follows them.
 
 **Inputs.** The keyboard scanner runs through the numbers of all keys and says for each whether it is pressed. The file `CORE/vhdl/keyboard.vhd` turns this into what your machine expects: a matrix for a C64, key codes for an Amiga, buttons for a Game Boy. The joystick lines arrive filtered or raw, as `JOY_FILTER` in `CORE/vhdl/globals.vhd` says, and on R4 to R6 a core can also pull them low. Paddles, mice, Caps Lock, the key that opens the menu and the internal floppy drive are in [Inputs](inputs.md) as well.
 
@@ -429,8 +434,8 @@ These suites check the structure. They need no Vivado and no MEGA65:
 | `python3 run_tests.py project-verilog` | Icarus Verilog reads every Verilog file of the projects and finds one that is missing in them | 1 second |
 | `python3 run_tests.py build-tcl` | every instance, register and port that a constraint or a [sign-off gate](timing-closure.md#the-sign-off-gates) names is there | 10 seconds |
 | `python3 run_tests.py core-vhdl` | the VHDL of `CORE/` compiles, `OPTM_GROUPS` in `config.vhd` has as many entries as `OPTM_SIZE` says, and no assertion stops the build, for example because the picture is too large for its place in the HyperRAM. It does not count the lines of the menu text `OPTM_ITEMS` | 1 second |
-| `python3 run_tests.py menu-rules` | the parts of the menu fit together: texts, groups, the numbers of drives and ROMs, the size of the window. It checks a constant `C_MENU_*` only if the text of its menu line stands in a comment behind it ([the menu checker](menu.md#the-menu-checker)) | less than a second |
-| `python3 run_tests.py menu-wiring` | the HDMI modes, the VGA modes, the sizes of the menu and the switches "CRT emulation", "Zoom-in" and "Audio improvements" do at the ports of `MEGA65_Core` what the text of their line says, and every constant `C_MENU_*` with a number is the number of a line that the test knows. What "HDMI: Flicker-free" does is in the suite `core-flicker-free` | 3 seconds |
+| `python3 run_tests.py menu-rules` | the parts of the menu fit together: texts, groups, the numbers of drives and ROMs, the size of the window. Each constant `C_MENU_*` needs the text of its menu line in a comment behind it, and the number has to be the one of this line ([the menu checker](menu.md#the-menu-checker)) | less than a second |
+| `python3 run_tests.py menu-wiring` | each line of the menu does at the ports of `MEGA65_Core` what its text says, and nothing else, and every constant `C_MENU_*` that `mega65.vhd` uses is the number of a line that the test knows. What "Sync: Flicker-free" does to the clock of the machine is in the suite `core-flicker-free` | 10 seconds |
 
 Six of them need a tool that your computer may not have: `board-tops` needs GHDL, `project-vhdl`, `core-vhdl` and `menu-wiring` need nvc, `project-verilog` needs Icarus Verilog (version 12.0 is too old), and `build-tcl` needs `tclsh`. A suite whose tool is missing or too old is skipped, and the run still ends with status 0 if the others pass. So read the last line of the output, which counts the skipped ones. [Testing](testing.md#the-tools) lists the tools.
 
