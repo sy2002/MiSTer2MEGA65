@@ -92,7 +92,7 @@ The template expects this style. The core does not deliver a pixel clock with it
 The rest of the design cannot see which frequency `clk.vhd` makes. So the number stands a second time in `CORE/vhdl/globals.vhd`, in Hertz:
 
 ```vhdl
-constant CORE_CLK_SPEED       : natural := 54_000_000;   -- @TODO YOURCORE expects 54 MHz
+constant CORE_CLK_SPEED       : natural := 54_000_000;   -- the demo core expects 54 MHz
 ```
 
 The keyboard scanner and the filter of the joystick lines calculate their times from it, `mega65.vhd` hands it to the core as `clk_main_speed_i`, and the suite `build-tcl` compares it with the numbers in `clk.vhd`. Write the frequency that `i_clk_main` really makes, down to the last Hertz, and not the one that you wanted.
