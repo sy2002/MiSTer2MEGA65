@@ -180,7 +180,7 @@ The entity takes the bits of the menu lines as they are, one bit for each line:
       stereo_menu_i : in  std_logic_vector( 3 downto 0) := (0 => '1', others => '0');
 ```
 
-Bit 0 of `volume_menu_i` is the line of 100% and bit 20 the line of 0%. Bit 0 of `stereo_menu_i` is "Full Stereo" and bit 3 is "Mono". So the default values mean 100% and Full Stereo, and with them a sample comes out exactly as it went in, two clocks later. The demo core has no lines for the two settings and gives both inputs these values as constants. A mono machine does the same with `stereo_menu_i` and leaves the submenu for the Stereo Mix out.
+Bit 0 of `volume_menu_i` is the line of 100% and bit 20 the line of 0%. Bit 0 of `stereo_menu_i` is "Full Stereo" and bit 3 is "Mono". So the default values mean 100% and Full Stereo, and with them a sample comes out exactly as it went in, two clocks later. A mono machine gives `stereo_menu_i` this value as a constant and leaves the four lines for the Stereo Mix out of its menu.
 
 ### Stereo Mix
 
@@ -203,37 +203,32 @@ The volume has 21 steps from 100% down to 0%, 5% apart. The steps follow the ear
 
 ### The menu lines
 
-Each setting is one *choice*: a group of lines of which exactly one is selected. Give each of the two a submenu in `config.vhd`. On the left are the lines of `OPTM_ITEMS`, and the comments are their entries in `OPTM_GROUPS`:
+Each setting is one *choice*: a group of lines of which exactly one is selected. The demo core has both in one submenu of `config.vhd`. On the left are the lines of `OPTM_ITEMS`, and the comments are their entries in `OPTM_GROUPS`:
 
 ```
    " Volume: %s\n"          &    -- OPTM_G_SUBMENU
-   " Volume\n"              &    -- OPTM_G_TEXT + OPTM_G_HEADLINE
+   " Volume Control\n"      &    -- OPTM_G_TEXT + OPTM_G_HEADLINE
    "\n"                     &    -- OPTM_G_LINE
-   " 100%\n"                &    -- OPTM_G_VOLUME + OPTM_G_STDSEL
-   " 95%\n"                 &    -- OPTM_G_VOLUME
+   " 100%\n"                &    -- OPTM_G_Volume + OPTM_G_STDSEL
+   " 95%\n"                 &    -- OPTM_G_Volume
    ...                           -- all steps of 5%
-   " 0%\n"                  &    -- OPTM_G_VOLUME
+   " 0%\n"                  &    -- OPTM_G_Volume
    "\n"                     &    -- OPTM_G_LINE
-   " Back to main menu\n"   &    -- OPTM_G_CLOSE + OPTM_G_SUBMENU
-
-   " Stereo: %s\n"          &    -- OPTM_G_SUBMENU
-   " Stereo Mix\n"          &    -- OPTM_G_TEXT + OPTM_G_HEADLINE
-   "\n"                     &    -- OPTM_G_LINE
-   " Full Stereo\n"         &    -- OPTM_G_STEREO_MIX + OPTM_G_STDSEL
-   " Wide Stereo\n"         &    -- OPTM_G_STEREO_MIX
-   " Narrow Stereo\n"       &    -- OPTM_G_STEREO_MIX
-   " Mono\n"                &    -- OPTM_G_STEREO_MIX
+   " Full Stereo\n"         &    -- OPTM_G_Stereo + OPTM_G_STDSEL
+   " Wide Stereo\n"         &    -- OPTM_G_Stereo
+   " Narrow Stereo\n"       &    -- OPTM_G_Stereo
+   " Mono\n"                &    -- OPTM_G_Stereo
    "\n"                     &    -- OPTM_G_LINE
    " Back to main menu\n"   &    -- OPTM_G_CLOSE + OPTM_G_SUBMENU
 ```
 
-`OPTM_G_VOLUME` and `OPTM_G_STEREO_MIX` are group numbers that you define, and `OPTM_G_STDSEL` marks the default. The Shell puts the selected line in the place of `%s`: "Volume: 80%". This needs no code in the firmware. But as with every new line, `OPTM_SIZE` grows, the constants `C_MENU_*` in `mega65.vhd` move for all lines behind the new ones, and a core that saves its settings needs a new settings file. [Adding a line, step by step](menu.md#adding-a-line-step-by-step) has the complete list.
+`OPTM_G_Volume` and `OPTM_G_Stereo` are the group numbers, and `OPTM_G_STDSEL` marks the default. The Shell puts the selected line of the first choice in the place of `%s`: "Volume: 80%". This needs no code in the firmware. Only for 0% the demo core has its own text, "Volume: Mute", which comes from the callback `SUBMENU_SUMMARY` ([The on-screen menu](menu.md#the-text-behind-s)). While the menu is closed, the keys F13 and F14 go one step down and up: the routine `SC_VOLUME` in `CORE/m2m-rom/shortcut_keys.asm`.
 
-Then connect the bits in `mega65.vhd`, in the place of the two constants. With the line of 100% at number 42 and "Full Stereo" at number 68 this is:
+These lines of `mega65.vhd` connect the bits:
 
 ```vhdl
-subtype C_MENU_VOLUME is natural range 62 downto 42;       -- menu: "0%" .. "100%"
-subtype C_MENU_STEREO is natural range 71 downto 68;       -- menu: "Mono" .. "Full Stereo"
+subtype  C_MENU_VOLUME            is natural range  87 downto 67;     -- menu: "Volume: %s" > "0%" .. "100%"
+subtype  C_MENU_STEREO            is natural range  92 downto 89;     -- menu: "Mono" .. "Full Stereo"
 ```
 
 ```vhdl
@@ -241,13 +236,15 @@ subtype C_MENU_STEREO is natural range 71 downto 68;       -- menu: "Mono" .. "F
          stereo_menu_i        => main_osm_control_i(C_MENU_STEREO),
 ```
 
-The comments have the texts of the two ends, in the order of the numbers. With them, [the menu checker](menu.md#the-menu-checker) finds a range that points to the wrong lines.
+The comments have the texts of the two ends, in the order of the numbers. With them, [the menu checker](menu.md#the-menu-checker) finds a range that points to the wrong lines, for example after you have added a line above ([Adding a line, step by step](menu.md#adding-a-line-step-by-step)). "100%" is also a size of the menu, so the line that opens the submenu stands in front of it.
 
 Take `main_osm_control_i` and not `qnice_osm_control_i`, because the entity runs on the clock of the core.
 
-The submenu "Volume" is high: 21 steps, a headline, two separator lines and the line that leads back are 25 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the largest view, which is the main menu or one of the submenus. The main menu grows too, by one line for each submenu: in the demo core it has 32 lines with both of them, so `OPTM_DY` has to be 32 there and not 25. If it is too small, the Shell stops with a fatal error when it starts, or, in a menu with [lines that depend on another item](menu.md#lines-that-depend-on-another-item), when somebody opens the view that is too high. `python3 M2M/tools/check_menu.py`, the menu checker, counts the lines for you and finds this before a build. There is an upper limit as well: 25 lines and the two of the frame are 27 rows of 16 pixels, so `VGA_DY` in `globals.vhd` has to be at least 432, and 544 for a menu of 32 lines. This is the height behind the scandoubler, which shows each line of a 15 kHz machine twice: a machine with 224 visible lines has 448, enough for 26 lines. If `VGA_DY` is too small, the Shell stops with another fatal error. Then use steps of 10%: connect the even bits of `volume_menu_i` to your 11 lines and the odd bits to `'0'`.
+The submenu is high: 21 steps, the four lines of the Stereo Mix, a headline, three separator lines and the line that leads back are 30 lines. `OPTM_DY` in `config.vhd`, the height of the menu, has to be at least as large as the largest view, which is the main menu or one of the submenus. In the demo core this is the submenu of the volume, so `OPTM_DY` is 30. If it is too small, the Shell stops with a fatal error when it starts, or, in a menu with [lines that depend on another item](menu.md#lines-that-depend-on-another-item), when somebody opens the view that is too high. `python3 M2M/tools/check_menu.py`, the menu checker, counts the lines for you and finds this before a build.
 
-The menu also takes more memory, about 300 words for the volume and 160 for the Stereo Mix. If `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` is too small for it, everything builds, and the Shell stops when the user opens the menu for the first time. The menu checker finds this before as well, and it says how many words the menu needs. [The on-screen menu](menu.md#things-that-break-easily) has the rule for this size and says what to change together with it.
+There is an upper limit as well: 30 lines and the two of the frame are 32 rows of 16 pixels, so `VGA_DY` in `globals.vhd` has to be at least 512. This is the height behind the scandoubler, which shows each line of a 15 kHz machine twice: a machine with 224 visible lines has 448, enough for 26 lines. If `VGA_DY` is too small, the Shell stops with another fatal error. For such a machine give the Stereo Mix a submenu of its own. Then the volume takes 25 lines, and the main menu grows by one. Or use steps of 10%: connect the even bits of `volume_menu_i` to your 11 lines and the odd bits to `'0'`.
+
+The submenu takes about 380 words of the memory of the menu. If `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` is too small for a menu, everything builds, and the Shell stops when the user opens the menu for the first time. The menu checker finds this before as well, and it says how many words the menu needs. [The on-screen menu](menu.md#things-that-break-easily) has the rule for this size and says what to change together with it.
 
 ### Why the decoder is a register
 
@@ -285,7 +282,7 @@ N is always 6144, and CTS is the pixel clock in kHz, the field `CLK_KHZ` of the 
 
 CTS has to be exact on average. The mode 720p with 59.94 Hz (`C_VIDEO_HDMI_16_9_5994`) has a pixel clock of 74,166 2/3 kHz, and CTS can only be a whole number. With 74167 the display would play 47,999.78 samples per second, but it gets 48,000. About every five seconds it would have one sample too many, and if it drops this sample, you can hear a short click. So a video mode also has the rest as a fraction, in the fields `CTS_FRAC_N` and `CTS_FRAC_D`: 2 and 3 in this mode, 0 and 1 in all others. The process `p_pcm_acr` in `digital_pipeline.vhd` sends 74166 once and 74167 twice, in turns, and this is exact on average. A mode that you add needs the right fraction too, see [Adding a mode](video.md#adding-a-mode).
 
-In DVI mode (`qnice_dvi_o` is `'1'`) the HDMI output sends only the picture. There is no sound on HDMI then, and this is correct: the mode is for displays that cannot handle anything but a picture.
+In DVI mode (`qnice_dvi_o` is `'1'`) the HDMI output sends only the picture. There is no sound on HDMI then, and this is correct: the mode is for displays that cannot handle anything but a picture. In the demo core the user selects it with the menu line "DVI (no sound)".
 
 **The jack on R3 and R3A.** The FPGA makes the analog signal itself. `pcm_to_pdm.vhdl` turns the samples of each channel into a stream of single bits, 12.288 million per second, on the pins `pwm_l_o` and `pwm_r_o`. The higher the sample, the more ones are in the stream. An analog filter on the board makes the average of the stream, and this is the voltage for the headphones. The method is called pulse density modulation, PDM. The board also has an audio chip, SSM2518. The template keeps it switched off.
 
@@ -317,7 +314,7 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 | What you hear | Where to look first |
 | --- | --- |
 | nothing on both outputs | the volume in the menu, `qnice_audio_mute_o`, then the two outputs of `main.vhd`. A machine that is stopped or in reset is silent as well |
-| nothing on HDMI, but the jack works | DVI mode, `qnice_dvi_o`. Then the volume and the input of the display |
+| nothing on HDMI, but the jack works | DVI mode: the menu line "DVI (no sound)", `qnice_dvi_o`. Then the volume and the input of the display |
 | nothing on the jack, but HDMI works | the board top and its driver, see the section above. Try the demo core on the same board |
 | one side only | both outputs connected in `main.vhd` and `mega65.vhd`? With a mono machine: the same samples on both? Some music for the Amiga or for a C64 with two SIDs really uses one side only |
 | loud crackling or a rough noise, also in quiet passages | the conversion to signed samples: `AUDIO_S`, and the value of silence |
@@ -326,7 +323,7 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 | dull, bright instruments are too soft | with "Audio improvements" on: `sample_rate` of `i_audio_out`, and the constants in `globals.vhd`. With it off: a filter in the core |
 | soft whistling tones that do not belong to the music, on HDMI or on R4 to R6 | false tones. They have to become quieter with "Audio improvements" on |
 | a click with every step of the volume | a decoder of your own that falls back to 100%, see [Why the decoder is a register](#why-the-decoder-is-a-register) |
-| the volume or the Stereo Mix stays as it is, or other menu lines change it | `volume_menu_i` and `stereo_menu_i` in `mega65.vhd`: still constants, or line numbers that do not fit the menu |
+| the volume or the Stereo Mix stays as it is, or other menu lines change it | `volume_menu_i` and `stereo_menu_i` in `mega65.vhd`: line numbers that do not fit the menu, or constants in the place of the menu bits |
 | a short click every few seconds, on HDMI only | a video mode that you added, with a pixel clock that is not a whole number of kHz: `CLK_KHZ`, `CTS_FRAC_N` and `CTS_FRAC_D` do not give the clock that the FPGA makes, see the section above. If this is the cause, the click is gone in 720p with 60 Hz |
 | one click when "Audio improvements" is switched | the offset of the raw sound. This is normal |
 | the right tune in the wrong pitch or at the wrong speed | not the audio path, which never changes the pitch. Look at the clock and the clock enables of the sound chip, see [Clocks and resets](clocks-and-resets.md) |
@@ -353,21 +350,17 @@ Listen on HDMI and on the jack, and in both positions of "Audio improvements". T
 | `audio_volume.vhd` | `python3 run_tests.py audio-volume` | the output in every clock cycle against a model in Python that follows MiSTer's arithmetic: the largest and smallest samples, all steps, and thousands of moves in the menu with no bit or two bits in between. It needs GHDL and takes seconds |
 | a video mode, `p_pcm_acr` | `python3 run_tests.py hdmi-audio-clock` | in every HDMI mode, and after each change of the mode, the average of CTS is exactly the pixel clock that the registers of the clock generator make. It needs nvc and takes seconds |
 | `main.vhd`, `mega65.vhd` | `python3 run_tests.py core-vhdl board-tops` | types and port maps of the core side, and that `mega65.vhd` and `main.vhd` drive each of their outputs, so a forgotten `audio_right_o` is found. They do not show how it sounds. Less than a minute each |
-| the menu line "Audio improvements" | `python3 run_tests.py menu-wiring` | the line switches `qnice_audio_filter_o`. It needs nvc and takes seconds |
-| the menu lines for volume and Stereo Mix | `python3 run_tests.py menu-rules menu-wiring` | `menu-rules` is the menu checker: the height of the submenu, the memory of the menu, and whether `C_MENU_VOLUME` and `C_MENU_STEREO` point to their lines. `menu-wiring` does not look at the sound here, but it fails at the lines of the volume until you change one line of its script, see below. Seconds |
+| the menu lines "Audio improvements" and "DVI (no sound)" | `python3 run_tests.py menu-wiring` | each line switches its port, `qnice_audio_filter_o` or `qnice_dvi_o`, and nothing else. It needs nvc and takes about ten seconds |
+| the menu lines for volume and Stereo Mix | `python3 run_tests.py menu-rules menu-wiring` | `menu-rules` is the menu checker: the height of the submenu, the memory of the menu, and whether `C_MENU_VOLUME` and `C_MENU_STEREO` point to their lines. `menu-wiring` goes from each line to each other one and looks at the two registers in `audio_volume.vhd`: they never have a third value in between |
+| the keys F13 and F14 | `python3 run_tests.py shortcut-actions demo-menu` | the first one runs the code of the keys at each of the 21 steps, in less than a second. The second one presses the keys while the complete firmware runs, and looks at the message on the screen and at the menu bits, also at both ends of the list. Less than a minute |
 
-The suite `menu-wiring` stops at the submenu "Volume" with `the test does not know the line " 95%"`. Its table `MEANING` finds a line by its text, and there 100%, 75% and 50% are sizes of the menu, so the suite takes the volume for a second list of sizes. Tell it to leave out the group that has the line 0%, because this is not a size of the menu. In `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` the list `checked` becomes:
-
-```python
-        checked = [group for group in groups.values() if any(text[line] in MEANING for line in group)
-                   and " 0%" not in [text[line] for line in group]]
-```
+`menu-wiring` knows the lines of the volume by the line that opens their submenu, `Volume: %s`, because "100%", "75%" and "50%" are also sizes of the menu. If you give the submenu another name or take larger steps, change the table `MEANING` in `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py`.
 
 If your core has its own `audio_*` constants, the levels of the first suite change and its check `response` fails, while the check `formula` has to pass. Enter your levels in `RESPONSE_DB` in `M2M/vhdl/tests/audio_out/stage.py` and in the table of the `README.md` next to it. The bench prints them.
 
 The conversion in your `main.vhd` has no suite, because it is different in every core. It is worth a small bench: feed it the lowest value, the highest value and silence, and look at the three results. The suite `audio-volume` in `M2M/vhdl/tests/audio_volume/` is a pattern for it: a script calculates the right answers with a model in Python, and a short bench compares them with what comes out.
 
-No suite covers the wires from the menu bits to `i_audio_volume`, the connection of `i_main2audio`, the switch `select_or_mute_audio`, the samples on their way through HDMI, the driver of the DAC chip or the bit stream of R3. For these, and for the question whether it sounds right, listen on the hardware, on both outputs.
+No suite covers the connection of `i_main2audio`, the switch `select_or_mute_audio`, the samples on their way through HDMI, the driver of the DAC chip or the bit stream of R3. For these, and for the question whether it sounds right, listen on the hardware, on both outputs.
 
 ## Where to read next
 
