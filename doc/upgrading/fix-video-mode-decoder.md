@@ -43,12 +43,11 @@ grep -nE 'qnice_video_mode_o *<=' CORE/vhdl/mega65.vhd
 
 `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` (nvc, a few seconds) runs the complete `MEGA65_Core`. It goes from each line of a group to each other line, in both orders in which the firmware writes the bits, and it fails if the port shows a third value or if the mode does not fit to the text of the line. For your core write the texts of your menu lines into the tables `MEANING`, `WHILE`, `HDMI`, `SWITCHES` and `ACTIONS`: the test stops at a constant `C_MENU_*` whose line it does not know. A constant that only the firmware uses has `(firmware)` in its comment.
 
-A menu with a volume from 100% to 0% needs one more change. `MEANING` finds a line by its text, and there 100%, 75% and 50% are sizes of the menu, so the test takes the volume for a second list of sizes and stops with `the test does not know the line " 95%"`. Leave out the group that has the line 0%, where the script makes the list `checked`:
+The tables and the bench know the whole menu of the demo core. A text that is in the menu twice has the label of its submenu in front: 100%, 75% and 50% are steps of the volume and also sizes of the menu, so `MEANING` has `Volume: %s > 100%` and `OSM: %s > 100%`. If your submenu has another name, change it there. For a menu that has fewer lines, take out what is missing in three places:
 
-```python
-        checked = [group for group in groups.values() if any(text[line] in MEANING for line in group)
-                   and " 0%" not in [text[line] for line in group]]
-```
+- The tables at the top of `test_menu_wiring.py`, and the two calls of `MEANING.update` between them. A line that is in `MEANING`, `SWITCHES` or `ACTIONS` and not in your menu stops the test with `config.vhd has no line "..."`.
+- The functions `hdmi_modes` and `views` and the list `choices` in the same file. They combine the lines for the frequency, "Sync", "Zoom-in" and its sizes.
+- The processes `p_watch` and `p_games` in `tb_menu_wiring.vhd`. They watch signals inside of the core, for example `i_audio_volume.volume`, `ball_color` and the port `unmount_on_reset_i` of `i_vdrives`, and the bench does not start when it names a signal that does not exist. The port `qnice_hdmi_view_size_o`, and `HDMI_VIEW` with `make_hdmi_output_rect` in `p_firmware`, belong to `feature-hdmi-view.md`.
 
 The test needs some tools: `M2M/tools/check_vhdl.py` and `CORE/vhdl/tests/static/files.txt` with the VHDL files of your core come with the card `tool-static-vhdl-chain.md`, `M2M/tools/cut_entity.py` and `M2M/vhdl/tests/stubs/` with `tool-test-runner.md`, `M2M/tools/vhdl_reader.py` with `tool-board-top-lint.md`, and `CORE/vhdl/tests/config/config_test.py` with `feature-osm-deps.md`.
 
