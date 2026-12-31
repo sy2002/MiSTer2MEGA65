@@ -269,6 +269,11 @@ Improvements
 * Added `python3 run_tests.py gate`, which runs all quick tests, without
   Vivado and without a MEGA65 (card `tool-test-runner`).
 
+* Added `.github/workflows/gate.yml`: GitHub runs the same quick tests for
+  every push and for every pull request, also in a core that is made from the
+  template (card `tool-ci-gate`). This is free in a public repository. A core
+  that does not want it deletes the file.
+
 * Added a simulation of the whole Shell: the real firmware runs with the menu
   of the core, and a script presses the keys and inserts an SD card (card
   `tool-fullsystem-sim`).
@@ -878,6 +883,11 @@ These changes give no message:
   but Vivado reports an odd one only with the option `-assert`. The projects
   and `CORE/build_bitstream.tcl` of the template switch it on (card
   `tool-synth-assertions`).
+
+* With `.github/workflows/gate.yml` in the core, each push starts the quick
+  tests on GitHub, from the first push on. In a private repository they count
+  against the free minutes of the account. In a fork nothing starts until its
+  owner has switched Actions on (card `tool-ci-gate`).
 
 Version 2.0.1 - February 22, 2025
 =================================
