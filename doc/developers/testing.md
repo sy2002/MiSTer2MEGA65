@@ -68,6 +68,8 @@ A script or an agent reads the exit status of the command:
 
 **Status 0 does not mean that every suite ran.** A suite whose tools are missing is skipped, and the run still ends with status 0 if the others passed. Read the number in front of `skipped` before you write "the gate passed" anywhere. On a computer that has to run everything, start the gate with `--no-skip`: then the status is 1 if a tool is missing.
 
+**GitHub runs the gate as well.** The file `.github/workflows/gate.yml` is a *workflow*, a list of steps that GitHub carries out on a computer of its own. After every push to a branch and for every pull request it installs all tools and runs `python3 run_tests.py --no-skip gate`. A core that is made from the template has this file, too. The tab "Actions" of the repository shows the result, and so does a green or a red mark next to the commit. In a fork nothing runs until its owner has switched Actions on in that tab. If a suite fails, the step behind "Run the gate" shows its complete output. This run does not replace the one on your computer, because it starts only after the push and takes about as long. But it finds what your computer hides: a file that you forgot to commit, or a wrong capital letter in the name of a file, which a Mac accepts and Linux does not. In a public repository it is free. In a private one GitHub counts the minutes, and your account pays for what is above its free ones. If you do not want it, delete the file: nothing else needs it.
+
 **A green gate does not mean that every file was tested.** The simulators read every VHDL and Verilog file of the Vivado projects, but the suites do not execute all of them, and of some files they execute only a part. The first table shows what is executed, with a check of the result. Look for the name of your file; what the parts are is in [Architecture](architecture.md).
 
 | Part | What is executed, and the result is checked |
@@ -124,7 +126,7 @@ A *bench*, short for test bench, is a program around a piece of a hardware desig
 | a C compiler, `cc` or `gcc` | builds the QNICE tools; its preprocessor also handles the `#include` lines of the firmware | any | `cc` |
 | `tclsh` | runs the build scripts of Vivado without Vivado | 8.5 | `tclsh` |
 
-GHDL has release archives for Linux, macOS and Windows. For nvc, look at its release page and into the package manager of your system. Icarus Verilog is part of the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build). Do not take version 12.0, the package of Ubuntu 24.04: it does not notice that a signal is used above its declaration. `project-verilog` and `check-sources-verilog` try this out first, and with such a version they are skipped. If a bench fails in a strange way with another version of a tool, suspect the version first. The suites are written for macOS and Linux: they are `bash` and Python scripts that avoid commands whose options differ between the two. On Windows they need a Linux environment such as WSL, because the runner stops a suite with functions that Python has only on Unix systems.
+GHDL has release archives for Linux, macOS and Windows. For nvc, look at its release page and into the package manager of your system. Icarus Verilog is part of the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build). Do not take version 12.0, the package of Ubuntu 24.04: it does not notice that a signal is used above its declaration. `project-verilog` and `check-sources-verilog` try this out first, and with such a version they are skipped. The workflow for GitHub builds a newer version from its source: its step "Build Icarus Verilog" shows the commands for Ubuntu 24.04, and the steps in front of it those for GHDL, nvc and `tclsh`. Only GitHub sets the variables in them, such as `$RUNNER_TEMP`, so replace them on your own computer. If a bench fails in a strange way with another version of a tool, suspect the version first. The suites are written for macOS and Linux: they are `bash` and Python scripts that avoid commands whose options differ between the two. On Windows they need a Linux environment such as WSL, because the runner stops a suite with functions that Python has only on Unix systems.
 
 QNICE is the small processor system inside of the template that runs the menu; the section about the firmware tests below says more. Its tools are not in git, because a program that was compiled on one computer does not run on every other. Build them once per clone (you need a C compiler and Perl):
 
@@ -546,7 +548,7 @@ The checkers of the template have suites that do this on every run:
 
 | Suite | What it tests | How |
 | --- | --- | --- |
-| `run-tests` | `run_tests.py` | suites that fail, hang, crash, skip themselves, print the wrong last line or leave a program behind |
+| `run-tests` | `run_tests.py`, and `.github/workflows/gate.yml` | suites that fail, hang, crash, skip themselves, print the wrong last line or leave a program behind; copies of the workflow with one mistake each, for example without a tool that a suite needs |
 | `check-firmware` | `M2M/tools/check_firmware.py` | short pieces of assembler, right ones and wrong ones |
 | `check-menu` | `M2M/tools/check_menu.py` | a small core with one menu line of each kind, and a changed copy for each mistake |
 | `check-xpr-test` | `M2M/tools/check_xpr.py` | four small projects, and a broken copy for each mistake |
@@ -697,6 +699,8 @@ A test lives next to the code that it tests:
 
 Write a `suite.json` with the six keys, and `python3 run_tests.py --list` shows the new suite. Give it the group `gate` if it takes less than about a minute, and `long` if not. A bench with many cases can be two suites in one folder: a quick set for the gate and the complete set in `long`.
 
+The key `needs` accepts only the names in [the table of the tools](#the-tools). For another tool, add its name to `NEEDS` and a test for it to `find_tools` in `run_tests.py`. If the suite is in the gate, GitHub needs the tool as well: add a step that installs it to `.github/workflows/gate.yml`, and a line to `INSTALLED` in `M2M/tools/tests/run_tests_test.py` that says how to recognize this step. Without both, `run-tests` fails.
+
 ### The script around a bench
 
 A bench needs a script that compiles the files, starts the simulator and judges the result. `M2M/vhdl/tests/qnice_devices/run.sh` is a good one to copy. It begins like this:
@@ -758,7 +762,7 @@ This section is about the test tools themselves. For a change of anything else, 
 
 | You changed | Run | Time |
 | --- | --- | --- |
-| `run_tests.py` | `python3 run_tests.py run-tests` | 6 s |
+| `run_tests.py`, `.github/workflows/gate.yml` | `python3 run_tests.py run-tests` | 7 s |
 | `check_firmware.py` in `M2M/tools/` | `python3 run_tests.py check-firmware firmware-carry` | 2 s |
 | `check_xpr.py` in `M2M/tools/` | `python3 run_tests.py check-xpr-test vivado-projects check-sources check-sources-verilog project-vhdl project-verilog` | 30 s |
 | `mmcm_tables.py` in `M2M/tools/` | `python3 run_tests.py mmcm-tables hdmi-modes hdmi-audio-clock pixel-clock-tables` | 45 s |
