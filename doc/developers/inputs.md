@@ -288,7 +288,7 @@ How to choose:
 
 ### The key combination for debugging
 
-While no menu, file browser, help page or welcome screen is open, hold Run/Stop and Cursor Up, then press the menu key: the Shell leaves its main loop and starts the Monitor of QNICE. This is a small command line on the serial port, with which you look into the memory of the firmware while it is stopped, see [The firmware](firmware.md). Your machine goes on running, but its virtual drives and its menu do not answer until you return from the Monitor. The combination cannot be reached while a pair with Run/Stop is the menu key, because the bit of Run/Stop is then hidden.
+Hold Run/Stop and Cursor Up, then press the menu key: the Shell leaves its main loop and starts the Monitor of QNICE. If the welcome screen, the menu, a help page or the file browser is open, these keys close it first, so press them one after the other and then hold all three for about a second. The Monitor is a small command line on the serial port, with which you look into the memory of the firmware while it is stopped, see [The firmware](firmware.md). Your machine goes on running, but its virtual drives and its menu do not answer until you return from the Monitor. The combination cannot be reached while a pair with Run/Stop is the menu key, because the bit of Run/Stop is then hidden.
 
 ## Caps Lock for the core
 
