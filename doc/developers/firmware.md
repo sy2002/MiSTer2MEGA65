@@ -352,7 +352,7 @@ A line such as `HDMI: %s` opens a submenu, and the menu replaces `%s` with the s
 
 To look into the file, move to a position with `SYSCALL(f32_fseek, 1)` and read bytes with `SYSCALL(f32_fread, 1)`. The Game Boy core reads the type of the cartridge from its header this way. Go back to the first byte before you return: the Shell copies the file from the position where you leave it. Do not call `HANDLE_IO` in this callback, also not in a loop that waits ([why](#from-power-on-to-the-main-loop)).
 
-To refuse a file, return an error code in R8 and the address of a message in R9. **The Shell writes the frame around your message, so the message must not repeat it.** The user sees `Error code: 0001`, then your message, then `Press SPACE to continue.`
+To refuse a file, return an error code in R8 and the address of a message in R9. Refuse a file that you cannot read as well, because the Shell stops the core if it finds the error itself ([Drives and loading](drives.md#prep_load_image-accept-or-refuse)). **The Shell writes the frame around your message, so the message must not repeat it.** The user sees `Error code: 0001`, then your message, then `Press SPACE to continue.`
 
 Start the message with `\n\n` and end it with `\n`. Then two empty lines follow the error code, one empty line stands in front of the prompt, and the user reads "Press SPACE to continue." once and not twice. This is a message of the C64 core:
 
