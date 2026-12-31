@@ -226,6 +226,11 @@ def pictures(folder, only, verbose, errors):
     bench.change("ascal.vhd", re.escape("o_pshift<=o_off(0) -1;"), "o_pshift<=(o_off(0) + 15) MOD 16;")
     bench.change("ascal.vhd", re.escape("o_ihsizem<=o_ihsize + o_off(0) - 2;"),
                  "o_ihsizem<=(o_ihsize + o_off(0) + 4094) MOD 4096;")
+    # The scaler takes three pictures as interlaced after i_fl has changed. The register that remembers i_fl
+    # starts with '0' in the FPGA, but with 'U' in a simulator, and this would count as a change. Then a picture
+    # gets twice the lines in the frame buffer, and the bench expects the end of the next one at a wrong address.
+    bench.change("ascal.vhd", re.escape("SIGNAL i_de_pre,i_vs_pre,i_fl_pre : std_logic;"),
+                 "SIGNAL i_de_pre,i_vs_pre : std_logic; SIGNAL i_fl_pre : std_logic := '0';")
     bench.compile_framework(["framework", "av_pipeline", "crop", "digital_pipeline", "ascal", "avm_decrease",
                              "hdmi_flicker_free"])
     bench.compile("tb_flicker_free_picture.vhd")
