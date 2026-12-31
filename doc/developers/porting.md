@@ -677,7 +677,7 @@ Without `--no-reroll` the script tries up to 16 other arrangements of a design t
 
 [Building](building.md) explains the script, the `RESULT` line, and how to do this when Vivado runs on another machine. In the first build of a port something else is new: errors that only Vivado finds. If the build ends with `FAILED`, look at the first error in `build_R3.log`, repair it, and start again. The errors after the first one are often only its consequences. The Vivado IDE has a quicker round for this: "Open Elaborated Design" reads all sources and connects the design in minutes, without building it.
 
-`SIGNOFF-FAILED` is another matter: a constraint did not find its object, for example after a new name in `clk.vhd`, or the clock does not have the period that stands in `signoff_gates.tcl` ([Phase 3](#phase-3-the-clock)). The `GATE` lines below the result name the reason. Repair that first.
+`SIGNOFF-FAILED` is another matter: a constraint did not find its object, for example after a new name in `clk.vhd`, the clock does not have the period that stands in `signoff_gates.tcl` ([Phase 3](#phase-3-the-clock)), or a clock is too fast for a part of the FPGA, for example for a block RAM. The `GATE` lines below the result name the reason. Repair that first.
 
 A build that went through can still contain a dead machine. **So read the log once, completely, before anybody loads the bitstream.** These searches find what matters, in this order:
 

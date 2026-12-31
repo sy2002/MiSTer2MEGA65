@@ -477,7 +477,7 @@ The machine runs, and something else is wrong. This table names the files to ope
 | A part of the MiSTer core is right in the simulation and dead on the machine | `does not have driver` in the log of Vivado | [From Quartus to Vivado](quartus-to-vivado.md) |
 | The firmware works in the emulator and fails on the MEGA65 | the registers of QNICE exist in a limited number of copies, and the emulator has more of them. The stack is limited as well, and a small test does not fill it | [The firmware](firmware.md#memory-what-can-run-full) |
 | The build misses its timing at `hr_d_io` by a little | nothing in your sources. `CORE/build_all.sh` builds such a board again with other settings | [Timing closure](timing-closure.md) |
-| The build ends with `SIGNOFF-FAILED` | the `GATE` lines below the `RESULT` line. Each names a constraint that does not find its object, or two numbers that differ | [Timing closure](timing-closure.md#the-sign-off-gates) |
+| The build ends with `SIGNOFF-FAILED` | the `GATE` lines below the `RESULT` line. Each names a constraint that does not find its object, two numbers that differ, or a clock that is too fast for a part of the FPGA | [Timing closure](timing-closure.md#the-sign-off-gates) |
 
 ## Things that break easily
 

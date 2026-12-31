@@ -214,7 +214,7 @@ The second line puts Vivado on the path; the folder depends on your installation
 
 1. The script checks the names of the boards and that `vivado` is on the path.
 2. It runs `make_qasm.sh` and `make_rom.sh`. If one of them fails, the whole run stops here, before the first hour is spent.
-3. For each board, Vivado runs `build_bitstream.tcl`, a script in Tcl, the script language of Vivado: synthesis, implementation and bitstream with the settings of the `.xpr` project, always from the start. Then this script checks WNS and WHS, and after that the *sign-off gates*. They have to do with the *constraints*, the lines in the `.xdc` files that tell Vivado how fast a clock is and which paths need special treatment. A constraint names a clock, a cell or a pin, and if somebody renames that object, the constraint has no effect any more and Vivado only warns. The gates look up the important objects in the finished design. A board that fails does not stop the others.
+3. For each board, Vivado runs `build_bitstream.tcl`, a script in Tcl, the script language of Vivado: synthesis, implementation and bitstream with the settings of the `.xpr` project, always from the start. Then this script checks WNS and WHS, and after that the *sign-off gates*. They have to do with the *constraints*, the lines in the `.xdc` files that tell Vivado how fast a clock is and which paths need special treatment. A constraint names a clock, a cell or a pin, and if somebody renames that object, the constraint has no effect any more and Vivado only warns. The gates look up the important objects in the finished design. They also read two results of Vivado that are neither in WNS nor in WHS: whether the bits of a word arrive close enough together when it changes to another clock (*bus skew*), and whether each part of the FPGA is made for the speed of its clock (*pulse width*). A board that fails does not stop the others.
 4. When all boards are done, each board that has missed timing by a little is placed and routed again with other settings until it fits. This is the *re-roll*. [Timing closure](timing-closure.md) explains why a board can miss although nothing is wrong with the design, and what the gates check.
 5. A summary closes the output. The exit status is 0 only if every board is OK.
 
@@ -255,9 +255,10 @@ These are all forms of the line in the summary of `build_all.sh`:
 | `RESULT R3 FAILED impl_1: ..` | the implementation failed, for example because the design does not fit into the FPGA | the same |
 | `RESULT R3 FAILED - see build_R3.log` | Vivado ended without a result: it did not start, or it was killed | look at the end of `build_R3.log`, and search `build_all.out` for `Killed`: if the system has stopped Vivado, only this file says so |
 | `RESULT R3 TIMING-FAILED WNS=.. WHS=..` | timing missed, and no re-roll; a line below says why not | see [Timing closure](timing-closure.md), the last section |
+| `RESULT R3 TIMING-FAILED WNS=.. WHS=.. BUS-SKEW=..` | WNS and WHS are fine, but the bits of one word arrive too far apart, and there was no re-roll; the lines below name the constraint and say why not | the same |
 | `RESULT R3 REROLL-FAILED none of 16 attempts met timing (..)` | timing missed in the first build and in every attempt | the same |
 | `RESULT R3 REROLL-FAILED - see build_R3_reroll.log` | Vivado ended during the re-roll without a result | look at the end of that log |
-| `RESULT R3 SIGNOFF-FAILED ..` | a constraint does not find its object, `main_clk` does not have the period that `signoff_gates.tcl` expects, or the bits of one word arrive too far apart (Vivado calls this bus skew); each problem has a `GATE` line below | read the `GATE` lines, see below, and never ignore them |
+| `RESULT R3 SIGNOFF-FAILED ..` | a constraint does not find its object, `main_clk` does not have the period that `signoff_gates.tcl` expects, or a clock is too fast for a part of the FPGA, for example for a block RAM; each problem has a `GATE` line below | read the `GATE` lines, see below, and never ignore them |
 
 Vivado evaluates the assertions because the four projects switch on its option `-assert`. That a false one stops the synthesis rests on the documentation of Vivado and was not tried with a build of the template. You do not have to wait for a build, though: the suite `core-vhdl` finds a false assertion with `severity failure` in the VHDL of your core in a second. An assertion about a signal is a check for the simulator, and VHDL files of a MiSTer core can have some of these. Hide them from the synthesis, with `-- synthesis translate_off` in front and `-- synthesis translate_on` behind. The suite `build-tcl` names the files and lines, and [Memory](memory.md#the-frame-buffer-of-the-hdmi-scaler) explains the difference.
 
@@ -281,6 +282,8 @@ One gate compares two numbers, and you meet it as soon as your core gets a clock
 
 `python3 run_tests.py build-tcl` compares the same numbers in a few seconds and without Vivado. Run it after each change of a clock, and you do not lose a night.
 
+A line that begins with `GATE R6: pulse width: cannot read the output of report_timing_summary` can be a mistake of the gate and not of your design. [Timing closure](timing-closure.md#the-sign-off-gates) says how you find out, and what you do then.
+
 The other lines below a `RESULT` line are the reasons for a missing re-roll:
 
 - `not re-rolled: --no-reroll`: you switched it off.
@@ -298,7 +301,7 @@ The IDE is the program with windows, and it uses the same `.xpr` projects. It is
 Three things are different:
 
 - The IDE builds the firmware, but not the QNICE assembler. Run `CORE/make_qasm.sh` once before.
-- It checks no sign-off gates and prints no `RESULT` line. Look at WNS and WHS of the run `impl_1` yourself, neither may be negative, and then check the gates with the four lines that [Timing closure](timing-closure.md) shows in its section about the IDE.
+- It checks no sign-off gates and prints no `RESULT` line. Look at WNS and WHS of the run `impl_1` yourself, neither may be negative, and then check the gates with the five lines that [Timing closure](timing-closure.md) shows in its section about the IDE.
 - It does no re-roll. The same section has the command that starts one for a board which has missed timing in the IDE. Started by hand, the script can also end with `RESULT R3 REROLL-FAILED CORE-R3.runs/impl_1/mega65_r3_opt.dcp not found`: a checkpoint of the build is missing, and there is nothing to continue from.
 
 What you give to other people should come from `build_all.sh`, because nobody forgets the gates there. `make_release.py` warns about a bitstream from the IDE, unless it comes from a re-roll that you have started by hand, because the re-roll checks the gates itself.
