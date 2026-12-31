@@ -92,13 +92,13 @@ cd CORE/m2m-rom
 This takes a few seconds. You can also start the script from any other folder, for example with `CORE/m2m-rom/make_rom.sh` in the root of the repository. The last lines of the output are the ones that count:
 
 ```
-qasm2rom: 24024 ROM lines written.
+qasm2rom: 24040 ROM lines written.
 String ROM: 12109/16384 characters in 208 strings.
-Shell ROM: 22857/28672 words.
+Shell ROM: 22873/28672 words.
 Shell RAM: 103 words are free.
 ```
 
-In this output the firmware of the demo core has 22,857 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above it counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
+In this output the firmware of the demo core has 22,873 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above it counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
 
 The last line is about the RAM of QNICE, which the variables share with the memory of the menu, the list of the file browser and two stacks. A new variable, one more virtual drive or one more [remembered file](menu.md#files-that-the-core-remembers) takes some of the free words. If they do not suffice, the script stops with `the RAM is too small`, says how many words are missing, and names the constant that you lower by this number: `HEAP_SIZE` in `m2m-rom.asm`, the second one in the file, behind `#else`. The first one is for a firmware in the RAM. The script also prints the new line for this constant. Take it with the calculation in its comment, because the suite `menu-rules` compares the two. [The firmware](firmware.md#the-layout-of-the-ram) explains what this costs.
 
