@@ -470,7 +470,7 @@ m2m-demo-V1.0.cfg      VERSIONS.md
 
 A third argument such as `R3,R6` takes only these boards, and `--verbatim` prints every step. `--help` explains the rest.
 
-`--force` writes into a release folder that already has files. It replaces the files of the boards that it packs, and the files of other boards from an earlier run stay there. So delete the folder first, or a release can contain boards from two different builds.
+`--force` writes into a release folder that already has files. It deletes the `.bit` and `.cor` files of the boards that it packs before it makes the new ones, so a run that ends with an error leaves no old core file next to a new bitstream. The files of other boards from an earlier run stay there, and the script names them in a warning, because nobody has checked them in this run. Delete the folder first if you want to be sure that a release does not contain boards from two different builds.
 
 ### What the script checks
 
