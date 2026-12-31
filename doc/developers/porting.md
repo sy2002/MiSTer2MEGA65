@@ -354,7 +354,7 @@ grep -rnE 'alias|: *work\.' <your VHDL files>
 ```
 
 2. **Write the list of the hits first, then change.** A memory that you find here can end in block RAM inside the machine, in a memory that the Shell fills, or in the HyperRAM (Phase 5). Decide that before you rewrite it.
-3. **Read the files with the free tools.** Icarus Verilog reads Verilog and SystemVerilog, with the command of Phase 1 and the option `-Wimplicit`. GHDL and nvc read VHDL. A message about a missing VHDL module is expected, everything else is worth a look. Run the tools on the original files as well, because what they say there is not your mistake. One warning looks harmless and is not, also in an original file. This one was about a disk controller of the C64:
+3. **Read the files with the free tools.** Icarus Verilog reads Verilog and SystemVerilog, with the command of Phase 1 and the option `-Wimplicit`. Do not use version 12.0, which does not give the warning below ([Testing](testing.md#the-tools)). GHDL and nvc read VHDL. A message about a missing VHDL module is expected, everything else is worth a look. Run the tools on the original files as well, because what they say there is not your mistake. One warning looks harmless and is not, also in an original file. This one was about a disk controller of the C64:
 
 ```
 fdc1772.v:259: warning: implicit definition of wire 'fd_any'.
