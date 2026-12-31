@@ -179,6 +179,7 @@ QNICE starts at address 0, where the jump table of the Monitor begins. Its first
    |  HELP_MENU_INIT             check the menu, read the settings file,
    |                             write the menu bits
    |  CRTROM_AUTOLOAD            load the ROMs that the machine needs
+   |  SDG$INSTALL                save the settings to this SD card only
    |  RP_SYSTEM_START            set up the scaler. If RESET_KEEP is false, the
    |                             reset ends here, and an input whose *_AT_RESET
    |                             is false is disconnected
@@ -191,6 +192,8 @@ QNICE starts at address 0, where the jump table of the Monitor begins. Its first
    v
  MAIN_LOOP  <-------------------------------------------------------+
    HANDLE_IO                     drives, SD card, HANDLE_CORE_IO    |
+   SDG$MAIN                      a window, if a drive has unsaved   |
+                                 data and its SD card is gone       |
    KEYB$SCAN, KEYB$GETKEY        the next new key                   |
    CHECK_DEBUG                   the key combination for debugging  |
    SC$MAIN                       keyboard shortcuts, messages       |
@@ -212,10 +215,11 @@ QNICE starts at address 0, where the jump table of the Monitor begins. Its first
 
 **There are no interrupts.** Whenever the Shell waits for a key, it calls `HANDLE_IO` again and again: in the main loop, in the menu, in the file browser, on a help page, in a window with a warning. `HANDLE_IO` is the heartbeat of the firmware. In each call it
 
-1. looks whether the other SD card slot has become the active one,
+1. looks whether the other SD card slot has become the active one. If so, the card of the drives and of the settings is gone,
 2. calls `HANDLE_CORE_IO`, the time slice of your core,
 3. gives each virtual drive the block that it asked for, or takes the block that it wants to write,
-4. writes a small piece of changed data back to the SD card, for one drive at a time.
+4. takes the disk out of each drive whose SD card is gone, if it has no unsaved data,
+5. writes a small piece of changed data back to the SD card, for one drive at a time.
 
 Because of this, a drive works while the user moves through the menu. It also means that **a routine that takes long stops every drive.** While the Shell copies a file into memory or reads a folder with a thousand entries, no drive gets an answer, and a machine that was loading from disk waits. If you write a loop that waits for something, call `HANDLE_IO` in it, except in three places where the call does harm:
 
@@ -225,7 +229,7 @@ Because of this, a drive works while the user moves through the menu. It also me
 
 The same holds for the routines that call `HANDLE_IO` themselves, such as `WAIT333MS_IO` and the [warning windows](menu.md#warning-windows). [Drives and loading](drives.md#a-load-that-resets-the-machine) explains what happens to the data of a drive during a load and a reset.
 
-Three kinds of waiting in the Shell do not call `HANDLE_IO`. When the SD card cannot be read, the message "Press Return to retry" waits without it. Some fixed pauses only count (`WAIT1SEC`, `WAIT333MS` and `WAIT_FOR_SD` in `tools.asm`): one second when the file browser sees another card, a third of a second before the keyboard is connected at the start, and up to two seconds before the first access to the card after power-on. A machine that gives up on its drive after a shorter time notices them. And when the Shell has copied a ROM or cartridge from the menu, it waits for the answer of the device, because the machine may be reset at this moment ([Drives and loading](drives.md#the-handshake-after-the-copy)). Unloading waits for the device in the same way, for at most 65,536 reads. For a pause of your own there is `WAIT333MS_IO`, which serves the drives for a third of a second. The Shell uses it when the user closes the menu, so that the machine does not see the last key.
+Two kinds of waiting in the Shell do not call `HANDLE_IO`. Some fixed pauses only count (`WAIT1SEC`, `WAIT333MS` and `WAIT_FOR_SD` in `tools.asm`): one second when the file browser sees another card, a third of a second before the keyboard is connected at the start, and up to two seconds before the first access to the card after power-on. A machine that gives up on its drive after a shorter time notices them. And when the Shell has copied a ROM or cartridge from the menu, it waits for the answer of the device, because the machine may be reset at this moment ([Drives and loading](drives.md#the-handshake-after-the-copy)). Unloading waits for the device in the same way, for at most 65,536 reads. For a pause of your own there is `WAIT333MS_IO`, which serves the drives for a third of a second. The Shell uses it when the user closes the menu, so that the machine does not see the last key.
 
 **Measure time with the clock and not with a loop.** How long a round of the main loop takes depends on what the drives are doing. The registers `IO$CYC_LO`, `IO$CYC_MID` and `IO$CYC_HI` are a counter of the 50 MHz clock. The middle one counts 763 times per second, which fits most purposes:
 
@@ -256,6 +260,7 @@ All files are in `M2M/rom/`. The first four are the ones that you will open most
 | `crts-and-roms.asm` | loading ROMs and cartridges, at the start and from the menu, and unloading them |
 | `shortcuts.asm` | the machinery behind the shortcut keys: menu actions without a visible menu, short messages |
 | `warnings.asm`, `remember.asm` | warning windows; the files that the core mounts again after a restart |
+| `sdguard.asm` | the guard of the SD card: a file is written only to the card that it came from, see [Drives and loading](drives.md#when-the-sd-card-changes) |
 | `whs.asm` | welcome screen and help pages |
 | `keyboard.asm`, `screen.asm` | the keys with their repeat; printing, frames, scrolling |
 | `gencfg.asm`, `filters.asm` | the settings of `config.vhd` for reset, pause and the scaler; the eight HDMI filters, and the pair of tables that the scaler starts with |
@@ -301,13 +306,13 @@ The assembler reads the source several times, so the Shell can call a routine th
 
 ### `HANDLE_CORE_IO`: a job in the background
 
-This is the time slice of your core. The Shell calls it in every pass of its main loop and of its waiting loops, whether the menu is open or not. The exceptions are the three kinds of waiting that do not call `HANDLE_IO` ([From power-on to the main loop](#from-power-on-to-the-main-loop)). The C64 core keeps the status line of the internal floppy drive up to date with it. The Amiga core writes the tracks that the machine has changed back to the SD card.
+This is the time slice of your core. The Shell calls it in every pass of its main loop and of its waiting loops, whether the menu is open or not. The exceptions are the two kinds of waiting that do not call `HANDLE_IO` ([From power-on to the main loop](#from-power-on-to-the-main-loop)). The C64 core keeps the status line of the internal floppy drive up to date with it. The Amiga core writes the tracks that the machine has changed back to the SD card.
 
 The two show how such a routine is built:
 
 - Look at the clock first. The C64 core compares `IO$CYC_MID` with the value of its last visit and returns at once if it is too early. It looks at its device about 95 times per second.
 - Do one small step per call. The Shell itself is the model: it writes back 100 bytes of a disk image per call (`VD_ITERATION_SIZE` in `config.vhd`) and leaves the rest for the next calls.
-- Never write to a card that may be another one. The user can change the card at the back, or choose the other slot with F1 or F3 in the file browser, and an old file handle then writes to the same place on the other card and destroys what it finds there. So check in every call that `SD_CHANGED` is 0, and that the active slot (the bit `M2M$CSR_SD_ACTIVE` of `M2M$CSR`) is the one that you stored when you opened the file. **If one of the two is wrong, even once, give up the file handle and the device handle behind it, and never write through them again.** The file browser sets `SD_CHANGED` back to 0 when it reads the new card, so both signs look right again, and the old handles are still wrong. [Drives and loading](drives.md#recipes) has the complete rule under "When a file may still be written".
+- Never write to a card that may be another one. The user can exchange the card, or choose the other slot with F1 or F3 in the file browser, and an old file handle still points to its place on the first card. So copy the variable `VD_SDGEN` when you open a file, and compare it in every call. **After one difference, give up the file handle for good.** In a call in which you write, ask `SDG$CHECK` first, and end with `f32_fflush`. An error `SDG_ERR_LATE` means that the sector was not written and that you have to write it again. It is no reason to stop. [Drives and loading](drives.md#recipes) has the complete rule under "When a file may still be written".
 
 You may change the device selection. All registers have to stay as they are, so use `SYSCALL(enter, 1)` and `SYSCALL(leave, 1)`. Never call `HANDLE_IO` here, because it would call this routine again.
 
@@ -400,6 +405,11 @@ In a real core a cartridge would disappear while the machine runs. [Drives and l
 | `WARN$CONFIRM` | `R8` text, `R9` number of a flag, `R10` 1 if the setting resets the machine; returns the carry flag | shows a [warning window](menu.md#warning-windows). Call it in `OSM_SEL_PRE`. The carry flag is 1 if the user has left the window |
 | `VD_ANY_DIRTY` | returns the carry flag | 1 while a virtual drive holds unsaved data, also in a block that it has handed in and that the Shell has not taken yet. Ask this as the last step before a reset, with nothing in between that takes time |
 | `VD_DIRTY` | `R9` drive, or `VD_ALL`; returns the carry flag | the same question for one drive. With `VD_ALL` it is `VD_ANY_DIRTY` |
+| `SDG$CHECK` | returns the carry flag | 1 if the SD card in the slot is still the one that is mounted in `HANDLE_DEV`. Ask it at the beginning of each call of `HANDLE_CORE_IO` in which you write to a file |
+| `SDG$MOUNT` | returns `R8` `HANDLE_DEV`, `R9` 0 or an error code | mounts the SD card in the active slot, with its guard. Never call `f32_mnt_sd` for `HANDLE_DEV` yourself |
+| `SDG$TELL` | returns the carry flag | belongs into each loop that waits until the drives have saved: if a drive with unsaved data has lost its SD card, a window says so, and then the drive is empty. The carry flag is 1 if this has happened |
+| `SDG$BEGIN`, `SDG$WAS_RESET` | the second one returns the carry flag | belong around everything that you read from the SD card and that has to be right as a whole, for example a file that your firmware copies and writes back later. If the carry flag is 1 at the end, somebody has touched a card and some bytes are wrong: start again |
+| `SDG$REFUSED` | returns the carry flag | call it right after a check of a file that ended with "no", as the Shell does behind `PREP_LOAD_IMAGE`. If the SD card was the reason, it mounts the card again, and the drives keep their disks |
 | `M2M$RESET_CORE` | | resets the machine like a short press of the button. Read [the two rules](clocks-and-resets.md#how-long-a-reset-has-to-be) first |
 | `WAIT_PULSE` | | waits 1.3 to 2.6 ms: long enough for a bit that QNICE has set to be seen in every clock above 10 kHz |
 | `WAIT333MS_IO` | | waits a third of a second and serves the drives meanwhile |
@@ -622,7 +632,8 @@ The FAT32 library is a part of the Monitor, and its limits are the limits of you
 
 - The card needs a partition table, and the Shell always takes the first partition. It has to be FAT32. exFAT, the format of most cards above 32 GB when you buy them, does not work.
 - Many cards are not ready right after power-on. The Shell waits until two seconds have passed since its start before it touches the card (`WAIT_FOR_SD`).
-- The library overwrites bytes of a file that exists and does nothing else: no new file, no other length. [Drives and loading](drives.md#what-the-fat32-library-can-do) shows what follows from this for disk images and settings, and [its recipes](drives.md#recipes) name the changes of a card that nobody notices.
+- The library overwrites bytes of a file that exists and does nothing else: no new file, no other length. [Drives and loading](drives.md#what-the-fat32-library-can-do) shows what follows from this for disk images and settings.
+- The user can exchange the card at any time. The Shell notices it and never writes to the wrong card, but one kind of change stays unnoticed: [When the SD card changes](drives.md#when-the-sd-card-changes).
 
 ## Debugging the firmware
 
@@ -682,10 +693,10 @@ Many of them need a simulator. The suites that run the complete firmware in the 
 | a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 run_tests.py stack-room` | the layout of the RAM, also for a firmware that runs in RAM, and the room in both stacks for names of 255 characters |
 | the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-rules` | the parts of the menu fit together, the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
 | `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop sim-boot` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop. `sim-boot` starts the complete Shell with the `config.vhd` of your core |
-| `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io menu-close` | the SD card, the call of the core, the requests of several drives, also while the menu closes |
+| `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io menu-close load-wait`, then `sd-guard` | the SD card, the call of the core, the requests of several drives, also while the menu closes. `sd-guard`, in the group `long`, has a core that writes a file of its own in every wrong and right way |
 | `tools.asm`: `M2M$RESET_CORE`, `WAIT_PULSE`, `M2M$CHK_EXT` | `python3 run_tests.py reset-core menu-action chk-ext` | the length of the reset and of the pulse of an action, unsaved data, and the end of a file name |
 | `coreinfo.asm` | `python3 run_tests.py core-info`, from the group `long`, which `gate` leaves out | the report about the picture warns only when two measurements differ |
-| `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting load-wait next-disk crt-unload`, then `sim-rom` | the file, the image type, all errors on the way, the wait for the drives before a load, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own. `sim-rom` runs the complete firmware with the `UNLOAD_CRTROM` of the core: it loads a file, looks at its name in the menu, and unloads it with Space |
+| `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting load-wait next-disk crt-unload`, then `mount-wait sim-rom` | the file, the image type, all errors on the way, the wait for the drives before a load, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own. `sim-rom` runs the complete firmware with the `UNLOAD_CRTROM` of the core: it loads a file, looks at its name in the menu, and unloads it with Space |
 | `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
 | `whs.asm` | `python3 run_tests.py shortcuts help-titles` | a help line of the menu shows its page, and the line is off again behind it; the pages of a topic, and the color of their titles. The text of your own pages has no test |
@@ -697,7 +708,7 @@ Many of them need a simulator. The suites that run the complete firmware in the 
 | `filters.asm`, `M2M$LOAD_POLYPHASE`, a filter table | `python3 run_tests.py hdmi-filters video-filters polyphase` | the mode and the tables that arrive at the scaler. `hdmi-filters` runs in a simulation, because the emulator does not have the block RAM with the tables |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
 | the menu engine, `options.asm`, the settings file | see [the on-screen menu](menu.md#how-to-test-a-change) | |
-| `vdrives.asm`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE` | see [Drives and loading](drives.md#how-to-test-a-change) | |
+| `vdrives.asm`, `sdguard.asm`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE`, `SAVE_OLD_DISK` | see [Drives and loading](drives.md#how-to-test-a-change) | |
 | a callback in `m2m-rom.asm`, or something that touches several parts of the Shell | `python3 run_tests.py shell-session sim-boot`, then [the scenarios](testing.md#the-whole-shell-in-a-simulation) of these parts, for example `sim-menu` or `sim-drive` | how the parts work together, and the real depth of banks and stacks. A callback of your own needs a scenario of your own, or [a session in the emulator](testing.md#the-complete-firmware-in-the-emulator) |
 | anything, before you hand work over | `python3 run_tests.py gate` | all suites that every change should pass |
 

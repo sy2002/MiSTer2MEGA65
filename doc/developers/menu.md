@@ -671,9 +671,9 @@ The default settings are the lines with `OPTM_G_STDSEL`. All flags are off then.
 The Shell saves when the user closes the menu, and only if a setting is different from the moment when the menu was opened, or if a [remembered file](#files-that-the-core-remembers) has changed. Two things can stop it:
 
 - **A virtual drive has data that is not on the SD card yet.** The settings and the drive would use the same buffer. The console says `New settings cannot be saved because the core is currently saving to a disk image.` For a changed setting the Shell does not try again by itself, and the change gets into the file together with the next one. For a changed path of a remembered file it tries again every three seconds until the drive is done, and then it saves the settings as well.
-- **The other SD card slot has become active.** The MEGA65 has a slot in the bottom tray and one at the back, and the Shell works with one of them at a time. The settings file is on the card that was active at the start, and on another card the Shell must not write to the same place. The active slot changes when somebody puts a card into the slot at the back or takes it out, and when the user chooses the other slot in the file browser with F1 or F3. From then on the Shell saves nothing until the next start, also when the first slot is active again. The console says `Reason: SD card changed.`
+- **The SD card with the settings file is gone.** The settings file is on the card that was active at the start, and on another card the Shell must not write to the same place. The MEGA65 has a slot in the bottom tray and one at the back, and the Shell works with one of them at a time. The active slot changes when somebody puts a card into the slot at the back or takes it out, and when the user chooses the other slot in the file browser with F1 or F3. The Shell also recognizes another card in the same slot, at the latest when it wants to save. From then on it saves nothing until the next start, also when the first card is back. The console says `Reason: SD card changed.`
 
-The Shell watches the slot and not the card. It does not notice when the card in the bottom tray is exchanged for another one, and then it can write the settings to the old place on the new card and damage a file there. So do not exchange this card while the core runs.
+[Drives and loading](drives.md#when-the-sd-card-changes) explains how the Shell recognizes a card, and the one change that it does not notice.
 
 Lines that mount a drive, load a file or [start an action](#lines-that-start-an-action) are always written as 0, and a 1 that the file has for such a line does not count. Otherwise the menu would show a disk at the next start that is not there, or do something that nobody has asked for. A disk that is to come back has its path in the third part of the file, as the next section shows.
 
@@ -719,7 +719,7 @@ Only the user makes the core forget a file. A reset that takes the disk out of t
 | the user switches it off while a file is there | stays, but the settings file gets an empty path as long as the switch is off |
 | a reset empties the drive, or its SD card is gone; the MEGA65 is switched off | stays |
 
-Two files cannot be remembered: one whose path has more than 255 characters (and what "Next disk" mounts after it), and one that was picked after the other SD card slot has become active, because the Shell does not save anything then. If the switch is on, a window says so, for the second reason only once per start.
+Two files cannot be remembered: one whose path has more than 255 characters (and what "Next disk" mounts after it), and one that was picked after the SD card with the settings file was gone, because the Shell does not save anything then. If the switch is on, a window says so, for the second reason only once per start.
 
 ### What happens at the start
 

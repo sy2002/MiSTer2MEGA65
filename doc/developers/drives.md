@@ -47,7 +47,7 @@ Which way fits your core? Look into the MiSTer core that you port. The table nam
 
 ### What the virtual drives are not
 
-A virtual drive connects a MiSTer drive with an image **file** on the SD card. It is no general disk buffer, and it is no path for a physical drive. If a core fills the mount buffer from the floppy drive of the MEGA65 and lets its machine write to it, the Shell tries to write the change back to a file that does not exist, and stops the core with the fatal error `Write disk: Seek failed.` (issue #76). That stop is intended: the data has no place to go to, and a silent loss would be worse.
+A virtual drive connects a MiSTer drive with an image **file** on the SD card. It is no general disk buffer, and it is no path for a physical drive. If a core fills the mount buffer from the floppy drive of the MEGA65 and lets its machine write to it, the Shell tries to write the change back to a file that does not exist, and stops the core with the fatal error `Write disk: File handle is zero.` (issue #76). That stop is intended: the data has no place to go to, and a silent loss would be worse.
 
 A physical drive gets its own controller and its own buffers in the core, and while it is selected, the requests of the drive do not reach `vdrives.vhd`. The section "Recipes" names two cores that do this.
 
@@ -267,7 +267,7 @@ _SCK_NEXT_X     MOVE    SC_NEXT_IN, R8          ; mount it in an invisible menu
 | 1 | the drive has no image | opens the file browser |
 | 2 | the folder has no other image that the core accepts | shows `Drive X: no other disk image` |
 | 3 | the drive holds unsaved data, also a block that it has handed in while the Shell was reading the folder | shows `Drive X: still saving` |
-| 4 | the SD card was changed after the mount, or the folder cannot be read | opens the file browser |
+| 4 | the SD card was changed after the mount, or the folder or a file in it cannot be read | opens the file browser |
 
 With every result but 0, nothing has changed for the drive. A mounted image arrives like any other: the Shell shows the progress bar while it copies the file, the drive sees a strobe, and when the user opens the file browser for this drive again, it is in the same folder with the cursor on the new image.
 
@@ -342,7 +342,7 @@ The machine saves a file, and the drive writes a block. The way back has two hal
 
 A new write in the middle of a write-back stops it. It starts again from the first byte, one delay after the last write.
 
-A mount of the SD card in the middle of a write-back sends it back to the first byte, too. The mount drops what is in the sector buffer of the FAT32 library, and up to 512 bytes of the image may be waiting there. This happens when the card fails while the Shell opens a [remembered file](#a-disk-that-comes-back-at-the-next-start): the controller ignores every command after an error until a mount resets it. `FLUSH_CACHE` notices in its next call that the buffer does not belong to its file any more, and writes the complete image again. Nothing is lost, because the image is still in the mount buffer. (This was tried in the emulator and not with a failing card.)
+A mount of the same SD card in the middle of a write-back sends it back to the first byte, too. The mount drops what is in the sector buffer of the FAT32 library, and up to 512 bytes of the image may be waiting there. This happens when the card fails while the Shell opens a [remembered file](#a-disk-that-comes-back-at-the-next-start) or a file that the user has picked: the controller ignores every command after an error until a mount resets it. `FLUSH_CACHE` notices in its next call that the buffer does not belong to its file any more, and writes the complete image again. Nothing is lost, because the image is still in the mount buffer. If the mount finds another card, the drive never writes again, see [When the SD card changes](#when-the-sd-card-changes). (This was tried in the emulator and not with a failing card.)
 
 If your core needs another delay, change `VD_ANTI_THRASHING_DELAY`. With a short delay, a program that saves several files in a row makes the Shell start the write-back again and again. The Shell writes the number into the register `0xF` of each drive once, at its start (`VD_INIT`), when the core is still in reset. So `vdrives.vhd` takes a write to this register during a reset as well, and no reset changes it.
 
@@ -360,8 +360,8 @@ The Shell takes care of the first two. `HANDLE_MOUNTING` ignores Return and Spac
 
 For Space this question is enough, because the unmount follows at once. When a disk is replaced, the file browser and the copy of the new image take time, and the machine may write to the old disk meanwhile. So the Shell looks at the drive two more times:
 
-- **When the user has picked a file.** If there is unsaved data now, `WARN$WAIT_FOR` shows the window "Please wait" until this drive has saved everything. Without the wait the new image would overwrite the data in the buffer, or a write-back that is running would go on with the new image and the old position.
-- **When the new image is copied.** From the last question to the end of the copy nobody calls `HANDLE_IO`, so a block that the drive hands in stays where it is. The buffer has the new image already, so this block must not go there. `SAVE_OLD_DISK` in `shell.asm` takes it from the drive and writes it directly into the old file, right before the mount strobe, and it looks once more right behind the strobe. `LOAD_IMAGE` keeps the file handle of the old image for this in the spare handle `_DIRBR_FH`. So a real machine and the core do the same: what was written before the change of the disk is on the old disk.
+- **When the user has picked a file.** If there is unsaved data now, `WARN$WAIT_FOR` shows the window "Please wait" until this drive has saved everything. Then the Shell checks that the file is still on the card in the slot. Without the wait the new image would overwrite the data in the buffer, or a write-back that is running would go on with the new image and the old position.
+- **When the new image is copied.** From the last question to the end of the copy nobody calls `HANDLE_IO`, so a block that the drive hands in stays where it is. The buffer has the new image already, so this block must not go there. `SAVE_OLD_DISK` in `shell.asm` takes it from the drive and writes it directly into the old file, right before the mount strobe, and it looks once more right behind the strobe. If the block cannot be saved because the card is gone, nothing is written into the new image either, and the window "Unsaved data is lost" names the old one. `LOAD_IMAGE` keeps the file handle of the old image for this in the spare handle `_DIRBR_FH`. So a real machine and the core do the same: what was written before the change of the disk is on the old disk.
 
 If the user picks the file that is mounted already, such a block goes into the new copy as always. [Next disk](#next-disk-the-image-that-follows-with-one-key) shows no window: it answers with the result 3 if there is unsaved data, and the blocks that come during the copy go into the old file as well. (Tested in the emulator, and the block during the copy also in the simulation with the real `vdrives.vhd`, `sim-new-disk`. Not tried on hardware.)
 
@@ -412,6 +412,36 @@ Four rules come with a `'0'`:
 - **The memory with the image has to survive the reset.** Block RAM and the HyperRAM keep their content. The mount buffer of the template repeats the write that a reset of the HyperRAM has cut off.
 
 A short press of the reset button is ignored while any drive holds unsaved data, also a drive that keeps its image, because the press resets the HyperRAM as well. A reset that your core makes itself does no harm to such a drive. (All of this was tested in simulations and in the emulator, not on hardware.)
+
+### When the SD card changes
+
+A file handle says where on the SD card a file is, and so does the *device handle* behind it, the block of variables that `f32_mnt_sd` fills when it mounts the card. If the user exchanges the card, both still point to the old places, and a write would destroy what the new card has there. The hardware does not prevent this: the controller starts a new card by itself and repeats the write.
+
+So every access of the Shell to the card goes through a guard, `M2M/rom/sdguard.asm`. It stands in the place of the two functions with which the FAT32 library reads and writes a sector, and it lets a write pass only if the card is still the one of the file. It knows two signs of another card:
+
+- **The other slot is active.** The MEGA65 has two slots, and the template uses one of them at a time: the slot at the back if a card is in it, otherwise the one in the bottom tray, until the user chooses a slot in the file browser with F1 (bottom) or F3 (back). `HANDLE_IO` looks at the active slot in every call.
+- **The card in the same slot is another one.** Nobody can exchange a card within a quarter of a second. So if the last access is longer ago, the guard first compares a checksum of three sectors: the one with the serial number of the card, the one with the amount of free space, and the beginning of the root folder.
+
+This is what the user sees when the card of a mounted disk is gone:
+
+| Situation | What the Shell does |
+| --- | --- |
+| the drive has no unsaved data | unmounts it. The machine sees an empty drive, and the menu shows `<Mount Drive>` |
+| the drive has unsaved data | says in a window "Unsaved data is lost" which disk image is not complete now. After Space the drive is empty. While the menu is open, its line shows `<Saving>`, and the window comes when the menu closes or when the user selects a drive |
+| the user presses F1 or F3 while a drive has unsaved data | asks the user to wait until everything is saved. Then it changes the card, and all drives are empty. The user can leave the window and keep the card |
+| the card was only taken out of the bottom tray and put back | goes on as if nothing had happened, if no computer has changed the card meanwhile. At the back the active slot changes as soon as the card is out, unless the user has chosen this slot with F3, so there the drives have lost their card |
+
+Another card in the same slot is noticed when the Shell uses the card the next time: when a drive saves, when the user opens the file browser or picks a file, or when the settings are saved. Until then the machine works with the image in the memory, and the menu still shows its name.
+
+**What the guard does not notice.** If a computer changes a file in a folder without making it longer or shorter, or puts another file of the same size in its place, the three sectors can stay as they were. All D64 images have the same size. A drive that still has the old image then writes it over the new content with its next save. So tell your users: after a card was in a computer, mount the disks again.
+
+**A card that is only touched for a moment** makes the slot change and come back before anybody looks. This resets the controller of the card, and what the firmware reads at this moment is wrong, without an error. The reset leaves a trace in the registers of the controller, and the guard looks for it. The Shell then reads the sector again, copies the image again, or starts the write-back again.
+
+**A Shell that is busy** for more than a quarter of a second in the middle of a sector, for example while it reads a large folder, cannot check the card any more: the check needs the sector buffer, and the sector is waiting there. So it drops the sector, and the write-back starts again from the first byte, because the image is still complete in the mount buffer. From then on each call writes a complete sector and not 100 bytes, so the write-back comes to its end, no matter how slow the core is.
+
+Two variables tell your firmware about the card. `VD_SDGEN` is a number that changes whenever the card is gone and whenever a card is mounted. `SD_CHANGED` is 1 from the moment in which the card is gone until the next one is mounted. The Shell mounts a card for the drives, the files of the menu and the file browser only with `SDG$MOUNT`. Do the same, because a plain `f32_mnt_sd` on `HANDLE_DEV` takes the guard out of the device handle, without a message.
+
+(All of this was tried in the emulator with two images of SD cards, which were compared byte by byte. A real exchange of cards has not been tried.)
 
 ## More than one drive
 
@@ -642,15 +672,15 @@ Some things around drives belong to one machine, and a core builds them itself. 
 
 **High scores and savegames.** A cartridge with a battery, or an arcade machine that keeps its high scores, needs a small file that is written now and then (issue #46). None of the three cores does this, and [High scores and savegames](recipes.md#high-scores-and-savegames) has a plan for it, step by step.
 
-**When a file may still be written.** An open file handle describes a place on one card, and so does the device handle behind it, which `f32_mnt_sd` has filled. If another card is active, a write goes to the same place there and destroys what it finds. The MEGA65 has two slots, and the template uses one of them at a time: the slot at the back if a card is in it, otherwise the one in the bottom tray, until the user chooses a slot in the file browser with F1 (bottom) or F3 (back). So check two things in **every** call of `HANDLE_CORE_IO`:
+**When a file may still be written.** [The guard of the SD card](#when-the-sd-card-changes) also watches the files that your own firmware writes in `HANDLE_CORE_IO`, if they were opened through `HANDLE_DEV`, the device handle of the Shell. This includes a copy that you have made of a file handle of the Shell. For the drives the guard repeats what went wrong. It cannot do this for your files, because only your code has their data. So these rules are yours:
 
-- `SD_CHANGED` is 0. The Shell sets it to 1 when a card was put into the slot at the back or taken out of it.
-- The active slot is the one that you stored when you mounted the card and opened the file: the bit `M2M$CSR_SD_ACTIVE` in the register `M2M$CSR`. F1 and F3 change the slot without setting `SD_CHANGED`, so the flag alone is not enough.
+- **Remember `VD_SDGEN` when you open the file, and compare it in every call.** After one difference the card is gone: give up the file handle and your copy of the device handle, if you have one, and never use them again. The slot alone is not enough. It can be the old one again, with another card in it.
+- **Call `SDG$CHECK` at the beginning of each call in which you write.** It looks whether the card in the slot is still the same, and returns the carry flag 0 if it is not. Then write whole sectors of 512 bytes, and call `f32_fflush` before you return, because all files share one sector buffer.
+- **Go to the place in the file in every call.** Call `f32_fseek` and `f32_fwrite` in the same call of `HANDLE_CORE_IO`, not one now and one later.
+- **`SDG_ERR_LATE` is not fatal.** `f32_fseek`, `f32_fwrite` and `f32_fflush` end with this error when the guard could not check the card before a sector was written: the last access was more than a quarter of a second ago, or somebody has touched a card. The sector is not on the card. Go back to its beginning and write it again. `FAT32$ERR_CORRUPT_DH` means the same here: the Shell needed the buffer while your data was still in it.
+- **The Shell does not know your unsaved data.** Before F1 and F3 it waits for the virtual drives only. When the file browser finds no file, it goes back to the automatic choice of the slot, but not while a drive has a disk image or a ROM from the menu is loaded.
 
-If one of the two is wrong, even once, give up both handles and never write through them again. The next time that the user opens the file browser, it sets the flag back to 0. That does not make the old handles valid again, it only hides that they are not. Write again only when the flag is 0 and you have mounted the card and opened the file anew. The Amiga core works like this, see part 1 of `HANDLE_CORE_IO` in `AExp: CORE/m2m-rom/m2m-rom.asm` and its variable `ADF_SD_SLOT`.
-
-Two exchanges are not noticed by any of this: a card that is exchanged in the bottom tray, because the template does not watch that slot, and a card that is exchanged at the back after the user has pressed F1 or F3, because the automatic choice is switched off then. Tell your users that a card has to stay in its slot until everything is saved.
-
+The comment above `HANDLE_CORE_IO` in `CORE/m2m-rom/m2m-rom.asm` has the complete contract. The Amiga core has a guard of its own that compares only the slot (part 1 of its `HANDLE_CORE_IO`, variable `ADF_SD_SLOT`), and it stops at every error of the FAT32 library. Change both when you copy its code.
 
 **The floppy drive of the MEGA65 as a real drive.** Two cores can use the internal floppy drive with real disks. In the C64 core it becomes a 1581 ([The 1581 Book](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/doc/developers/the-1581-book.md), code in `C64MEGA65: CORE/vhdl/physical_1581/`), in the Amiga core any one of its three drives ([hardware-floppy.md](https://github.com/sy2002/AExp/blob/0ffd8f1f94d824a9f8caa3b3a738383b01b6006d/doc/developers/hardware-floppy.md), code in `AExp: CORE/vhdl/physical_fdd/`). Both have a controller of their own for the mechanism, with its own buffers, and neither sends its data through `vdrives.vhd`. The C64 core blocks `sd_rd` and `sd_wr` of a drive while it uses the real mechanism.
 
@@ -668,12 +698,13 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 | The machine reads, but the data is wrong | `BLKSZ` does not fit the drive, the order of the SystemVerilog arrays with more than one drive, or a buffer RAM that is written on the wrong clock |
 | `<Saving>` never appears after a save | `sd_wr` did not arrive, or the drive writes only when its head moves on or its motor stops |
 | `<Saving>` never goes away | the machine writes all the time and starts the delay again and again |
-| The core stops with `Write disk:` and a reason | the FAT32 library failed. Three causes are known: the card was removed, a drive wrote although no image was ever mounted in it, or the user picked a new image while the old one was being written back |
+| The core stops with `Write disk:` and a reason | the FAT32 library failed although the card is still there. With `File handle is zero.` a drive wrote although no image was ever mounted in it. A card that was removed or that fails does not stop the core: it brings the window "Unsaved data is lost" |
+| A drive is empty all of a sudden | the log says `The SD card is gone. Unmounted virtual drive #`. Somebody has exchanged the card or changed the slot, or the card did not answer, see [When the SD card changes](#when-the-sd-card-changes) |
 | The saved data is gone after a reset | nothing holds the reset back while `cache_dirty_o` is set |
 
 ## Things that break easily
 
-- **`HANDLE_IO` has to keep running.** It is the only place where a drive gets an answer and where the write-back moves on. A callback or a loop in your firmware that takes long without calling it stops every drive, and the machine stops with them. The Shell itself does it while it copies a file, while it reads a folder, and in four places where it waits: at `Error: Cannot mount SD card!` until the user presses Return, for one second when the file browser sees another card, for up to two seconds before the first access to the card after the start, and after the load or the unload of a ROM or cartridge until its device has answered.
+- **`HANDLE_IO` has to keep running.** It is the only place where a drive gets an answer and where the write-back moves on. A callback or a loop in your firmware that takes long without calling it stops every drive, and the machine stops with them. The Shell itself does it while it copies a file, while it reads a folder, and in three places where it waits: for one second when the file browser sees another card, for up to two seconds before the first access to the card after the start, and after the load or the unload of a ROM or cartridge until its device has answered.
 - **But no `HANDLE_IO` from `PREP_LOAD_IMAGE` on until the image is mounted.** First the file handle of the drive changes to the new file, and a write-back would put the old disk into it. Then, from the copy to the mount strobe, the buffer holds the new image, and the drive still believes that it has the old one. A read that is served now brings the wrong disk, and a block that is taken now lands in the new image. `SAVE_OLD_DISK` can only bring a block into the old file if it still waits in the drive. For the same reason leave the handle `_DIRBR_FH` alone in this time: it has the old file.
 - **`vdrives.vhd` and `sysdef.asm` describe the same registers.** The build does not compare them. A register that moved on one side only makes the Shell read something else, without any message. After a change of the registers run `sim-drive`, which has the real firmware and the real `vdrives.vhd`.
 - **A reset with a dirty drive destroys data.** Gate the reset of your machine with `cache_dirty_o`, and give `vdrives.vhd` the reset behind the gate. If it gets the reset in front of the gate, it forgets the unsaved data while the machine keeps running.
@@ -682,15 +713,16 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 - **A refused file must not touch the mounted drive.** The write-back trusts the file handle of the drive. Whatever changes this handle while the old image is still in the buffer sends the next save into the wrong file.
 - **A disk image starts at the first byte of its file.** If `PREP_LOAD_IMAGE` leaves the read pointer somewhere else, reading works and the first save shifts the file.
 - **Nobody checks the size but you:** `PREP_LOAD_IMAGE` for mounts and manual loads, the address decoder of the device for automatic loads. A file that is too large overwrites what comes next in the HyperRAM, or its own beginning in a block RAM.
-- **A drive without an image must not write.** If no image was ever mounted in it, the core stops with a fatal error two seconds later. If one was unmounted, its file handle still exists, and the write goes into that file.
+- **A drive without an image must not write.** If no image was ever mounted in it, the core stops with the fatal error `Write disk: File handle is zero.` two seconds later. If one was unmounted, by the user or by a reset, its file handle still exists, and the write goes into that file. Only when the SD card of this file is gone, the Shell forgets what the drive writes.
 - **One strobe, one drive.** Size, type and write protection exist once. Never set two bits of `img_mounted` at once for different images.
 - **Every device in the manual list has to answer the handshake**, because the Shell waits for it without a limit. It has to take the answer back when the state is no longer 3, otherwise the next file gets the answer of this one. And it has to return the state itself, otherwise the menu shows that nothing is loaded.
-- **Do not change the SD card while an image is mounted.** The write-back does not check whether the card is still the one that the image came from. The next save would go to the same place on the other card and destroy what is there. F1 and F3 in the file browser change the card, too: mounting a second image from the other slot is enough. (This follows from the code. It was not tried on hardware.)
+- **A change of the SD card empties the drives.** The other card is safe, but unsaved data is lost, with a message. F1 and F3 in the file browser change the card, too, so two drives cannot have images from two cards. A card that was in a computer needs a new mount, because [the guard](#when-the-sd-card-changes) does not notice every change.
+- **Every loop that waits until the drives have saved has to call `SDG$TELL`.** A drive that has lost its card never gets clean by itself, so the loop would wait forever. `WARN$WAIT` and `WARN$WAIT_FOR` do it for you.
 - **The number of drives is in four places:** `C_VDNUM`, `C_VD_BUFFER`, the menu lines, and the firmware, which has to be built again.
 
 ## How to test a change
 
-Run these suites from the root of the repository. The ones with `sim-` in front of their names, `remember-full` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about two to seven minutes, `remember-full` two. All others belong to the group `gate`. Most of them take a few seconds, `remember`, `load-wait`, `warnings`, `menu-close` and `hyperram-mount-buffer` up to a minute each, and so does `demo-rom`.
+Run these suites from the root of the repository. The ones with `sim-` in front of their names, `keep-mounted`, `mount-wait`, `remember-full`, `sd-guard` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about two to seven minutes, `sd-guard` up to ten, `mount-wait` and `remember-full` four to five, `keep-mounted` and `vdrives-ghdl` one and a half. All others belong to the group `gate`. Most of them take a few seconds, `vdrives` 20 seconds, `menu-close`, `hyperram-mount-buffer` and `demo-rom` up to a minute each, and `remember`, `load-wait` and `warnings` one to two minutes.
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
@@ -698,6 +730,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | `hyperram_mount_buffer.vhd` | `python3 run_tests.py hyperram-mount-buffer` | loads an image byte by byte as the Shell does, reads it back, and reads and writes single bytes in random order. Resets of the HyperRAM come in between, and the words around the region have to stay as they are. A second bench puts the real controller of the HyperRAM behind the buffer, copies a small image again and again, and lets the reset come one clock later each time: no byte may be wrong |
 | `HANDLE_MOUNTING` | `python3 run_tests.py mounting mount-wait` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file and the name in the menu line after it, an empty folder, a new SD card, loading a ROM, and Space on a loaded one. `mount-wait`, in the group `long`, lets the machine write while the user looks for another image and while the Shell copies it: the data arrives in the old file, also with "Next disk" |
 | `OPTM_CB_SHOW` in `options.asm`, which writes the text of a mount line | `python3 run_tests.py drive-lines` | three drives save in every order, with short and long names, and each line gets its own name back |
+| `sdguard.asm`, or a place that mounts the SD card or changes its slot | `python3 run_tests.py load-wait remember sd-guard mount-wait` | the user exchanges the card in every way, before a drive saves and in the middle of it: the other card stays as it is, byte for byte, a window says what is lost, and nothing gets lost when the card was only touched or the Shell was busy. Also a core that writes a file of its own. `load-wait` has a few of these sessions, and `remember` the errors of the card. `sd-guard`, in the group `long`, has all of them |
 | `VD_NEXT_DISK`, the file browser | `python3 run_tests.py next-disk` | a user mounts images from an SD card and asks for the next one, with the real file browser, loader and FAT32 library |
 | `remember.asm`, or a place that calls it | `python3 run_tests.py remember remember-full` | two disks and a ROM come back in the right order, a new disk is remembered although another drive is saving, and what Space takes out is forgotten. When the SD card fails meanwhile, the other drive loses no data. `remember-full`, in the group `long`, starts a core several times, with files that are gone, refused or unreadable, with paths of 255 and 256 characters, and with another SD card |
 | `CRTROM_M_UNLD`, `CRTROM_G_ID` | `python3 run_tests.py crt-unload` | the unload, also with a device that never answers |
@@ -715,7 +748,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | the restore of a remembered image, with the real `vdrives.vhd` | `python3 run_tests.py sim-remembered` | the image of a drive comes back behind the reset of the core, and the core reads a block of it |
 | what the Shell does when the SD card is missing or another one | `python3 run_tests.py sim-no-card sim-other-card` | the message and the way on, and that the settings do not go to the other card |
 
-In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out. `remember`, `remember-full`, `load-wait` and `menu-close` run the complete firmware in the QNICE emulator, and the other firmware suites run single routines of the Shell there. In both cases the registers of the drives are a model. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
+In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out. `remember`, `remember-full`, `load-wait`, `mount-wait`, `sd-guard`, `keep-mounted`, `warnings` and `menu-close` run the complete firmware in the QNICE emulator, and the other firmware suites run single routines of the Shell there. In both cases the registers of the drives are a model. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
 
 1. Mount an image and read a file. Mount a second image without unmounting the first one, and look at its directory.
 2. Save a file, wait until `<Saving>` has gone, switch the MEGA65 off, and check the image on a PC or in an emulator.
@@ -723,6 +756,7 @@ In the `sim-` suites the registers of the drives are real, the drive behind them
 4. Save a file and press the reset button briefly while `<Saving>` is shown. The machine must not reset. Press it again afterwards: it resets, and the drives have no disk, except the ones that keep their image.
 5. Pick a file with a wrong size while an image is mounted. The old image stays mounted, its name stays in the menu, and a save still goes into the old file.
 6. Save the largest file that fits onto a disk, and compare it.
+7. Use two cards whose files you can afford to lose. Mount an image, save a file, and exchange the card at once, before `<Saving>` has gone. The window "Unsaved data is lost" has to come, and a computer has to find the other card unchanged. Do the same in the other slot.
 
 How to write a suite of your own is in [Testing](testing.md).
 
@@ -738,8 +772,9 @@ How to write a suite of your own is in [Testing](testing.md).
 | --- | --- |
 | `M2M/vhdl/vdrives.vhd` | the comment at the top: register map and MiSTer protocol. Then the processes `handle_drive_mounted` and `write_qnice_registers` |
 | `M2M/vhdl/hyperram_mount_buffer.vhd` | the comment at the top: how a core connects a mount buffer in the HyperRAM |
-| `M2M/rom/shell.asm` | `HANDLE_MOUNTING`, `LOAD_IMAGE`, `HANDLE_IO`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE` |
+| `M2M/rom/shell.asm` | `HANDLE_MOUNTING`, `LOAD_IMAGE`, `HANDLE_IO`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `SAVE_OLD_DISK`, `FLUSH_CACHE` |
 | `M2M/rom/vdrives.asm` | `VD_INIT`, `VD_STROBE_IM`, the routines that read and write the registers, and `VD_NEXT_DISK` |
+| `M2M/rom/sdguard.asm` | the comment at the top: how the guard recognizes an SD card, and what it does not notice |
 | `M2M/rom/crts-and-roms.asm` | `CRTROM_INIT`, `CRTROM_AUTOLOAD`, `HANDLE_CRTROM_M`, `CRTROM_M_UNLD` |
 | `M2M/rom/sysdef.asm` | the registers `VD_*` and `CRTROM_*` |
 | `M2M/vhdl/qnice_csr.vhd`, `CORE/vhdl/demo_rom.vhd` | the handshake of a loaded ROM, and a small device that uses it |

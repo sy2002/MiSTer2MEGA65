@@ -391,7 +391,7 @@ It takes a second and finds ports that an instance does not name, signals withou
 | Warning windows | `CORE/m2m-rom/warning_windows.asm`, `M2M/rom/warnings.asm` | [The on-screen menu](menu.md#warning-windows) |
 | Files that come back at the next start | `CORE/m2m-rom/remembered_files.asm`, `M2M/rom/remember.asm` | [The on-screen menu](menu.md#files-that-the-core-remembers) |
 | Registers and devices of QNICE | `M2M/rom/sysdef.asm`, `M2M/vhdl/QNICE/qnice.vhd`, `M2M/vhdl/qnice_wrapper.vhd` | this chapter, [The firmware](firmware.md) |
-| Disk drives, mounting, saving | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm` | [Drives and loading](drives.md) |
+| Disk drives, mounting, saving, the guard of the SD card | `M2M/vhdl/vdrives.vhd`, `M2M/vhdl/hyperram_mount_buffer.vhd`, `M2M/rom/vdrives.asm`, `M2M/rom/shell.asm`, `M2M/rom/sdguard.asm` | [Drives and loading](drives.md) |
 | Loading ROMs and cartridges | the constants `C_CRTROMS_*` in `globals.vhd`, `CORE/vhdl/demo_rom.vhd` as an example, `M2M/rom/crts-and-roms.asm`, `M2M/vhdl/qnice_csr.vhd` | [Drives and loading](drives.md) |
 | HDMI modes, scaler, filters | `M2M/vhdl/av_pipeline/video_modes_pkg.vhd`, `M2M/vhdl/av_pipeline/digital_pipeline.vhd`, `M2M/rom/filters.asm`, `M2M/video_filters/` | [Video](video.md) |
 | The frame rate of HDMI and of the machine | the process `p_core_speed` in `mega65.vhd`, `CORE/vhdl/clk.vhd`, `M2M/vhdl/hdmi_flicker_free.vhd`, `M2M/vhdl/av_pipeline/hdmi_genlock.vhd` and `M2M/vhdl/av_pipeline/hdmi_genlock_ref.vhd` | [Video](video.md#a-frame-rate-that-does-not-fit) |

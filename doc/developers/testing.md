@@ -373,8 +373,11 @@ These suites work like this. They are in the gate, unless the table names the gr
 | `menu-close` | the drives get their blocks while the menu closes, and the core does not see the key. The menu closes in three ways: with the menu key (Help, and also F9 in the core of this test), with Run/Stop, and with the line "Close Menu" |
 | `reset-core` | `M2M$RESET_CORE` resets the machine for long enough and changes no other bit of the control register `M2M$CSR`. The four lines that a core writes around the call ([Clocks and resets](clocks-and-resets.md#how-long-a-reset-has-to-be)) do not reset the machine while a drive has unsaved data |
 | `warnings` | the warning windows: the picture, the keys, the box, the wait for the drives. It also measures the texts and the screen of your core |
-| `remember` | disks and a ROM come back at the next start, a file that Space has taken out does not, and an error of the SD card costs no data of another drive. A menu line that the core switches on while the window for a missing file waits stays on. `remember-full` in the group `long` has files that are gone, refused or unreadable, long paths, and another SD card. It takes about two minutes |
-| `load-wait` | the load of a cartridge or ROM waits until the drives have saved, and Space takes no disk out while a block of the drive waits |
+| `remember` | disks and a ROM come back at the next start, a file that Space has taken out does not, and an error of the SD card costs no data of another drive. A menu line that the core switches on while the window for a missing file waits stays on. `remember-full` in the group `long` has files that are gone, refused or unreadable, long paths, and another SD card. It takes four to five minutes |
+| `load-wait` | the load of a cartridge or ROM waits until the drives have saved, and Space takes no disk out while a block of the drive waits. It also has a few sessions of `sd-guard` |
+| `mount-wait` | another disk image is mounted only when the drive has saved the old one, and a block that comes while the Shell copies the new image goes into the old file. In the group `long`, about four minutes |
+| `sd-guard` | the user exchanges the SD card in every way, before a drive saves and in the middle of it. The other card stays as it is, byte for byte, and a window says what is lost. Nothing gets lost when a card was only touched or when the Shell was busy. It also has a core that writes a file of its own. In the group `long`, up to ten minutes |
+| `keep-mounted` | a drive that [keeps its image](drives.md#a-drive-that-keeps-its-image-over-a-reset) when the core resets itself: the menu still shows the disk, and its data arrives in the right file. In the group `long`, one and a half minutes |
 | `help-titles` | the pages of the welcome screen and of a help topic, and the color of their titles |
 | `settings-file` | the settings are saved and found again, also the ones without a menu line, and files of a wrong size stay as they are |
 | `stack-room` | the deepest chains of calls, measured and calculated, and the layout of the RAM |
@@ -382,7 +385,7 @@ These suites work like this. They are in the gate, unless the table names the gr
 
 Each session also fails when the firmware uses more register banks than the hardware has, when the general stack runs into the heap, or when the firmware writes into a device that can only be read.
 
-The models are the limit of these tests. Their author wrote the registers and the drives a second time, in C, so a wrong idea about them is in the model, too. Their drives read and write only the first block of an image, there is no short press of the reset button, and time is counted in instructions.
+The models are the limit of these tests. Their author wrote the registers and the drives a second time, in C, so a wrong idea about them is in the model, too. Their drives always read the first block of an image, all bytes of a block that they write are the same, there is no short press of the reset button, and time is counted in instructions.
 
 ### The whole Shell in a simulation
 
@@ -419,7 +422,7 @@ This is real in the simulation, and this is not:
 | `sim-together` | two drives and the settings save to the same card in turns. Afterwards both images and the settings are right, and the folders and the file allocation table are untouched | more than two drives |
 | `sim-long-names` | a folder and an image with names of 255 characters. These are deep points of both stacks, and both stay within their limits | several such folders inside of each other |
 | `sim-no-card` | without an SD card the Shell says so. When the user has inserted one into the slot at the back, Return opens the file browser | a slow card, a bad one, or one with another file system: the model answers at once and without errors |
-| `sim-other-card` | the user inserts another card: the settings are written to neither of the two, and the file browser shows the files of the new one | a card that is changed while an image is mounted |
+| `sim-other-card` | the user inserts another card: the settings are written to neither of the two, and the file browser shows the files of the new one | a card that is changed while an image is mounted: `sd-guard` has it |
 | `sim-shortcuts` | the menu stays closed while F11 switches the zoom, shows a message and saves the setting, F9 opens the file browser and mounts an image, and F10 mounts the next one of the folder | the keys of your core: this scenario changes together with `shortcut_keys.asm` |
 | `sim-monitor` | Run/Stop, Cursor Up and Help lead into the QNICE Monitor, it obeys a command, and `C` `R` with the right address leads back into the Shell | the real speed of the serial line |
 | `sim-fatal-lines` | the main menu has more lines than `OPTM_DY`: the Shell stops at the start, the screen and the serial line say why, the error code is the number of lines, and the core stays in reset | a submenu that is too high, which `menu-start` has |
@@ -481,7 +484,7 @@ The bench `M2M/vhdl/tests/vdrives_test.vhd` tests this through the ports of the 
 
 The second case shows what makes a bench good. Its author asked which wrong version of the code would pass the simple test. A version that changes the output in every cycle of the pulse passes a pulse of one cycle, and it fails a pulse of eight, because eight changes cancel each other. `python3 run_tests.py vdrives` runs the bench alone.
 
-It also shows how easily a pass is taken for more than it is. This bench tests the events, the unmounting after a reset, the register with the block count, and the default values of the ports. It never lets the core read or write a block, so a mistake in the transfer of the data or in the write-back cache passes it, although it can cost the user a saved game. That is why the suite has a second bench, `vdrives_transfer_test.vhd`, with two drives that read and write. A third one, `vdrives_reset_test.vhd`, puts the real `reset_manager.vhd` behind the entity and presses the reset button while a drive has a block that is not saved. Before you trust a bench, look at the inputs that it never changes.
+It also shows how easily a pass is taken for more than it is. This bench tests the events, the unmounting after a reset, the register with the block count, and the default values of the ports. It never lets the core read or write a block, so a mistake in the transfer of the data or in the write-back cache passes it, although it can cost the user a saved game. That is why the suite has a second bench, `vdrives_transfer_test.vhd`, with two drives that read and write. A third one, `vdrives_reset_test.vhd`, puts the real `reset_manager.vhd` behind the entity and presses the reset button while a drive has a block that is not saved. In a fourth one, `vdrives_keep_test.vhd`, a drive keeps its image during a reset, and the reset comes at hundreds of random moments. Before you trust a bench, look at the inputs that it never changes.
 
 Sometimes the interesting code sits in the middle of a big file and has no entity of its own. There are two ways to test the real code anyway:
 
@@ -568,12 +571,12 @@ For a bench of your own you do not need a program for this. Make the change by h
 | any `.asm` file in `M2M/rom/` or `CORE/m2m-rom/` | whether it does the right thing; that needs a test of the routine, [a session in the emulator](#the-complete-firmware-in-the-emulator) or [a scenario](#the-whole-shell-in-a-simulation) |
 | `menu.asm`, `menu_struct.asm`, `optm_deps.asm` or `options.asm` in `M2M/rom/` | how the menu looks on a display, and what the core does with its bits |
 | `shortcuts.asm` in `M2M/rom/`, or `CORE/m2m-rom/shortcut_keys.asm` | whether your machine does something with the same keys |
-| `llist.asm`, `dirbrowse.asm` or `selectfile.asm` in `M2M/rom/` | the keys F1 and F3 of the file browser; the order in a folder that mixes names that are numbers with other names, because there is no fixed rule for it |
+| `llist.asm`, `dirbrowse.asm` or `selectfile.asm` in `M2M/rom/` | the order in a folder that mixes names that are numbers with other names, because there is no fixed rule for it |
 | `keyboard.asm` in `M2M/rom/` | how the speed feels |
 | `warnings.asm` in `M2M/rom/`, or `CORE/m2m-rom/warning_windows.asm` | whether your warning says the right thing, and whether it comes for the right line: write a session for it |
 | `remember.asm` in `M2M/rom/`, a place that calls it, or `CORE/m2m-rom/remembered_files.asm` | the real SD card, and whether your machine notices a disk that appears after its start |
 | `whs.asm` in `M2M/rom/` | whether the text of your pages fits onto the screen |
-| `shell.asm`, `vdrives.asm`, `crts-and-roms.asm`, `gencfg.asm`, `tools.asm` or `strings.asm` in `M2M/rom/` | the HyperRAM behind the devices, and how fast the Shell answers a drive |
+| `shell.asm`, `sdguard.asm`, `vdrives.asm`, `crts-and-roms.asm`, `gencfg.asm`, `tools.asm` or `strings.asm` in `M2M/rom/` | the HyperRAM behind the devices, a real SD card, and how fast the Shell answers a drive |
 | `coreinfo.asm` in `M2M/rom/` | whether the numbers are those of your picture: they come from the hardware |
 | `screen.asm` in `M2M/rom/` | how the characters look on a display |
 | a message in an `.asm` file, or the way of a message to the routine that prints it | whether the text says the right thing, and whether it fits onto the screen |
@@ -626,16 +629,19 @@ The table names kinds of changes, and your core has files of its own. This comma
 ```
 $ git grep -l "vdrives.vhd" -- '*/tests/*'
 CORE/vhdl/tests/static/files.txt
+M2M/rom/tests/drive_block_test.py
 M2M/rom/tests/fullsystem/README.md
 M2M/rom/tests/fullsystem/scenarios/save-delay.py
 M2M/rom/tests/fullsystem/sim.py
 M2M/rom/tests/fullsystem/tb/qsys_tb.vhd
 M2M/rom/tests/help_menu_test.asm
+M2M/rom/tests/keep_mounted_test.py
 M2M/rom/tests/remember_test.py
 M2M/rom/tests/shell_emu.c
 M2M/vhdl/tests/run_vdrives_test.sh
 M2M/vhdl/tests/stubs/run.sh
 M2M/vhdl/tests/suite.json
+M2M/vhdl/tests/vdrives_keep_test.vhd
 M2M/vhdl/tests/vdrives_reset_test.vhd
 M2M/vhdl/tests/vdrives_test.vhd
 M2M/vhdl/tests/vdrives_transfer_test.vhd
