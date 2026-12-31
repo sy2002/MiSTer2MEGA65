@@ -49,6 +49,8 @@ The bit is 0 at power-on, and a reset does not set it back to 0, because the dri
 
 `M2M/vhdl/tests/run_vdrives_test.sh` simulates mounts, replacements, unmounts and resets, and the transfer of blocks. It runs with every simulator that it finds, GHDL and nvc, and takes a few seconds. `run_vdrives_test.sh ghdl` takes only GHDL, for a core without the signals that begin with `cdc_` (step 2). With the runner of `tool-test-runner.md` it is the suite `vdrives` for nvc and `vdrives-ghdl` for GHDL. There is no record of a test on hardware.
 
+The script tests the card `fix-reset-waiting-block.md` as well: with a part of `vdrives_transfer_test.vhd`, and with a third bench, `vdrives_reset_test.vhd`. If you copy the whole `vdrives.vhd`, its change is in the file. Otherwise take that card, too, or the script says FAIL although your change is right. The third bench also needs the reset manager of `fix-reset-hold-unsaved.md`. In a core without it, delete the line `"run_reset_${tool}"` in the script.
+
 ## Origin
 
 Proposed by Muse (Shoestring) for the Apple II core. MiSTer2MEGA65, commit `6ee457e` (2026-08-15) by sy2002.
