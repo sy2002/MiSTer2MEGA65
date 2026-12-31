@@ -6,7 +6,7 @@
 
 ## What you get
 
-A block of switches that belong together needs only one group number, for example five switches for the memory of a machine. Each switch keeps its own mark in the menu, its own bit and its own byte in the settings file, because all of this belongs to the line and not to the group. The Shell has always worked like this. Now it is a rule that a core can rely on, with a test and a check.
+A block of switches that belong together needs only one group number, for example five switches for the memory of a machine, or the three lines "Unmount X on reset" to "Unmount Z on reset" in the demo core. Each switch keeps its own mark in the menu, its own bit and its own byte in the settings file, because all of this belongs to the line and not to the group. The Shell has always worked like this. Now it is a rule that a core can rely on, with a test and a check.
 
 The rules:
 
