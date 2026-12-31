@@ -405,9 +405,10 @@ Bug fixes
   settings again. The card of the fix above describes this one, too.
 
 * Fixed the core stopping when the user picks a file that the SD card cannot
-  read and `PREP_LOAD_IMAGE` refuses it. Now the Shell mounts the card again,
-  and if it is still the same one, all drives keep their disks (card
-  `fix-picked-file-read-error`).
+  read and `PREP_LOAD_IMAGE` refuses it: if the SD card is still the same, all
+  drives keep their disks (card `fix-picked-file-read-error`). A read error
+  that the core does not see still stops it, and a disk that another drive is
+  saving at this moment stays half new and half old.
 
 * Fixed disk images that were saved only in part, without a message: up to 512
   bytes were lost when the Shell mounted the SD card again during the save,
