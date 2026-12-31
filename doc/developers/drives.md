@@ -198,7 +198,7 @@ A reset of the core (input `reset_core_i`) unmounts every drive that your core d
 
 ### The menu line
 
-A menu line becomes a mount line by the attribute `OPTM_G_MOUNT_DRV`. In the demo core the text of the first drive is `" Drive X:%s\n"` in `OPTM_ITEMS`, and its entry in `OPTM_GROUPS` is `OPTM_G_Drive_X + OPTM_G_MOUNT_DRV`.
+A menu line becomes a mount line by the attribute `OPTM_G_MOUNT_DRV`. In the demo core the text of the first drive is `" Drive X:%s\n"` in `OPTM_ITEMS`, and its entry in `OPTM_GROUPS` is `OPTM_G_Drive_X + OPTM_G_MOUNT_DRV + OPTM_G_START`. The last part belongs to one line of the menu only: the cursor starts there.
 
 The Shell replaces `%s` with `<Mount Drive>`, with the name of the mounted file, or with `<Saving>` while the drive holds data that is not on the SD card yet. The first and the last of these texts are the constants `OPTM_S_MOUNT` and `OPTM_S_SAVING` in `config.vhd`. When everything is saved, the name comes back. The Shell keeps it in a buffer of its own for each drive, so several drives can save at the same time.
 
@@ -398,14 +398,14 @@ Some users start their machine from the same disk again and again, and some prog
 | `unmount_on_reset_i` | one bit per drive. With `'1'`, the default, every reset takes the disk out. With `'0'` the drive keeps its image |
 | `reset_hard_core_i` | while it is `'1'` together with `reset_core_i`, every drive is unmounted, whatever the other input says |
 
-A drive that keeps its image hears nothing about the reset. What the Shell has already taken from it stays: the data in the mount buffer is still unsaved data, its bit of `cache_dirty_o` stays `'1'`, and a write-back that is running goes on. **A block that the drive has handed in and that the Shell has not taken yet is lost,** without a message: the reset has to reset the drive as well, and the drive then takes the block back. Most of the time the Shell takes a block within a moment, but while it copies a file, a block can wait for seconds. The drive also accepts a mount in the middle of the reset. In the demo core, `i_vdrives` in `CORE/vhdl/mega65.vhd` has both inputs, and every reset unmounts all three drives:
+A drive that keeps its image hears nothing about the reset. What the Shell has already taken from it stays: the data in the mount buffer is still unsaved data, its bit of `cache_dirty_o` stays `'1'`, and a write-back that is running goes on. **A block that the drive has handed in and that the Shell has not taken yet is lost,** without a message: the reset has to reset the drive as well, and the drive then takes the block back. Most of the time the Shell takes a block within a moment, but while it copies a file, a block can wait for seconds. The drive also accepts a mount in the middle of the reset. In the demo core, `i_vdrives` in `CORE/vhdl/mega65.vhd` has both inputs:
 
 ```vhdl
-         unmount_on_reset_i   => (others => '1'),
+         unmount_on_reset_i   => main_osm_control_i(C_MENU_UNMOUNT),
          reset_hard_core_i    => main_reset_m2m_i,
 ```
 
-To let the user decide, give each drive a menu line "Unmount on reset" and connect its bit of `main_osm_control_i`. The C64 core has such a line for each of its two drives, switched on by default. `main_reset_m2m_i` goes high when the user holds the reset button for 1.5 seconds, so a long press always empties the drives.
+The user decides for each drive, with the menu lines "Unmount X on reset" to "Unmount Z on reset". They are switches and on by default. `C_MENU_UNMOUNT` is the range of these three lines. It counts down, so the first line, the one of drive X, is bit 0. The C64 core has such a line for each of its two drives. A core that does not let the user decide writes `(others => '1')` in the place of the menu bits. `main_reset_m2m_i` goes high when the user holds the reset button for 1.5 seconds, so a long press always empties the drives.
 
 Four rules come with a `'0'`:
 
@@ -573,7 +573,7 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
                                                          x"EEEE");                     -- Always finish the array using x"EEEE"
 ```
 
-These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The demo core has one such line, "ROM", with the device `C_DEV_DEMO_ROM`. It loads another picture for the ball of the game, and `python3 M2M/vhdl/democore/make_ball.py ball.rom` makes a file for it, so you can try all of this in your copy. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once, or twice for a remembered file at the start, and once more if somebody [touches a card](#when-the-sd-card-changes) at this moment. It may move the read pointer behind a header that your machine does not want.
+These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The demo core has two such lines. "ROM" loads another picture for the ball of the game into the device `C_DEV_DEMO_ROM`, and "Paddle" loads colors for the paddle into a plain memory, `C_DEV_DEMO_PADDLE`. `python3 M2M/vhdl/democore/make_ball.py ball.rom paddle.rom` makes a file for each, so you can try all of this in your copy. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once, or twice for a remembered file at the start, and once more if somebody [touches a card](#when-the-sd-card-changes) at this moment. It may move the read pointer behind a header that your machine does not want.
 
 `PREP_LOAD_IMAGE` can do more than look at the size. The Game Boy core reads the header of the cartridge there: it refuses files of more than 1 MB, cartridges with a memory controller that the core does not have, and games for the Game Boy Color while the user has selected the old Game Boy. A file that is refused at this point does not touch the machine: the cartridge that is loaded keeps running, its device hears nothing about the attempt, and its name stays in the menu line. The message in `R9` can be a text of the firmware ROM or of [the string ROM](firmware.md#the-string-rom), one that your firmware has put together in the RAM, or 0 for none. Only the address `0x7100` belongs to the message of a device, see the next section.
 
@@ -645,7 +645,17 @@ The Shell copies the file and is done. It never touches window `0xFFFF` of such 
 
 - **`PREP_LOAD_IMAGE` has to check the file, above all its size.** A plain memory cannot refuse a file. The end of one that is too large overwrites the beginning of the ROM, and in the HyperRAM whatever lies behind it.
 - **A reset of the machine.** The memory does not know when a load begins and ends. If your machine has to start again with the new ROM, set the reset bit (`M2M$CSR_RESET` in `M2M$CSR`) in `PREP_LOAD_IMAGE` when you accept the file, and clear it in `OSM_SEL_POST`.
-- **The unload.** `CRTROM_M_UNLD` only makes the menu line show `<Load>` again, and the ROM stays in the memory. If the machine has to forget it, do this in `UNLOAD_CRTROM`.
+- **The unload.** `CRTROM_M_UNLD` only makes the menu line show `<Load>` again, and the ROM stays in the memory. If the machine has to forget it, do this in `UNLOAD_CRTROM`, or let the core look at the bit of the menu line in `main_osm_control_i`, which is `'1'` while the line has a file.
+
+The line "Paddle" of the demo core is an example of all this. Its memory `i_demo_paddle` in `CORE/vhdl/mega65.vhd` is a `dualport_2clk_ram`, and its branch in `core_specific_devices` has two lines:
+
+```vhdl
+         when C_DEV_DEMO_PADDLE =>
+            qnice_demo_paddle_we <= qnice_dev_ce_i and qnice_dev_we_i;
+            qnice_dev_data_o     <= x"00" & qnice_demo_paddle_data;
+```
+
+A file for the paddle has 100 bytes, one color for each column. `PREP_LOAD_IMAGE` in `CORE/m2m-rom/m2m-rom.asm` compares the size, both words of it, and refuses every other file with a message. The bit of the menu line tells the game whether it shows the colors. So the paddle gets its old look back as soon as the user unloads the file, although the colors are still in the memory.
 
 With the type `C_CRTROMTYPE_DEVICE` the Shell waits for the answer **without a time limit**. A device of this type that only consists of a RAM breaks in two ways (issue #56). It never answers, so the Shell hangs after the copy. And if it ignores the upper bits of the address, the registers of the handshake are written into the ROM itself. So take the type `C_CRTROMTYPE_PLAIN` for it, or give it the handshake, if only to say "good". The handshake is the better choice when your device has to know that a new file has arrived. With `qnice_csr.vhd` it takes one assignment: set `qnice_resp_status_i` to `C_CSR_RESP_READY` while `qnice_req_status_o` is `C_CSR_REQ_OK`, and to `C_CSR_RESP_IDLE` otherwise. The entity keeps the state and returns it by itself. For the second mistake look at `demo_rom.vhd` once more. Its RAM has 256 bytes, and it only listens to the addresses below 256:
 
@@ -694,7 +704,7 @@ A load then goes past the wait, and only looks whether the SD card is still ther
 
 ### Unloading with Space
 
-Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`: the first line with `OPTM_G_LOAD_ROM` is 0. `CRTROM_G_ID` in `M2M/rom/crts-and-roms.asm` finds this number for a menu group. While nothing is loaded, Space opens the file browser like Return, and the callback is not asked. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), Space opens the file browser as well. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again. The callback of the demo core consists of these two steps, and the ball gets its old color back at once.
+Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`: the first line with `OPTM_G_LOAD_ROM` is 0. `CRTROM_G_ID` in `M2M/rom/crts-and-roms.asm` finds this number for a menu group. While nothing is loaded, Space opens the file browser like Return, and the callback is not asked. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), Space opens the file browser as well. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again. The callback of the demo core consists of these two steps, and the ball or the paddle gets its old look back at once.
 
 A device with the handshake has to understand state 0 as "no cartridge" and give the answer 0. `CRTROM_M_UNLD` waits for this answer and gives up after 65,536 reads. The C64 core holds the C64 in reset while the cartridge disappears and starts it again without it. This is again a reset that must not start while a drive holds unsaved data: the Shell does not wait here, so the callback of the C64 core unloads only if no dirty flag is set, and ignores Space otherwise. In your callback, call `VD_ANY_DIRTY` as the last step before the reset. While it returns with the Carry flag set, a drive holds unsaved data, or a block of it still waits for the Shell. Do not unload then, and return with the Carry flag set as well, so that Space does nothing.
 
@@ -758,7 +768,7 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 
 ## How to test a change
 
-Run these suites from the root of the repository. The ones with `sim-` in front of their names, `keep-mounted`, `mount-wait`, `remember-full`, `rom-types`, `sd-guard` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about two to seven minutes, `sd-guard` up to ten, `mount-wait` and `remember-full` about six, `keep-mounted`, `rom-types` and `vdrives-ghdl` one and a half. All others belong to the group `gate`. Most of them take a few seconds, `vdrives` 20 seconds, `menu-close`, `hyperram-mount-buffer` and `demo-rom` up to a minute each, and `remember`, `load-wait` and `warnings` one to two minutes.
+Run these suites from the root of the repository. The ones with `sim-` in front of their names, `keep-mounted`, `mount-wait`, `remember-full`, `rom-types`, `sd-guard` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about one to eight minutes, `sd-guard` up to ten, `mount-wait` and `remember-full` about six, `keep-mounted`, `rom-types` and `vdrives-ghdl` one and a half. All others belong to the group `gate`. Most of them take a few seconds, `vdrives` 20 seconds, `menu-close`, `hyperram-mount-buffer` and `demo-rom` up to a minute each, and `remember`, `load-wait` and `warnings` one to two minutes.
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
@@ -778,8 +788,8 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | `M2M$CHK_EXT`, with which `FILTER_FILES` looks at the end of a name | `python3 run_tests.py chk-ext` | extensions at the end and in the middle of a name, and names that are shorter than the extension |
 | `HANDLE_DRV_RD`, `HANDLE_DRV_WR` | `python3 run_tests.py drive-block` | a block on its way between image and drive, in both directions |
 | the check for unsaved data before the settings are saved | `python3 run_tests.py rosm-save` | every drive is asked |
-| `qnice_csr.vhd`, the constants for drives and ROMs in `globals.vhd` | `python3 run_tests.py qnice-devices demo-rom` | the registers of the handshake, and the device through which the Shell reads your constants. `demo-rom` sends good and wrong files to the device of the demo core, in the way of the Shell, and looks at its answers and at the ball |
-| the way of a file from the menu into its device, `UNLOAD_CRTROM` | `python3 run_tests.py sim-rom` | the complete Shell in a simulation loads a file, shows its name in the menu, and unloads it with Space. The device is a memory there that finds every file good |
+| `qnice_csr.vhd`, the constants for drives and ROMs in `globals.vhd` | `python3 run_tests.py qnice-devices demo-rom` | the registers of the handshake, and the device through which the Shell reads your constants. `demo-rom` sends good and wrong files to the device of the demo core, in the way of the Shell, and looks at its answers and at the ball. It also fills the memory of the paddle and looks at its colors |
+| the way of a file from the menu into its device, `PREP_LOAD_IMAGE` for a plain ROM, `UNLOAD_CRTROM` | `python3 run_tests.py demo-menu sim-rom` | the complete Shell loads a file, shows its name in the menu, and unloads it with Space: `demo-menu` in the emulator with both lines of the demo core, also with files of the wrong size, and `sim-rom` in a simulation. The devices are models there that find every file good |
 | any VHDL file of the core | `python3 run_tests.py core-vhdl` | the files analyze |
 | the way of an image through all of these parts | `python3 run_tests.py sim-drive sim-new-disk sim-unmount sim-together sim-save-delay` | the complete Shell with `vdrives.vhd` and an SD card in a simulation: a drive reads and writes blocks, and they arrive in the file on the card; a block that comes while another image is copied goes into the old file; Space and a reset empty the drives; two drives and the settings save in turns; when the write-back begins |
 | the restore of a remembered image, with the real `vdrives.vhd` | `python3 run_tests.py sim-remembered` | the image of a drive comes back behind the reset of the core, and the core reads a block of it |
