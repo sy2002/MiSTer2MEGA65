@@ -58,7 +58,7 @@ What else to know:
 
 ## Test
 
-`python3 run_tests.py llist dirbrowse`. The first suite sorts 500 strings, the second one reads folders from an image of an SD card. It also looks at the words behind a full heap. So if you take only the sorting and not the whole `dirbrowse.asm`, take `fix-browser-heap-end.md` with it.
+`python3 run_tests.py llist dirbrowse`. The first suite sorts 500 strings, the second one reads folders from an image of an SD card. It also looks at the words behind a full heap. So if you take only the sorting and not the whole `dirbrowse.asm`, take `fix-browser-heap-end.md` with it. Your entries then do not have the two words of `feature-next-disk.md` for the start cluster, but the test counts them. The section "Test" of `fix-browser-heap-end.md` says what to change in `dirbrowse_test.py`.
 
 ## Origin
 
