@@ -714,6 +714,7 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 | `<Saving>` never goes away | the machine writes all the time and starts the delay again and again |
 | The core stops with `Write disk:` and a reason | the FAT32 library failed although the card is still there. With `File handle is zero.` a drive wrote although no image was ever mounted in it. A card that was removed or that fails does not stop the core: it brings the window "Unsaved data is lost" |
 | A drive is empty all of a sudden | the log says `The SD card is gone. Unmounted virtual drive #`. Somebody has exchanged the card or changed the slot, or the card did not answer, see [When the SD card changes](#when-the-sd-card-changes) |
+| "Unsaved data is lost" comes when the user mounts another image, nobody has touched a card, and then all drives are empty | the drive with the new image does not take back `sd_wr` after `sd_ack`. So it hands in the same block again and again when `SAVE_OLD_DISK` collects the last blocks of the old image. At the 256th time (`SOD_ROUNDS` in `shell.asm`) the Shell stops this and treats the card as gone, for all drives |
 | The saved data is gone after a reset | nothing holds the reset back while `cache_dirty_o` is set |
 
 ## Things that break easily
