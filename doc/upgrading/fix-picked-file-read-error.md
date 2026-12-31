@@ -50,7 +50,12 @@ One limit: "Next disk" does not skip a file that cannot be read. It answers with
 
 `python3 run_tests.py remember next-disk mounting mount-wait strrom`
 
-`remember` is the suite of `feature-remember-files.md`, because its core reads the file in `PREP_LOAD_IMAGE`. In a core without that card leave it out.
+Most of these suites need more cards. Leave out a suite until your core has what it needs:
+
+- `remember` is the suite of `feature-remember-files.md`, because its core reads the file in `PREP_LOAD_IMAGE`. The section "Test" of that card names what else it needs.
+- `mounting` and the suite of `feature-next-disk.md`: see the section "Test" of that card.
+- `mount-wait` looks at step 6, in its function `asked`. What it needs is in the section "Test" of `fix-unsaved-data-while-browsing.md`.
+- `strrom` needs `feature-string-rom.md`.
 
 ## Origin
 
