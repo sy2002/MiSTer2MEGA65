@@ -516,9 +516,9 @@ The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. Th
 The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints at its end how full both ROMs and the RAM are. For the demo core `( cd CORE/m2m-rom && ./make_rom.sh )` ends with these lines:
 
 ```
-String ROM: 10858/16384 characters in 202 strings.
-Shell ROM: 20794/28672 words.
-Shell RAM: 122 words are free.
+String ROM: 11759/16384 characters in 207 strings.
+Shell ROM: 22402/28672 words.
+Shell RAM: 119 words are free.
 ```
 
 The last line is about the RAM, see [The layout of the RAM](#the-layout-of-the-ram).
@@ -551,14 +551,14 @@ The ten texts are two for each of the three drives, one for the ROM and one for 
 
 Each `INCRB` on a chain of calls takes one bank, each `SYSCALL(enter, 1)` two. Bank 63 is the last one. A chain that goes deeper starts again at bank 0, and there are the registers of the main loop and of the routines that it called first. They come back with wrong numbers in their registers, long after the call that did the damage. If a firmware behaves strangely on the MEGA65 and correctly in the emulator, look here first.
 
-The chains are longer than one expects. This is the deepest one that the test finds in the demo core: a remembered file is mounted through an invisible menu, a warning window opens, and while it waits for a key, a drive writes its data to the SD card.
+The chains are longer than one expects. This is the deepest one that the test finds in the demo core: a remembered file is mounted through an invisible menu, a warning window waits for the drives, another window says that the data of a drive is lost, and while it waits for a key, a second drive writes its data to the SD card, and the guard looks at the card first.
 
 ```
  main loop > SC$MAIN > _SC_REP_TICK > SC_KEY > SC$PRESS > SC$SESSION
    > HELP_MENU > SC$IN_SESSION > _RMB_SESSION > _RMB_TRY > _RMB_AUTO
    > SC$PRESS_IN > OPTM_RUN > OPTM_CB_SEL > OSM_SEL_PRE > WARN_PRE
-   > WARN$CONFIRM > WARN$ASK > HANDLE_IO > FLUSH_CACHE
-   > FAT32$FILE_WB > ... > MTH$MULU                      bank 47 of 63
+   > WARN$CONFIRM > WARN$WAIT > SDG$TELL > HANDLE_IO > FLUSH_CACHE
+   > FAT32$FILE_WB > ... > SDG_BLOCK > ... > SD$WAIT_BUSY  bank 53 of 63
 ```
 
 The suite `bank-depth` calculates this from the sources, without running anything:
@@ -568,7 +568,7 @@ python3 run_tests.py bank-depth
 python3 M2M/rom/tests/bankdepth_test.py --report
 ```
 
-It fails when fewer than 8 banks are left. The second command shows the deepest chains call by call. Your callbacks are part of the calculation: a deep `HANDLE_CORE_IO` counts at every place where the Shell waits. Two things to know when you extend the firmware:
+It fails when fewer than 8 banks are left. The second command shows the deepest chains call by call. Your callbacks are part of the calculation: a deep `HANDLE_CORE_IO` counts at every place where the Shell waits. In the chain above it starts with bank 36. A callback that takes two banks for itself and writes to a file ends at bank 53 as well, so it can go two banks deeper before the test fails. Two things to know when you extend the firmware:
 
 - A routine that does not have to save R8 to R12 needs `INCRB` and `DECRB` only. This is one bank instead of two.
 - A call through a register, for example with a table of routines, is invisible in the source. The test fails at such a call and asks you to add its targets to the table `INDIRECT` in `bankdepth_test.py`. It then counts every target at every place. So it can name a chain that never happens, like the one above: `SC$PRESS` never runs `_RMB_SESSION`, and there is no warning window while a remembered file is mounted. That is the safe side.
@@ -592,21 +592,21 @@ The deepest moment is a folder whose name has 255 characters: 807 words. `B_STAC
 
 ### The layout of the RAM
 
-The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. `make_rom.sh` does it after the build. It prints how many words are free, 122 for the demo core, and if the sum is too large it stops, leaves no ROM behind, says how many words are missing and prints a new line for `HEAP_SIZE`. The space is this tight because the heap of the file browser takes everything that nobody else needs.
+The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. `make_rom.sh` does it after the build. It prints how many words are free, 119 for the demo core, and if the sum is too large it stops, leaves no ROM behind, says how many words are missing and prints a new line for `HEAP_SIZE`. The space is this tight because the heap of the file browser takes everything that nobody else needs.
 
 A new variable moves both heaps up. The stacks stay where they are, because they begin at the fixed address `0xFEE0`. The words come out of the free part first, and when that is used up, the heap of the file browser would reach into the general stack. So if you add a buffer of 200 words, take 200 words off the second `HEAP_SIZE`, the one of the normal build, and correct the calculation in the comment behind it. Otherwise the suite `menu-rules` fails. One more virtual drive needs a file handle and a few words more, and each further remembered file needs 257. The file browser loses a few entries of a very large folder: an entry takes the length of its name and a few words more, so 28,000 words are enough for about a thousand files.
 
 On the MEGA65 the Shell writes the numbers into the log when the menu opens for the first time. These are the ones of the demo core, in words, with their meaning behind them:
 
 ```
-Maximum available QNICE memory: 31356       from HEAP to 0xFEDF
+Maximum available QNICE memory: 31353       from HEAP to 0xFEDF
   Used as general heap:         27904       HEAP_SIZE
   Used as menu heap:            1280        MENU_HEAP_SIZE
   Used as stack:                2048        STACK_SIZE
     Used as general stack:      1024        STACK_SIZE - B_STACK_SIZE
     Used as browser stack:      1024        B_STACK_SIZE
-  Free QNICE memory:            124         what is left
-Free space in QNICE ROM:        7879        up to the window at 0x7000
+  Free QNICE memory:            121         what is left
+Free space in QNICE ROM:        6271        up to the window at 0x7000
 ```
 
 `make_rom.sh` counts two words less as free, because `START_SHELL` puts two words on the stack before the general stack begins. In a firmware that runs in RAM, "Free QNICE memory" can be a number above 60,000. Then it is negative: the layout is too large by the rest to 65,536.
@@ -682,7 +682,7 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 
 ## How to test a change
 
-Everything here runs without a MEGA65. Most suites of the firmware take from less than a second to about ten seconds. The ones that build the complete firmware take 15 to 50 seconds each, and so do `strrom`, `strrom-tool`, `strrom-sim`, `hdmi-filters` and `key-repeat`. `menu-bits` and `sim-boot` take about a minute each.
+Everything here runs without a MEGA65. Most suites of the firmware take from less than a second to about ten seconds. `strrom`, `strrom-tool`, `strrom-sim`, `hdmi-filters` and `key-repeat` take 15 to 50 seconds each, and the ones that build the complete firmware 15 seconds to two minutes. `menu-bits` and `sim-boot` take about a minute each.
 
 Many of them need a simulator. The suites that run the complete firmware in the emulator need GHDL, which prints the contents of `config.vhd` and `globals.vhd` for them, and so do `strrom-sim`, `hdmi-filters` and `menu-bits`. The suites with `sim-` in front of their names need nvc. The runner skips a suite if its simulator is missing, so look at the number of skipped suites in the last line.
 

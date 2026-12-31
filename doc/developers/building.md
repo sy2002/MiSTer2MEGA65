@@ -92,13 +92,13 @@ cd CORE/m2m-rom
 This takes a few seconds. You can also start the script from any other folder, for example with `CORE/m2m-rom/make_rom.sh` in the root of the repository. The last lines of the output are the ones that count:
 
 ```
-qasm2rom: 21942 ROM lines written.
-String ROM: 10858/16384 characters in 202 strings.
-Shell ROM: 20794/28672 words.
-Shell RAM: 122 words are free.
+qasm2rom: 23553 ROM lines written.
+String ROM: 11759/16384 characters in 207 strings.
+Shell ROM: 22402/28672 words.
+Shell RAM: 119 words are free.
 ```
 
-In this output the firmware of the demo core has 20,794 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above it counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
+In this output the firmware of the demo core has 22,402 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above it counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
 
 The last line is about the RAM of QNICE, which the variables share with the memory of the menu, the list of the file browser and two stacks. A new variable, one more virtual drive or one more [remembered file](menu.md#files-that-the-core-remembers) takes some of the free words. If they do not suffice, the script stops with `the RAM is too small`, says how many words are missing, and names the constant that you lower by this number: `HEAP_SIZE` in `m2m-rom.asm`, the second one in the file, behind `#else`. The first one is for a firmware in the RAM. The script also prints the new line for this constant. Take it with the calculation in its comment, because the suite `menu-rules` compares the two. [The firmware](firmware.md#the-layout-of-the-ram) explains what this costs.
 
@@ -166,7 +166,7 @@ The assembler leaves three more files, which help when you look for a mistake: `
 
 Two more files go into the bitstream, because the firmware keeps a part of its data in *block RAMs* of their own, memories inside the FPGA.
 
-`m2m-strings.rom` holds the messages of the firmware, one character per line, written as two hexadecimal digits. `make_rom.sh` calls `M2M/tools/asm_strrom.sh`, which takes the messages out of the sources and prints `String ROM: 10858/16384 characters in 202 strings.` The build stops if they are too many, or if one of them breaks the rules for such texts. `m2m-strings.lis` is the listing of these messages as they stand in the sources. [The firmware](firmware.md#the-string-rom) explains the string ROM.
+`m2m-strings.rom` holds the messages of the firmware, one character per line, written as two hexadecimal digits. `make_rom.sh` calls `M2M/tools/asm_strrom.sh`, which takes the messages out of the sources and prints `String ROM: 11759/16384 characters in 207 strings.` The build stops if they are too many, or if one of them breaks the rules for such texts. `m2m-strings.lis` is the listing of these messages as they stand in the sources. [The firmware](firmware.md#the-string-rom) explains the string ROM.
 
 `video_filters.rom`, in the format of `m2m-rom.rom`, holds the tables of the HDMI filters. `make_rom.sh` calls `M2M/tools/make_filter_rom.sh`, which collects the tables from `M2M/video_filters` and prints `HDMI filter tables: 5/8 slots.` The other three slots are for tables of your core: write their files into the list `CORE_FILTERS` in `make_rom.sh`, see [Video](video.md#the-filters). The build stops if a table is missing, if it does not have exactly 256 numbers, or if there are more than eight.
 
