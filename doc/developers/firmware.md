@@ -709,7 +709,7 @@ Many of them need a simulator. The suites that run the complete firmware in the 
 | `filters.asm`, `M2M$LOAD_POLYPHASE`, a filter table | `python3 run_tests.py hdmi-filters video-filters polyphase` | the mode and the tables that arrive at the scaler. `hdmi-filters` runs in a simulation, because the emulator does not have the block RAM with the tables |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
 | the menu engine, `options.asm`, the settings file | see [the on-screen menu](menu.md#how-to-test-a-change) | |
-| `vdrives.asm`, `sdguard.asm`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE`, `SAVE_OLD_DISK` | see [Drives and loading](drives.md#how-to-test-a-change) | |
+| `vdrives.asm`, `crts-and-roms.asm`, `sdguard.asm`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE`, `SAVE_OLD_DISK` | see [Drives and loading](drives.md#how-to-test-a-change) | |
 | a callback in `m2m-rom.asm`, or something that touches several parts of the Shell | `python3 run_tests.py shell-session sim-boot`, then [the scenarios](testing.md#the-whole-shell-in-a-simulation) of these parts, for example `sim-menu` or `sim-drive` | how the parts work together, and the real depth of banks and stacks. A callback of your own needs a scenario of your own, or [a session in the emulator](testing.md#the-complete-firmware-in-the-emulator) |
 | anything, before you hand work over | `python3 run_tests.py gate` | all suites that every change should pass |
 

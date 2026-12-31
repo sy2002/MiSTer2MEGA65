@@ -418,7 +418,7 @@ A short press of the reset button is ignored while any drive holds unsaved data,
 
 A file handle says where on the SD card a file is, and so does the *device handle* behind it, the block of variables that `f32_mnt_sd` fills when it mounts the card. If the user exchanges the card, both still point to the old places, and a write would destroy what the new card has there. The hardware does not prevent this: the controller starts a new card by itself and repeats the write.
 
-So every access of the Shell to the card goes through a guard, `M2M/rom/sdguard.asm`. It stands in the place of the two functions with which the FAT32 library reads and writes a sector, and it lets a write pass only if the card is still the one of the file. It knows two signs of another card:
+So as soon as the ROMs of the start are loaded, every access of the Shell to the card goes through a guard, `M2M/rom/sdguard.asm`. It stands in the place of the two functions with which the FAT32 library reads and writes a sector, and it lets a write pass only if the card is still the one of the file. It knows two signs of another card:
 
 - **The other slot is active.** The MEGA65 has two slots, and the template uses one of them at a time: the slot at the back if a card is in it, otherwise the one in the bottom tray, until the user chooses a slot in the file browser with F1 (bottom) or F3 (back). `HANDLE_IO` looks at the active slot in every call.
 - **The card in the same slot is another one.** Nobody can exchange a card within a quarter of a second. So if the last access is longer ago, the guard first compares a checksum of three sectors: the one with the serial number of the card, the one with the amount of free space, and the beginning of the root folder.
