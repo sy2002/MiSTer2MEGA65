@@ -36,7 +36,8 @@ def card():
 
 def check(run):
     mounted, space, after = run.screen("mounted"), run.screen("space"), run.screen("after_reset")
-    run.expect(mounted.selected()[-2:] == ["Drive X:First.img", "Drive Y:Second.img"], "two images are mounted")
+    drives = [line for line in mounted.selected() if line.startswith("Drive ")]
+    run.expect(drives == ["Drive X:First.img", "Drive Y:Second.img"], "two images are mounted")
 
     def unmounted(drive, start, end):
         """The core saw that this drive became empty between two screens."""
