@@ -8,6 +8,8 @@
 
 Sometimes a selection is wrong at this moment, or the user changes his mind in a warning window. The callback `OSM_SEL_PRE` can now return `OSM_SEL_CANCEL` in `R8`. Then the Shell restores the state from before the selection, draws the menu again and does nothing else. The hardware has not seen the new setting, and `OSM_SEL_POST` does not run.
 
+In the demo core, "White ball" is refused in this way while a ROM is loaded, and a window says why (`WARN_PRE` in `CORE/m2m-rom/warning_windows.asm`).
+
 Without this change, every value in `R8` except 0 is a fatal error, and a core can only select the old item again with `M2M$FORCE_MENU`. The Shell then goes on as if it was a normal selection.
 
 ## Who needs it
