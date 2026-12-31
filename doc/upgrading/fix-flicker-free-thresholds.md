@@ -53,7 +53,7 @@ The measurement counts on the order in which the scaler works: it writes and rea
 
 ## Test
 
-`M2M/vhdl/tests/hdmi/test_flicker_free.py` (nvc) closes the loop: a core with two clocks follows the two signals. It runs a PAL and an NTSC raster in each mode of their frame rate, a small picture and an interlaced one. No frame may have a tear line, and the core has to make exactly as many pictures as HDMI. The same loop with a measurement at the first line only has to show the tear line. The scaler in this test is a model. `test_flicker_free.py picture` (about two hours) compares the model with the real scaler. It also looks whether each HDMI mode shows all lines and columns of the demo core, with and without "Zoom-in".
+`M2M/vhdl/tests/hdmi/test_flicker_free.py` (nvc) closes the loop: a core with two clocks follows the two signals. It runs a PAL and an NTSC raster in each mode of their frame rate, a small picture and an interlaced one. No frame may have a tear line, and the core has to make exactly as many pictures as HDMI. The same loop with a measurement at the first line only has to show the tear line. The scaler in this test is a model. `test_flicker_free.py picture` (about two hours) compares the model with the real scaler. It also looks whether the HDMI modes of the demo menu show all lines and columns of the demo core, most of them with and without "Zoom-in".
 
 The test needs more than this card:
 
@@ -61,7 +61,7 @@ The test needs more than this card:
 - `feature-ntsc-hdmi-modes.md`. The table `LOOPS` in `test_flicker_free.py` names each mode by its position in `video_mode_type`, and 7 and 8 are the two modes of that card. In a core without them delete the rows `NTSC, 720p 59.94 Hz` and `NTSC, 480p 59.94 Hz for 5:4` from `LOOPS`. Otherwise the test takes another mode for them and says FAIL, or it stops, although your change is right.
 - `M2M/tools/cut_entity.py`, `M2M/tools/vhdl_reader.py` and `M2M/vhdl/tests/stubs/`, which `stage.py` uses. They come with `tool-board-top-lint.md`.
 
-If your `video_mode_type` has another order, as the one of C64MEGA65 has behind its first eight modes, write your positions into the third column of `LOOPS`. The lists `PICTURES` and `ZOOMED` of `picture` name the modes in the same way, and `ZOOMED` also has the numbers of the sizes in `HDMI_VIEW` of the demo core.
+If your `video_mode_type` has another order, as the one of C64MEGA65 has behind its first eight modes, write your positions into the third column of `LOOPS`. The lists `PICTURES` and `ZOOMED` of `picture` have the positions in their second column, and `ZOOMED` also has the numbers of the sizes in `HDMI_VIEW` of the demo core.
 
 Not synthesized. The new logic is two subtractions and three comparisons of 22 bits in the clock domain of the HyperRAM (100 MHz), with a register between each step.
 
