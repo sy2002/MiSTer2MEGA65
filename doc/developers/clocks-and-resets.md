@@ -356,7 +356,7 @@ In all four files `M2M/vhdl/top_mega65-r3.vhd` to `top_mega65-r6.vhd` the core g
 
 The bit of the firmware is part of the soft reset only, and it has to stay like this. A menu line that restarts the machine, such as "Kernal" in the C64 core, wants the effect of a short press. If the bit were part of the hard reset as well, the core could not tell this menu line from a long press, and every such setting would end a loaded cartridge and everything else that the core clears only in its hard reset.
 
-The disks are no example for this difference. `M2M/vhdl/vdrives.vhd`, the part that connects the drives of a machine to the Shell, unmounts all disks in every reset of the core, also after a short press and after a reset by the firmware. The user mounts them again in the menu. The C64 core can keep a disk in a soft reset; its own `vdrives.vhd` has two more inputs for this, `unmount_on_reset_i` and `reset_hard_core_i`.
+For the disks your core decides whether there is a difference. `M2M/vhdl/vdrives.vhd`, the part that connects the drives of a machine to the Shell, has an input for it, `unmount_on_reset_i`, with one bit per drive. As long as this bit is `'1'`, which is the default, every reset of the core unmounts the disk, also a short press and a reset by the firmware, and the user mounts it again in the menu. With `'0'` the drive keeps its disk in a soft reset. The hard reset goes to a second input, `reset_hard_core_i`, and unmounts every disk ([Drives and loading](drives.md#a-drive-that-keeps-its-image-over-a-reset)).
 
 ### What each reset reaches
 
@@ -364,7 +364,7 @@ The disks are no example for this difference. `M2M/vhdl/vdrives.vhd`, the part t
 | --- | --- | --- | --- | --- |
 | Soft reset of the core, `main_reset_core_i` | yes, see below | yes | yes | yes, until the Shell clears bit 0 |
 | Hard reset of the core, `main_reset_m2m_i` | no | yes | no | yes |
-| Disks in the virtual drives (`vdrives.vhd`) | all unmounted, see below | all unmounted; the Shell mounts the remembered ones again | all unmounted | none mounted; the remembered ones come at the end of the start |
+| Disks in the virtual drives (`vdrives.vhd`) | unmounted where `unmount_on_reset_i` is `'1'`, see below | all unmounted; the Shell mounts the remembered ones again | unmounted where `unmount_on_reset_i` is `'1'` | none mounted; the remembered ones come at the end of the start |
 | HyperRAM, SDRAM and the HDMI scaler (`hr_rst`) | yes, see below | yes | no | yes |
 | QNICE, the Shell and the menu (`qnice_rst`) | no | they start again | no | they start |
 | Clock generator of HDMI | no | programmed again | no | programmed |
@@ -442,7 +442,7 @@ The queue between QNICE and the memory is not emptied by a short press: the QNIC
 
 A virtual drive works on a copy of the disk image in the memory. When the machine writes to the disk, only the copy changes. The Shell writes it back to the SD card later: it waits until the drive has been quiet for two seconds (`VD_ANTI_THRASHING_DELAY` in `CORE/vhdl/config.vhd`), and then it saves the image in small pieces. A drive is *dirty* from the moment in which it hands in a block until this block is on the card, and `M2M/vhdl/vdrives.vhd` shows this with `cache_dirty_o`, one bit per drive. A block can wait for seconds before the Shell takes it into the copy, for example while the Shell loads a file, and in this time the drive is dirty as well.
 
-A reset while a drive is dirty destroys the data in two ways. `vdrives.vhd` unmounts the disk in a reset and forgets that something was dirty, and the drive takes back a block that was waiting. And while the HyperRAM is in reset, the Shell cannot read the image that it has to save. So the core reports unsaved data with the output `main_prevent_reset_o`, and the reset manager then ignores a short press as a whole. The demo core shows the wiring in `CORE/vhdl/mega65.vhd`:
+A reset while a drive is dirty destroys the data in two ways. `vdrives.vhd` unmounts the disk in a reset, unless your core lets the drive keep it, and forgets that something was dirty, and the drive takes back a block that was waiting. And while the HyperRAM is in reset, the Shell cannot read the image that it has to save. So the core reports unsaved data with the output `main_prevent_reset_o`, and the reset manager then ignores a short press as a whole. The demo core shows the wiring in `CORE/vhdl/mega65.vhd`:
 
 ```vhdl
    main_prevent_reset_o <= '0' when main_demo_cache_dirty = (main_demo_cache_dirty'range => '0') else '1';
@@ -497,7 +497,7 @@ M2M$RESET_CORE  INCRB
 
 `WAIT_PULSE` measures the time with the cycle counter of QNICE, so the reset lasts between 1.3 and 2.6 ms. The Shell keeps running, and the settings stay as they are. Call the routine when a menu line or a [keyboard shortcut](menu.md#keyboard-shortcuts) restarts the machine, and after a setting that the machine reads only when it starts. Two rules come with it:
 
-- **Serve the drives, ask them, and then reset at once.** All virtual drives are empty after the reset, and what they have not saved is lost. The bit of the firmware does not pass the reset manager, which protects them when the user presses the button. These four lines do it:
+- **Serve the drives, ask them, and then reset at once.** After the reset all virtual drives are empty, except the ones whose bit in `unmount_on_reset_i` is `'0'`, and what they have not saved is lost. The bit of the firmware does not pass the reset manager, which protects them when the user presses the button. These four lines do it:
 
   ```
                   RSUB    HANDLE_IO, 1            ; a block that a drive has..
@@ -519,7 +519,7 @@ If your firmware changes `M2M$CSR` itself, use `OR` and `AND` with the constants
         reset_core_int_n <= prevent_reset and (not reset_hard_i);
 ```
 
-Give the same guarded reset to `reset_core_i` of `vdrives.vhd`, because this input unmounts all disks and forgets the unsaved data. And if a menu line restarts the machine, let the firmware wait first until the drives have saved. Otherwise the core drops the reset, and the user sees a setting that does nothing. `WARN$CONFIRM` does this in `OSM_SEL_PRE`, before the selection takes effect, if its input `R10` is 1 ([Warning windows](menu.md#warning-windows)). [Drives and loading](drives.md) describes how the Shell saves, and which reset your core has to remember instead of dropping it ([A load that resets the machine](drives.md#a-load-that-resets-the-machine)).
+Give the same guarded reset to `reset_core_i` of `vdrives.vhd`, because this input unmounts the disks and forgets the unsaved data. And if a menu line restarts the machine, let the firmware wait first until the drives have saved. Otherwise the core drops the reset, and the user sees a setting that does nothing. `WARN$CONFIRM` does this in `OSM_SEL_PRE`, before the selection takes effect, if its input `R10` is 1 ([Warning windows](menu.md#warning-windows)). [Drives and loading](drives.md) describes how the Shell saves, and which reset your core has to remember instead of dropping it ([A load that resets the machine](drives.md#a-load-that-resets-the-machine)).
 
 ### A reset that the core makes itself
 
@@ -558,7 +558,7 @@ This is what happens in the demo core after the FPGA has been configured:
 7. **The welcome screen** appears, if `config.vhd` switches it on, and the Shell waits for a key.
 8. **`PREP_START`**, a function that the core can fill in `CORE/m2m-rom/m2m-rom.asm`, is called.
 9. **The core starts.** A third of a second later, at `START_CONNECT` in `shell.asm`, the Shell clears bit 0. The wait keeps the key that closed the welcome screen away from the machine. (With `RESET_KEEP` at false the core has been running since step 6, and at this moment it gets back the input devices that step 6 has taken away.) A moment later the core draws its first picture.
-10. **The remembered files come back.** If the user has switched this on, `RMB$RESTORE` mounts the disk images and loads the cartridges and ROMs of the last time ([The on-screen menu](menu.md#files-that-the-core-remembers)). It has to wait for step 9, because `vdrives.vhd` ignores a mount while the core is in reset. Then the Shell enters its main loop.
+10. **The remembered files come back.** If the user has switched this on, `RMB$RESTORE` mounts the disk images and loads the cartridges and ROMs of the last time ([The on-screen menu](menu.md#files-that-the-core-remembers)). It has to wait for step 9, because `vdrives.vhd` ignores a mount during a reset that unmounts the disks. Then the Shell enters its main loop.
 
 So a machine that shows nothing for more than two seconds is normal, and with a welcome screen it waits for the user. `RESET_KEEP` also decides how late a core may prepare its machine. With true, `PREP_START` runs before the first clock of the machine and may still load a ROM or change a setting. With false the machine is already running then, and everything that it needs at its first clock has to be there in step 5.
 
@@ -574,7 +574,7 @@ After a long press the same list begins at step 2. All clocks except the one of 
 - Keep the reset bit of the firmware out of `main_reset_m2m_i`. A menu line would otherwise end what only a long press should end, for example a loaded cartridge.
 - Never reset only one side of a connection to the memory. The other side waits for words that never come.
 - Let `video_rst_o` only follow the lock of the clock. It resets the scaler without the memory.
-- Expect that every reset unmounts all disks. `vdrives.vhd` does it, and the machine has to live without them.
+- Expect that a reset unmounts the disks. `vdrives.vhd` does it for every drive whose bit in `unmount_on_reset_i` is `'1'`, and in a hard reset for all of them, and the machine has to live without them.
 - Read `reset_soft_i` and `reset_hard_i` in one place of `main.vhd` only. The protection of unsaved data sits there.
 - Before the firmware resets the machine, call `HANDLE_IO` and `VD_ANY_DIRTY`, and then `M2M$RESET_CORE` at once. This reset does not pass the reset manager, so it takes away what a drive has not saved.
 - Change `M2M$CSR` only with `OR` and `AND`. A plain write changes the menu, the keyboard and the joysticks as well.
@@ -596,7 +596,7 @@ Each suite runs alone with `python3 run_tests.py <name>` in the root of the repo
 | `M2M$RESET_CORE` or `WAIT_PULSE` in `tools.asm`, or a call of the routine | `reset-core` | half a minute | the reset is long enough, the other bits of `M2M$CSR` keep their values, and the four lines above do not reset the machine while a drive has unsaved data. A call in your own callback needs a test of its own |
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd` | `qnice2hyperram`, `hyperram-mount-buffer` | more than a minute, 40 s | resets of the HyperRAM at many moments of reads and writes, short and long ones: each read gets one answer with the right data, no write in the queue is lost, and the mount buffer also repeats the write that the reset has hit |
 | `video_out_clock.vhd` | `video_out_clock`, `mmcm-tables`, `pixel-clock-tables` | half a minute, 3 s, half a minute | the pixel clock never pauses; the numbers for each HDMI mode are right; each code of `sel` loads its own table, also when its bits arrive one after the other |
-| `vdrives.vhd` | `vdrives`, and `sim-unmount` from the group `long` | 10 s, 3 min | a reset unmounts the disks and tells the drives. A short press of the button does nothing while a drive is dirty, also with a block that the Shell has not taken yet. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |
+| `vdrives.vhd` | `vdrives`, and `keep-mounted` and `sim-unmount` from the group `long` | 20 s, 1.5 min, 3 min | a reset unmounts the disks and tells the drives, or a drive keeps its disk and its unsaved data. A short press of the button does nothing while a drive is dirty, also with a block that the Shell has not taken yet. In `sim-unmount` the Shell is there as well, and its open menu shows the empty drives |
 | any VHDL file of the core | `core-vhdl` | 1 s | all files compile and fit together, and no *assertion* with `severity failure` is false. An assertion is a condition in the VHDL that has to be true |
 
 `python3 run_tests.py gate` runs all quick suites, and `python3 run_tests.py --list` shows what exists.
@@ -606,7 +606,7 @@ No suite checks the whole way from the button to the machine, and none can show 
 1. Press the reset button briefly 30 times, and open the menu after each press.
 2. Hold the button for two seconds, release it, and look at the HDMI picture. Repeat this ten times.
 3. If the core writes to disk images: save something, press the button at once, and check that nothing happens. Wait a few seconds, reset, mount the disk again, and load what you have saved.
-4. If a menu line restarts the machine: select it while a disk is mounted. The disk has to be gone in the menu and in the machine, and mounting it again has to work.
+4. If a menu line restarts the machine: select it while a disk is mounted. The disk has to be gone in the menu and in the machine, and mounting it again has to work. A drive that keeps its disk still has it in both, and the machine can read it.
 
 ## Where to read next
 

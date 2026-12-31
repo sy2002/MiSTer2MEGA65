@@ -273,7 +273,7 @@ Two rules the Shell does not check, so run the [menu checker](#the-menu-checker)
 - Only the items 0 to 3 of a mother can be named, because the entry has four bits for them, and the next bit is the flag of a [line that starts an action](#lines-that-start-an-action). The two functions accept no other number: with `OPTM_DEP(mother, 4)` the suite `core-vhdl` stops with `value 4 outside of NATURAL range 0 to 3 for parameter ITEM`. Whether Vivado stops as well was not tried. A mother can have more than four items. While one of the others is selected, all its dependent lines are hidden.
 - Two mothers must not depend on each other, also not through a third one. The user might never see any of them.
 
-The mother can also change without a key of the user, because your firmware selects another item with `M2M$FORCE_MENU` or because a reset takes out the disk of a mount line. The menu then draws its lines again before it takes the next key.
+The mother can also change without a key of the user, because your firmware selects another item with `M2M$FORCE_MENU` or because a reset or a changed SD card takes out the disk of a mount line. The menu then draws its lines again before it takes the next key.
 
 Different items of the same mother within one group are for a choice that shrinks and grows. The Amiga core has a choice "Drives" with the items 1, 2 and 3, and the choice "Drive df1" depends on it:
 
@@ -709,7 +709,7 @@ Two rules for the line that mounts the drive or loads the file: it has to be in 
 
 ### What the core remembers, and what makes it forget
 
-Only the user makes the core forget a file. A reset does not, although it takes the disk out of the drive:
+Only the user makes the core forget a file. A reset that takes the disk out of the drive does not, and neither does an SD card that is taken out:
 
 | What happens | The path in the slot |
 | --- | --- |
@@ -717,15 +717,15 @@ Only the user makes the core forget a file. A reset does not, although it takes 
 | Space on the menu line unmounts the drive or unloads the file | is empty |
 | the user uses the switch while the drive is empty or nothing is loaded | is empty |
 | the user switches it off while a file is there | stays, but the settings file gets an empty path as long as the switch is off |
-| a reset empties the drive; the MEGA65 is switched off | stays |
+| a reset empties the drive, or its SD card is gone; the MEGA65 is switched off | stays |
 
 Two files cannot be remembered: one whose path has more than 255 characters (and what "Next disk" mounts after it), and one that was picked after the other SD card slot has become active, because the Shell does not save anything then. If the switch is on, a window says so, for the second reason only once per start.
 
 ### What happens at the start
 
-The Shell brings the files back at the very end of its start, when the machine runs and the welcome screen is closed. It cannot do it earlier, because `vdrives.vhd` ignores a mount while the core is in reset. So the machine sees the disk appear, as if the user had inserted it quickly. A slot is skipped if its switch is off, if its path is empty, or if `RMB_SLOT` returns 0 in `R11`.
+The Shell brings the files back at the very end of its start, when the machine runs and the welcome screen is closed. It cannot do it earlier, because `vdrives.vhd` ignores a mount during a reset that empties the drives. So the machine sees the disk appear, as if the user had inserted it quickly. A slot is skipped if its switch is off, if its path is empty, or if `RMB_SLOT` returns 0 in `R11`.
 
-**The order is `R12` of `RMB_SLOT`:** first all slots with 1, then those with 2, then those with 3. It matters if loading a cartridge or a ROM resets the machine, because the reset empties the drives. Give the cartridge 1 and the drives 2.
+**The order is `R12` of `RMB_SLOT`:** first all slots with 1, then those with 2, then those with 3. It matters if loading a cartridge or a ROM resets the machine, because the reset empties each drive that does not [keep its image](drives.md#a-drive-that-keeps-its-image-over-a-reset). Give the cartridge 1 and the drives 2.
 
 The restore shows no [warning window](#warning-windows): the user has seen it when he loaded the file for the first time. If he holds Run/Stop at this moment, nothing is restored, and all paths stay. So a file that stops the core cannot lock him out.
 

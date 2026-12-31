@@ -165,11 +165,13 @@ The registers hang on the device bus of QNICE, in the process `core_specific_dev
 
 Above the `case`, the process sets `qnice_demo_vd_ce` and `qnice_demo_vd_we` to 0. Keep these defaults when you rename the signals: `vdrives.vhd` takes every write as its own while `qnice_we_i` is 1, so without them a write to another device changes a register of the drives.
 
+The Shell answers a write with a 3 in `0xA` and not with a 1 (`VD_ACK_WR` in `sysdef.asm`). With this value `sd_ack` only goes high if the drive is still waiting with `sd_wr`. A reset may have ended the request while the Shell was copying the block, and the drive would take the late acknowledge for the answer to its next request.
+
 The dirty flag in `0xC` and the output `cache_dirty_o` differ in one point. The flag says that the mount buffer is newer than the file. The output is also `'1'` while the drive has handed in a block that the Shell has not taken yet, which the firmware sees in `sd_wr` (`0x9` in the window of the drive). So the firmware asks both registers when it wants to know what your core sees.
 
 The hardware does the arithmetic (bytes, window, offset), because it costs nothing there and a 16-bit CPU would need many instructions per request.
 
-The firmware knows these registers under names like `VD_LBA_L` in `M2M/rom/sysdef.asm`, and uses them in `M2M/rom/vdrives.asm` and `M2M/rom/shell.asm`. No tool compares the two lists. If you add or move a register, change `vdrives.vhd` and `sysdef.asm` in the same commit, and then run `python3 run_tests.py sim-drive`: it mounts an image, reads, writes and saves with the real firmware on the real `vdrives.vhd`. The numbers of the registers are in the tests as well, so change them there, too: in the benches `vdrives_test.vhd` and `vdrives_transfer_test.vhd` in `M2M/vhdl/tests/`, and in the model of the drives in `M2M/rom/tests/shell_emu.c`.
+The firmware knows these registers under names like `VD_LBA_L` in `M2M/rom/sysdef.asm`, and uses them in `M2M/rom/vdrives.asm` and `M2M/rom/shell.asm`. No tool compares the two lists. If you add or move a register, change `vdrives.vhd` and `sysdef.asm` in the same commit, and then run `python3 run_tests.py sim-drive`: it mounts an image, reads, writes and saves with the real firmware on the real `vdrives.vhd`. The numbers of the registers are in the tests as well, so change them there, too: in the benches `vdrives_test.vhd`, `vdrives_transfer_test.vhd` and `vdrives_keep_test.vhd` in `M2M/vhdl/tests/`, and in the model of the drives in `M2M/rom/tests/shell_emu.c`.
 
 ### The strobe, the level and the toggle
 
@@ -192,7 +194,7 @@ A mount reaches the drive as a pulse on `img_mounted`, the *mount strobe*. The d
 
 The length of the strobe is the time that QNICE needs between two writes to a register. It is not one clock cycle of your core. Some cores need a flag that changes once per event instead of a pulse. If a core built this flag itself by inverting it in every clock cycle in which `img_mounted` is high, the result would be random, because the number of cycles is. For this case there is `img_mounted_toggle_o`: the bit of a drive changes exactly once for each mount and each unmount. Compare it with a registered copy of itself, and a difference is a disk change. No reset clears the bit, only power-on does, because a jump back to 0 would look like a new disk.
 
-A reset of the core unmounts all drives (input `reset_core_i`). The second group of waveforms shows how the drive learns about it: a few clock cycles after the reset has ended, `vdrives.vhd` sends a strobe with `img_size` 0 to each drive that had an image. Without this strobe, a drive that keeps running while no disk is mounted would go on reading the old image.
+A reset of the core (input `reset_core_i`) unmounts every drive that your core does not let [keep its image](#a-drive-that-keeps-its-image-over-a-reset). The second group of waveforms shows how the drive learns about it: a few clock cycles after the reset has ended, `vdrives.vhd` sends a strobe with `img_size` 0 to each drive that had an image. Without this strobe, a drive that keeps running while no disk is mounted would go on reading the old image.
 
 ### The menu line
 
@@ -277,10 +279,10 @@ Two rules for a core that uses it:
 
 The core can remember the image of a drive, and also a cartridge or a ROM, and mount or load it again when it starts. The user switches this on in the menu. [The on-screen menu](menu.md#files-that-the-core-remembers) explains the switch, the callbacks and the window for a file that is gone. Four points concern the drives:
 
-- **The mount comes when the machine runs.** `vdrives.vhd` ignores every write while the core is in reset, so the Shell mounts the image behind `START_CONNECT`, where it has ended the reset. If your core makes this reset longer, for example with a counter of its own, the mount is lost, and a window says that the file could not be used. Then keep the additional time away from `reset_core_i` of `vdrives.vhd`.
-- **A machine that looks for a disk only once, right after its start, can be faster than the Shell.** Starting it again afterwards helps only if this reset does not reach `reset_core_i`, because that input empties the drives.
+- **The mount comes when the machine runs.** `vdrives.vhd` ignores a mount during a reset that empties the drive, so the Shell mounts the image behind `START_CONNECT`, where it has ended the reset. If your core makes this reset longer, for example with a counter of its own, the mount is lost, and a window says that the file could not be used. Then keep the additional time away from `reset_core_i` of `vdrives.vhd`.
+- **A machine that looks for a disk only once, right after its start, can be faster than the Shell.** Starting it again afterwards helps only if this reset does not take the disk out again: let the drive [keep its image](#a-drive-that-keeps-its-image-over-a-reset), or do not lead this reset to `reset_core_i`.
 - **A cartridge comes before the disks** if loading it resets the machine. The callback `RMB_SLOT` sets the order.
-- **A reset does not bring the disk back.** After a short press of the reset button the drive is empty, but the core still remembers the image. It comes back when the Shell starts again: after a long press, or when the MEGA65 is switched on.
+- **A reset does not bring the disk back.** After a short press of the reset button a drive that does not keep its image is empty, but the core still remembers the image. It comes back when the Shell starts again: after a long press, or when the MEGA65 is switched on.
 
 ## Following a read
 
@@ -357,7 +359,7 @@ The Shell takes care of the first two. `HANDLE_MOUNTING` ignores Return and Spac
 
 For Return, this check has a gap: it runs once, before the file browser opens, and the machine may save while the user is already choosing a new image for the same drive. If the write-back has not started when the user picks the file, the new image overwrites the unsaved data in the buffer. If it has started, the old file stays partly new and partly old, and the write-back goes on with the new file. It finds the handle at the end of that file, and the core stops with `Write disk: Writing failed.` A block that the drive hands in while the new image is copied is not seen either, and [Next disk](#next-disk-the-image-that-follows-with-one-key) has this second gap as well. (This follows from the code. It was not tried on hardware.)
 
-**The reset is the job of your core.** `vdrives.vhd` clears the dirty flags and stops the write-back when its input `reset_core_i` goes high. If that happens in the middle of a write-back, the file on the card is partly new and partly old. The C64 core shows the solution in `C64MEGA65: CORE/vhdl/main.vhd`. It combines the bits of all drives in `cache_dirty_o` of `vdrives.vhd` into one signal:
+**The reset is the job of your core.** When its input `reset_core_i` goes high, `vdrives.vhd` clears the dirty flag and stops the write-back of each drive that this reset unmounts. ([The next section](#a-drive-that-keeps-its-image-over-a-reset) shows how a drive keeps both.) If that happens in the middle of a write-back, the file on the card is partly new and partly old. The C64 core shows the solution in `C64MEGA65: CORE/vhdl/main.vhd`. It combines the bits of all drives in `cache_dirty_o` of `vdrives.vhd` into one signal:
 
 ```vhdl
   prevent_reset     <= '0' when unsigned(cache_dirty) = 0 else '1';
@@ -377,6 +379,33 @@ Two details make this work:
 - The mount buffer in the HyperRAM must survive as well. A short press of the reset button also resets the HyperRAM side of the template, before your core is asked. So hand the signal to the output `main_prevent_reset_o` of `MEGA65_Core`. The reset manager then ignores a short press as a whole. [Clocks and resets](clocks-and-resets.md) shows the complete chain.
 
 A long press of the reset button (1.5 seconds) still goes through, as an emergency exit. The unsaved data is lost then, and a write-back that was running leaves a mixed file. Tell the user when it is safe: the C64 core makes the drive LED yellow while any drive is dirty (`main_drive_led_col_o`), and its help page says that the user must not switch off, reset or remove the card during this time.
+
+### A drive that keeps its image over a reset
+
+Some users start their machine from the same disk again and again, and some programs reset the machine by themselves. Nobody wants to mount the disk again each time. So `vdrives.vhd` lets your core decide for each drive what a reset does. Two inputs in the clock domain of the core belong to this:
+
+| Input | Meaning |
+| --- | --- |
+| `unmount_on_reset_i` | one bit per drive. With `'1'`, the default, every reset takes the disk out. With `'0'` the drive keeps its image |
+| `reset_hard_core_i` | while it is `'1'` together with `reset_core_i`, every drive is unmounted, whatever the other input says |
+
+A drive that keeps its image hears nothing about the reset, and nothing of it gets lost: unsaved data stays unsaved data, its bit of `cache_dirty_o` stays `'1'`, and a write-back that is running goes on. It also accepts a mount in the middle of the reset. In the demo core, `i_vdrives` in `CORE/vhdl/mega65.vhd` has both inputs, and every reset unmounts all three drives:
+
+```vhdl
+         unmount_on_reset_i   => (others => '1'),
+         reset_hard_core_i    => main_reset_m2m_i,
+```
+
+To let the user decide, give each drive a menu line "Unmount on reset" and connect its bit of `main_osm_control_i`. The C64 core has such a line for each of its two drives, switched on by default. `main_reset_m2m_i` goes high when the user holds the reset button for 1.5 seconds, so a long press always empties the drives.
+
+Four rules come with a `'0'`:
+
+- **The same reset has to reset the drive.** If it hits a block that is on its way to the drive, `sd_ack` goes low, and the rest of the block never comes. Only a drive that was reset asks for it again.
+- **The drive has to accept a mount strobe while it is in reset,** because the user may exchange the disk at this moment.
+- **A drive that waits with a block to be written has to take back `sd_wr` no later than it changes `sd_lba`.** The Shell reads the address of the block and then looks at `sd_wr` once more. If `sd_wr` were still high next to an address that the reset has cleared, the block would go to the beginning of the image.
+- **The memory with the image has to survive the reset.** Block RAM and the HyperRAM keep their content. The mount buffer of the template repeats the write that a reset of the HyperRAM has cut off.
+
+A short press of the reset button is ignored while any drive holds unsaved data, also a drive that keeps its image, because the press resets the HyperRAM as well. A reset that your core makes itself does no harm to such a drive. (All of this was tested in simulations and in the emulator, not on hardware.)
 
 ## More than one drive
 
@@ -610,7 +639,6 @@ If one of the two is wrong, even once, give up both handles and never write thro
 
 Two exchanges are not noticed by any of this: a card that is exchanged in the bottom tray, because the template does not watch that slot, and a card that is exchanged at the back after the user has pressed F1 or F3, because the automatic choice is switched off then. Tell your users that a card has to stay in its slot until everything is saved.
 
-**An image that stays mounted over a reset.** Every reset of the core unmounts all drives. The C64 core lets the user switch this off for each drive, which helps with programs that reset the machine. Its version of `vdrives.vhd` has two more inputs, `unmount_on_reset_i` (one bit per drive) and `reset_hard_core_i`. A drive that stays mounted keeps its dirty flag and its write-back as well, otherwise its unsaved data would never reach the card. See [vdrives.vhd of the C64 core](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/M2M/vhdl/vdrives.vhd) and `drive_hard_reset_proc` in its `CORE/vhdl/main.vhd`.
 
 **The floppy drive of the MEGA65 as a real drive.** Two cores can use the internal floppy drive with real disks. In the C64 core it becomes a 1581 ([The 1581 Book](https://github.com/MJoergen/C64MEGA65/blob/7773d0ac37d4545f6e367c9dfdc8e3bc33dda18f/doc/developers/the-1581-book.md), code in `C64MEGA65: CORE/vhdl/physical_1581/`), in the Amiga core any one of its three drives ([hardware-floppy.md](https://github.com/sy2002/AExp/blob/0ffd8f1f94d824a9f8caa3b3a738383b01b6006d/doc/developers/hardware-floppy.md), code in `AExp: CORE/vhdl/physical_fdd/`). Both have a controller of their own for the mechanism, with its own buffers, and neither sends its data through `vdrives.vhd`. The C64 core blocks `sd_rd` and `sd_wr` of a drive while it uses the real mechanism.
 
@@ -623,7 +651,7 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 | The file browser does not show the file | `FILTER_FILES`. The name arrives in capital letters, so the extension has to be written in capital letters, too |
 | An error message after the selection | `PREP_LOAD_IMAGE` refused the file |
 | The log ends with `Selected file:` | the copy did not finish. A buffer device that never releases `qnice_dev_wait_o` stops QNICE for good |
-| `Mounted disk image for drive #` is in the log, but the machine sees no disk | look at window 0, offset `0xA` (`drive_mounted`), where drive 0 is bit 0. If the bit is 0, the core was in reset during the mount strobe: `vdrives.vhd` ignores every write during a reset, and the Shell does not notice it. If the bit is 1, follow `img_mounted` and the reset of the drive in your core |
+| `Mounted disk image for drive #` is in the log, but the machine sees no disk | look at window 0, offset `0xA` (`drive_mounted`), where drive 0 is bit 0. If the bit is 0, the core was in reset during the mount strobe: `vdrives.vhd` ignores a mount during a reset that empties the drive, and the Shell does not notice it. If the bit is 1, follow `img_mounted` and the reset of the drive in your core |
 | The machine waits forever at its first access | the drive raised `sd_rd` and did not see `sd_ack`: is its `sd_*` side connected to the QNICE clock? |
 | The machine reads, but the data is wrong | `BLKSZ` does not fit the drive, the order of the SystemVerilog arrays with more than one drive, or a buffer RAM that is written on the wrong clock |
 | `<Saving>` never appears after a save | `sd_wr` did not arrive, or the drive writes only when its head moves on or its motor stops |
@@ -654,7 +682,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
-| `vdrives.vhd` | `python3 run_tests.py vdrives` | mount toggle, unmount after a reset at every moment around the strobe, block counts for all block sizes, two drives that read and write blocks, when the cache is dirty and when the write-back may start, and that a short press of the reset button does nothing while a block waits for the Shell or is not saved yet. The benches play the firmware. It runs with nvc, and `vdrives-ghdl` in the group `long` is the same with GHDL |
+| `vdrives.vhd` | `python3 run_tests.py vdrives keep-mounted` | mount toggle, unmount after a reset at every moment around the strobe, a drive that keeps its image while a reset comes at hundreds of random moments of a write and a write-back, block counts for all block sizes, two drives that read and write blocks, when the cache is dirty and when the write-back may start, and that a short press of the reset button does nothing while a block waits for the Shell or is not saved yet. The benches play the firmware. `vdrives` runs with nvc, and `vdrives-ghdl` in the group `long` is the same with GHDL and more random moments. `keep-mounted`, also in the group `long`, has the real firmware and a model of `vdrives.vhd`: the machine resets itself, the menu still shows the disk, and its data arrives in the right file |
 | `hyperram_mount_buffer.vhd` | `python3 run_tests.py hyperram-mount-buffer` | loads an image byte by byte as the Shell does, reads it back, and reads and writes single bytes in random order. Resets of the HyperRAM come in between, and the words around the region have to stay as they are. A second bench puts the real controller of the HyperRAM behind the buffer, copies a small image again and again, and lets the reset come one clock later each time: no byte may be wrong |
 | `HANDLE_MOUNTING` | `python3 run_tests.py mounting` | mounting, replacing and unmounting an image, a drive with unsaved data, a refused file and the name in the menu line after it, an empty folder, a new SD card, loading a ROM, and Space on a loaded one |
 | `OPTM_CB_SHOW` in `options.asm`, which writes the text of a mount line | `python3 run_tests.py drive-lines` | three drives save in every order, with short and long names, and each line gets its own name back |
@@ -680,7 +708,7 @@ In the `sim-` suites the registers of the drives are real, the drive behind them
 1. Mount an image and read a file. Mount a second image without unmounting the first one, and look at its directory.
 2. Save a file, wait until `<Saving>` has gone, switch the MEGA65 off, and check the image on a PC or in an emulator.
 3. With two drives: write to both at the same time, and check both images.
-4. Save a file and press the reset button briefly while `<Saving>` is shown. The machine must not reset. Press it again afterwards: it resets, and the drives have no disk.
+4. Save a file and press the reset button briefly while `<Saving>` is shown. The machine must not reset. Press it again afterwards: it resets, and the drives have no disk, except the ones that keep their image.
 5. Pick a file with a wrong size while an image is mounted. The old image stays mounted, its name stays in the menu, and a save still goes into the old file.
 6. Save the largest file that fits onto a disk, and compare it.
 
