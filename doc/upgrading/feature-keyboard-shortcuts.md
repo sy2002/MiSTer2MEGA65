@@ -16,7 +16,7 @@ The Shell offers these building blocks:
 - `SC$SAVE_LATER` saves the settings three seconds after the last change, so a key that repeats leads to one write access.
 - An action can repeat while its key is held down.
 
-The core decides what each key does, in the callback `SC_KEY`. The demo core opens the file browser of drive X with F9 and switches the zoom with F11.
+The core decides what each key does, in the callback `SC_KEY`. The demo core opens the file browser of drive X with F9, switches the zoom with F11, and changes the volume with F13 and F14.
 
 ## Who needs it
 
@@ -55,7 +55,7 @@ If the file is missing, you do not have it.
    - at `_ROSMS_1` the two lines `RBRA _ROSMS_1F, C` and `RSUB RMB$DIRTY, 1` behind the call of `ROSM_CHANGES`
    - in `shell.asm` every call of `RMB$...`
    - at `_ROSMS_1F` the line `RSUB SDG$BEGIN, 1`, and in `shell.asm` every call of `SDG$...`
-4. Write your own `SC_KEY`. The names of the menu lines and groups come from `osm_const.asm`, see `tool-osm-const-export.md`. If your core opens the menu with F9, F11 or F13 (see `feature-osm-hotkey.md`), give this key no action.
+4. Write your own `SC_KEY`. The names of the menu lines and groups come from `osm_const.asm`, see `tool-osm-const-export.md`. If you copy `shortcut_keys.asm`, take out the actions whose lines your menu does not have, with their code: the firmware does not assemble while it names `OPTM_G_Drive_X`, `OSM_HDMI_ZOOM`, `OSM_VOLUME_100` or `OSM_VOLUME_0` without such a constant. If your core opens the menu with F9, F11 or F13 (see `feature-osm-hotkey.md`), give this key no action.
 5. The core sees the function keys and Shift as well. If it uses them, hide them in your `keyboard.vhd` while F9, F11 or F13 is held. The C64 core has an example.
 6. An action that changes a setting without the menu calls `M2M$SET_SETTING`. Of a radio group, set the new item first and then clear the old one, so that the hardware never sees a group without an item.
 7. If your core has virtual drives, take `fix-saving-text.md` with it. Otherwise the menu line of a drive can lose its label after a shortcut has mounted an image.
