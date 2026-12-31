@@ -760,7 +760,7 @@ The mistakes that belong to a single phase are described in that phase. Three co
 
 ## How to test a change
 
-Nothing here needs Vivado. `python3 run_tests.py <name>` runs one suite in the root of the repository, and `python3 run_tests.py gate` runs all quick ones, which takes a quarter of an hour or more. Start the gate in the background, as [Testing](testing.md#the-short-answer) shows.
+Nothing here needs Vivado. `python3 run_tests.py <name>` runs one suite in the root of the repository, and `python3 run_tests.py gate` runs all quick ones, which takes about three quarters of an hour. Start the gate in the background, as [Testing](testing.md#the-short-answer) shows.
 
 | Phase | Suite | What it finds | What it does not see |
 | --- | --- | --- | --- |
