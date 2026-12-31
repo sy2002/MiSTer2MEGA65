@@ -58,7 +58,7 @@ subtype  C_MENU_VOLUME is natural range 87 downto 67;   -- menu: "Volume: %s" > 
 
    With `--strict` such a constant is an error, and so is a menu with settings and without any constant. The suite `menu-rules` uses this option, because the test runner does not show the notes of a suite that passes.
 
-   The second form is for a text that is there more than once: the label of the submenu or the headline above the line stands in front of it. If it is missing, a note says so, with `--strict` an error. Two lines with the same text below the same headline cannot be told apart, and the note says this as well: check such a constant yourself. The number has to be a decimal number in the line of the constant. When you add a menu line, the script names each constant that has to change, and its new number.
+   The second form is for a text that is there more than once: the label of the submenu or the headline above the line stands in front of it. If it is missing, a note says so, with `--strict` an error. Two lines with the same text below the same headline cannot be told apart, and the note says this as well. With `--strict` this is an error, too, so change one of the two texts. The number has to be a decimal number in the line of the constant. When you add a menu line, the script names each constant that has to change, and its new number.
 
 ## Test
 
