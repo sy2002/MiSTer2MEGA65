@@ -179,6 +179,7 @@ A fatal error is good news on the first day: the firmware runs and HDMI works. T
 | `Stack overflow: Hint: B_STACK_SIZE` | the file browser has used more stack than it has. See [The firmware](firmware.md) |
 | `Not enough buffers for virtual drives.` | `C_VD_BUFFER` in `CORE/vhdl/globals.vhd` has fewer entries than `C_VDNUM` says. See [Drives and loading](drives.md) |
 | `Too many virtual drives: Hint: VDRIVES_MAX` | the firmware was built for fewer drives than `C_VDNUM` in the hardware, see the row `globals.vhd:` above |
+| `File selected in the browser not found.`, or `SD Card:` and `Unkown error while loading disk image` | the SD card has failed, was exchanged or was taken out, or a sector of the file cannot be read, while the firmware opened or copied a file that the user has picked. The next table has the code. What the drives have not saved yet is lost, and a disk image that another drive was saving at this moment is half new and half old: check it, and see [Drives and loading](drives.md#an-error-while-a-file-is-loaded) |
 | begins with `SD Card:`, or an error code beside `Cannot mount SD card!` | see the next table. The second text stands in the file browser and does not stop the firmware: Return tries again |
 | any other text | search for a few words of its first line in `M2M/rom/`, mostly in `strings.asm` and `menu.asm`. Then search the same folder for the label in front of it: the code that uses this label shows what has gone wrong |
 
@@ -188,7 +189,7 @@ Error codes of the SD card have four hexadecimal digits:
 | --- | --- |
 | `EE10`, `EE12`, `EE15` | the card has no partition table, no FAT32 partition, or a FAT32 partition in a form that the firmware cannot read. Format the card as FAT32 with a master boot record (MBR) |
 | other codes from `EE11` to `EE21` | errors of the file system, listed in `M2M/QNICE/monitor/sysdef.asm` under "FAT32 ERROR CODES". `EE21` can also mean that a read and a write of the SD card got into each other's way |
-| `EE40` | the card of the file is gone: somebody has exchanged it or taken it out, or the other slot is active, for example because there is a card in the slot at the back now. See [Drives and loading](drives.md#when-the-sd-card-changes) |
+| `EE40` | the card of the file is gone: somebody has exchanged it or taken it out, or the other slot is active, for example because there is a card in the slot at the back now. See [Drives and loading](drives.md#when-the-sd-card-changes). If the error comes while a file is loaded, a disk image of another drive can be damaged, see the table above |
 | `EE41` | a sector was not written, because the card could not be checked before. The Shell writes such a sector again by itself. Code of your core that writes a file gets this error (`SDG_ERR_LATE`) and has to do the same: see [Drives and loading](drives.md#recipes) |
 | `EEFF` | the card did not answer in time |
 | any other code | an error of the SD card controller. The last two digits are the error, `07` means that no card answers, and the names of the others begin with `SD$ERR` in the same file |
