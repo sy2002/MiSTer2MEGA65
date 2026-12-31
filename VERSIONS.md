@@ -109,6 +109,20 @@ Improvements
   (card `feature-vdrives-mount-toggle`). Thanks to Muse (Shoestring) from the
   Apple II core for proposing the persistent disk-change token.
 
+* A virtual drive can keep its disk image and its unsaved data in a reset, for
+  example to start the machine from the same disk again (card
+  `feature-vdrives-keep-mounted`). `unmount_on_reset_i` of `vdrives.vhd` has
+  one bit per drive, and a core can connect it to a menu line. If it is not
+  connected, every reset unmounts all drives. A long press of the reset button
+  always does.
+
+* A menu line can load a ROM into a memory that has no logic of its own: a
+  block RAM, with the new type `C_CRTROMTYPE_PLAIN`, or the HyperRAM (card
+  `feature-rom-without-csr`). Before, the Shell wrote into such a ROM at each
+  start and waited forever after a load. `PREP_LOAD_IMAGE` of the core has to
+  check the size of the file. Thanks to Rhialto for the report.
+  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/56)
+
 ### Video
 
 * An HDMI mode is now one row in the table `C_VIDEO_MODES` and not nine places
@@ -372,11 +386,32 @@ Bug fixes
   Shell now waits until the drives have saved everything (card
   `fix-load-wait`).
 
+* Fixed lost disk data when the user mounts another disk image while the
+  machine writes to the old one. The file of the old or of the new image could
+  be damaged as well. The Shell now waits until the old image is saved, and
+  what the drive hands in after that still goes into the old file (card
+  `fix-unsaved-data-while-browsing`).
+
+* Fixed a drive that saved its disk image over the files of another SD card,
+  after the user had exchanged the card or had switched to the other slot
+  (card `fix-sd-slot-guard`). The Shell now writes only to the card that a
+  file came from. A drive that has lost its card is empty, and a window says
+  when data is lost. After a card was in a computer, mount the disks again:
+  the Shell does not notice every change that was made there.
+
+* Fixed up to 512 wrong bytes in a disk image when somebody touches an SD card
+  while the Shell copies the image. Now the Shell copies it again (the same
+  card).
+
+* Fixed the core stopping when the user picks a file that the SD card cannot
+  read and `PREP_LOAD_IMAGE` refuses it. Now the Shell mounts the card again,
+  and all drives keep their disks (card `fix-picked-file-read-error`).
+
 * Fixed disk images that were saved only in part, without a message: up to 512
   bytes were lost when the Shell mounted the SD card again during the save,
   because another slot became active or a remembered file could not be opened.
-  Now it saves the image again from the beginning (card
-  `fix-save-after-remount`).
+  Now it saves the image again from the beginning, if it is still the same
+  card (card `fix-save-after-remount`).
 
 * Fixed a wrong byte in the buffer of a virtual drive, which the next write
   could save into the disk image (card `fix-drive-read-wren`). Thanks to
@@ -397,6 +432,15 @@ Bug fixes
   still for a third of a second each time, and a drive or a loader could give
   up (card `fix-menu-close-drive-service`).
 
+* Fixed `VD_ANTI_THRASHING_DELAY` in `CORE/vhdl/config.vhd`, the time that a
+  drive has to be quiet before the Shell saves its data. It had no effect: it
+  was always two seconds (card `fix-vdrives-delay`).
+
+* Fixed the fatal error "Illegal type" in cores that load a ROM into the
+  HyperRAM at the start (card `fix-autoload-hyperram`). Thanks to Samuel
+  (sho3string) for the report and the fix.
+  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/85)
+
 * The file browser no longer hides files with the extension twice in their
   name, such as `X.CRT.CRT`, in cores that use `M2M$CHK_EXT` (card
   `fix-extension-check`).
@@ -409,8 +453,9 @@ Bug fixes
   drive (card `fix-image-type`), and a change of the SD card in the file
   browser no longer writes to a random address (card `fix-sdchange-r0`).
 
-* After a reset, `vdrives` tells the drives that their disk is gone. Some went
-  on reading the old image (card `fix-vdrives-reset-unmount-strobe`).
+* When a reset unmounts a drive, `vdrives` tells the drive that its disk is
+  gone. Some went on reading the old image (card
+  `fix-vdrives-reset-unmount-strobe`).
 
 * A drive can request 64 blocks at once, which `vdrives` took for 0 (card
   `fix-vdrives-blkcnt-7bit`). Thanks to muse5150 for the report.
@@ -468,6 +513,12 @@ Bug fixes
   both defects on a board with DDR3 memory and whose pull request showed how
   to complete the burst.
   (GitHub pull request https://github.com/sy2002/MiSTer2MEGA65/pull/74)
+
+* Fixed a wrong byte in a disk image when the user presses the reset button
+  while the Shell copies the image into the HyperRAM (card
+  `fix-reset-during-image-copy`). `hyperram_mount_buffer.vhd` now repeats its
+  last write after a reset. A core with the older `mount_buf_wrapper.vhd` of
+  the C64 core needs this as well.
 
 * Restored the HyperRAM controller placement pblock on R3, R4, R5 and R6, so
   that the IDDR-to-FIFO paths meet their 2 ns maximum delay (card
@@ -656,9 +707,14 @@ These changes give no message:
   welcome screen and `PREP_START`, unless its `config.vhd` has `RESET_KEEP`
   with the value `false` (card `fix-gencfg-r7`).
 
-* `vdrives.vhd` sends each mounted drive an unmount after a reset.
+* `vdrives.vhd` sends an unmount to each drive that a reset has unmounted.
   `img_mounted_toggle_o` flips for it, and only power-on sets this output to 0
   (card `fix-vdrives-reset-unmount-strobe`).
+
+* `VD_ANTI_THRASHING_DELAY` in `config.vhd` has an effect now. Look at your
+  value: if it is short, a program that writes several files in a row makes
+  the Shell start to save the image again and again (card
+  `fix-vdrives-delay`).
 
 * `cache_dirty_o` of `vdrives.vhd` is `'1'` as soon as a drive hands in a
   block. A core that drops its own resets meanwhile can lose the one after a
@@ -684,8 +740,30 @@ These changes give no message:
 * Before it loads a cartridge or ROM, the Shell waits until the drives have
   saved their data. A core that resets the machine in `OSM_SEL_POST` can still
   lose data, because this callback also runs when the user leaves without
-  loading (card `fix-load-wait`). The window that asks the user to wait needs
-  a screen of 45 x 33 characters (card `feature-warning-windows`).
+  loading (card `fix-load-wait`).
+
+* Before it mounts another disk image, the Shell waits for this drive as well
+  (card `fix-unsaved-data-while-browsing`). So every core with a drive that
+  writes can show the window that asks the user to wait. It needs a screen of
+  45 x 33 characters, and on a smaller one the core stops (card
+  `feature-warning-windows`).
+
+* A drive loses its disk image when its SD card is gone, and also when the
+  user switches to the other slot with F1 or F3 in the file browser. After
+  that, the settings are not saved until the next start (card
+  `fix-sd-slot-guard`).
+
+* A core that writes files of its own in `HANDLE_CORE_IO`, as the Amiga core
+  does, compares `VD_SDGEN` and calls `SDG$CHECK` in each call. Without that,
+  a sector that comes more than a quarter of a second after the last access to
+  the SD card is not written. After the error `SDG_ERR_LATE` the core has to
+  write it again and must not stop (card `fix-sd-slot-guard`).
+
+* Firmware of the core that mounts `HANDLE_DEV` with `f32_mnt_sd` switches the
+  guard of the SD card off: it has to call `SDG$MOUNT`. A loop that waits
+  until the drives have saved has to call `SDG$TELL`, or it waits forever when
+  the card is gone. Only the guard writes to `SD_CHANGED` (card
+  `fix-sd-slot-guard`).
 
 * `shell.asm` counts on the FAT32 library in the new commit of the submodule
   `M2M/QNICE`. With the old commit the firmware assembles without a message
