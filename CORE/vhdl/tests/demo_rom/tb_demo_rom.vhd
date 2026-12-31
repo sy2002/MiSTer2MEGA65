@@ -10,6 +10,7 @@
 --    L <picture> <number of bytes> <bytes in hex>    load a file
 --    U <picture>                                     unload it
 --    N <picture>                                     do nothing
+--    P <picture> <menu line> <100 bytes in hex>      load the colors of the paddle
 --
 -- <picture> is 1 if the bench shall look at the ball in the next picture, otherwise 0:
 -- this takes nearly all of the time. The bench prints for each step
@@ -18,6 +19,11 @@
 --         head=<which bytes of the head were right> text=<error text up to its end, a blank is _>
 --    RAM <what QNICE reads back, up to 256 bytes>                       after a file
 --    BALL <200 colors, from the upper left to the lower right corner>   with a picture
+--
+-- The paddle has a plain RAM, so there is no answer. The bench compares what QNICE reads back and prints the paddle before
+-- the bit of the menu line is on, and then with it:
+--
+--    PADDLE <100 colors, from the left to the right>
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -50,9 +56,11 @@ architecture simulation of tb_demo_rom is
    constant C_ST_LDNG : natural := 1;
    constant C_ST_OK   : natural := 3;
 
-   -- The place of the ball in the picture while the game waits for its start
-   constant C_X       : natural := 360;
-   constant C_Y       : natural := 144;
+   -- The places of the ball and of the paddle in the picture while the game waits for its start
+   constant C_X        : natural := 360;
+   constant C_Y        : natural := 144;
+   constant C_PADDLE_X : natural := 360;
+   constant C_PADDLE_Y : natural := 280;                 -- one of its ten lines
 
    signal qnice_clk   : std_logic := '1';
    signal qnice_rst   : std_logic := '1';
@@ -61,6 +69,7 @@ architecture simulation of tb_demo_rom is
    signal dev_data    : std_logic_vector(15 downto 0) := (others => '0');
    signal dev_ce      : std_logic := '0';
    signal dev_we      : std_logic := '0';
+   signal control     : std_logic_vector(511 downto 0) := (others => '0');
 
 begin
 
@@ -78,6 +87,7 @@ begin
       <<signal .tb_demo_rom.i_box.qnice_dev_data_i  : std_logic_vector(15 downto 0)>> <= force dev_data;
       <<signal .tb_demo_rom.i_box.qnice_dev_ce_i    : std_logic>> <= force dev_ce;
       <<signal .tb_demo_rom.i_box.qnice_dev_we_i    : std_logic>> <= force dev_we;
+      <<signal .tb_demo_rom.i_box.main_osm_control_i : std_logic_vector(511 downto 0)>> <= force control;
    end process p_drive;
 
    p_firmware : process
@@ -102,13 +112,13 @@ begin
       variable count  : natural;
       variable byte   : std_logic_vector(7 downto 0);
       variable value  : natural;
-      variable x, y   : natural;
+      variable device : std_logic_vector(15 downto 0);
 
       -- QNICE reads and writes at the falling edge of its clock
       procedure bus_access(window, offset : natural; write : boolean; data : natural) is
       begin
          wait until rising_edge(qnice_clk);
-         dev_id   <= C_DEV_DEMO_ROM;
+         dev_id   <= device;
          dev_addr <= std_logic_vector(to_unsigned(window, 16) & to_unsigned(offset, 12));
          dev_data <= std_logic_vector(to_unsigned(data, 16));
          dev_ce   <= '1';
@@ -123,6 +133,28 @@ begin
          dev_we   <= '0';
       end procedure bus_access;
 
+      -- Print the colors of a part of the next picture
+      procedure look_at(name : string; left, top, width, height : natural) is
+         variable x, y : natural := 0;
+      begin
+         wait until vblank = '1';
+         write(l, name);
+         loop
+            wait until rising_edge(clk) and ce = '1';
+            if vblank = '0' and hblank = '0' then
+               if x >= left and x < left + width and y >= top and y < top + height then
+                  write(l, " " & to_hstring(red & green & blue));
+               end if;
+               x := x + 1;
+            elsif x /= 0 then
+               x := 0;
+               y := y + 1;
+            end if;
+            exit when y = top + height;
+         end loop;
+         writeline(output, l);
+      end procedure look_at;
+
    begin
       wait until rst = '0';                      -- the clock of the core runs
       wait until rising_edge(qnice_clk);
@@ -132,6 +164,21 @@ begin
          read(l_in, what);
          read(l_in, look);
          early := '0';
+         if what = 'P' then
+            device := C_DEV_DEMO_PADDLE;
+            read(l_in, count);
+            for i in 0 to 99 loop
+               hread(l_in, byte);
+               bus_access(0, i, true, to_integer(unsigned(byte)));
+               bus_access(0, i, false, 0);
+               assert value = to_integer(unsigned(byte)) report "the RAM of the paddle has another byte" severity failure;
+            end loop;
+            look_at("PADDLE", C_PADDLE_X, C_PADDLE_Y, 100, 1);
+            control(count) <= '1';
+            look_at("PADDLE", C_PADDLE_X, C_PADDLE_Y, 100, 1);
+            next;
+         end if;
+         device := C_DEV_DEMO_ROM;
          case what is
             when 'L' =>
                read(l_in, count);
@@ -182,24 +229,7 @@ begin
          end if;
 
          if look = 1 then                        -- the next picture
-            wait until vblank = '1';
-            write(l, string'("BALL"));
-            x := 0;
-            y := 0;
-            loop
-               wait until rising_edge(clk) and ce = '1';
-               if vblank = '0' and hblank = '0' then
-                  if x >= C_X and x < C_X + 20 and y >= C_Y and y < C_Y + 10 then
-                     write(l, " " & to_hstring(red & green & blue));
-                  end if;
-                  x := x + 1;
-               elsif x /= 0 then
-                  x := 0;
-                  y := y + 1;
-               end if;
-               exit when y > C_Y + 10;
-            end loop;
-            writeline(output, l);
+            look_at("BALL", C_X, C_Y, 20, 10);
          end if;
       end loop;
       finish;

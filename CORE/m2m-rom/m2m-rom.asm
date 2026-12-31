@@ -170,9 +170,37 @@ FILTER_FILES    XOR     R8, R8                  ; R8 = 0 = do not filter file
 ; file handle (HNDL_RM_FILES) already belongs to the new file. A core that
 ; writes changes back into such a file finds in
 ; doc/upgrading/feature-unload-crtrom.md what it has to do.
-PREP_LOAD_IMAGE XOR     R8, R8                  ; no errors
-                XOR     R9, R9                  ; image type hardcoded to 0
+;
+; @PORT-TODO: This is the example of the demo core. The colors of its paddle go
+; into a RAM that cannot refuse a file (C_CRTROMTYPE_PLAIN in globals.vhd), so the
+; size is checked here. The device for the picture of the ball checks its file
+; itself: demo_rom.vhd. Without the example this function consists of the three
+; instructions XOR R8, R8 and XOR R9, R9 and RET.
+PREP_LOAD_IMAGE INCRB
+                CMP     OPTM_G_Paddle, R10
+                RBRA    _PREP_LI_OK, !Z
+                MOVE    R8, R0
+                ADD     FAT32$FDH_SIZE_LO, R0
+                CMP     100, @R0
+                RBRA    _PREP_LI_SIZE, !Z
+                MOVE    R8, R0
+                ADD     FAT32$FDH_SIZE_HI, R0
+                CMP     0, @R0
+                RBRA    _PREP_LI_OK, Z
+
+_PREP_LI_SIZE   MOVE    1, R8                   ; error code
+                MOVE    WRN_PADDLE_SIZE, R9
+                DECRB
                 RET
+
+_PREP_LI_OK     XOR     R8, R8                  ; no errors
+                XOR     R9, R9                  ; image type hardcoded to 0
+                DECRB
+                RET
+
+; An ordinary string: it goes away with the example. In the string ROM (see below)
+; it would also need an entry in M2M/rom/tests/strrom_test.py.
+WRN_PADDLE_SIZE .ASCII_W "\n\nThe colors of the paddle have 100 bytes.\n"
 
 ; UNLOAD_CRTROM callback function:
 ;
@@ -198,8 +226,8 @@ PREP_LOAD_IMAGE XOR     R8, R8                  ; no errors
 ;          0=Space works like Return and opens the file browser
 ;   R8, R9: unchanged
 ;
-; Demo core: Space always unloads. The ball then gets its old picture back at
-; once, and nothing else in the core depends on the ROM.
+; Demo core: Space always unloads. The ball and the paddle then get their old
+; look back at once, and nothing else in the core depends on the two files.
 UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1        ; unload number R8
                 OR      0x0004, SR              ; Carry=1: Space is handled
                 RET

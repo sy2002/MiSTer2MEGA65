@@ -307,53 +307,55 @@ signal main_core_audio_right  : signed(15 downto 0);
 -- line and looks what it does.
 constant C_MENU_CLOCK             : natural :=   0;   -- menu: "Demo Core      00:00:00"  (firmware)
 constant C_MENU_REMEMBER_X        : natural :=   5;   -- menu: "Remember Drive X"  (firmware)
-constant C_MENU_ROM               : natural :=   7;   -- menu: "ROM: %s"  (firmware)
-constant C_MENU_WHITE_BALL        : natural :=   8;   -- menu: "White ball"
-constant C_MENU_NEW_GAME          : natural :=   9;   -- menu: "New game"
+constant C_MENU_ROM               : natural :=  10;   -- menu: "ROM: %s"  (firmware)
+constant C_MENU_PADDLE            : natural :=  11;   -- menu: "Paddle: %s"
+constant C_MENU_WHITE_BALL        : natural :=  12;   -- menu: "White ball"
+constant C_MENU_NEW_GAME          : natural :=  13;   -- menu: "New game"
 
-constant C_MENU_HDMI_SUBMENU      : natural :=  11;   -- menu: "HDMI: %s"  (firmware)
-constant C_MENU_HDMI_60HZ         : natural :=  15;   -- menu: "60 Hz"
-constant C_MENU_HDMI_16_9_50      : natural :=  17;   -- menu: "720p 50 Hz 16:9"
-constant C_MENU_HDMI_4_3_50       : natural :=  18;   -- menu: "576p 50 Hz 4:3"
-constant C_MENU_HDMI_5_4_50       : natural :=  19;   -- menu: "576p 50 Hz 5:4"
-constant C_MENU_HDMI_16_9_60      : natural :=  20;   -- menu: "720p 60 Hz 16:9"
-constant C_MENU_HDMI_16_9_5994    : natural :=  21;   -- menu: "720p 59.94 Hz 16:9"
-constant C_MENU_HDMI_4_3_5994     : natural :=  22;   -- menu: "480p 59.94 Hz 4:3"
-constant C_MENU_HDMI_5_4_5994     : natural :=  23;   -- menu: "480p 59.94 Hz 5:4"
-constant C_MENU_SVGA_800_60       : natural :=  24;   -- menu: "800x600 60 Hz 4:3"
-constant C_MENU_SYNC_FLICKER_FREE : natural :=  27;   -- menu: "Sync: Flicker-free"
-constant C_MENU_SYNC_RAW          : natural :=  28;   -- menu: "Sync: Raw"
+constant C_MENU_HDMI_SUBMENU      : natural :=  15;   -- menu: "HDMI: %s"  (firmware)
+constant C_MENU_HDMI_60HZ         : natural :=  19;   -- menu: "60 Hz"
+constant C_MENU_HDMI_16_9_50      : natural :=  21;   -- menu: "720p 50 Hz 16:9"
+constant C_MENU_HDMI_4_3_50       : natural :=  22;   -- menu: "576p 50 Hz 4:3"
+constant C_MENU_HDMI_5_4_50       : natural :=  23;   -- menu: "576p 50 Hz 5:4"
+constant C_MENU_HDMI_16_9_60      : natural :=  24;   -- menu: "720p 60 Hz 16:9"
+constant C_MENU_HDMI_16_9_5994    : natural :=  25;   -- menu: "720p 59.94 Hz 16:9"
+constant C_MENU_HDMI_4_3_5994     : natural :=  26;   -- menu: "480p 59.94 Hz 4:3"
+constant C_MENU_HDMI_5_4_5994     : natural :=  27;   -- menu: "480p 59.94 Hz 5:4"
+constant C_MENU_SVGA_800_60       : natural :=  28;   -- menu: "800x600 60 Hz 4:3"
+constant C_MENU_SYNC_FLICKER_FREE : natural :=  31;   -- menu: "Sync: Flicker-free"
+constant C_MENU_SYNC_RAW          : natural :=  32;   -- menu: "Sync: Raw"
 
-constant C_MENU_FLT_NONE          : natural :=  33;   -- menu: "No Filter"  (firmware)
-constant C_MENU_FLT_SHARP         : natural :=  34;   -- menu: "Sharp Bilinear"  (firmware)
-constant C_MENU_FLT_BICUBIC       : natural :=  35;   -- menu: "Bicubic"  (firmware)
-constant C_MENU_FLT_SMOOTH        : natural :=  36;   -- menu: "Smooth"  (firmware)
-constant C_MENU_FLT_LANCZOS       : natural :=  37;   -- menu: "Lanczos"  (firmware)
-constant C_MENU_FLT_SCANLINES     : natural :=  38;   -- menu: "Scanlines"  (firmware)
-constant C_MENU_FLT_SVIDEO        : natural :=  39;   -- menu: "CRT (S-Video)"  (firmware)
-constant C_MENU_FLT_COMPOSITE     : natural :=  40;   -- menu: "CRT (Composite)"  (firmware)
+constant C_MENU_FLT_NONE          : natural :=  37;   -- menu: "No Filter"  (firmware)
+constant C_MENU_FLT_SHARP         : natural :=  38;   -- menu: "Sharp Bilinear"  (firmware)
+constant C_MENU_FLT_BICUBIC       : natural :=  39;   -- menu: "Bicubic"  (firmware)
+constant C_MENU_FLT_SMOOTH        : natural :=  40;   -- menu: "Smooth"  (firmware)
+constant C_MENU_FLT_LANCZOS       : natural :=  41;   -- menu: "Lanczos"  (firmware)
+constant C_MENU_FLT_SCANLINES     : natural :=  42;   -- menu: "Scanlines"  (firmware)
+constant C_MENU_FLT_SVIDEO        : natural :=  43;   -- menu: "CRT (S-Video)"  (firmware)
+constant C_MENU_FLT_COMPOSITE     : natural :=  44;   -- menu: "CRT (Composite)"  (firmware)
 
-constant C_MENU_HDMI_ZOOM         : natural :=  43;   -- menu: "Zoom-in"
-constant C_MENU_ZOOM_100          : natural :=  44;   -- menu: "Size: 100%"
-constant C_MENU_ZOOM_90           : natural :=  45;   -- menu: "Size: 90%"
-constant C_MENU_ZOOM_80           : natural :=  46;   -- menu: "Size: 80%"
+constant C_MENU_HDMI_ZOOM         : natural :=  47;   -- menu: "Zoom-in"
+constant C_MENU_ZOOM_100          : natural :=  48;   -- menu: "Size: 100%"
+constant C_MENU_ZOOM_90           : natural :=  49;   -- menu: "Size: 90%"
+constant C_MENU_ZOOM_80           : natural :=  50;   -- menu: "Size: 80%"
 
-constant C_MENU_VGA_STD           : natural :=  52;   -- menu: "Standard"
-constant C_MENU_VGA_15KHZHSVS     : natural :=  56;   -- menu: "15 kHz with HS/VS"
-constant C_MENU_VGA_15KHZCS       : natural :=  57;   -- menu: "15 kHz with CSYNC"
+constant C_MENU_VGA_STD           : natural :=  56;   -- menu: "Standard"
+constant C_MENU_VGA_15KHZHSVS     : natural :=  60;   -- menu: "15 kHz with HS/VS"
+constant C_MENU_VGA_15KHZCS       : natural :=  61;   -- menu: "15 kHz with CSYNC"
 
-constant C_MENU_VOLUME_SUBMENU    : natural :=  60;   -- menu: "Volume: %s"  (firmware)
-constant C_MENU_VOLUME_100        : natural :=  63;   -- menu: "Volume: %s" > "100%"  (firmware)
-constant C_MENU_VOLUME_0          : natural :=  83;   -- menu: "Volume: %s" > "0%"  (firmware)
+constant C_MENU_VOLUME_SUBMENU    : natural :=  64;   -- menu: "Volume: %s"  (firmware)
+constant C_MENU_VOLUME_100        : natural :=  67;   -- menu: "Volume: %s" > "100%"  (firmware)
+constant C_MENU_VOLUME_0          : natural :=  87;   -- menu: "Volume: %s" > "0%"  (firmware)
 
-constant C_MENU_IMPROVE_AUDIO     : natural :=  91;   -- menu: "Audio improvements"
-constant C_MENU_DVI               : natural :=  92;   -- menu: "DVI (no sound)"
+constant C_MENU_IMPROVE_AUDIO     : natural :=  95;   -- menu: "Audio improvements"
+constant C_MENU_DVI               : natural :=  96;   -- menu: "DVI (no sound)"
 
 -- Lines that go to the hardware as they are, one bit per line. The first line is the lowest bit of the port, so these
 -- ranges count down.
-subtype  C_MENU_VOLUME            is natural range  83 downto 63;     -- menu: "Volume: %s" > "0%" .. "100%"
-subtype  C_MENU_STEREO            is natural range  88 downto 85;     -- menu: "Mono" .. "Full Stereo"
-subtype  C_MENU_OSM_SCALING       is natural range 104 downto 96;     -- menu: "OSM: %s" > "50%" .. "100%"
+subtype  C_MENU_UNMOUNT           is natural range   8 downto 6;      -- menu: "Unmount Z on reset" .. "Unmount X on reset"
+subtype  C_MENU_VOLUME            is natural range  87 downto 67;     -- menu: "Volume: %s" > "0%" .. "100%"
+subtype  C_MENU_STEREO            is natural range  92 downto 89;     -- menu: "Mono" .. "Full Stereo"
+subtype  C_MENU_OSM_SCALING       is natural range 108 downto 100;    -- menu: "OSM: %s" > "50%" .. "100%"
 
 -- Which line of a group is selected?
 --
@@ -486,11 +488,15 @@ signal qnice_demo_rom_ce      : std_logic;
 signal qnice_demo_rom_we      : std_logic;
 signal qnice_demo_rom_wait_o  : std_logic;
 signal qnice_demo_rom_loaded  : std_logic;
+signal qnice_demo_paddle_we   : std_logic;
+signal qnice_demo_paddle_data : std_logic_vector(7 downto 0);
 
 -- Core clock domain
 signal main_demo_rom_loaded   : std_logic;
 signal main_demo_rom_addr     : std_logic_vector(7 downto 0);
 signal main_demo_rom_data     : std_logic_vector(7 downto 0);
+signal main_demo_paddle_addr  : std_logic_vector(6 downto 0);
+signal main_demo_paddle_data  : std_logic_vector(7 downto 0);
 -- One bit per virtual drive, '1' while it holds unsaved data
 signal main_demo_cache_dirty  : std_logic_vector(C_VDNUM - 1 downto 0);
 
@@ -650,6 +656,9 @@ begin
          ball_rom_on_i        => main_demo_rom_loaded,
          ball_rom_addr_o      => main_demo_rom_addr,
          ball_rom_data_i      => main_demo_rom_data,
+         paddle_rom_on_i      => main_osm_control_i(C_MENU_PADDLE),        -- the bit of a load line is '1' while it has a file
+         paddle_rom_addr_o    => main_demo_paddle_addr,
+         paddle_rom_data_i    => main_demo_paddle_data,
 
          -- Video output: 720 x 288 pixels, 49.92 pictures per second. The pixel clock is 13.5 MHz, but everything
          -- is synchronous to main_clk (54 MHz), and video_ce_o marks the pixels.
@@ -844,6 +853,7 @@ begin
       qnice_demo_vd_we     <= '0';
       qnice_demo_rom_ce    <= '0';
       qnice_demo_rom_we    <= '0';
+      qnice_demo_paddle_we <= '0';
 
       case qnice_dev_id_i is
 
@@ -858,6 +868,10 @@ begin
             qnice_demo_rom_we    <= qnice_dev_we_i;
             qnice_dev_data_o     <= qnice_demo_rom_data_o;
             qnice_dev_wait_o     <= qnice_demo_rom_wait_o;
+
+         when C_DEV_DEMO_PADDLE =>
+            qnice_demo_paddle_we <= qnice_dev_ce_i and qnice_dev_we_i;
+            qnice_dev_data_o     <= x"00" & qnice_demo_paddle_data;
 
          -- @TODO YOUR RAMs or ROMs (e.g. for cartridges) or other devices here
          -- Device numbers need to be >= 0x0100
@@ -906,6 +920,28 @@ begin
          dst_data_o(0)  => main_demo_rom_loaded
       ); -- i_cdc_demo_rom_loaded
 
+   -- Demo core: the colors of the paddle. This is all that a ROM of the type C_CRTROMTYPE_PLAIN needs: the Shell copies
+   -- the file into the RAM. The RAM cannot refuse a file, so PREP_LOAD_IMAGE (m2m-rom.asm) looks at its size before.
+   -- For FALLING_A and "block" see demo_rom.vhd.
+   i_demo_paddle : entity work.dualport_2clk_ram
+      generic map (
+         ADDR_WIDTH        => 7,
+         DATA_WIDTH        => 8,
+         RAM_STYLE_SELECT  => "block",
+         FALLING_A         => true
+      )
+      port map (
+         clock_a           => qnice_clk_i,
+         address_a         => qnice_dev_addr_i(6 downto 0),
+         data_a            => qnice_dev_data_i(7 downto 0),
+         wren_a            => qnice_demo_paddle_we,
+         q_a               => qnice_demo_paddle_data,
+
+         clock_b           => main_clk,
+         address_b         => main_demo_paddle_addr,
+         q_b               => main_demo_paddle_data
+      ); -- i_demo_paddle
+
    ---------------------------------------------------------------------------------------
    -- Virtual drive handler
    --
@@ -947,9 +983,9 @@ begin
          -- once per mount, replacement, or unmount event.
          img_mounted_toggle_o => open,
 
-         -- "Unmount on reset": '0' = this drive keeps its image and its unsaved data during a soft reset.
-         -- Connect the bits to menu lines if the user shall decide. A hard reset always unmounts.
-         unmount_on_reset_i   => (others => '1'),
+         -- "Unmount X on reset": '0' = this drive keeps its image and its unsaved data during a soft reset. A hard
+         -- reset always unmounts. A core that does not let the user decide writes (others => '1') here.
+         unmount_on_reset_i   => main_osm_control_i(C_MENU_UNMOUNT),
          reset_hard_core_i    => main_reset_m2m_i,
 
          -- Cache output signals: The dirty flags can be used to enforce data consistency

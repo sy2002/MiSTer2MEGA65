@@ -95,7 +95,9 @@ WHILE = {text: "60 Hz" for text in ("720p 60 Hz 16:9", "720p 59.94 Hz 16:9", "48
 HDMI = [("50 Hz", "60 Hz"), [text for text in MEANING if " 50 Hz " in text], list(WHILE), ("Sync: Off", "Sync: Flicker-free", "Sync: Raw")]
 # Single lines: (text, port, value while the line is off, while it is on)
 SWITCHES = [("Zoom-in", "zoom", "0", "1"), ("Audio improvements", "filter", "0", "1"), ("DVI (no sound)", "dvi", "0", "1"),
-            ("White ball", "ball", "ee4020", "ffffff")]
+            ("White ball", "ball", "ee4020", "ffffff"), ("Paddle: %s", "paddle", "0", "1"),
+            ("Unmount X on reset", "unmount", "000", "001"), ("Unmount Y on reset", "unmount", "000", "010"),
+            ("Unmount Z on reset", "unmount", "000", "100")]
 # Lines that start something: (text, a number that each rising edge of the bit makes larger by one, what has changed then).
 # The game of the demo core waits for the button after power-on.
 ACTIONS = [("New game", "games", {"ended": "false"})]

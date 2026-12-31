@@ -17,6 +17,8 @@ picture after one good and one wrong file, full after each step. The files:
   remember the other two letters from the file before
 * another good file, and then Space, which unloads it
 
+The paddle gets its colors from a plain RAM: it has them as soon as the bit of its menu line is on.
+
 After each wrong file and after Space the ball has its built-in color again. While a file is
 copied, the core must not use it: it is a mixture of the old file and the new one.
 
@@ -34,12 +36,13 @@ import tempfile
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-from core_box import ROOT, CoreBox, Failure  # noqa: E402
+from core_box import ROOT, CoreBox, Failure, menu_lines  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, "M2M", "vhdl", "democore"))
-from make_ball import make  # noqa: E402
+from make_ball import make, make_paddle  # noqa: E402
 
 BUILT_IN = "EE4020"
+GREEN = "40EE20"                        # the paddle without a file
 BACKGROUND = {"88CCAA", "557766"}
 IDLE, READY, ERROR = 0, 2, 3
 WRONG_LENGTH, WRONG_HEAD = (1, "Not_204_bytes_long_\\n"), (2, "This_is_no_ball____\\n")
@@ -80,6 +83,9 @@ def main():
             look = int(look or mode == "full")
             lines.append("N %d" % look if step is None else "U %d" % look if step == "U" else
                          "L %d %d %s" % (look, len(step), " ".join("%02X" % byte for byte in step)))
+        paddle = make_paddle()
+        line = [text for text, _ in menu_lines()].index(" Paddle: %s")
+        lines.append("P 1 %d %s" % (line, " ".join("%02X" % byte for byte in paddle)))
         box.write("files.txt", "\n".join(lines) + "\n")
         box.compile(os.path.join(HERE, "tb_demo_rom.vhd"))
         output = box.run("tb_demo_rom")
@@ -108,6 +114,9 @@ def main():
                     errors.append("%s: pixel %d of the ball is %s" % (name, number, pixel))
                     break
             print("%s  %s" % ("FAIL" if len(errors) > before else "ok  ", name))
+        right = re.findall(r"^PADDLE (.*)", output, re.M) == [" ".join([GREEN] * 100), " ".join(color(value) for value in paddle)]
+        print("%s  the colors of the paddle" % ("ok  " if right else "FAIL"))
+        errors += [] if right else ["the paddle does not have the colors of its file, or it has them too early"]
     except Failure as failure:
         errors.append(str(failure))
     finally:

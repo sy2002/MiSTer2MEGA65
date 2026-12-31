@@ -134,12 +134,14 @@ constant HELP_1 : string :=
    " F13          Volume down\n" &
    " Shift + F13  Volume up\n\n" &
 
-   " ROM loads a picture for the ball, Space\n" &
-   " on this line unloads it. White ball only\n" &
-   " works without such a picture.\n\n" &
+   " ROM loads a picture for the ball, Paddle\n" &
+   " its colors. Space unloads them. White\n" &
+   " ball only works without a picture.\n\n" &
 
    " Remember Drive X mounts the same image\n" &
-   " again when the core starts.\n\n" &
+   " again when the core starts. A reset of\n" &
+   " the core empties the drives. Switch off\n" &
+   " Unmount on reset to keep an image.\n\n" &
 
    " Cursor right: Next\n" &
    " Press Space to close the help screen.";
@@ -417,7 +419,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 110; -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 114; -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -449,8 +451,12 @@ constant OPTM_ITEMS        : string :=
    " Drive Y:%s\n"              &
    " Drive Z:%s\n"              &
    " Remember Drive X\n"        &    -- mount the disk image of drive X again when the core starts, see RMB_FILES
+   " Unmount X on reset\n"      &    -- off: the drive keeps its disk image when the core is reset
+   " Unmount Y on reset\n"      &
+   " Unmount Z on reset\n"      &
    "\n"                         &
    " ROM: %s\n"                 &    -- picture for the ball: Space unloads it
+   " Paddle: %s\n"              &    -- colors of the paddle: a ROM that is only a RAM, see C_CRTROMTYPE_PLAIN
    " White ball\n"              &    -- refused while the ball has its picture from the ROM (warning_windows.asm)
    " New game\n"                &    -- starts something, see OPTM_G_ACTION
    "\n"                         &
@@ -582,22 +588,24 @@ constant OPTM_G_Drive_X    : integer := 1;
 constant OPTM_G_Drive_Y    : integer := 2;
 constant OPTM_G_Drive_Z    : integer := 3;
 constant OPTM_G_Remember_X : integer := 4;
-constant OPTM_G_ROM        : integer := 5;
-constant OPTM_G_White_Ball : integer := 6;
-constant OPTM_G_New_Game   : integer := 7;
-constant OPTM_G_HDMI_Rate  : integer := 8;
-constant OPTM_G_HDMI_50    : integer := 9;
-constant OPTM_G_HDMI_60    : integer := 10;
-constant OPTM_G_Sync       : integer := 11;
-constant OPTM_G_Filter     : integer := 12;
-constant OPTM_G_Zoom       : integer := 13;
-constant OPTM_G_Zoom_Size  : integer := 14;
-constant OPTM_G_VGA        : integer := 15;
-constant OPTM_G_Volume     : integer := 16;
-constant OPTM_G_Stereo     : integer := 17;
-constant OPTM_G_Sound      : integer := 18;     -- two switches share it: "Audio improvements" and "DVI (no sound)"
-constant OPTM_G_OSM        : integer := 19;
-constant OPTM_G_About      : integer := 20;
+constant OPTM_G_Unmount    : integer := 5;      -- three switches share it: "Unmount X on reset" to "Unmount Z on reset"
+constant OPTM_G_ROM        : integer := 6;
+constant OPTM_G_Paddle     : integer := 7;
+constant OPTM_G_White_Ball : integer := 8;
+constant OPTM_G_New_Game   : integer := 9;
+constant OPTM_G_HDMI_Rate  : integer := 10;
+constant OPTM_G_HDMI_50    : integer := 11;
+constant OPTM_G_HDMI_60    : integer := 12;
+constant OPTM_G_Sync       : integer := 13;
+constant OPTM_G_Filter     : integer := 14;
+constant OPTM_G_Zoom       : integer := 15;
+constant OPTM_G_Zoom_Size  : integer := 16;
+constant OPTM_G_VGA        : integer := 17;
+constant OPTM_G_Volume     : integer := 18;
+constant OPTM_G_Stereo     : integer := 19;
+constant OPTM_G_Sound      : integer := 20;     -- two switches share it: "Audio improvements" and "DVI (no sound)"
+constant OPTM_G_OSM        : integer := 21;
+constant OPTM_G_About      : integer := 22;
 
 -- Dependent lines: a line can be visible only while a certain item of another group is selected. This other group is the
 -- "mother" of the line. Example: the menu item that selects PAL or NTSC is the mother of two lists of HDMI modes, and the
@@ -667,8 +675,12 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
                                              OPTM_G_Drive_Y + OPTM_G_MOUNT_DRV,                                -- Drive Y
                                              OPTM_G_Drive_Z + OPTM_G_MOUNT_DRV,                                -- Drive Z
                                              OPTM_G_Remember_X + OPTM_G_SINGLESEL,                             -- On/Off toggle
+                                             OPTM_G_Unmount + OPTM_G_SINGLESEL + OPTM_G_STDSEL,                -- On/Off toggle: drive X, on by default
+                                             OPTM_G_Unmount + OPTM_G_SINGLESEL + OPTM_G_STDSEL,                -- On/Off toggle: drive Y, on by default
+                                             OPTM_G_Unmount + OPTM_G_SINGLESEL + OPTM_G_STDSEL,                -- On/Off toggle: drive Z, on by default
                                              OPTM_G_LINE,                                                      -- Line
                                              OPTM_G_ROM + OPTM_G_LOAD_ROM,                                     -- ROM: the picture of the ball
+                                             OPTM_G_Paddle + OPTM_G_LOAD_ROM,                                  -- Paddle: its colors
                                              OPTM_G_White_Ball + OPTM_G_SINGLESEL,                             -- On/Off toggle
                                              OPTM_G_New_Game + OPTM_G_SINGLESEL + OPTM_G_ACTION,               -- starts a new game
                                              OPTM_G_LINE,                                                      -- Line

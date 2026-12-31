@@ -31,6 +31,7 @@ If it finds nothing, you do not have it.
 - `M2M/rom/remember.asm`: `_RMB_FILLED`
 - `M2M/rom/sysdef.asm`: `CRTROM_TYPE_PLAIN`
 - `CORE/vhdl/globals.vhd`: `C_CRTROMTYPE_PLAIN` and the comment above it
+- An example in the demo core, the colors of the paddle: the line "Paddle" in `config.vhd`, the second entry of `C_CRTROMS_MAN` in `globals.vhd`, `i_demo_paddle` in `mega65.vhd`, `PREP_LOAD_IMAGE` in `CORE/m2m-rom/m2m-rom.asm`
 - `M2M/rom/tests/rom_types_test.py`, `crt_unload_test.asm`, `crt_unload_test.py`, `load_image_test.asm`, `load_image_test.py`, `next_disk_test.asm`, and the event `@WINDOW` in `shell_emu.c`
 
 ## How to take it over
@@ -41,12 +42,12 @@ If it finds nothing, you do not have it.
 4. **Every access to the window `CRTROM_CSR_4KWIN` needs the question first.** Search your core for `CRTROM_CSR_W`, `CRTROM_CSR_R` and `CRTROM_CSR_4KWIN`, also in your callbacks. In the template these are the two writes in `LOAD_IMAGE`, `HANDLE_CRTROM_M`, `CRTROM_M_UNLD`, `CRTROM_MLST_GET` (without the registers only the flag "loaded" counts, otherwise the menu line shows `<Load>` for ever; step over its flag as well, `ADD 1, R1`, or each ROM behind it is compared with the flag of its neighbor), and `_RMB_FILLED` if your core has the remembered files.
 5. In `HANDLE_CRTROM_M` the flag "loaded" is set first, and a ROM without the registers returns without an error.
 6. Add the constant to `globals.vhd` and use it in `C_CRTROMS_MAN`. The numbers 3 and 4 belong to the words "mandatory" and "optional".
-7. **Check the size of the file in `PREP_LOAD_IMAGE`.** A plain memory cannot refuse a file that is too large. The end of such a file overwrites the beginning of the ROM, and in the HyperRAM whatever lies behind it. The size is in the file handle: `FAT32$FDH_SIZE_LO` and `FAT32$FDH_SIZE_HI`.
-8. Without the registers the device does not know when a load begins and ends. If your machine has to start again with the new ROM, hold it in reset (`M2M$CSR_RESET` in `M2M$CSR`) from `PREP_LOAD_IMAGE` on, when you accept the file, and release it in `OSM_SEL_POST`. The test does this with its plain ROM. Step 3 of `fix-load-wait.md` says why the reset must not come later.
+7. **Check the size of the file in `PREP_LOAD_IMAGE`.** A plain memory cannot refuse a file that is too large. The end of such a file overwrites the beginning of the ROM, and in the HyperRAM whatever lies behind it. The size is in the file handle: `FAT32$FDH_SIZE_LO` and `FAT32$FDH_SIZE_HI`. `PREP_LOAD_IMAGE` of the demo core does this for the menu group `OPTM_G_Paddle`.
+8. Without the registers the device does not know when a load begins and ends. The bit of the menu line is 1 while a file is loaded: the demo core uses it to switch between the built-in color and the file. If your machine has to start again with the new ROM, hold it in reset (`M2M$CSR_RESET` in `M2M$CSR`) from `PREP_LOAD_IMAGE` on, when you accept the file, and release it in `OSM_SEL_POST`. The test does this with its plain ROM. Step 3 of `fix-load-wait.md` says why the reset must not come later.
 
 ## Test
 
-`python3 run_tests.py rom-types crt-unload load-image next-disk`
+`python3 run_tests.py rom-types crt-unload load-image next-disk`. In the template, `demo-menu` loads the file of the demo core, a wrong one first, and `demo-rom` looks at its colors in the picture.
 
 ## Origin
 

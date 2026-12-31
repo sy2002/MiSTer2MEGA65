@@ -10,10 +10,14 @@
 --    STEP <number of the line in menu.txt> mode=<name> scandoubler=<bit> retro=<bit> csync=<bit> scaling=<bits>
 --         filter=<bit> dvi=<bit> zoom=<bit> size=<bits> overlay=<clock cycles between two pulses of video_ce_ovl_o>
 --         flicker=<bit> volume=<0 to 20> stereo=<0 to 3> ball=<color> games=<how often "New game" has started one>
---         ended=<true: the game waits for the button>
+--         ended=<true: the game waits for the button> paddle=<bit> unmount=<one bit per drive>
 --
--- The last six are no ports: they are signals inside of MEGA65_Core. The clock that belongs to "flicker" is the
+-- The last eight are no ports: they are signals inside of MEGA65_Core. The clock that belongs to "flicker" is the
 -- subject of CORE/vhdl/tests/flicker_free, and M2M/vhdl/tests/audio_volume listens to the volume.
+--
+-- @PORT-TODO: Some of them belong to the demo core: ball, games, ended and paddle, and unmount to its drives
+-- (i_vdrives). Take out what your core does not have, in p_watch, in p_games and in test_menu_wiring.py: the bench does
+-- not start when it names a signal that does not exist.
 --
 -- At the start it prints the size of the picture in each mode of HDMI, without "Zoom-in" and with each size that
 -- HDMI_VIEW in globals.vhd has for "Zoom-in":
@@ -139,17 +143,20 @@ begin
       alias stereo      is <<signal .tb_menu_wiring.i_box.i_core.i_audio_volume.stereo : natural range 0 to 3>>;
       alias ball        is <<signal .tb_menu_wiring.i_box.i_core.i_main.ball_color : std_logic_vector(23 downto 0)>>;
       variable l        : line;
+      alias paddle      is <<signal .tb_menu_wiring.i_box.i_core.i_main.paddle_rom_on_i : std_logic>>;
+      alias unmount     is <<signal .tb_menu_wiring.i_box.i_core.i_vdrives.unmount_on_reset_i : std_logic_vector(2 downto 0)>>;
       alias ended       is <<signal .tb_menu_wiring.i_box.i_core.i_main.i_democore.i_democore_game.ended : boolean>>;
    begin
       wait on step, mode, scandoubler, retro, csync, scaling, filter, dvi, zoom, size, overlay,
-              flicker, volume, stereo, ball, games, ended;
+              flicker, volume, stereo, ball, games, ended, paddle, unmount;
       wait for 1 ns;
       write(l, "STEP " & integer'image(step) & " mode=" & video_mode_type'image(mode) &
                " scandoubler=" & to_string(scandoubler) & " retro=" & to_string(retro) & " csync=" & to_string(csync) &
                " scaling=" & to_string(scaling) & " filter=" & to_string(filter) & " dvi=" & to_string(dvi) &
                " zoom=" & to_string(zoom) & " size=" & to_string(size) & " overlay=" & integer'image(overlay) &
                " flicker=" & to_string(flicker) & " volume=" & integer'image(volume) & " stereo=" & integer'image(stereo) &
-               " ball=" & to_hstring(ball) & " games=" & integer'image(games) & " ended=" & boolean'image(ended));
+               " ball=" & to_hstring(ball) & " games=" & integer'image(games) & " ended=" & boolean'image(ended) &
+               " paddle=" & to_string(paddle) & " unmount=" & to_string(unmount));
       writeline(output, l);
    end process p_watch;
 

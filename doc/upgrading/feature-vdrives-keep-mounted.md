@@ -28,7 +28,8 @@ If it finds nothing, you do not have it. A core that has this port from the C64 
 
 - `M2M/vhdl/vdrives.vhd`
 - `M2M/rom/shell.asm` (`HANDLE_DRV_WR`) and `M2M/rom/sysdef.asm` (`VD_ACK_WR`)
-- `CORE/vhdl/mega65.vhd`: the two ports of `i_vdrives`
+- `CORE/vhdl/mega65.vhd`: the two ports of `i_vdrives`, and `C_MENU_UNMOUNT`
+- `CORE/vhdl/config.vhd`: the lines "Unmount X on reset" to "Unmount Z on reset" of the demo core, with the group `OPTM_G_Unmount`
 - `M2M/vhdl/tests/vdrives_keep_test.vhd` and `run_vdrives_test.sh`
 - `M2M/rom/tests/keep_mounted_test.py`, and the commands `reset` and `keep` in `shell_emu.c`
 
@@ -45,11 +46,13 @@ If it finds nothing, you do not have it. A core that has this port from the C64 
 unmount_on_reset_i(0) => main_osm_control_i(C_MENU_UNMOUNT_X),
 ```
 
+   The demo core has a line for each of its three drives. The lines follow each other in the menu, so one range of bits is enough: `unmount_on_reset_i => main_osm_control_i(C_MENU_UNMOUNT)`. They are on by default.
+
 7. **The same reset has to reset the drive.** A block that is on its way to the drive when the reset comes is cut off, and only a drive that was reset asks for it again.
    If the drive waits with a block to be written when the reset comes, it must take back `sd_wr_i` no later than it changes `sd_lba_i`. `HANDLE_DRV_WR` reads the address and then asks for `VD_WR` again: take these lines, too. Without them, the block of a drive that clears its address in the reset goes to the beginning of the disk image.
 8. **The memory with the disk image must survive the reset.** Block RAM and the HyperRAM keep their content. If your image is in the HyperRAM, take `fix-reset-during-image-copy.md` as well.
 9. A short press of the reset button does nothing while a drive has unsaved data (`fix-reset-hold-unsaved.md`). Your own resets do not know this rule. With the switch off they are harmless for this drive now.
-10. The settings file gets one byte longer for the new menu line.
+10. The settings file gets one byte longer for each new menu line.
 
 ### If you have the ports from the C64 core
 

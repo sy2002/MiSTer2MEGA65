@@ -41,14 +41,14 @@ STDSEL, LINE, START, DRIVE, HEADLINE, HELP, SUBMENU, SINGLE = [1 << bit for bit 
 ROM, DEPENDENT, ACTION = 1 << 16, 1 << 29, 1 << 30
 CLOSE = 0xFF
 
-ROM_DEVICE = 0x0102                                     # C_DEV_DEMO_ROM
+ROM_DEVICE, PADDLE_DEVICE = 0x0102, 0x0103              # C_DEV_DEMO_ROM, C_DEV_DEMO_PADDLE
 CONFIRM = "LEFT", "RIGHT", "UP", "DOWN"                 # the four keys of a warning window
 SHOWN = 500                                             # it closes 0.3 seconds after the last key
 CLOCK = r"(\d\d):(\d\d):(\d\d)"
 FILTERS = {" No Filter": "NONE", " Sharp Bilinear": "SHARP", " Bicubic": "BICUBIC", " Smooth": "SMOOTH", " Lanczos": "LANCZOS",
            " Scanlines": "SCANLINES", " CRT (S-Video)": "SVIDEO", " CRT (Composite)": "COMPOSITE"}
-# The lines that are selected at the first start: each choice has one, and no switch is on
-DEFAULTS = ["50 Hz", "720p 50 Hz 16:9", "720p 60 Hz 16:9", "Sync: Flicker-free", "Lanczos", "Size: 100%", "Standard",
+# The lines that are selected at the first start: each choice has one, and three switches are on
+DEFAULTS = ["Unmount X on reset", "Unmount Y on reset", "Unmount Z on reset", "50 Hz", "720p 50 Hz 16:9", "720p 60 Hz 16:9", "Sync: Flicker-free", "Lanczos", "Size: 100%", "Standard",
             "100%", "Full Stereo", "100%"]                          # volume, stereo mix, size of the menu
 
 
@@ -236,6 +236,8 @@ def new_card():
     fat = Fat32()
     fat.add_file("/m2m/ball.rom", b"BALL" + bytes(200))
     fat.add_file("/m2m/one.d64", b"1" * 1024)
+    fat.add_file("/m2m/paddle.rom", bytes(range(1, 101)))
+    fat.add_file("/m2m/too_large.rom", b"X" * (0x10000 + 100))              # the lower half of its size is right
     return fat
 
 
@@ -264,8 +266,32 @@ def play(walk):
     walk.select("White ball").select("White ball")
 
 
+def plain_rom(walk):
+    """The colors of the paddle go into a plain RAM, so the firmware looks at the size of the file."""
+    walk.go("Paddle: %s").user.press("RETURN")
+    walk.window("the file browser for the paddle", "ball.rom", "paddle.rom")
+    for name, keys in (("ball.rom", ["DOWN"]), ("too_large.rom", ["DOWN"] * 4)):
+        walk.user.press(*keys + ["RETURN"])
+        walk.window(name + " has another size", "Error code: 0001", "The colors of the paddle have 100 bytes.")
+        walk.user.press("SPACE")
+        walk.window("the file browser opens again", "paddle.rom")
+    walk.user.do("memory", PADDLE_DEVICE, 0, 100)
+    walk.user.press("UP", "RETURN")
+    walk.files[walk.cursor] = "paddle.rom"
+    walk.choose()
+    walk.look("the colors are loaded")
+    walk.user.do("memory", PADDLE_DEVICE, 0, 100)
+    walk.user.press("SPACE")
+    del walk.files[walk.cursor]
+    walk.choose()
+    walk.look("Space unloads them")
+
+
 def drives(walk):
     walk.select("Remember Drive X")
+    for drive in "XYZ":
+        walk.select("Unmount %s on reset" % drive)
+    walk.select("Unmount Y on reset")
     for drive in "ZYX":                                 # behind the ROM and the file with the settings
         walk.go("Drive %s:%%s" % drive).user.press("RETURN", "DOWN", "DOWN", "DOWN", "RETURN")
         walk.files[walk.cursor] = "one.d64"
@@ -327,7 +353,7 @@ def first_session(shell, card, settings):
     defaults = [line.strip() for (line, _), selected in zip(walk.lines, walk.selected) if selected]
     walk.user.press("SPACE", "HELP")
     walk.look("the menu after the first start")
-    for part in (play, drives, hdmi, sound_and_vga, about):
+    for part in (play, plain_rom, drives, hdmi, sound_and_vga, about):
         part(walk)
     walk.go("Close Menu").user.press("RETURN")
     walk.used.add(walk.cursor)
@@ -346,6 +372,8 @@ def first_session(shell, card, settings):
         compare("\"New game\" was on once, for at least a millisecond", ["1", "0", True],
                 [pulse[0][2], pulse[1][2], int(pulse[1][3]) - int(pulse[0][3]) >= 1000] if len(pulse) == 2 else pulse),
         compare("each filter has its number", ["R8 %04X" % number for number in numbers], trace.of("R8")),
+        compare("the RAM of the paddle, after the refused files and with the right one", [[0] * 100, list(range(1, 101))],
+                [[int(word, 16) for word in event.split()[3:]] for event in trace.of("MEMORY")]),
         compare("the settings file", wanted, list(saved[:len(wanted)])),
         compare("the remembered disk image", "/m2m/one.d64", saved[len(wanted):].split(b"\0")[0].decode()),
         compare("the ROM and the disk images", ["MOUNT DRIVE 2", "MOUNT DRIVE 1", "MOUNT DRIVE 0"],

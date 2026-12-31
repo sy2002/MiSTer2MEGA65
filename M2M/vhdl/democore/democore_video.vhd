@@ -23,6 +23,11 @@ entity democore_video is
       ball_rom_addr_o : out std_logic_vector(7 downto 0);
       ball_rom_data_i : in  std_logic_vector(7 downto 0);
 
+      -- The same for the paddle: one color for each of its columns
+      paddle_rom_on_i   : in  std_logic;
+      paddle_rom_addr_o : out std_logic_vector(6 downto 0);
+      paddle_rom_data_i : in  std_logic_vector(7 downto 0);
+
       -- Game input
       ball_pos_x_i   : in  std_logic_vector(15 downto 0);
       ball_pos_y_i   : in  std_logic_vector(15 downto 0);
@@ -63,6 +68,15 @@ architecture synthesis of democore_video is
    constant C_POS_LIVES_Y    : natural := 160;     -- below the lines that "Zoom-in" cuts off, see globals.vhd
    constant C_SIZE_LIVES_X   : natural := 4 * 16;  -- four hearts of 8 x 8 dots, each dot is 2 x 2 positions
    constant C_SIZE_LIVES_Y   : natural := 16;
+
+   -- A byte of a ROM has 3 bits red, 3 bits green and 2 bits blue. The brightest value of each has to become 255.
+   pure function to_rgb(color : std_logic_vector(7 downto 0)) return std_logic_vector is
+      alias red   : std_logic_vector(2 downto 0) is color(7 downto 5);
+      alias green : std_logic_vector(2 downto 0) is color(4 downto 2);
+      alias blue  : std_logic_vector(1 downto 0) is color(1 downto 0);
+   begin
+      return red & red & red(2 downto 1) & green & green & green(2 downto 1) & blue & blue & blue & blue;
+   end function to_rgb;
 
    type bitmap_vector_t is array (natural range <>) of std_logic_vector(63 downto 0);
 
@@ -122,7 +136,8 @@ architecture synthesis of democore_video is
    signal ball_here      : boolean;
    signal ball_offset_x  : integer range 0 to C_SIZE_BALL - 1;
    signal ball_offset_y  : integer range 0 to C_SIZE_BALL - 1;
-   signal ball_rgb       : std_logic_vector(23 downto 0);
+   signal paddle_here    : boolean;
+   signal paddle_column  : integer range 0 to C_SIZE_PADDLE - 1;
    signal video_hs       : std_logic;
    signal video_vs       : std_logic;
    signal video_hblank   : std_logic;
@@ -191,13 +206,25 @@ begin
       end if;
    end process p_ball;
 
-   -- The picture begins behind the four letters at the start of the file. A line of it has as many pixels as the
-   -- ball. A byte has 3 bits red, 3 bits green and 2 bits blue. The brightest value of each has to become 255.
+   -- The picture begins behind the four letters at the start of the file. A line of it has as many pixels as the ball.
    ball_rom_addr_o <= std_logic_vector(to_unsigned(4 + (ball_offset_y / G_LINE_HEIGHT) * C_SIZE_BALL + ball_offset_x, 8));
-   ball_rgb        <= ball_rom_data_i(7 downto 5) & ball_rom_data_i(7 downto 5) & ball_rom_data_i(7 downto 6) &
-                      ball_rom_data_i(4 downto 2) & ball_rom_data_i(4 downto 2) & ball_rom_data_i(4 downto 3) &
-                      ball_rom_data_i(1 downto 0) & ball_rom_data_i(1 downto 0) & ball_rom_data_i(1 downto 0) &
-                      ball_rom_data_i(1 downto 0);
+
+   -- Which column of the paddle is this?
+   p_paddle : process (all)
+      variable x, y : natural;
+   begin
+      x             := to_integer(unsigned(paddle_pos_x_i));
+      y             := to_integer(unsigned(paddle_pos_y_i));
+      paddle_here   <= false;
+      paddle_column <= 0;
+      if video_pixel_x >= x and video_pixel_x < x + C_SIZE_PADDLE and
+         video_pixel_y >= y and video_pixel_y < y + C_SIZE_BALL then
+         paddle_here   <= true;
+         paddle_column <= video_pixel_x - x;
+      end if;
+   end process p_paddle;
+
+   paddle_rom_addr_o <= std_logic_vector(to_unsigned(paddle_column, 7));
 
    -- The offsets only count inside of the display. Outside they would leave their range, which is harmless in
    -- hardware, but a simulator stops there.
@@ -247,14 +274,17 @@ begin
             if ball_rom_on_i = '0' then
                video_rgb <= ball_col_rgb_i;
             elsif ball_rom_data_i /= x"00" then
-               video_rgb <= ball_rgb;
+               video_rgb <= to_rgb(ball_rom_data_i);
             end if;
          end if;
 
-         -- Render green-ish paddle
-         if video_pixel_x >= to_integer(unsigned(paddle_pos_x_i)) and video_pixel_x < to_integer(unsigned(paddle_pos_x_i)) + C_SIZE_PADDLE and
-            video_pixel_y >= to_integer(unsigned(paddle_pos_y_i)) and video_pixel_y < to_integer(unsigned(paddle_pos_y_i)) + C_SIZE_BALL then
+         -- Render the paddle: green-ish, or the colors that the user has loaded
+         if paddle_here then
+            if paddle_rom_on_i = '0' then
                video_rgb <= C_COL_PADDLE;
+            elsif paddle_rom_data_i /= x"00" then
+               video_rgb <= to_rgb(paddle_rom_data_i);
+            end if;
          end if;
 
          -- Render lives purple-ish

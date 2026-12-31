@@ -39,6 +39,11 @@ entity main is
       ball_rom_addr_o         : out std_logic_vector(7 downto 0);
       ball_rom_data_i         : in  std_logic_vector(7 downto 0);
 
+      -- The paddle: green, or the colors that the user has loaded, one for each column
+      paddle_rom_on_i         : in  std_logic;
+      paddle_rom_addr_o       : out std_logic_vector(6 downto 0);
+      paddle_rom_data_i       : in  std_logic_vector(7 downto 0);
+
       -- Video output
       video_ce_o              : out std_logic;
       video_ce_ovl_o          : out std_logic;
@@ -109,6 +114,9 @@ begin
          ball_rom_on_i        => ball_rom_on_i,                      -- the picture from the ROM instead of the color
          ball_rom_addr_o      => ball_rom_addr_o,
          ball_rom_data_i      => ball_rom_data_i,
+         paddle_rom_on_i      => paddle_rom_on_i,
+         paddle_rom_addr_o    => paddle_rom_addr_o,
+         paddle_rom_data_i    => paddle_rom_data_i,
          paddle_speed_i       => x"1",                               -- paddle speed is about 50 pixels / sec (due to 50 Hz)
 
          keyboard_n_i         => keyboard_n,                         -- move the paddle with the cursor left/right keys...
