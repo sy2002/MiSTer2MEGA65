@@ -58,8 +58,8 @@ If the file is missing, you do not have it.
 
 ## How to take it over
 
-1. Take `feature-warning-windows.md`, `feature-next-disk.md` (for `VD_SDGEN` and `VD_NXT_INFO`), `fix-load-wait.md`, `fix-save-after-remount.md` and `fix-unsaved-data-while-browsing.md` first.
-2. Copy `sdguard.asm`, include it in `shell.asm` and take the two variables. Set `SDG_FLAGS` to 0 in `START_SHELL`.
+1. Take `feature-warning-windows.md`, `feature-next-disk.md` (for `VD_SDGEN` and `VD_NXT_INFO`), `fix-load-wait.md` and `fix-save-after-remount.md` first. Take `fix-unsaved-data-while-browsing.md` in the same step as this card, because each of the two calls routines of the other one, and the firmware assembles only with both.
+2. Copy `sdguard.asm`, include it in `shell.asm` and take the two variables. Set `SDG_FLAGS` to 0 in `START_SHELL`. `SDG$MOUNT` calls `RMB$ROOT`, which belongs to `feature-remember-files.md`. Until you take that card, leave out this line, otherwise the firmware does not assemble.
 3. **All mounts of `HANDLE_DEV` go through `SDG$MOUNT`.** Search for `f32_mnt_sd`: it puts its own functions into the device handle, and then the guard is gone without a message. In the template these mounts are `_HM_SDUNMOUNTED` and `_RMBA_MNT`. If you have the remembered files, `_RMBA_SD` mounts the same card again after an error, because only this resets the controller. There use `SDG$AGAIN`: if it is still the same card, the drives keep their disks, also if the card needs a while until it is ready. The three instructions of `fix-save-after-remount.md` stay in front of it. The mount of `CONFIG_DEVH` stays as it is, and `START_SHELL` calls `SDG$INSTALL` for it when there is a settings file.
 4. `SD_CHANGED` means more now: it is 1 from the moment when the card is gone until the next one is mounted. Only `SDG$LOST` sets it and only `SDG$MOUNT` clears it. Remove all other places that write to it, also the two in `selectfile.asm`.
 5. Take the changes in `HANDLE_IO`, `FLUSH_CACHE` and the main loop. In `FLUSH_CACHE` the question `SDG$HAS_CARD` has to come first, in front of `_FC_CONT`: there a write-back starts again when its bytes in the sector buffer are gone, and on another card it would write the whole disk image over the files of this card. This closes the gap that step 3 of `fix-save-after-remount.md` names. After an error while saving, `FLUSH_CACHE` only stops the core if the card is still there. If the Shell was busy with something else for more than a quarter of a second, a sector is not written, and the write-back starts again. From then on `FLUSH_CACHE` writes a complete sector in each call (`SDG_F_SLOW`). Without this, a write-back would never end in a core whose `HANDLE_CORE_IO` takes 50 ms.
@@ -78,7 +78,9 @@ If the file is missing, you do not have it.
 
 `python3 run_tests.py sd-guard mount-wait load-wait handle-io mounting next-disk remember bank-depth stack-room`
 
-`sd-guard` works with two images of SD cards and compares them byte by byte. It takes some minutes, so it is in the group `long`, and `load-wait` has a few of its sessions. The emulator does not have the SD card controller of the hardware. That the controller starts a new card by itself is read from its source (`M2M/QNICE/vhdl/sd_spi.vhd`, state `SEND_CMD_5`). A real exchange of cards in both slots, on R3 and on R6, has not been tried.
+`remember` is the suite of `feature-remember-files.md`, and it also needs `fix-picked-file-read-error.md`. `mounting` and the suite of `feature-next-disk.md` need the cards that the section "Test" of that card names. `bank-depth` stops at the entries of features that your core does not have, see step 2 of `fix-register-banks-64.md`. Leave out a suite until your core has what it needs.
+
+`sd-guard` works with two images of SD cards and compares them byte by byte. It takes up to ten minutes, so it is in the group `long`, and the suite of `fix-load-wait.md` has a few of its sessions. The emulator does not have the SD card controller of the hardware. That the controller starts a new card by itself is read from its source (`M2M/QNICE/vhdl/sd_spi.vhd`, state `SEND_CMD_5`). A real exchange of cards in both slots, on R3 and on R6, has not been tried.
 
 ## Origin
 
