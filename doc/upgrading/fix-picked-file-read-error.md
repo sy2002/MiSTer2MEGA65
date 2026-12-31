@@ -14,6 +14,14 @@ Now the Shell asks the controller when the core has refused a file. After an err
 
 There is a second defect in the same place. For a disk image, `LOAD_IMAGE` calls `PREP_LOAD_IMAGE` twice (`fix-mount-reject.md`), the second time with the file handle of the drive. If the card fails only at this moment, the drive keeps its old disk, but its handle belongs to the new file. The next time the drive saves, the whole old disk goes into the new file, without a message, and the old file does not get the new data. Now the drive gets the handle of the old file back.
 
+### What stays
+
+This card only helps with an error that `PREP_LOAD_IMAGE` meets before the copy begins, and answers with a refusal. The Shell opens the file before it asks the core, which reads the folder and the first sector of the file, and it copies the file afterwards. An error in one of these steps, up to the last byte of the copy, still stops the core with a fatal error. It can be a sector that cannot be read, or a card that is exchanged, taken out or fails.
+
+What the drives have not saved yet is lost then. And if another drive is in the middle of a save at this moment, its file stays half new and half old: only `HANDLE_IO` goes on with a save, and after a fatal error nobody calls it any more. Before a disk image is mounted, the Shell waits only for the drive that gets it (`fix-unsaved-data-while-browsing.md`), and before a cartridge or a ROM for all drives (`fix-load-wait.md`).
+
+So tell your users to pick a disk only when no drive shows `<Saving>`. The chapter `doc/developers/drives.md` of the template, "An error while a file is loaded", also shows how the Shell waits for all drives before a disk image.
+
 ## Who needs it
 
 Every core with virtual drives whose `PREP_LOAD_IMAGE` reads the file.
@@ -41,7 +49,7 @@ A 0 means that you do not have it.
 2. Take `SDG$REFUSED`. `SDG$AGAIN` stands in front of it: it must not depend on `REMEMBER_FILES` any more.
 3. Call it right behind the refusal, before anything calls `HANDLE_IO`: `HANDLE_IO` empties the drives that have lost their card. So it stands in front of the error message, which waits for a key.
 4. If your core reads files at another place with a routine like `PREP_LOAD_IMAGE`, do the same there. After an error the active folder is the root folder. `SDG$REFUSED` sets the file browser back for that, and your code must not use an old list of files or an old folder.
-5. `PREP_LOAD_IMAGE` has to refuse a file that it cannot read. If it accepts the file, the Shell reads it itself, and an error there stops the core.
+5. `PREP_LOAD_IMAGE` has to refuse a file that it cannot read. If it accepts the file, the Shell reads it itself, and an error there stops the core, with the damage that "What stays" describes.
 6. In `LOAD_IMAGE`, take the lines behind the second call of `PREP_LOAD_IMAGE`. They need the copy of the old file handle in `_DIRBR_FH` that `SAVE_OLD_DISK` uses (`fix-unsaved-data-while-browsing.md`). Take `R3` with them: it is 0 until the copy begins. If the slot has changed for a moment in the middle of the copy, `LOAD_IMAGE` opens the file again, and then the buffer of the drive has the new image already. With the old handle this image would go into the old file. So a refusal at this moment is a fatal error, like every other read error in the middle of the copy.
 
 One limit: "Next disk" does not skip a file that cannot be read. It answers with the status 4 each time, and the user needs the file browser to get past this file.
