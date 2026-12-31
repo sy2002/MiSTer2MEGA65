@@ -404,15 +404,17 @@ The controller does not check these rules. [The README of its benches](../../M2M
 
 ## How the firmware loads a file into memory
 
-The Shell loads three kinds of files: ROMs that are loaded at the start, files that the user picks in the menu (cartridges, programs), and disk images. For all three it does the same thing. It selects a device, starts at window 0, and writes the file byte by byte, each byte to an address of its own. After 4,096 bytes it goes on with the next window. It does not know what kind of memory is behind the device. You name the device in `CORE/vhdl/globals.vhd`:
+The Shell loads three kinds of files: ROMs that are loaded at the start, files that the user picks in the menu (cartridges, programs), and disk images. For all three it does the same thing. It selects a device, starts at window 0 (for a ROM that goes straight into the HyperRAM, at the window that you name), and writes the file byte by byte, each byte to an address of its own. After 4,096 bytes it goes on with the next window. It does not know what kind of memory is behind the device. You name the device in `CORE/vhdl/globals.vhd`:
 
 | File | Where the device is named |
 | --- | --- |
-| ROM that is loaded at the start | `C_CRTROMS_AUTO`: `C_CRTROMTYPE_DEVICE`, the device number, mandatory or optional, and the position at which the file name starts in the string `C_CRTROMS_AUTO_NAMES` |
-| file from the menu | `C_CRTROMS_MAN`: `C_CRTROMTYPE_DEVICE`, the device number |
+| ROM that is loaded at the start | `C_CRTROMS_AUTO`: the type `C_CRTROMTYPE_DEVICE`, the device number, mandatory or optional, and the position at which the file name starts in the string `C_CRTROMS_AUTO_NAMES` |
+| file from the menu | `C_CRTROMS_MAN`: the type `C_CRTROMTYPE_DEVICE` or `C_CRTROMTYPE_PLAIN`, and the device number |
 | disk image of a virtual drive | `C_VD_BUFFER`: one device number for each drive |
 
-A target in block RAM is the RAM with two ports from [above](#block-ram-that-the-firmware-can-fill). A file from the menu needs a device that also answers, see [below](#a-file-from-the-menu-needs-an-answer). [Drives and loading](drives.md) has the details of all three.
+In both lists of ROMs the type can also be `C_CRTROMTYPE_HYPERRAM`. Then the second value is a window of the HyperRAM and no device, see [below](#device-0x0004-the-whole-chip).
+
+A target in block RAM is the RAM with two ports from [above](#block-ram-that-the-firmware-can-fill). The two types of a device for a file from the menu differ in one point, see [below](#a-file-from-the-menu-and-the-answer-of-its-device). [Drives and loading](drives.md) has the details of all three.
 
 ### A region of the HyperRAM as a target
 
@@ -432,13 +434,15 @@ So the first byte of the file is in bits 7 to 0 of the first word, the second by
 2. a device number from `0x0100` up and a branch for it in `core_specific_devices`. The branch also has to pass on the wait signal of the block to `qnice_dev_wait_o`, because QNICE has to stand still until the HyperRAM answers;
 3. an instance of the mount buffer, connected to your arbiter, and its files in the [two lists of files](#from-the-clock-of-the-core-to-the-hyperram). The header of `hyperram_mount_buffer.vhd` has the lines for `globals.vhd` and `mega65.vhd`;
 4. a check of the size in `PREP_LOAD_IMAGE` in `CORE/m2m-rom/m2m-rom.asm`. This is a *callback*: a routine of your core that the Shell calls, here before it loads a disk image or a file from the menu. The block does not know where its region ends. A file that is too large runs through the guard into the next region. For a ROM that is loaded at the start the Shell does not call it: there the branch in `core_specific_devices` has to ignore the windows behind the end of the region (it has two windows for each unit of the map);
-5. for a file from the menu, an answer in window `0xFFFF`. The mount buffer has none, see the next section. A disk image of a virtual drive does not need it.
+5. for a file from the menu, the type `C_CRTROMTYPE_PLAIN`, because the mount buffer has no answer in window `0xFFFF`, see the next section. A disk image of a virtual drive has no type.
 
 **Each region needs its own device number.** The Shell always starts at window 0 of the device, for ROMs as well as for drives. Two drives cannot share one device and use different windows of it.
 
-### A file from the menu needs an answer
+### A file from the menu, and the answer of its device
 
-For an entry of the type `C_CRTROMTYPE_DEVICE` in `C_CRTROMS_MAN`, copying the file is only the first half. Afterwards the Shell asks the core whether it accepts the file. It does this in window `0xFFFF` of the device, which does not belong to the memory: it writes the size of the file and the status "loaded" there, and then it reads address `0x7010` until it finds a 2 ("accepted") or a 3 ("rejected"). It waits as long as it takes, because a core may want to examine the file first. The demo core does so with the file for its ball: `CORE/vhdl/demo_rom.vhd` accepts it if it has the right length and begins with the right letters ([Drives and loading](drives.md#the-handshake-after-the-copy) explains the device). The smallest possible answer is in the Game Boy core, whose firmware has checked the file before: it accepts as soon as the Shell has written its status (`gbc4mega65: CORE/vhdl/mega65.vhd`):
+A device that is only a memory has the type `C_CRTROMTYPE_PLAIN` in `C_CRTROMS_MAN`. The Shell copies the file into it and is done. Nobody but `PREP_LOAD_IMAGE` can refuse a file then, so check the size there.
+
+For an entry of the type `C_CRTROMTYPE_DEVICE`, copying the file is only the first half. Afterwards the Shell asks the core whether it accepts the file. It does this in window `0xFFFF` of the device, which does not belong to the memory: it writes the size of the file and the status "loaded" there, and then it reads address `0x7010` until it finds a 2 ("accepted") or a 3 ("rejected"). It waits as long as it takes, because a core may want to examine the file first. The demo core does so with the file for its ball: `CORE/vhdl/demo_rom.vhd` accepts it if it has the right length and begins with the right letters ([Drives and loading](drives.md#the-handshake-after-the-copy) explains the device). The smallest possible answer is in the Game Boy core, whose firmware has checked the file before: it accepts as soon as the Shell has written its status (`gbc4mega65: CORE/vhdl/mega65.vhd`):
 
 ```vhdl
 if qnice_cart_csr_status = C_CRTROM_ST_OK then
@@ -450,15 +454,13 @@ end if;
 
 The device also has to keep the status that the Shell writes to `0x7000` and to return it there, because the menu reads it again later to show the name of the file.
 
-The mount buffer does not answer, because the whole device is the region. If a file from the menu goes into it, catch window `0xFFFF` in the branch of `core_specific_devices`: give the answer there, and hold the chip enable of the block at `'0'` for this window. Otherwise the Shell writes its status into a word outside of the region and then waits for a 2 or a 3 that never comes. The menu stands still, and with it QNICE. The entity `qnice_csr` in `M2M/vhdl/qnice_csr.vhd` has all registers of this window ready, and its output `qnice_csr_o` is `'1'` while QNICE looks at them. `demo_rom.vhd` uses it.
-
-Use the type `C_CRTROMTYPE_DEVICE` for every entry in `C_CRTROMS_AUTO` and `C_CRTROMS_MAN`. The type `C_CRTROMTYPE_HYPERRAM`, which names a window of the HyperRAM in place of a device, does not work: a ROM that is loaded at the start ends in a fatal error, and for a file from the menu the Shell writes its status into the registers of the chip and waits there for an answer.
+The mount buffer does not answer, because the whole device is the region. If a file from the menu goes into it, the entry gets the type `C_CRTROMTYPE_PLAIN`. With `C_CRTROMTYPE_DEVICE` the Shell would write its status into a word outside of the region and then wait for a 2 or a 3 that never comes. The menu would stand still, and with it QNICE. If your core has to look at the file before the machine gets it, take the type `C_CRTROMTYPE_DEVICE` and catch window `0xFFFF` in the branch of `core_specific_devices`: give the answer there, and hold the chip enable of the block at `'0'` for this window. The entity `qnice_csr` in `M2M/vhdl/qnice_csr.vhd` has all registers of this window ready, and its output `qnice_csr_o` is `'1'` while QNICE looks at them. `demo_rom.vhd` uses it.
 
 ### Device `0x0004`: the whole chip
 
 QNICE can also reach the whole HyperRAM directly, as device `0x0004`. Each address of QNICE is one word of 16 bits. The windows `0x0000` to `0x03FF` are the memory, with the same numbers as in the map. **The windows from `0x8000` up are the registers of the chip,** because the highest bit of the window becomes bit 31 of the address: never write there. The windows between the two do not exist, but nothing stops you from using them: the upper bits are dropped, so window `0x0800` is window `0x0000` again.
 
-The device is good for tests and for firmware of your own that handles words. For files take the mount buffer. The Shell writes one byte to each address, so through device `0x0004` each byte takes a whole word, and a file needs twice its size. And nothing keeps the firmware out of the frame buffer or of another region.
+The device is good for tests and for firmware of your own that handles words. The Shell itself uses it for a ROM with the type `C_CRTROMTYPE_HYPERRAM`: the entry names the first window, and the ROM lies in the memory from there on. This is the shortest way to a ROM in the HyperRAM, because it needs no device and no instance in your core. It has a price. The Shell writes one byte to each address, so each byte takes the lower half of a whole word, and the file needs twice its size. And nothing keeps the firmware out of the frame buffer or of another region: choose a window behind both, and leave room for the largest file, because a file that is longer runs on into the next region. In `PREP_LOAD_IMAGE` you can check the size of a file from the menu, but nobody checks a ROM that is loaded at the start. For disk images and for files that shall not waste half of the memory take the mount buffer.
 
 ### The bridge and its watchdog
 
@@ -500,7 +502,7 @@ If the real controller belongs into your bench, `M2M/vhdl/tests/hyperram/hyperra
 - A QNICE port works on the falling edge. Without `FALLING_B => true` the firmware reads the data of the address before.
 - No QNICE port for a memory that does not need one. In a large memory it costs you the timing.
 - Never let the machine count clocks for the HyperRAM. The same read takes ten clocks in one moment and a hundred in the next. Look at `waitrequest` and `readdatavalid`.
-- An entry of the type `C_CRTROMTYPE_DEVICE` in `C_CRTROMS_MAN` needs a device that answers in window `0xFFFF`. Without the answer the Shell waits forever.
+- An entry of the type `C_CRTROMTYPE_DEVICE` in `C_CRTROMS_MAN` needs a device that answers in window `0xFFFF`. Without the answer the Shell waits forever. A memory without an answer gets the type `C_CRTROMTYPE_PLAIN`.
 - A block of `M2M/` that your core uses belongs into `CORE/vhdl/tests/static/files.txt` and into all four Vivado projects. The quick check fails without the first entry, the build of a board without the second.
 - Check the size of a disk image and of a file from the menu before it is loaded, in `PREP_LOAD_IMAGE`. No memory block does it for you.
 - Leave `tdp_ram.vhd` as it is. Its odd lines make Vivado build block RAM.
@@ -518,6 +520,7 @@ All commands run in the root of the repository. Most of them need GHDL, a free s
 | `python3 run_tests.py qnice2hyperram-long` | the same for the bridge, with the start time of the real controller, the real watchdog and more random runs. For a change of `qnice2hyperram.vhd` | about 5 minutes |
 | `python3 run_tests.py hyperram-ctrl` | the controller writes and reads the right words in front of a model of the chip, and in a write burst each word has its own byte enables | about 15 seconds |
 | `python3 run_tests.py ascal_reset sdram` | the scaler and its frame buffer, in the HyperRAM and in the SDRAM, survive a reset in the middle of a burst. `sdram` also tests the SDRAM controller alone, and on each of the four boards who gets which memory. Needs nvc | one to two minutes |
+| `python3 run_tests.py rom-types` | ROMs of all three types arrive in the right device or in the right window of the HyperRAM, at the start and from the menu. The firmware is real, the memories are models. In the group `long` | one and a half minutes |
 | `python3 run_tests.py demo-rom` | the device of the demo core takes a file from QNICE into its block RAM, answers the Shell, refuses wrong files, and the core reads the bytes on its own clock. Needs nvc | half a minute |
 | `python3 run_tests.py framebuffer_budget` | the assertions about the frame buffer, with your `globals.vhd` and with pictures and maps at the edge of what fits, for R3 and R6. Needs nvc | a few seconds |
 | `python3 run_tests.py core-vhdl board-tops vivado-projects` | your VHDL compiles, no assertion in it stops the build, the memory ports are connected on all four boards, and the four Vivado projects list the same files. `core-vhdl` needs nvc. With GHDL alone run `core-vhdl-ghdl`: it compiles the same files but looks at no assertion, so a picture that is too large shows only in the build | under a minute |

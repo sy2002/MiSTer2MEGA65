@@ -493,7 +493,7 @@ For everything that is only read by the machine there is a simpler way than a vi
 | When | once, before the machine leaves its reset | when the user picks a file in the menu |
 | File | a fixed path on the SD card | any file that your callbacks accept |
 | Checks | none | `FILTER_FILES`, `PREP_LOAD_IMAGE` |
-| Afterwards | the machine starts | a handshake with your device |
+| Afterwards | the machine starts | a handshake with your device, if its type is `C_CRTROMTYPE_DEVICE` |
 
 Both hold at most 16 entries.
 
@@ -514,8 +514,8 @@ constant C_CRTROMS_AUTO          : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
 
 An entry has four values:
 
-1. the type of the target. Take `C_CRTROMTYPE_DEVICE`, a QNICE device of your core. The second type, `C_CRTROMTYPE_HYPERRAM`, does not work ([Memory](memory.md#a-file-from-the-menu-needs-an-answer) says what happens),
-2. the device number,
+1. the type of the target: `C_CRTROMTYPE_DEVICE` for a QNICE device of your core, or `C_CRTROMTYPE_HYPERRAM` for the HyperRAM. (There is a third type, `C_CRTROMTYPE_PLAIN`. In this list it means the same as the first one, see [A plain ROM in the menu](#a-plain-rom-in-the-menu).)
+2. the device number. For the HyperRAM it is the first 4k window of the ROM, so `x"0234"` stands for the word address `0x0234000`,
 3. `C_CRTROMTYPE_MANDATORY` or `C_CRTROMTYPE_OPTIONAL`,
 4. the position of the file name inside `C_CRTROMS_AUTO_NAMES`.
 
@@ -535,13 +535,13 @@ An optional file needs something to replace. The Game Boy core has a free boot R
 
 Look at the condition in the second line. The automatic loading does not ask `PREP_LOAD_IMAGE`, so nobody checks the size of the file. This device has 4 KB and ignores all windows but the first one, so a file that is too long is cut off and does no harm.
 
-A ROM that is too large for block RAM goes into the HyperRAM through a device as well: the mount buffer of the section "The pieces of a virtual drive" puts two bytes of the file into each word of 16 bits.
+A ROM that is too large for block RAM goes into the HyperRAM, in one of two ways. With the type `C_CRTROMTYPE_HYPERRAM` you need no device at all, and each byte of the file takes a whole word of 16 bits, in its lower half. Or you give the ROM a device, the mount buffer of the section "The pieces of a virtual drive", which puts two bytes into each word. In both cases a file that is too long overwrites what lies behind the ROM.
 
 The list is read once, when the firmware starts. After a change on the SD card the user holds the reset button for 1.5 seconds or switches the MEGA65 off and on.
 
 ### Loading from the menu
 
-A menu line loads a file if it has the attribute `OPTM_G_LOAD_ROM`. The first line with this attribute belongs to the first entry of `C_CRTROMS_MAN`, the second line to the second entry. An entry has only the first two values of the automatic list, type and device:
+A menu line loads a file if it has the attribute `OPTM_G_LOAD_ROM`. The first line with this attribute belongs to the first entry of `C_CRTROMS_MAN`, the second line to the second entry. An entry has only the first two values of the automatic list, the type and the device or window:
 
 ```vhdl
 constant C_CRTROMS_MAN_NUM       : natural := 2;                                       -- Amount of manually loadable ROMs and carts, maximum is 16
@@ -552,7 +552,7 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_
 
 These are the lines `PRG:<Load>` and `CRT:<Load>` of the C64 core. The demo core has one such line, "ROM", with the device `C_DEV_DEMO_ROM`. It loads another picture for the ball of the game, and `python3 M2M/vhdl/democore/make_ball.py ball.rom` makes a file for it, so you can try all of this in your copy. The way through the firmware is the one of a mount, with the file browser, `FILTER_FILES`, `PREP_LOAD_IMAGE` and the progress bar. The context in the callbacks is `CTX_LOAD_ROM`, and `PREP_LOAD_IMAGE` runs only once, or twice for a remembered file at the start. It may move the read pointer behind a header that your machine does not want.
 
-`PREP_LOAD_IMAGE` can do more than look at the size. The Game Boy core reads the header of the cartridge there: it refuses files of more than 1 MB, cartridges with a memory controller that the core does not have, and games for the Game Boy Color while the user has selected the old Game Boy. A file that is refused at this point does not touch the machine: the cartridge that is loaded keeps running, its device hears nothing about the attempt, and its name stays in the menu line. For this, the message in `R9` has to be a text of the firmware ROM or of [the string ROM](firmware.md#the-string-rom), or 0 for none. The Shell takes every address from `0x7000` on for a message of the device, as in the next section. So after a message that your firmware has put together in the RAM, the line of a loaded ROM would show the name of the refused file.
+`PREP_LOAD_IMAGE` can do more than look at the size. The Game Boy core reads the header of the cartridge there: it refuses files of more than 1 MB, cartridges with a memory controller that the core does not have, and games for the Game Boy Color while the user has selected the old Game Boy. A file that is refused at this point does not touch the machine: the cartridge that is loaded keeps running, its device hears nothing about the attempt, and its name stays in the menu line. The message in `R9` can be a text of the firmware ROM or of [the string ROM](firmware.md#the-string-rom), one that your firmware has put together in the RAM, or 0 for none. Only the address `0x7100` belongs to the message of a device, see the next section.
 
 One thing does change. The Shell opens the new file with the file handle of the menu line (`HNDL_RM_FILES`) before it asks `PREP_LOAD_IMAGE`, so after a refusal this handle belongs to the refused file. A cartridge that is only read does not care. **A core that writes changes back through this handle** would write the data of the old file into the refused one. The Amiga core has such a write-back for its floppy images, and its own Shell writes state 1 of the next section before it asks `PREP_LOAD_IMAGE`. Code that you copy from there relies on this other order. There are two ways to avoid the mistake:
 
@@ -570,7 +570,7 @@ One thing does change. The Shell opens the new file with the file handle of the 
 
 A cartridge file is often more than an image of a ROM. A `.crt` file of the C64 consists of a header and many small packets, and the core has to find out where each bank is before the C64 may start. So after the copy, the Shell hands the file over and waits for an answer.
 
-The handshake uses window `0xFFFF` of your device, a window that no file ever reaches:
+This is the job of an entry with the type `C_CRTROMTYPE_DEVICE`. The handshake uses window `0xFFFF` of your device, a window that no file ever reaches:
 
 | Offset | Written by | Meaning |
 | --- | --- | --- |
@@ -611,9 +611,20 @@ Two files of the C64 core to learn from: `C64MEGA65: CORE/vhdl/prg_loader.vhd` i
 
 ### A plain ROM in the menu
 
-A ROM without a header has nothing to parse, but the Shell waits for the answer all the same, **without a time limit**. A device that only consists of a RAM breaks in two ways (issue #56). It never answers, so the Shell hangs after the copy. And if it ignores the upper bits of the address, the registers of the handshake are written into the ROM itself.
+A ROM without a header has nothing to parse. For such a file there are two types without the handshake:
 
-So every device in `C_CRTROMS_MAN` needs the handshake, if only to say "good". With `qnice_csr.vhd` this takes one assignment: set `qnice_resp_status_i` to `C_CSR_RESP_READY` while `qnice_req_status_o` is `C_CSR_REQ_OK`, and to `C_CSR_RESP_IDLE` otherwise. The entity keeps the state and returns it by itself. For the second mistake look at `demo_rom.vhd` once more. Its RAM has 256 bytes, and it only listens to the addresses below 256:
+| Type in `C_CRTROMS_MAN` | Second value | The target |
+| --- | --- | --- |
+| `C_CRTROMTYPE_PLAIN` | device number | a QNICE device that is only a memory, for example a `dualport_2clk_ram` |
+| `C_CRTROMTYPE_HYPERRAM` | first 4k window | the HyperRAM, with one byte of the file in each word |
+
+The Shell copies the file and is done. It never touches window `0xFFFF` of such a target, it waits for nothing, and the menu line shows the name of the file. Three things that a device with the handshake can do are then the work of your firmware:
+
+- **`PREP_LOAD_IMAGE` has to check the file, above all its size.** A plain memory cannot refuse a file. The end of one that is too large overwrites the beginning of the ROM, and in the HyperRAM whatever lies behind it.
+- **A reset of the machine.** The memory does not know when a load begins and ends. If your machine has to start again with the new ROM, set the reset bit (`M2M$CSR_RESET` in `M2M$CSR`) in `PREP_LOAD_IMAGE` when you accept the file, and clear it in `OSM_SEL_POST`.
+- **The unload.** `CRTROM_M_UNLD` only makes the menu line show `<Load>` again, and the ROM stays in the memory. If the machine has to forget it, do this in `UNLOAD_CRTROM`.
+
+With the type `C_CRTROMTYPE_DEVICE` the Shell waits for the answer **without a time limit**. A device of this type that only consists of a RAM breaks in two ways (issue #56). It never answers, so the Shell hangs after the copy. And if it ignores the upper bits of the address, the registers of the handshake are written into the ROM itself. So take the type `C_CRTROMTYPE_PLAIN` for it, or give it the handshake, if only to say "good". The handshake is the better choice when your device has to know that a new file has arrived. With `qnice_csr.vhd` it takes one assignment: set `qnice_resp_status_i` to `C_CSR_RESP_READY` while `qnice_req_status_o` is `C_CSR_REQ_OK`, and to `C_CSR_RESP_IDLE` otherwise. The entity keeps the state and returns it by itself. For the second mistake look at `demo_rom.vhd` once more. Its RAM has 256 bytes, and it only listens to the addresses below 256:
 
 ```vhdl
    ram_selected <= '1' when qnice_ce_i = '1' and unsigned(qnice_addr_i(27 downto 8)) = 0 else '0';
@@ -633,7 +644,7 @@ The device also keeps the state that the Shell has written to offset `0x000`, he
 
 `prg_loader.vhd` answers `C_CSR_RESP_READY` all the time. That is enough only for a device that is never unloaded.
 
-The type `C_CRTROMTYPE_HYPERRAM` has no such device in front of it, and nobody would answer. For a manual load into the HyperRAM, build a device of your own that has the handshake and passes the data on. The mount buffer of the section "The pieces of a virtual drive" is a good start.
+A file in the HyperRAM that needs the handshake, for example because a parser walks through it, needs a device of your own that has the registers and passes the data on. The mount buffer of the section "The pieces of a virtual drive" is a good start.
 
 ### A load that resets the machine
 
@@ -643,10 +654,10 @@ Many machines have to start again when a cartridge or a program is loaded. Such 
 
 At the end of this wait everything that the drives have handed in is on the SD card, and the Shell does not call `HANDLE_IO` until the file is loaded. **This is the time in which your core has to reset the machine:**
 
-- in the device, when it sees state 1 or when it has parsed the file, as the two devices of the C64 core do,
+- in the device, when it sees state 1 or when it has parsed the file, as the two devices of the C64 core do (a [plain memory](#a-plain-rom-in-the-menu) cannot do this),
 - or in the callback `PREP_LOAD_IMAGE`, if `R9` is `CTX_LOAD_ROM`. Never call `HANDLE_IO` in this callback, also not for a disk image: when the callback runs for the second time, the file handle of the drive points to the new file already, and a write-back would put the old disk into it. For a [remembered file](#a-disk-that-comes-back-at-the-next-start) the callback runs twice at the start, and the first time comes before the wait. The machine is reset twice then. It does no harm if the cartridges and ROMs come before the disks.
 
-`OSM_SEL_POST` is the wrong place. The Shell calls it also when the user has left the file browser or the window without loading, and then a drive may still hold unsaved data.
+`OSM_SEL_POST` is the wrong place to begin a reset. The Shell calls it also when the user has left the file browser or the window without loading, and then a drive may still hold unsaved data.
 
 One case remains, and only your core can take care of it. The machine runs while the file is copied. If it writes to a disk in this time and the drive hands in a block, `cache_dirty_o` of this drive goes to `'1'` at once, although nobody takes the block before the end of the load. A hard reset takes the block away. A gate for soft resets throws the reset away instead, and the machine runs on with the new cartridge and without a reset. So remember such a reset, and do it as soon as all bits of `cache_dirty_o` are `'0'`: after the load the Shell takes the block and saves it, and then the reset follows. The C64 core does this for the change between PAL and NTSC, see `mode_change_reset_proc` in `C64MEGA65: CORE/vhdl/main.vhd`.
 
@@ -662,7 +673,7 @@ A load then goes past the wait, and only looks whether the SD card is still ther
 
 Space on the line of a loaded cartridge means "pull it out". Only the core knows what this has to do to the machine, so the Shell asks the callback `UNLOAD_CRTROM` with the number of the ROM in `R8`: the first line with `OPTM_G_LOAD_ROM` is 0. `CRTROM_G_ID` in `M2M/rom/crts-and-roms.asm` finds this number for a menu group. While nothing is loaded, Space opens the file browser like Return, and the callback is not asked. If the callback returns with the Carry flag cleared (`AND 0xFFFB, SR`), Space opens the file browser as well. If your core supports the unload, the callback calls `CRTROM_M_UNLD`, which writes state 0 into the register of the device, and returns with the Carry flag set (`OR 0x0004, SR`). The menu line shows `<Load>` again. The callback of the demo core consists of these two steps, and the ball gets its old color back at once.
 
-Your device has to understand state 0 as "no cartridge" and give the answer 0. `CRTROM_M_UNLD` waits for this answer and gives up after 65,536 reads. The C64 core holds the C64 in reset while the cartridge disappears and starts it again without it. This is again a reset that must not start while a drive holds unsaved data: the Shell does not wait here, so the callback of the C64 core unloads only if no dirty flag is set, and ignores Space otherwise. In your callback, call `VD_ANY_DIRTY` as the last step before the reset. While it returns with the Carry flag set, a drive holds unsaved data, or a block of it still waits for the Shell. Do not unload then, and return with the Carry flag set as well, so that Space does nothing.
+A device with the handshake has to understand state 0 as "no cartridge" and give the answer 0. `CRTROM_M_UNLD` waits for this answer and gives up after 65,536 reads. The C64 core holds the C64 in reset while the cartridge disappears and starts it again without it. This is again a reset that must not start while a drive holds unsaved data: the Shell does not wait here, so the callback of the C64 core unloads only if no dirty flag is set, and ignores Space otherwise. In your callback, call `VD_ANY_DIRTY` as the last step before the reset. While it returns with the Carry flag set, a drive holds unsaved data, or a block of it still waits for the Shell. Do not unload then, and return with the Carry flag set as well, so that Space does nothing.
 
 ## Recipes
 
@@ -715,14 +726,14 @@ Connect a serial terminal first ([Debugging](debugging.md#the-serial-console)): 
 - **Nobody checks the size but you:** `PREP_LOAD_IMAGE` for mounts and manual loads, the address decoder of the device for automatic loads. A file that is too large overwrites what comes next in the HyperRAM, or its own beginning in a block RAM.
 - **A drive without an image must not write.** If no image was ever mounted in it, the core stops with the fatal error `Write disk: File handle is zero.` two seconds later. If one was unmounted, by the user or by a reset, its file handle still exists, and the write goes into that file. Only when the SD card of this file is gone, the Shell forgets what the drive writes.
 - **One strobe, one drive.** Size, type and write protection exist once. Never set two bits of `img_mounted` at once for different images.
-- **Every device in the manual list has to answer the handshake**, because the Shell waits for it without a limit. It has to take the answer back when the state is no longer 3, otherwise the next file gets the answer of this one. And it has to return the state itself, otherwise the menu shows that nothing is loaded.
+- **A device of the type `C_CRTROMTYPE_DEVICE` in the manual list has to answer the handshake**, because the Shell waits for it without a limit. It has to take the answer back when the state is no longer 3, otherwise the next file gets the answer of this one. And it has to return the state itself, otherwise the menu shows that nothing is loaded.
 - **A change of the SD card empties the drives.** The other card is safe, but unsaved data is lost, with a message. F1 and F3 in the file browser change the card, too, so two drives cannot have images from two cards. A card that was in a computer needs a new mount, because [the guard](#when-the-sd-card-changes) does not notice every change.
 - **Every loop that waits until the drives have saved has to call `SDG$TELL`.** A drive that has lost its card never gets clean by itself, so the loop would wait forever. `WARN$WAIT` and `WARN$WAIT_FOR` do it for you.
 - **The number of drives is in four places:** `C_VDNUM`, `C_VD_BUFFER`, the menu lines, and the firmware, which has to be built again.
 
 ## How to test a change
 
-Run these suites from the root of the repository. The ones with `sim-` in front of their names, `keep-mounted`, `mount-wait`, `remember-full`, `sd-guard` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about two to seven minutes, `sd-guard` up to ten, `mount-wait` and `remember-full` four to five, `keep-mounted` and `vdrives-ghdl` one and a half. All others belong to the group `gate`. Most of them take a few seconds, `vdrives` 20 seconds, `menu-close`, `hyperram-mount-buffer` and `demo-rom` up to a minute each, and `remember`, `load-wait` and `warnings` one to two minutes.
+Run these suites from the root of the repository. The ones with `sim-` in front of their names, `keep-mounted`, `mount-wait`, `remember-full`, `rom-types`, `sd-guard` and `vdrives-ghdl` belong to the group `long`, which the gate does not run. A `sim-` suite takes about two to seven minutes, `sd-guard` up to ten, `mount-wait` and `remember-full` four to five, `keep-mounted`, `rom-types` and `vdrives-ghdl` one and a half. All others belong to the group `gate`. Most of them take a few seconds, `vdrives` 20 seconds, `menu-close`, `hyperram-mount-buffer` and `demo-rom` up to a minute each, and `remember`, `load-wait` and `warnings` one to two minutes.
 
 | You changed | Command | What it checks |
 | --- | --- | --- |
@@ -733,7 +744,8 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | `sdguard.asm`, or a place that mounts the SD card or changes its slot | `python3 run_tests.py load-wait remember sd-guard mount-wait` | the user exchanges the card in every way, before a drive saves and in the middle of it: the other card stays as it is, byte for byte, a window says what is lost, and nothing gets lost when the card was only touched or the Shell was busy. Also a core that writes a file of its own. `load-wait` has a few of these sessions, and `remember` the errors of the card. `sd-guard`, in the group `long`, has all of them |
 | `VD_NEXT_DISK`, the file browser | `python3 run_tests.py next-disk` | a user mounts images from an SD card and asks for the next one, with the real file browser, loader and FAT32 library |
 | `remember.asm`, or a place that calls it | `python3 run_tests.py remember remember-full` | two disks and a ROM come back in the right order, a new disk is remembered although another drive is saving, and what Space takes out is forgotten. When the SD card fails meanwhile, the other drive loses no data. `remember-full`, in the group `long`, starts a core several times, with files that are gone, refused or unreadable, with paths of 255 and 256 characters, and with another SD card |
-| `CRTROM_M_UNLD`, `CRTROM_G_ID` | `python3 run_tests.py crt-unload` | the unload, also with a device that never answers |
+| `CRTROM_M_UNLD`, `CRTROM_G_ID` | `python3 run_tests.py crt-unload` | the unload, also with a device that never answers and with a plain memory |
+| `CRTROM_INIT`, `CRTROM_AUTOLOAD`, `CRTROM_HAS_CSR`, the types of ROMs | `python3 run_tests.py rom-types` | the complete firmware loads files at the start and from the menu into a device, a plain memory and the HyperRAM. The bytes arrive, the menu shows the names, and nobody touches the window `0xFFFF` of a memory. Wrong lists stop the core with the right message |
 | the wait before a cartridge or ROM is loaded | `python3 run_tests.py load-wait mounting` | the data of the drives is on the card before the reset, also if a drive writes or the SD card changes in the last moment; the user can leave the window |
 | `VD_ANY_DIRTY`, `VD_DIRTY` | `python3 run_tests.py load-wait warnings` | a block that comes at the worst moment is saved before a load, before a setting that resets the machine and before Space takes out the disk, also the block of the second drive |
 | `LOAD_IMAGE` | `python3 run_tests.py load-image` | an image arrives completely in the buffer, and its type at the drive; a file that the core refuses touches neither the file handle of the drive nor the ROM that is loaded |
@@ -748,7 +760,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | the restore of a remembered image, with the real `vdrives.vhd` | `python3 run_tests.py sim-remembered` | the image of a drive comes back behind the reset of the core, and the core reads a block of it |
 | what the Shell does when the SD card is missing or another one | `python3 run_tests.py sim-no-card sim-other-card` | the message and the way on, and that the settings do not go to the other card |
 
-In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out. `remember`, `remember-full`, `load-wait`, `mount-wait`, `sd-guard`, `keep-mounted`, `warnings` and `menu-close` run the complete firmware in the QNICE emulator, and the other firmware suites run single routines of the Shell there. In both cases the registers of the drives are a model. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
+In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out. `remember`, `remember-full`, `load-wait`, `mount-wait`, `sd-guard`, `keep-mounted`, `rom-types`, `warnings` and `menu-close` run the complete firmware in the QNICE emulator, and the other firmware suites run single routines of the Shell there. In both cases the registers of the drives are a model. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
 
 1. Mount an image and read a file. Mount a second image without unmounting the first one, and look at its directory.
 2. Save a file, wait until `<Saving>` has gone, switch the MEGA65 off, and check the image on a PC or in an emulator.

@@ -558,7 +558,7 @@ Then take the services in this order. Each one is small, and each has a first pr
 | 2 | Settings | each bit of `status` gets a constant: the value that you wrote down in the walk | the machine starts |
 | 3 | Keyboard and joystick | `keyboard.vhd` | a diagnostic program of the machine, or its first screen, reacts |
 | 4 | The menu | one constant after the other becomes a group of lines. The settings of the picture and of the sound belong here, too. The template has the lines for the HDMI modes, the VGA modes, flicker-free and the size of the menu. The eight filters, the raw HDMI modes, the volume and the stereo mix get their lines in this step | each setting has the effect that it has on MiSTer |
-| 5 | Files from the menu | an entry in `C_CRTROMS_MAN`, a device with the handshake as in `demo_rom.vhd` of the template, `FILTER_FILES`, `PREP_LOAD_IMAGE` | a program starts |
+| 5 | Files from the menu | an entry in `C_CRTROMS_MAN`, a device with the handshake as in `demo_rom.vhd` of the template or [a plain memory without it](drives.md#a-plain-rom-in-the-menu), `FILTER_FILES`, `PREP_LOAD_IMAGE` | a program starts |
 | 6 | Disks | `vdrives.vhd` next to the drive, the buffer, the menu line | the directory of a disk, then a program |
 | 7 | Writing to disks | the reset that waits for unsaved data, the color of the drive LED | the file is right on another computer |
 | 8 | Texts | the help pages in `config.vhd` | |

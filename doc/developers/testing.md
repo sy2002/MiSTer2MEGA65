@@ -377,6 +377,7 @@ These suites work like this. They are in the gate, unless the table names the gr
 | `load-wait` | the load of a cartridge or ROM waits until the drives have saved, and Space takes no disk out while a block of the drive waits. It also has a few sessions of `sd-guard` |
 | `mount-wait` | another disk image is mounted only when the drive has saved the old one, and a block that comes while the Shell copies the new image goes into the old file. In the group `long`, about four minutes |
 | `sd-guard` | the user exchanges the SD card in every way, before a drive saves and in the middle of it. The other card stays as it is, byte for byte, and a window says what is lost. Nothing gets lost when a card was only touched or when the Shell was busy. It also has a core that writes a file of its own. In the group `long`, up to ten minutes |
+| `rom-types` | ROMs arrive in every type of memory that `globals.vhd` offers, at the start and from the menu. In the group `long`, one and a half minutes |
 | `keep-mounted` | a drive that [keeps its image](drives.md#a-drive-that-keeps-its-image-over-a-reset) when the core resets itself: the menu still shows the disk, and its data arrives in the right file. In the group `long`, one and a half minutes |
 | `help-titles` | the pages of the welcome screen and of a help topic, and the color of their titles |
 | `settings-file` | the settings are saved and found again, also the ones without a menu line, and files of a wrong size stay as they are |
