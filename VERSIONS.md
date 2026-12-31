@@ -109,18 +109,18 @@ Improvements
   (card `feature-vdrives-mount-toggle`). Thanks to Muse (Shoestring) from the
   Apple II core for proposing the persistent disk-change token.
 
-* A virtual drive can keep its disk image and its unsaved data in a reset, for
-  example to start the machine from the same disk again (card
-  `feature-vdrives-keep-mounted`). `unmount_on_reset_i` of `vdrives.vhd` has
-  one bit per drive, and a core can connect it to a menu line. If it is not
-  connected, every reset unmounts all drives. A long press of the reset button
-  always does.
+* A virtual drive can keep its disk image and the unsaved data in it during a
+  reset (card `feature-vdrives-keep-mounted`). A block that the Shell has not
+  taken from the drive yet is lost. `unmount_on_reset_i` of `vdrives.vhd` has
+  one bit per drive, for example for a menu line. Then also connect
+  `reset_hard_core_i`, so that a long press of the reset button still unmounts
+  all drives. Without these two inputs, every reset does.
 
 * A menu line can load a ROM into a memory that has no logic of its own: a
   block RAM, with the new type `C_CRTROMTYPE_PLAIN`, or the HyperRAM (card
-  `feature-rom-without-csr`). Before, the Shell wrote into such a ROM at each
-  start and waited forever after a load. `PREP_LOAD_IMAGE` of the core has to
-  check the size of the file. Thanks to Rhialto for the report.
+  `feature-rom-without-csr`). Before, the Shell wrote into this block RAM or a
+  register of the HyperRAM at each start, and waited forever after a load. The
+  core checks the size in `PREP_LOAD_IMAGE`. Thanks to Rhialto for the report.
   (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/56)
 
 ### Video
@@ -396,13 +396,13 @@ Bug fixes
   after the user had exchanged the card or had switched to the other slot
   (card `fix-sd-slot-guard`). The Shell now writes only to the card that a
   file came from. A drive that has lost its card is empty, and a window says
-  when data is lost. After a card was in a computer, mount the disks again:
-  the Shell does not notice every change that was made there.
+  when data is lost. After an SD card was in a computer, mount the disks
+  again: the Shell does not notice every change that was made there.
 
 * Fixed up to 512 wrong bytes in a disk image when somebody touches an SD card
   while the Shell copies the image, and settings that were all off when it
   happened at the start. Now the Shell copies the image again and reads the
-  settings again (the same card).
+  settings again (the same upgrade card).
 
 * Fixed the core stopping when the user picks a file that the SD card cannot
   read and `PREP_LOAD_IMAGE` refuses it. Now the Shell mounts the card again,
@@ -753,14 +753,24 @@ These changes give no message:
 
 * A drive loses its disk image when its SD card is gone, and also when the
   user switches to the other slot with F1 or F3 in the file browser. After
-  that, the settings are not saved until the next start (card
-  `fix-sd-slot-guard`).
+  that, the settings are not saved until the next start, also when the user
+  goes back to the first SD card (card `fix-sd-slot-guard`).
 
 * A core that writes files of its own in `HANDLE_CORE_IO`, as the Amiga core
-  does, compares `VD_SDGEN` and calls `SDG$CHECK` in each call. Without that,
-  a sector that comes more than a quarter of a second after the last access to
-  the SD card is not written. After the error `SDG_ERR_LATE` the core has to
-  write it again and must not stop (card `fix-sd-slot-guard`).
+  does, remembers `VD_SDGEN`, the number of the SD card, when it opens a file.
+  It compares the number in each call and stops writing after a difference,
+  and it calls `SDG$CHECK` in each call in which it writes (card
+  `fix-sd-slot-guard`).
+
+* Without `SDG$CHECK`, a sector that comes more than a quarter of a second
+  after the last access to the SD card is not written. After the error
+  `SDG_ERR_LATE` the core has to write it again and must not stop (card
+  `fix-sd-slot-guard`).
+
+* A core that opens a file of its own through `CONFIG_DEVH`, the device handle
+  of the settings file, gets no error when the SD card is gone: it reads wrong
+  bytes, or `f32_fopen` never comes back. The Amiga core does this with its
+  screen file. Use `HANDLE_DEV` (card `fix-sd-slot-guard`).
 
 * Firmware of the core that mounts `HANDLE_DEV` with `f32_mnt_sd` switches the
   guard of the SD card off: it has to call `SDG$MOUNT`. A loop that waits
