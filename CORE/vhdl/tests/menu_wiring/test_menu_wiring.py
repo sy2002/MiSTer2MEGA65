@@ -25,8 +25,13 @@ generator of HDMI twice. The size of the menu is an exception. Its nine bits go 
 they are, and the framework keeps the last size while there is none (test_av_wiring.py).
 
 After power-on all bits are 0 until the firmware has read the settings. In this time each port has to
-have the value of the line that is selected by default (OPTM_G_STDSEL). Flicker-free is an exception: it
-waits for the settings, because the clocks of the core are just starting.
+have the value of the line that is selected by default (OPTM_G_STDSEL). There are two exceptions.
+Flicker-free waits for the settings, because the clocks of the core are just starting. And the lines
+"Unmount on reset" are on by default, but their bits are 0 in this time. This does no harm: no drive has
+a disk image yet.
+
+At the end the bench resets the core: the drives whose line "Unmount on reset" is on have to lose their
+image, and after a hard reset all of them.
 
 Every constant C_MENU_* has to be the number of a line that this test knows, from MEANING, SWITCHES
 or ACTIONS. The others have "(firmware)" in their comment, and then mega65.vhd must not use them.
@@ -237,6 +242,7 @@ def main():
 
         box = CoreBox(os.path.join(build, "core"))
         box.write("menu.txt", "".join("%d %d\n" % bit for bit in writes))
+        box.write("unmount.txt", " ".join("%d" % number_of[name] for name, port, _, _ in SWITCHES if port == "unmount") + "\n")
         box.compile(os.path.join(HERE, "tb_menu_wiring.vhd"))
         output = box.run("tb_menu_wiring")
         ports = {}                                                     # step: all values that were seen, in their order

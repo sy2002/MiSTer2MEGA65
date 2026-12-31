@@ -17,7 +17,8 @@ picture after one good and one wrong file, full after each step. The files:
   remember the other two letters from the file before
 * another good file, and then Space, which unloads it
 
-The paddle gets its colors from a plain RAM: it has them as soon as the bit of its menu line is on.
+The paddle gets its colors from a plain RAM: it has them as soon as the bit of its menu line is on. One
+of its columns is transparent. A file for the ball that comes afterwards must not change this RAM.
 
 After each wrong file and after Space the ball has its built-in color again. While a file is
 copied, the core must not use it: it is a mixture of the old file and the new one.
@@ -41,7 +42,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 from core_box import ROOT, CoreBox, Failure, menu_lines  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, "M2M", "vhdl", "democore"))
-from make_ball import make, make_paddle  # noqa: E402
+from make_ball import PADDLE, make, make_paddle  # noqa: E402
 
 BUILT_IN = "EE4020"
 GREEN = "40EE20"                        # the paddle without a file
@@ -65,10 +66,12 @@ STEPS = [
 ]
 
 
-def color(value):
-    """The color of a byte in the picture of the core: 3, 3 and 2 bits, repeated until there are 8"""
+def colors(value):
+    """The colors that a byte can have in the picture of the core. 0 is transparent. All others have 3, 3 and 2 bits, repeated
+    until there are 8."""
     red, green, blue = value >> 5, value >> 2 & 7, value & 3
-    return "%02X%02X%02X" % (red << 5 | red << 2 | red >> 1, green << 5 | green << 2 | green >> 1, blue * 0x55)
+    return BACKGROUND if value == 0 else {
+        "%02X%02X%02X" % (red << 5 | red << 2 | red >> 1, green << 5 | green << 2 | green >> 1, blue * 0x55)}
 
 
 def main():
@@ -85,9 +88,11 @@ def main():
             look = int(look or mode == "full")
             lines.append("N %d" % look if step is None else "U %d" % look if step == "U" else
                          "L %d %d %s" % (look, len(step), " ".join("%02X" % byte for byte in step)))
-        paddle = make_paddle()
+        paddle = make_paddle(PADDLE[:50] + "." + PADDLE[51:])
         line = [text for text, _ in menu_lines()].index(" Paddle: %s")
-        lines.append("P 1 %d %s" % (line, " ".join("%02X" % byte for byte in paddle)))
+        # before the last file for the ball
+        lines.insert(-2, "P 1 %d %s" % (line, " ".join("%02X" % byte for byte in paddle)))
+        lines.append("C 0")
         box.write("files.txt", "\n".join(lines) + "\n")
         box.compile(os.path.join(HERE, "tb_demo_rom.vhd"))
         output = box.run("tb_demo_rom")
@@ -111,12 +116,13 @@ def main():
             if len(pixels) != (200 if look or mode == "full" else 0):
                 errors.append("%s: %d pixels" % (name, len(pixels)))
             for number, pixel in enumerate(pixels):
-                value = wanted[4 + number] if wanted else None
-                if pixel != (BUILT_IN if value is None else color(value)) and not (value == 0 and pixel in BACKGROUND):
+                if pixel not in (colors(wanted[4 + number]) if wanted else {BUILT_IN}):
                     errors.append("%s: pixel %d of the ball is %s" % (name, number, pixel))
                     break
             print("%s  %s" % ("FAIL" if len(errors) > before else "ok  ", name))
-        right = re.findall(r"^PADDLE (.*)", output, re.M) == [" ".join([GREEN] * 100), " ".join(color(value) for value in paddle)]
+        built_in, loaded = [line.split() for line in re.findall(r"^PADDLE (.*)", output, re.M)]
+        right = built_in == [GREEN] * 100 and len(loaded) == 100 and all(
+            pixel in colors(value) for pixel, value in zip(loaded, paddle))
         print("%s  the colors of the paddle" % ("ok  " if right else "FAIL"))
         errors += [] if right else ["the paddle does not have the colors of its file, or it has them too early"]
     except Failure as failure:

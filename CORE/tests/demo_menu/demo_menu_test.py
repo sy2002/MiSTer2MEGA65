@@ -238,6 +238,7 @@ def new_card():
     fat.add_file("/m2m/one.d64", b"1" * 1024)
     fat.add_file("/m2m/paddle.rom", bytes(range(1, 101)))
     fat.add_file("/m2m/too_large.rom", b"X" * (0x10000 + 100))              # the lower half of its size is right
+    fat.add_file("/m2m/too_short.rom", b"X" * 99)
     return fat
 
 
@@ -270,13 +271,13 @@ def plain_rom(walk):
     """The colors of the paddle go into a plain RAM, so the firmware looks at the size of the file."""
     walk.go("Paddle: %s").user.press("RETURN")
     walk.window("the file browser for the paddle", "ball.rom", "paddle.rom")
-    for name, keys in (("ball.rom", ["DOWN"]), ("too_large.rom", ["DOWN"] * 4)):
+    for name, keys in (("ball.rom", ["DOWN"]), ("too_large.rom", ["DOWN"] * 4), ("too_short.rom", ["DOWN"])):
         walk.user.press(*keys + ["RETURN"])
         walk.window(name + " has another size", "Error code: 0001", "The colors of the paddle have 100 bytes.")
         walk.user.press("SPACE")
         walk.window("the file browser opens again", "paddle.rom")
     walk.user.do("memory", PADDLE_DEVICE, 0, 100)
-    walk.user.press("UP", "RETURN")
+    walk.user.press("UP", "UP", "RETURN")
     walk.files[walk.cursor] = "paddle.rom"
     walk.choose()
     walk.look("the colors are loaded")
@@ -374,8 +375,9 @@ def first_session(shell, card, settings):
         compare("each filter has its number", ["R8 %04X" % number for number in numbers], trace.of("R8")),
         compare("the RAM of the paddle, after the refused files and with the right one", [[0] * 100, list(range(1, 101))],
                 [[int(word, 16) for word in event.split()[3:]] for event in trace.of("MEMORY")]),
+        compare("the walk came to the point where the Shell saves the settings", True, saved[:1] != b"\xFF"),      # as in test()
         compare("the settings file", wanted, list(saved[:len(wanted)])),
-        compare("the remembered disk image", "/m2m/one.d64", saved[len(wanted):].split(b"\0")[0].decode()),
+        compare("the remembered disk image", b"/m2m/one.d64", saved[len(wanted):].split(b"\0")[0]),
         compare("the ROM and the disk images", ["MOUNT DRIVE 2", "MOUNT DRIVE 1", "MOUNT DRIVE 0"],
                 [event[:13] for event in trace.of("MOUNT")]),
     ]

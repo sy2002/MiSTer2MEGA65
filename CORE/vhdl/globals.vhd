@@ -258,7 +258,7 @@ constant C_CRTROMTYPE_OPTIONAL   : std_logic_vector(15 downto 0) := x"0004";
 -- doc/developers/drives.md explains it ("The handshake after the copy").
 constant C_CRTROMS_MAN_NUM       : natural := 2;                                       -- amount of manually loadable ROMs and carts; maximum is 16
 constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_DEV_DEMO_ROM,
-                                                             C_CRTROMTYPE_PLAIN,  C_DEV_DEMO_PADDLE,
+                                                         C_CRTROMTYPE_PLAIN,  C_DEV_DEMO_PADDLE,
                                                          x"EEEE");                     -- Always finish the array using x"EEEE"
 
 -- Automatically loaded ROMs: These ROMs are loaded before the core starts

@@ -11,6 +11,7 @@
 --    U <picture>                                     unload it
 --    N <picture>                                     do nothing
 --    P <picture> <menu line> <100 bytes in hex>      load the colors of the paddle
+--    C <picture>                                     are they still in the RAM of the paddle?
 --
 -- <picture> is 1 if the bench shall look at the ball in the next picture, otherwise 0:
 -- this takes nearly all of the time. The bench prints for each step
@@ -20,8 +21,9 @@
 --    RAM <what QNICE reads back, up to 256 bytes>                       after a file
 --    BALL <200 colors, from the upper left to the lower right corner>   with a picture
 --
--- The paddle has a plain RAM, so there is no answer. The bench compares what QNICE reads back and prints the paddle before
--- the bit of the menu line is on, and then with it:
+-- The paddle has a plain RAM, so there is no answer. The bench writes all bytes before it reads the first one back: with the
+-- wrong clock edge (FALLING_A), QNICE gets the byte of the address before. It compares them and prints the paddle before the
+-- bit of the menu line is on, and then with it:
 --
 --    PADDLE <100 colors, from the left to the right>
 --
@@ -113,6 +115,8 @@ begin
       variable byte   : std_logic_vector(7 downto 0);
       variable value  : natural;
       variable device : std_logic_vector(15 downto 0);
+      type     bytes_t is array (0 to 99) of natural;
+      variable colors : bytes_t;                         -- of the paddle
 
       -- QNICE reads and writes at the falling edge of its clock
       procedure bus_access(window, offset : natural; write : boolean; data : natural) is
@@ -164,18 +168,26 @@ begin
          read(l_in, what);
          read(l_in, look);
          early := '0';
-         if what = 'P' then
+         if what = 'P' or what = 'C' then
             device := C_DEV_DEMO_PADDLE;
-            read(l_in, count);
-            for i in 0 to 99 loop
-               hread(l_in, byte);
-               bus_access(0, i, true, to_integer(unsigned(byte)));
+            if what = 'P' then
+               read(l_in, count);
+               for i in bytes_t'range loop
+                  hread(l_in, byte);
+                  colors(i) := to_integer(unsigned(byte));
+                  bus_access(0, i, true, colors(i));
+               end loop;
+            end if;
+            for i in bytes_t'range loop
                bus_access(0, i, false, 0);
-               assert value = to_integer(unsigned(byte)) report "the RAM of the paddle has another byte" severity failure;
+               assert value = colors(i)
+                  report "the RAM of the paddle has another byte at address " & integer'image(i) severity failure;
             end loop;
-            look_at("PADDLE", C_PADDLE_X, C_PADDLE_Y, 100, 1);
-            control(count) <= '1';
-            look_at("PADDLE", C_PADDLE_X, C_PADDLE_Y, 100, 1);
+            if what = 'P' then
+               look_at("PADDLE", C_PADDLE_X, C_PADDLE_Y, 100, 1);
+               control(count) <= '1';
+               look_at("PADDLE", C_PADDLE_X, C_PADDLE_Y, 100, 1);
+            end if;
             next;
          end if;
          device := C_DEV_DEMO_ROM;

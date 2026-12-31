@@ -930,6 +930,9 @@ begin
 
    -- Demo core: the colors of the paddle. This is all that a ROM of the type C_CRTROMTYPE_PLAIN needs: the Shell copies
    -- the file into the RAM. The RAM cannot refuse a file, so PREP_LOAD_IMAGE (m2m-rom.asm) looks at its size before.
+   -- When the user loads a second file, the bit of the menu line stays '1' while it is copied, and the core reads a mixture
+   -- of both files. In the colors of a paddle nobody sees it. A machine that runs a program out of such a RAM has to be in
+   -- reset during the copy: step 8 of doc/upgrading/feature-rom-without-csr.md.
    -- For FALLING_A and "block" see demo_rom.vhd.
    i_demo_paddle : entity work.dualport_2clk_ram
       generic map (
