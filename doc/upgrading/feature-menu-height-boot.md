@@ -35,7 +35,7 @@ grep -n -e ERR_F_MENUHGT -e LOG_STR_MENUHGT M2M/rom/options.asm
 
 Take it together with `feature-osm-deps.md`, because the check uses the same data.
 
-The check can miss a view that is too high if it contains lines with a dependency. So keep the check at the beginning of `OPTM_SHOW` in `menu.asm`, which counts exactly what it draws. It is not in the C64, Amiga and Game Boy cores.
+The check can miss a view that is too high if the menu has lines with a dependency, also in another view: it subtracts the number of lines that are always hidden in the whole menu from the height of the largest view. So keep the check at the beginning of `OPTM_SHOW` in `menu.asm`, which counts exactly what it draws. It is not in the C64, Amiga and Game Boy cores.
 
 The size of the window itself is checked by `OPTM_CHK_WIN`, see `fix-osm-size-checks.md`.
 
