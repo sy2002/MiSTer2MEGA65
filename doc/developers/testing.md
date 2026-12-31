@@ -238,7 +238,9 @@ python3 M2M/tools/check_vhdl.py CORE/vhdl/tests/static/files.txt
 `files.txt` names the files in the order of their dependencies, because a simulator has to know a package or an entity before a file that uses it. It ends with the units to elaborate:
 
 ```
-# The demo core: delete these lines together with the instance of democore in main.vhd
+# @PORT-TODO: Write the VHDL files of your machine here that main.vhd uses as entities, in the place of the demo core:
+# delete these lines together with the instance of democore in main.vhd, and the line of demo_rom.vhd below together with
+# that file.
 M2M/vhdl/democore/vga_controller.vhd
 ...
 # The core
