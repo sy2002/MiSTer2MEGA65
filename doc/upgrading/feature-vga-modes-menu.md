@@ -27,7 +27,7 @@ A constant (`'0'` or `'1'`) behind all three: you do not have it. Expressions wi
 - `CORE/vhdl/config.vhd`: the submenu, the group `OPTM_G_VGA`, the page `HELP_3` and the line `About & Help`
 - `CORE/vhdl/mega65.vhd`: `C_MENU_VGA_...`, `C_VGA_LINES`, `C_VGA_MODES`, the registers `qnice_vga_line` and `main_vga_line`
 - `CORE/vhdl/main.vhd`: the input `video_retro15khz_i` and the calculation of `video_ce_ovl_o`
-- `CORE/vhdl/tests/menu_wiring/` and `CORE/vhdl/tests/demo_vga/`: the tests
+- `CORE/vhdl/tests/menu_wiring/`: the test. `CORE/vhdl/tests/demo_vga/` tests the picture of the demo core
 
 ## How to take it over
 
@@ -41,7 +41,7 @@ A constant (`'0'` or `'1'`) behind all three: you do not have it. Expressions wi
 | `15 kHz with HS/VS` | `'0'` | `'1'` | `'0'` | 15 kHz, HSync on pin 13, VSync on pin 14 |
 | `15 kHz with CSYNC` | `'0'` | `'1'` | `'1'` | 15 kHz, composite sync on pin 13, pin 14 always high |
 
-   The template keeps them in the table `C_VGA_MODES` and selects the row with the function `selected_line`: see `fix-video-mode-decoder.md`.
+   The template keeps them in the table `C_VGA_MODES` and selects the row with the function `selected_line` of `fix-video-mode-decoder.md`. Take that card first and completely, also for the HDMI modes: the first test below checks its change as well.
 
 4. `main.vhd`: `video_ce_ovl_o` needs to know whether VGA gets 15 kHz, in the clock domain of the core. So `mega65.vhd` decodes the menu a second time with `main_osm_control_i`, and `main.vhd` gets the input `video_retro15khz_i`. A visible line has to contain at least `VGA_DX` pulses of `video_ce_ovl_o`. With 15 kHz a line lasts twice as long as in the mode Standard, so the distance of the pulses is twice as large. Calculate both distances with the clock of your core: the comment in `main.vhd` does it for 54 MHz and 720 pixels. If the pulses come too rarely, the menu gets smaller, and if they come too often, it covers only a part of the picture.
 5. The scandoubler needs `VGA_LINEDOUBLER` in `globals.vhd` to fit to your clock: see `feature-line-doubler.md`.
@@ -49,8 +49,8 @@ A constant (`'0'` or `'1'`) behind all three: you do not have it. Expressions wi
 
 ## Test
 
-- `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` (nvc, seconds): the three signals and the distance of the pulses for each line.
-- `CORE/vhdl/tests/demo_vga/check_demo_vga.py quick` (nvc and Icarus Verilog, a few minutes): the picture of the demo core through `main.vhd`, the scandoubler and the overlay to the pins, in all three modes and with a switch from one to the other while the picture runs. It compares each pixel, the pulses on the pins 13 and 14, and a menu that fills the whole picture. For another core the numbers of its raster at the beginning of the script have to change.
+- `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` (nvc, seconds): the three signals and the distance of the pulses for each line. It also goes through the lines of the HDMI modes. If your core still decodes them with a chain of `when ... else`, the test says FAIL (`from ... to ...: mode is ... in between`), although your three VGA modes are right.
+- `CORE/vhdl/tests/demo_vga/check_demo_vga.py quick` (nvc and Icarus Verilog, a few minutes): the picture of the demo core through `main.vhd`, the scandoubler and the overlay to the pins, in all three modes and with a switch from one to the other while the picture runs. It compares each pixel, the pulses on the pins 13 and 14, and a menu that fills the whole picture. This is a test of the demo core only: it compiles its game and the `main.vhd` of the template, and it knows the colors of the ball and the paddle. In your core leave it out and use the first test.
 
 The tools that the first test needs are listed in the card `fix-video-mode-decoder.md`.
 
