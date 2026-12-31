@@ -487,7 +487,7 @@ qnice_hdmi_line <= selected_line(qnice_osm_control_i, C_HDMI_LINES, qnice_hdmi_l
 qnice_video_mode_o <= C_HDMI_MODES(qnice_hdmi_line);
 ```
 
-`qnice_hdmi_line` is a register, and the next section says why. It starts with position 0, so the first line of the list has to be the one with `OPTM_G_STDSEL`: then the hardware has the right value also before the firmware has read the settings. A new mode is a new line in the menu and one more entry in both lists.
+`qnice_hdmi_line` is a register, and the next section says why. It starts with position 0, so the first line of the list has to be the one with `OPTM_G_STDSEL`: then the hardware has the right value also before the firmware has read the settings. A new mode is a new line in the menu, one more entry in both lists and, for flicker-free, its name in the `case` of `p_menu_qnice` ([Adding a mode](video.md#adding-a-mode)).
 
 The three VGA modes work in the same way, with `C_VGA_LINES` and `C_VGA_MODES`. They are needed in both clock domains, so there are two registers: `qnice_vga_line` reads `qnice_osm_control_i`, and `main_vga_line` reads `main_osm_control_i`. If a choice depends on a mother, make one list and one register for each group, and look at the mother first: the C64 core asks for `C_MENU_MACHINE_NTSC` before it looks at the modes of NTSC.
 
@@ -687,7 +687,7 @@ Each file that can be remembered has a *slot*: a virtual drive, or a menu line t
 
 The machinery is in `M2M/rom/remember.asm`. Your core says what its slots are, in these places:
 
-1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256. A core that remembers nothing sets `RMB_FILES` to 0, and the firmware contains no code for remembered files. Then delete the line "Remember Drive X" with `OPTM_G_Remember_X` and `C_MENU_REMEMBER_X`. `OPTM_SIZE` becomes smaller by one, and the [settings file](#making-the-file) has to be made again. The example in `CORE/m2m-rom/remembered_files.asm` can stay, because with `RMB_FILES` at 0 only an empty `RMB_POST` is left of it. If your core never remembers a file, delete this file, its `#include` and the call of `RMB_POST` in `m2m-rom.asm`.
+1. **The number of slots** is the constant `RMB_FILES` in `config.vhd`, 1 in the demo core. Do not delete the constant, and leave `RMB_PATH_SIZE` at 256. A core that remembers nothing sets `RMB_FILES` to 0, and the firmware contains no code for remembered files. Then delete the line "Remember Drive X" with `OPTM_G_Remember_X` and `C_MENU_REMEMBER_X`. `OPTM_SIZE` becomes smaller by one, and so does `OPTM_DY`, because the line is in the main menu, the largest view. The [settings file](#making-the-file) has to be made again. The example in `CORE/m2m-rom/remembered_files.asm` can stay, because with `RMB_FILES` at 0 only an empty `RMB_POST` is left of it. If your core never remembers a file, delete this file, its `#include` and the call of `RMB_POST` in `m2m-rom.asm`.
 2. **Each slot gets a switch,** a normal line with `OPTM_G_SINGLESEL` and a group number of its own, and a constant `C_MENU_*` in `mega65.vhd`. Only the firmware uses its number.
 3. **The callback `RMB_SLOT`** in `CORE/m2m-rom/remembered_files.asm` describes a slot. It gets the number of the slot in `R8`, counted from 0. The demo core has only one, so it does not look at the number. Here is its code, with the meaning of each register that it returns:
 
@@ -915,7 +915,7 @@ Some mistakes show only when the menu is opened or drawn, or when a line is sele
 | `Each line in OPTM_ITEMS needs to be terminated by a newline character` | `OPTM_ITEMS` has fewer lines than `OPTM_SIZE` |
 | `No selected menu group item found within submenu` | a `%s` in the line of a submenu that has no choice, or a choice without a default |
 | `More menu items have the attribute OPTM_G_MOUNT_DRV than there are virtual drives` | a mount line too many, or `C_VDNUM` is too small |
-| `The active menu level contains more visible items` | a view is too high, but only in a combination of dependent lines that the check at the start does not count exactly |
+| `The active menu level contains more visible items` | a view is too high, and the check at the start has let it pass. This check subtracts the number of dependent lines that are always hidden in the whole menu from the height of the largest view, so in a menu with dependent lines it can count too few |
 | `Warning window: The screen is too small.` | the picture of the core has fewer than 45 by 33 characters, see [Warning windows](#warning-windows) |
 
 ### What only you can find
@@ -943,7 +943,7 @@ So go through the menu once on the MEGA65 after a change: select every new line,
 
 ## How to test a change
 
-Run the menu checker first, `python3 M2M/tools/check_menu.py`. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `menu-start` and `optm-deps` about ten. The suites that build the complete firmware take 15 to 50 seconds each, `make-rom` one to two minutes: `stack-room`, `shell-session`, `select-cancel`, `select-post`, `menu-action`, `menu-shared`, `menu-close`, `warnings`, `remember`, `load-wait`, `help-titles`, `settings-file` and `strrom`. `menu-bits` and `sim-boot` take about a minute each, because they run on a simulated QNICE. In the group `long`, `remember-full` takes two minutes and `menu-key` less than one. The other suites with `sim-` in front of their names belong to the group `long` and take between half a minute and seven minutes each. The four that this table names take two to five.
+Run the menu checker first, `python3 M2M/tools/check_menu.py`. Then run the suites that fit your change, from the root of the repository. Most of them take a few seconds, `menu-start` and `optm-deps` about ten. These suites build the complete firmware and take 15 to 50 seconds each: `stack-room`, `shell-session`, `select-cancel`, `select-post`, `menu-action`, `menu-shared`, `menu-close`, `warnings`, `remember`, `load-wait`, `help-titles`, `settings-file` and `strrom`. `make-rom` builds it as well and takes one to two minutes. `menu-bits` and `sim-boot` take about a minute each, because they run on a simulated QNICE. In the group `long`, `remember-full` takes two minutes and `menu-key` less than one. The other suites with `sim-` in front of their names belong to the group `long` and take between half a minute and seven minutes each. The four that this table names take two to five.
 
 | You changed | Run |
 | --- | --- |
