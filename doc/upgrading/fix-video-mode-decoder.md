@@ -43,6 +43,13 @@ grep -nE 'qnice_video_mode_o *<=' CORE/vhdl/mega65.vhd
 
 `CORE/vhdl/tests/menu_wiring/test_menu_wiring.py` (nvc, a few seconds) runs the complete `MEGA65_Core`. It goes from each line of a group to each other line, in both orders in which the firmware writes the bits, and it fails if the port shows a third value or if the mode does not fit to the text of the line. For your core write the texts of your menu lines into the tables `MEANING`, `WHILE`, `HDMI`, `SWITCHES` and `ACTIONS`: the test stops at a constant `C_MENU_*` whose line it does not know. A constant that only the firmware uses has `(firmware)` in its comment.
 
+A menu with a volume from 100% to 0% needs one more change. `MEANING` finds a line by its text, and there 100%, 75% and 50% are sizes of the menu, so the test takes the volume for a second list of sizes and stops with `the test does not know the line " 95%"`. Leave out the group that has the line 0%, where the script makes the list `checked`:
+
+```python
+        checked = [group for group in groups.values() if any(text[line] in MEANING for line in group)
+                   and " 0%" not in [text[line] for line in group]]
+```
+
 The test needs some tools: `M2M/tools/check_vhdl.py` and `CORE/vhdl/tests/static/files.txt` with the VHDL files of your core come with the card `tool-static-vhdl-chain.md`, `M2M/tools/cut_entity.py` and `M2M/vhdl/tests/stubs/` with `tool-test-runner.md`, `M2M/tools/vhdl_reader.py` with `tool-board-top-lint.md`, and `CORE/vhdl/tests/config/config_test.py` with `feature-osm-deps.md`.
 
 The benches `tb_menu_wiring.vhd` and `tb_core_flicker_free.vhd` (`feature-flicker-free.md`) are written for a menu with 512 bits, see `feature-menu-512-items.md`. If `qnice_osm_control_i` and `main_osm_control_i` have 256 bits in your core, write `255 downto 0` in place of `511 downto 0` everywhere in the bench: in its own signals, and in the external names that begin with `<<signal`. Otherwise the external names do not fit to the ports, and the bench does not start.
