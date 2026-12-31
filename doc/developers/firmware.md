@@ -278,7 +278,7 @@ The Shell does not know which machine it serves. Everything that is special abou
 | `HANDLE_CORE_IO` | in every call of `HANDLE_IO`, all the time | | |
 | `OSM_SEL_PRE` | when the user selects a menu line, before the Shell acts | `R8` menu group, `R9` the item or the state, depending on [the kind of the line](menu.md#the-callbacks-around-a-selection), `R10` key | `R8` 0, `OSM_SEL_CANCEL`, or a message; `R9` an error code |
 | `OSM_SEL_POST` | the same, after the Shell has acted | the same | `R8` 0, or a message; `R9` an error code |
-| `SUBMENU_SUMMARY` | when the menu draws the line of a submenu that contains `%s` | `R8` the line, `R9` and `R10` its place in the list of groups | `R8` 0, or a new line |
+| `SUBMENU_SUMMARY` | when the menu draws the line of a submenu that contains `%s` | `R8` the line, `R9` and `R10` its place in the list of groups | `R8` 0, or a new line; `R9` with 0 in `R8`: the line behind which the Shell looks for the choice |
 | `FILTER_FILES` | for every entry of a folder | `R8` name in capital letters, `R9` 1 for a folder, `R10` context, `R11` menu group | `R8` 0 to show it, 1 to hide it. Return no other value |
 | `PREP_LOAD_IMAGE` | before a file is loaded: when the user has picked it, for the next disk, and for a remembered file. It can run more than once for the same file | `R8` file handle, `R9` context, `R10` menu group | `R8` 0 and `R9` the image type, or `R8` an error code and `R9` a message |
 | `UNLOAD_CRTROM` | Space on the line of a loaded ROM or cartridge | `R8` number of the ROM | carry flag 1 if you handled it |
@@ -302,13 +302,13 @@ The assembler reads the source several times, so the Shell can call a routine th
 
 `START_FIRMWARE` is the entry of your part of the firmware. In the demo core it has one line, `RBRA START_SHELL, 1`. If your core has variables, set them here, in front of the jump. Do not count on zeros: a long press of the reset button starts the firmware again, and the RAM keeps what was in it. The Amiga core calls four such routines here. `PREP_START` would be too late for a variable that `HANDLE_CORE_IO` uses, because the first `HANDLE_IO` already runs while the welcome screen is shown.
 
-`PREP_START` comes when the settings and the ROMs are loaded. Use it for what depends on them. A core with a menu of HDMI filters calls `M2M$SET_FLT_MENU` here, which switches to the filter that the user has saved. If something is missing without which the machine cannot run, return a message in R8. The Shell then shows it as a fatal error and stops.
+`PREP_START` comes when the settings and the ROMs are loaded. Use it for what depends on them. The demo core calls `M2M$SET_FLT_MENU` here, which switches to the HDMI filter that the user has saved. If something is missing without which the machine cannot run, return a message in R8. The Shell then shows it as a fatal error and stops.
 
 ### `HANDLE_CORE_IO`: a job in the background
 
-This is the time slice of your core. The Shell calls it in every pass of its main loop and of its waiting loops, whether the menu is open or not. The exceptions are the two kinds of waiting that do not call `HANDLE_IO` ([From power-on to the main loop](#from-power-on-to-the-main-loop)). The C64 core keeps the status line of the internal floppy drive up to date with it. The Amiga core writes the tracks that the machine has changed back to the SD card.
+This is the time slice of your core. The Shell calls it in every pass of its main loop and of its waiting loops, whether the menu is open or not. The exceptions are the two kinds of waiting that do not call `HANDLE_IO` ([From power-on to the main loop](#from-power-on-to-the-main-loop)). The demo core shows the time in the first line of its menu with it, in the routine `CLOCK_SHOW`. The C64 core keeps the status line of the internal floppy drive up to date. The Amiga core writes the tracks that the machine has changed back to the SD card.
 
-The two show how such a routine is built:
+The last two show how such a routine is built:
 
 - Look at the clock first. The C64 core compares `IO$CYC_MID` with the value of its last visit and returns at once if it is too early. It looks at its device about 95 times per second.
 - Do one small step per call. The Shell itself is the model: it writes back 100 bytes of a disk image per call (`VD_ITERATION_SIZE` in `config.vhd`) and leaves the rest for the next calls.
@@ -322,9 +322,9 @@ Your routine can also change the open menu. `OPTM_LIVE_TEXT` replaces a fixed nu
 
 Most of the behavior that is special about a core is here. The Shell calls `OSM_SEL_PRE` before it acts on a selection, while the hardware still has the old setting, and `OSM_SEL_POST` afterwards, when your core sees the new one. [The on-screen menu](menu.md#the-callbacks-around-a-selection) shows the complete order, the values in R8 to R10, and the selections that call neither of the two. The line "Close Menu" calls both, with the group `OPTM_CLOSE`.
 
-`OSM_SEL_POST` is the place for actions that need the new setting. The C64 core resets the machine here after a change of the Kernal; the template has the routine `M2M$RESET_CORE` for this. A core with a menu of HDMI filters calls `M2M$SET_FLT_MENU` here, too. Your routine compares R8 with `OPTM_G_<name>` for each group that it cares about and leaves the others alone.
+`OSM_SEL_POST` is the place for actions that need the new setting. The C64 core resets the machine here after a change of the Kernal; the template has the routine `M2M$RESET_CORE` for this. The demo core calls `M2M$SET_FLT_MENU` here, too, when the user has selected another filter. Your routine compares R8 with `OPTM_G_<name>` for each group that it cares about and leaves the others alone.
 
-`OSM_SEL_PRE` is the place for everything that has to happen before, and for a "no", as described in [Refusing a selection](menu.md#refusing-a-selection). To refuse, return `OSM_SEL_CANCEL` in R8 and 0 in R9: the Shell restores the old selection and does nothing else. The demo core does this when the user leaves a [warning window](menu.md#warning-windows). When the user of the C64 core loads a cartridge while the real expansion port is selected, the core switches to "Simulate cartridge" first, with `M2M$FORCE_MENU`.
+`OSM_SEL_PRE` is the place for everything that has to happen before, and for a "no", as described in [Refusing a selection](menu.md#refusing-a-selection). To refuse, return `OSM_SEL_CANCEL` in R8 and 0 in R9: the Shell restores the old selection and does nothing else. The demo core does this when the user leaves a [warning window](menu.md#warning-windows), and for the line "White ball" while a ROM is loaded. When the user of the C64 core loads a cartridge while the real expansion port is selected, the core switches to "Simulate cartridge" first, with `M2M$FORCE_MENU`.
 
 Any other value in R8 is the address of a message, and the Shell stops with a fatal error. So clear R8 and R9 on every normal exit. A forgotten group number in R8 stops the Shell and prints whatever is in memory at this address.
 
@@ -332,7 +332,9 @@ A reset takes away what a virtual drive has not saved, so ask the drives before 
 
 ### `SUBMENU_SUMMARY`: the text of a submenu line
 
-A line such as `HDMI: %s` opens a submenu, and the menu replaces `%s` with the selected item of the first group inside: "HDMI: 720p 50 Hz 16:9". If you want another text, build the complete line in memory of your own and return its address in R8. The C64 core shows three groups in one line, "Model: PAL C128 2x": the machine, the turbo mode and its speed. Return 0 for all other lines. The menu draws the line right after the callback returns, so one buffer is enough for all submenus. [The on-screen menu](menu.md#the-text-behind-s) says how you recognize the line and how long the text may be.
+A line such as `VGA: %s` opens a submenu, and the menu replaces `%s` with the selected item of the first group inside: "VGA: Standard". If another group is the right one, return 0 in R8, and in R9 the group entry of a line in front of this group. The demo core does this for `HDMI: %s`, because the first group there is the choice between 50 and 60 Hz, and the user wants to see the display mode: "HDMI: 720p 50 Hz 16:9".
+
+If you want a text of your own, build the complete line in memory and return its address in R8. The demo core returns " Volume: Mute" at 0%. The C64 core shows three groups in one line, "Model: PAL C128 2x": the machine, the turbo mode and its speed. The menu draws the line right after the callback returns, so one buffer is enough for all submenus. For all other lines return 0 and leave R9 as it is. [The on-screen menu](menu.md#the-text-behind-s) says how you recognize the line and how long the text may be.
 
 ### `FILTER_FILES`, `PREP_LOAD_IMAGE`, `CUSTOM_MSG`: choosing a file
 
@@ -367,7 +369,7 @@ WRN_CRT_TOO_BIG .ASCII_P "\n\nThis .crt file is too large: it does not\n"
 
 ### `UNLOAD_CRTROM` and `SC_KEY`
 
-Space on the line of a loaded cartridge means "pull it out". Only your core knows what this does to the machine, so the Shell asks `UNLOAD_CRTROM`. If the callback clears the carry flag, Space opens the file browser like Return. In the demo core it unloads at once, because nothing depends on the picture of the ball:
+Space on the line of a loaded cartridge means "pull it out". Only your core knows what this does to the machine, so the Shell asks `UNLOAD_CRTROM`. If the callback clears the carry flag, Space opens the file browser like Return. In the demo core it unloads at once, because nothing depends on the picture of the ball or the colors of the paddle:
 
 ```
 UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1        ; unload number R8
@@ -431,7 +433,7 @@ In a real core a cartridge would disappear while the machine runs. [Drives and l
 | `C_MENU_<name>` in `mega65.vhd`: the number of a menu line | `OSM_<name>` | `OSM_HDMI_ZOOM` |
 | `OPTM_G_<name>` in `config.vhd`: a menu group | `OPTM_G_<name>` | `OPTM_G_Drive_X` |
 | `C_DEV_<name>` in `globals.vhd`: a device | `DEV_<name>` | `DEV_DEMO_VD`, `DEV_DEMO_ROM` |
-| `OPTM_FLAG_<name>` in `config.vhd`: a [setting without a menu line](menu.md#settings-without-a-menu-line) | `OPTM_FLAG_<name>` | `OPTM_FLAG_WARN_A4` |
+| `OPTM_FLAG_<name>` in `config.vhd`: a [setting without a menu line](menu.md#settings-without-a-menu-line) | `OPTM_FLAG_<name>` | `OPTM_FLAG_WARN_RAW` |
 | `OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE` in `config.vhd`: how many such settings and [remembered files](menu.md#files-that-the-core-remembers) there are | the same names, and `RMB_CFG_BYTES` for the size of all remembered paths | |
 | `C_VDNUM` and the numbers of ROMs in `globals.vhd` | `VDRIVES_MAX`, `CRTROM_MAN_MAX`, `CRTROM_AUT_MAX`, and one file handle for each | |
 
@@ -516,9 +518,9 @@ The sizes with a name are constants at the end of `CORE/m2m-rom/m2m-rom.asm`. Th
 The firmware ROM ends at `0x6FFF`, because at `0x7000` the window into the devices begins. A longer firmware would run into the window, and QNICE would execute what a device answers. `make_rom.sh` prints at its end how full both ROMs and the RAM are. For the demo core `( cd CORE/m2m-rom && ./make_rom.sh )` ends with these lines:
 
 ```
-String ROM: 11759/16384 characters in 207 strings.
-Shell ROM: 22475/28672 words.
-Shell RAM: 119 words are free.
+String ROM: 12109/16384 characters in 208 strings.
+Shell ROM: 22857/28672 words.
+Shell RAM: 103 words are free.
 ```
 
 The last line is about the RAM, see [The layout of the RAM](#the-layout-of-the-ram).
@@ -527,7 +529,7 @@ When it gets tight, look for texts first. Move them between the markers of the s
 
 ### The menu heap
 
-When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: one buffer for each submenu, each virtual drive and each line that loads a file, and a second one for each drive, which keeps the name of the image while the line shows `<Saving>`. A buffer has `OPTM_DX + 2` words. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take 1,211 of 1,280 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
+When the menu opens, the Shell copies the menu from `config.vhd` into the RAM: the text of all lines and four words per line. Behind that it reserves room for the texts that replace `%s`: one buffer for each submenu, each virtual drive and each line that loads a file, and a second one for each drive, which keeps the name of the image while the line shows `<Saving>`. A buffer has `OPTM_DX + 2` words. Both parts have to fit into `MENU_HEAP_SIZE`. In the demo core they take 2,035 of 2,176 words. The C64 core with its 339 lines has set 5,824, the Amiga core with 148 lines 2,336.
 
 If the heap is too small, the Shell stops with `Heap corruption: Hint: MENU_HEAP_SIZE` or `Heap corruption: Hint: OPTM_HEAP_SIZE`. In both cases `MENU_HEAP_SIZE` is the constant to raise, because the second heap is what is left of the first. The error code is the number of missing words. Take the same number of words away from `HEAP_SIZE`, since both share the same RAM.
 
@@ -536,16 +538,16 @@ You do not have to wait for this error. [The menu checker](menu.md#the-menu-chec
 ```
 $ python3 M2M/tools/check_menu.py
 ...
-  961 words: the menu with 63 lines and 687 characters
-  250 words: 10 texts for the lines with %s
- 1280 words: MENU_HEAP_SIZE, 69 are free
- 5888 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
-27904 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
+ 1684 words: the menu with 114 lines and 1206 characters
+  351 words: 13 texts for the lines with %s
+ 2176 words: MENU_HEAP_SIZE, 141 are free
+ 4992 words: HEAP_SIZE, 7168 together with MENU_HEAP_SIZE
+27008 words: HEAP_SIZE, 29184 together with MENU_HEAP_SIZE
 ...
 RESULT: PASS
 ```
 
-The ten texts are two for each of the three drives, one for the ROM and one for each of the three submenus. `HEAP_SIZE` stands in `m2m-rom.asm` twice, the first time for a firmware that runs in RAM.
+The 13 texts are two for each of the three drives, one for each of the two ROMs and one for each of the five submenus. `HEAP_SIZE` stands in `m2m-rom.asm` twice, the first time for a firmware that runs in RAM.
 
 ### Register banks
 
@@ -579,8 +581,8 @@ Most of the firmware uses one stack for return addresses and for data that does 
 
 Two things need a lot of room. The menu takes one word per line, for as long as it is open. And the FAT32 library takes much more than one would think: when it opens a file, it puts a copy of the name, a directory entry and the parts of the long file name on the stack. For a name of 255 characters, the longest that FAT32 allows, two chains of calls matter:
 
-- A file that is loaded from the menu takes 823 words, plus one word per menu line. In the C64 core with its 339 lines this is the deepest chain, with 1,162 words.
-- At the start, the Shell goes to the folder of a [remembered file](menu.md#files-that-the-core-remembers). If this folder is as deep as a path of 255 characters allows, 126 levels, it takes 933 words, whatever the size of the menu. So for a menu of up to 110 lines, as in the demo core, this is the number that counts.
+- A file that is loaded from the menu takes 823 words, plus one word per menu line. In the demo core with its 114 lines this is the deepest chain, with 937 words. In the C64 core with its 339 lines it takes 1,162.
+- At the start, the Shell goes to the folder of a [remembered file](menu.md#files-that-the-core-remembers). If this folder is as deep as a path of 255 characters allows, 126 levels, it takes 933 words, whatever the size of the menu. So for a menu of up to 110 lines this is the number that counts.
 
 The general stack has `STACK_SIZE - B_STACK_SIZE` words, 1,024 in the template. The suite `stack-room` calculates both chains from the number of menu lines and the sizes in `m2m-rom.asm`, and it fails when fewer than 64 words are left. So a menu with more than 137 lines needs a larger `STACK_SIZE`. Take the same number of words off `HEAP_SIZE`, because `STACK_SIZE` reserves nothing by itself. The suite knows only the chains that exist in the Shell. If a callback of your own opens a file or puts a buffer on the stack, add its words to the function `chains` in `M2M/rom/tests/stack_room_test.py`, or use a variable instead of the stack.
 
@@ -592,21 +594,21 @@ The deepest moment is a folder whose name has 255 characters: 807 words. `B_STAC
 
 ### The layout of the RAM
 
-The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. `make_rom.sh` does it after the build. It prints how many words are free, 119 for the demo core, and if the sum is too large it stops, leaves no ROM behind, says how many words are missing and prints a new line for `HEAP_SIZE`. The space is this tight because the heap of the file browser takes everything that nobody else needs.
+The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. `make_rom.sh` does it after the build. It prints how many words are free, 103 for the demo core, and if the sum is too large it stops, leaves no ROM behind, says how many words are missing and prints a new line for `HEAP_SIZE`. The space is this tight because the heap of the file browser takes everything that nobody else needs.
 
-A new variable moves both heaps up. The stacks stay where they are, because they begin at the fixed address `0xFEE0`. The words come out of the free part first, and when that is used up, the heap of the file browser would reach into the general stack. So if you add a buffer of 200 words, take 200 words off the second `HEAP_SIZE`, the one of the normal build, and correct the calculation in the comment behind it. Otherwise the suite `menu-rules` fails. One more virtual drive needs a file handle and a few words more, and each further remembered file needs 257. The file browser loses a few entries of a very large folder: an entry takes the length of its name and a few words more, so 28,000 words are enough for about a thousand files.
+A new variable moves both heaps up. The stacks stay where they are, because they begin at the fixed address `0xFEE0`. The words come out of the free part first, and when that is used up, the heap of the file browser would reach into the general stack. So if you add a buffer of 200 words, take 200 words off the second `HEAP_SIZE`, the one of the normal build, and correct the calculation in the comment behind it. Otherwise the suite `menu-rules` fails. One more virtual drive needs a file handle and a few words more, and each further remembered file needs 257. The file browser loses a few entries of a very large folder: an entry takes the length of its name and 7 words more, so the 27,008 words of the demo core are enough for 870 files whose names have 24 characters.
 
 On the MEGA65 the Shell writes the numbers into the log when the menu opens for the first time. These are the ones of the demo core, in words, with their meaning behind them:
 
 ```
-Maximum available QNICE memory: 31353       from HEAP to 0xFEDF
-  Used as general heap:         27904       HEAP_SIZE
-  Used as menu heap:            1280        MENU_HEAP_SIZE
+Maximum available QNICE memory: 31337       from HEAP to 0xFEDF
+  Used as general heap:         27008       HEAP_SIZE
+  Used as menu heap:            2176        MENU_HEAP_SIZE
   Used as stack:                2048        STACK_SIZE
     Used as general stack:      1024        STACK_SIZE - B_STACK_SIZE
     Used as browser stack:      1024        B_STACK_SIZE
-  Free QNICE memory:            121         what is left
-Free space in QNICE ROM:        6198        up to the window at 0x7000
+  Free QNICE memory:            105         what is left
+Free space in QNICE ROM:        5816        up to the window at 0x7000
 ```
 
 `make_rom.sh` counts two words less as free, because `START_SHELL` puts two words on the stack before the general stack begins. In a firmware that runs in RAM, "Free QNICE memory" can be a number above 60,000. Then it is negative: the layout is too large by the rest to 65,536.
@@ -668,7 +670,7 @@ The QNICE emulator runs one part of the Shell on your computer, and a script che
 
 The same emulator can also run the *complete firmware*, from power-on on, with models of the devices of the template. The Python module `shell_emu.py` in the same folder builds it, presses keys and returns the screens as text. The suite `shell-session` starts your core in this way, and [Testing](testing.md#the-complete-firmware-in-the-emulator) shows how to write a session of your own. It answers in seconds. But the devices are models, so whatever goes wrong between the firmware and the real hardware stays invisible there.
 
-The *full-system simulation* closes a large part of this gap. It runs the complete firmware with the menu of your core on the simulated VHDL of QNICE, together with the real `vdrives.vhd`. A script presses the keys, and a model takes the place of the SD card. A script with its check is a *scenario*. The scenarios are in `M2M/rom/tests/fullsystem/`, and [the README there](../../M2M/rom/tests/fullsystem/README.md) shows how to write one. Each run compares the register banks and both stacks with their limits, so an overflow that the emulator cannot show makes the test fail, if the scenario takes the path to it. The simulation is slow: `python3 run_tests.py sim-boot`, which only starts the Shell, takes a minute, and the longest scenario takes seven. Use it for your own callbacks together with the menu, and after a change of a long call chain, of the start or of the mount code. For everything else use the emulator. [Testing](testing.md#the-whole-shell-in-a-simulation) lists the scenarios of the template and says what each of them leaves out.
+The *full-system simulation* closes a large part of this gap. It runs the complete firmware with the menu of your core on the simulated VHDL of QNICE, together with the real `vdrives.vhd`. A script presses the keys, and a model takes the place of the SD card. A script with its check is a *scenario*. The scenarios are in `M2M/rom/tests/fullsystem/`, and [the README there](../../M2M/rom/tests/fullsystem/README.md) shows how to write one. Each run compares the register banks and both stacks with their limits, so an overflow that the emulator cannot show makes the test fail, if the scenario takes the path to it. The simulation is slow: `python3 run_tests.py sim-boot`, which only starts the Shell, takes a minute, and the longest scenario takes eight. Use it for your own callbacks together with the menu, and after a change of a long call chain, of the start or of the mount code. For everything else use the emulator. [Testing](testing.md#the-whole-shell-in-a-simulation) lists the scenarios of the template and says what each of them leaves out.
 
 ## Things that break easily
 
@@ -682,7 +684,7 @@ The rules for callbacks are in [The callbacks of the core](#the-callbacks-of-the
 
 ## How to test a change
 
-Everything here runs without a MEGA65. Most suites of the firmware take from less than a second to about ten seconds. `strrom`, `strrom-tool`, `strrom-sim`, `hdmi-filters` and `key-repeat` take 15 to 50 seconds each, and the ones of the gate that build the complete firmware 15 seconds to two minutes. `menu-bits` and `sim-boot` take about a minute each. Some suites of the group `long`, which `gate` leaves out, take much longer: `mount-wait` and `remember-full` about six minutes each, `sd-guard` up to ten, and a suite with `sim-` in front of its name about two to seven. Many tools stop a command after ten minutes, so start these in the background, as [Testing](testing.md#the-short-answer) shows.
+Everything here runs without a MEGA65. Most suites of the firmware take from less than a second to about ten seconds. `strrom`, `strrom-tool`, `strrom-sim`, `hdmi-filters` and `key-repeat` take 15 to 50 seconds each, and the ones of the gate that build the complete firmware, for example `demo-menu` and `shell-session`, 15 seconds to two minutes. `menu-bits` and `sim-boot` take about a minute each. Some suites of the group `long`, which `gate` leaves out, take much longer: `mount-wait` and `remember-full` about six minutes each, `sd-guard` up to ten, and a suite with `sim-` in front of its name about one to eight. Many tools stop a command after ten minutes, so start these in the background, as [Testing](testing.md#the-short-answer) shows.
 
 Many of them need a simulator. The suites that run the complete firmware in the emulator need GHDL, which prints the contents of `config.vhd` and `globals.vhd` for them, and so do `strrom-sim`, `hdmi-filters` and `menu-bits`. The suites with `sim-` in front of their names need nvc. The runner skips a suite if its simulator is missing, so look at the number of skipped suites in the last line.
 
@@ -692,25 +694,25 @@ Many of them need a simulator. The suites that run the complete firmware in the 
 | a text, or where it is used | `python3 run_tests.py strrom` | every text has arrived in the string ROM, and every handle reaches a routine that understands it |
 | `strrom.asm`, `M2M/tools/asm_strrom.sh` | `python3 run_tests.py strrom strrom-tool strrom-sim` | also what the script makes of good and of broken texts, and whether the real CPU prints texts from every window of the string ROM (`strrom-sim`) |
 | a variable, a heap, a stack, the number of menu lines | `make_rom.sh` as above, then `python3 run_tests.py stack-room` | the layout of the RAM, also for a firmware that runs in RAM, and the room in both stacks for names of 255 characters |
-| the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-rules` | the parts of the menu fit together, the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took |
+| the menu in `config.vhd`, the number of drives, `MENU_HEAP_SIZE` | `python3 run_tests.py menu-rules demo-menu` | the parts of the menu fit together, the menu fits into its heap, and `HEAP_SIZE` got smaller by what the menu took. `demo-menu` selects each line of the demo core: write its walk again for your own menu |
 | `START_SHELL`, `MAIN_LOOP`, `gencfg.asm` | `python3 run_tests.py system-start menu-start main-loop sim-boot` | the reset, keyboard and joysticks at the start, the checks of the menu, the order of the main loop. `sim-boot` starts the complete Shell with the `config.vhd` of your core |
 | `HANDLE_IO`, `HANDLE_CORE_IO` | `python3 run_tests.py handle-io menu-close load-wait`, then `sd-guard` | the SD card, the call of the core, the requests of several drives, also while the menu closes. `sd-guard`, in the group `long`, has a core that writes a file of its own in every wrong and right way |
 | `tools.asm`: `M2M$RESET_CORE`, `WAIT_PULSE`, `M2M$CHK_EXT` | `python3 run_tests.py reset-core menu-action chk-ext` | the length of the reset and of the pulse of an action, unsaved data, and the end of a file name |
 | `coreinfo.asm` | `python3 run_tests.py core-info`, from the group `long`, which `gate` leaves out | the report about the picture warns only when two measurements differ |
 | `PREP_LOAD_IMAGE`, `UNLOAD_CRTROM`, mounting, loading, unloading | `python3 run_tests.py load-image mounting load-wait next-disk crt-unload`, then `mount-wait sim-rom` | the file, the image type, all errors on the way, the wait for the drives before a load, the next disk of a folder, Space on a loaded ROM. The callbacks are stand-ins: your own ones need a test of their own. `sim-rom` runs the complete firmware with the `UNLOAD_CRTROM` of the core: it loads a file, looks at its name in the menu, and unloads it with Space |
-| `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions` | what the keys do in the demo core. Change this test together with your keys |
+| `shortcut_keys.asm` | `python3 run_tests.py shortcut-actions demo-menu` | what the keys do in the demo core. Change these tests together with your keys |
 | `shortcuts.asm` | `python3 run_tests.py shortcuts` | the invisible menu, messages, saving a while later |
 | `whs.asm` | `python3 run_tests.py shortcuts help-titles` | a help line of the menu shows its page, and the line is off again behind it; the pages of a topic, and the color of their titles. The text of your own pages has no test |
 | the file browser | `python3 run_tests.py llist dirbrowse browser-scroll next-disk` | reading and sorting, the screen after every key, and where the cursor is after a mount |
 | `screen.asm` | `python3 run_tests.py printstr browser-scroll help-menu help-titles strrom-sim` | line breaks, backslashes and the end of a text, the list of the file browser and the window of the menu after every key, the lines of a help page, and texts on the simulated CPU |
 | `keyboard.asm` | `python3 run_tests.py key-repeat` | when a held cursor key repeats, measured with the clock |
-| `OSM_SEL_PRE`, `OSM_SEL_POST`, `warnings.asm`, `warning_windows.asm` | `python3 run_tests.py select-cancel select-post warnings load-wait` | refused selections, what the two callbacks get in R8 to R10, the warning windows, also the one that waits for the drives before a load, and whether your texts and your screen fit |
+| `OSM_SEL_PRE`, `OSM_SEL_POST`, `warnings.asm`, `warning_windows.asm` | `python3 run_tests.py select-cancel select-post warnings load-wait demo-menu` | refused selections, what the two callbacks get in R8 to R10, the warning windows, also the one that waits for the drives before a load, and whether your texts and your screen fit |
 | `remember.asm`, `remembered_files.asm` | `python3 run_tests.py remember remember-full settings-file`, then `sim-remembered` | the files that the core brings back at its next start |
 | `filters.asm`, `M2M$LOAD_POLYPHASE`, a filter table | `python3 run_tests.py hdmi-filters video-filters polyphase` | the mode and the tables that arrive at the scaler. `hdmi-filters` runs in a simulation, because the emulator does not have the block RAM with the tables |
 | an error message | `python3 run_tests.py fatal` | complete messages, no line twice |
 | the menu engine, `options.asm`, the settings file | see [the on-screen menu](menu.md#how-to-test-a-change) | |
 | `vdrives.asm`, `crts-and-roms.asm`, `sdguard.asm`, `HANDLE_DRV_RD`, `HANDLE_DRV_WR`, `FLUSH_CACHE`, `SAVE_OLD_DISK` | see [Drives and loading](drives.md#how-to-test-a-change) | |
-| a callback in `m2m-rom.asm`, or something that touches several parts of the Shell | `python3 run_tests.py shell-session sim-boot`, then [the scenarios](testing.md#the-whole-shell-in-a-simulation) of these parts, for example `sim-menu` or `sim-drive` | how the parts work together, and the real depth of banks and stacks. A callback of your own needs a scenario of your own, or [a session in the emulator](testing.md#the-complete-firmware-in-the-emulator) |
+| a callback in `m2m-rom.asm`, or something that touches several parts of the Shell | `python3 run_tests.py shell-session demo-menu sim-boot`, then [the scenarios](testing.md#the-whole-shell-in-a-simulation) of these parts, for example `sim-menu` or `sim-drive` | how the parts work together, and the real depth of banks and stacks. A callback of your own needs a scenario of your own, or [a session in the emulator](testing.md#the-complete-firmware-in-the-emulator) |
 | anything, before you hand work over | `python3 run_tests.py gate` | all suites that every change should pass |
 
 `python3 run_tests.py --list` shows every suite with its folder. If your callback does more than compare a few numbers, write a test for it: a small program that calls it with the values that the Shell would give, and a script that checks R8 and R9.
