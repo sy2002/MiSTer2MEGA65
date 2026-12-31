@@ -11,7 +11,7 @@ The bit of a menu item is the number of its line. When you add a line, all bits 
 | In the VHDL | In the firmware |
 | --- | --- |
 | `C_MENU_HDMI_ZOOM` in `mega65.vhd` | `OSM_HDMI_ZOOM` |
-| `OPTM_G_HDMI` in `config.vhd` | `OPTM_G_HDMI` |
+| `OPTM_G_Filter` in `config.vhd` | `OPTM_G_Filter` |
 | `C_DEV_DEMO_VD` in `globals.vhd` | `DEV_DEMO_VD` |
 
 Each constant has to stand on a line of its own with a plain number. The build stops when it cannot read one of them, and when there are none for the menu. The flags of the menu in `config.vhd`, for example `OPTM_G_HELP`, get no name: these are the values above `16#FF#`, and `OPTM_G_TEXT` and `OPTM_G_CLOSE`.
