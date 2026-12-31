@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find mistakes in the menu of a core before a build, and print its sizes.
 
-    python3 M2M/tools/check_menu.py [--list] [--root <folder>]
+    python3 M2M/tools/check_menu.py [--list] [--strict] [--root <folder>]
 
 The menu consists of parts that have to fit together: the texts OPTM_ITEMS, the
 meanings OPTM_GROUPS and several constants in config.vhd, the numbers of drives
@@ -13,7 +13,10 @@ script reads the sources and finds them in less than a second.
 
 It prints the sizes that a porter needs: the size of the settings file, the
 highest view of the menu, and the memory of the menu. --list prints all lines
-with their numbers. --root checks the core in another folder.
+with their numbers. --strict makes an error of each constant C_MENU_* whose
+number nobody checks (see below), and of a menu with settings and without any such
+constant: the suite menu-rules does this, because the test runner shows no notes.
+--root checks the core in another folder.
 
 "error" is a mistake and makes the script fail, "note" is worth a look. The last
 line is "RESULT: PASS" or "RESULT: FAIL ...".
@@ -342,6 +345,7 @@ class Check:
 
     def __init__(self, config, globals_vhd, mega65, firmware, menu_asm):
         self.errors, self.notes, self.sizes, self.lines = [], [], [], []
+        self.unchecked = []                             # what is only an error with --strict
         self.config = Vhdl(("config.vhd", config))
         self.globals = Vhdl(("globals.vhd", globals_vhd))
         self.lines, self.characters, errors = read_lines(self.config)
@@ -359,6 +363,7 @@ class Check:
             self.devices()
             self.summaries(firmware)
             self.constants(mega65)
+            self.filters(firmware)
         self.pages()
         self.heap(firmware, menu_asm)
 
@@ -640,6 +645,10 @@ class Check:
         self.sizes.append("%5d constants C_MENU_*: %d fit to the text in their comment%s%s" % (
             checked + len(silent), checked - several, ", %d fit to several lines" % several if several else "",
             ", %d have no comment with a text" % len(silent) if silent else ""))
+        self.unchecked += ['%s: nobody checks its number. Write the text of its line behind it:  -- menu: "<text of the line>"' % name
+                           for name in silent]
+        if not checked and not silent and any(line.kind in ("choice", "switch", "action") for line in self.lines):
+            self.unchecked.append("C_MENU_*: mega65.vhd has no such constant, so nobody checks which line switches what")
         if silent:
             self.notes.append("nobody checks the numbers of these constants, because they have no comment with the text of"
                               " their line: %s" % ", ".join(silent))
@@ -651,10 +660,11 @@ class Check:
         listed = lambda numbers: ", ".join(numbers[:-1]) + " and " + numbers[-1]
         text = "%s: the text in its comment is there in the lines %s" % (name, listed(places))
         if len(same) > 1:
-            text += ". No comment can tell the lines %s apart, so check yourself that %d is right" % (listed(same), line.index)
+            text += ". No comment can tell the lines %s apart: change a text, or check yourself that %d is right" % (listed(same), line.index)
         else:
             text += '. If %d is right, write  %s  for it' % (line.index, " > ".join('"%s"' % part for part in names))
         self.notes.append(text)
+        self.unchecked.append(text)
 
     @staticmethod
     def above(line):
@@ -666,6 +676,13 @@ class Check:
         return line.text.strip() == names[-1].strip() and all(name.strip() in self.above(line) for name in names[:-1])
 
     # -- the rest of config.vhd ----------------------------------------------------------------
+
+    def filters(self, firmware):
+        """Can the firmware select the filter of HDMI? With another ASCAL_USAGE the lines of the menu do nothing."""
+        usage = self.config.get("ASCAL_USAGE", 1)
+        if usage != 1 and re.search(r"^[^;\n]*M2M\$SET_FLT_MENU", firmware, re.M):
+            self.error("ASCAL_USAGE", "it is %d, but the menu of the filters (M2M$SET_FLT_MENU in m2m-rom.asm) needs the 1. Otherwise"
+                       " the scaler takes its filter from another place, and every line of the menu gives the same picture" % usage)
 
     @staticmethod
     def page_count(topic):
@@ -742,6 +759,10 @@ class Check:
                 self.sizes.append("%5s words: HEAP_SIZE, %s together with MENU_HEAP_SIZE" % (value, both))
 
 
+    def be_strict(self):
+        self.errors += self.unchecked
+
+
 def read_core(root):
     """The sources that Check needs."""
     texts = []
@@ -764,6 +785,7 @@ def print_lines(lines):
 def main():
     parser = argparse.ArgumentParser(description="Find mistakes in the menu of a core, and print its sizes.")
     parser.add_argument("--list", action="store_true", help="print all lines of the menu with their numbers")
+    parser.add_argument("--strict", action="store_true", help="a constant C_MENU_* that nobody checks is an error")
     parser.add_argument("--root", default=ROOT, help="the folder of the core (default: the one of this script)")
     options = parser.parse_args()
     try:
@@ -771,6 +793,8 @@ def main():
     except (OSError, SourceError) as error:
         print("RESULT: FAIL cannot read the menu: %s" % error)
         return 1
+    if options.strict:
+        check.be_strict()
     if options.list:
         print_lines(check.lines)
     print("\n".join(check.sizes))

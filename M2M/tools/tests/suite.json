@@ -52,7 +52,7 @@
     "about": "The parts of the menu of this core fit together: texts, groups, constants, window, memory",
     "groups": ["gate"],
     "needs": [],
-    "run": "python3 ../check_menu.py",
+    "run": "python3 ../check_menu.py --strict",
     "timeout": 30
   },
   {

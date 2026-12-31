@@ -18,6 +18,7 @@ The menu of a core consists of parts that have to fit together: the texts and th
 - the number of lines for drives and ROMs against `C_VDNUM` and `C_CRTROMS_MAN_NUM`, and the help lines against `WHS`
 - the pages of the welcome screen and of the help, which have to fit into their window
 - each `C_MENU_*` constant against the text of its line
+- `ASCAL_USAGE`, which has to be 1 for a menu of the HDMI filters
 - the memory of the menu
 
 It also prints the sizes that you need when you change a menu: the size of the settings file, the highest view, and the words of `MENU_HEAP_SIZE` that are in use. `--list` prints all lines with their numbers.
@@ -55,7 +56,9 @@ constant C_MENU_DF1_IMG   : natural := 24;   -- menu: "Drive 1" > "Disk Image"
 subtype  C_MENU_VOLUME is natural range 162 downto 142;   -- menu: "0%" .. "100%"
 ```
 
-   The second form is for a text that is there more than once: the label of the submenu or the headline above the line stands in front of it. If it is missing, a note says so. Two lines with the same text below the same headline cannot be told apart, and the note says this as well: check such a constant yourself. The number has to be a decimal number in the line of the constant. When you add a menu line, the script names each constant that has to change, and its new number.
+   With `--strict` such a constant is an error, and so is a menu with settings and without any constant. The suite `menu-rules` uses this option, because the test runner does not show the notes of a suite that passes.
+
+   The second form is for a text that is there more than once: the label of the submenu or the headline above the line stands in front of it. If it is missing, a note says so, with `--strict` an error. Two lines with the same text below the same headline cannot be told apart, and the note says this as well: check such a constant yourself. The number has to be a decimal number in the line of the constant. When you add a menu line, the script names each constant that has to change, and its new number.
 
 ## Test
 

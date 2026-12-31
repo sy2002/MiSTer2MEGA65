@@ -149,6 +149,7 @@ SHARED = [(C, "OPTM_G_Format + OPTM_G_SINGLESEL + OPTM_G_ACTION", "OPTM_G_Strong
 SUMMARY = [(C, '" Filter\\n"  ', '" Filter: %s\\n"  '), (C, "   OPTM_G_Filter + OPTM_G_STDSEL,\n   OPTM_G_Filter,\n", "   20 + OPTM_G_SINGLESEL,\n   21 + OPTM_G_SINGLESEL,\n"),
            (M, '"Filter" > "On"', '"On"'), (M, ' > "Filter" >', " >")]
 EMPTY = (F, "\nMENU", "\nSUBMENU_SUMMARY XOR     R8, R8                  ; R8 = 0 = no custom string\n                RET\nMENU")
+FILTERS = (F, "\nMENU", "\n; M2M$SET_FLT_MENU loads the filter\n                RSUB    M2M$SET_FLT_MENU, 1\nMENU")
 
 # What it is, [(file, old text, new text), ...], and the message (None: right)
 CASES = [
@@ -251,6 +252,11 @@ CASES = [
     ("a submenu is too high", [(C, "natural := 14;", "natural := 5;")], 'the submenu of line 9 "HDMI: %s": up to 6 lines'),
     ("the window is higher than the screen", [(G, "256", "255")], "OPTM_DY: 14 and the frame are more than the 15 characters"),
     ("the window is wider than the screen", [(G, "720", "350")], "OPTM_DX: 20 and the frame are more than the 21 characters"),
+    # The filters of HDMI
+    ("a menu of filters, and ASCAL_USAGE is 2", [FILTERS, (C, "constant RMB_FILES", "constant ASCAL_USAGE : natural := 2;\nconstant RMB_FILES")],
+     "ASCAL_USAGE: it is 2, but the menu of the filters"),
+    ("a menu of filters, and ASCAL_USAGE is 1", [FILTERS, (C, "constant RMB_FILES", "constant ASCAL_USAGE : natural := 1;\nconstant RMB_FILES")], None),
+    ("no menu of filters, and ASCAL_USAGE is 2", [(C, "constant RMB_FILES", "constant ASCAL_USAGE : natural := 2;\nconstant RMB_FILES")], None),
     # Drives, ROMs, help
     ("more drives than lines", [(G, "C_VDNUM : natural := 1", "C_VDNUM : natural := 2")], "C_VDNUM in globals.vhd is 2: but the menu has 1 lines with OPTM_G_MOUNT_DRV"),
     ("more lines than drives", [(G, "C_VDNUM : natural := 1", "C_VDNUM : natural := 0")], "C_VDNUM in globals.vhd is 0: but the menu has 1 lines"),
@@ -344,6 +350,17 @@ def main():
             check(what, not found and any(message[6:] in note for note in notes), found + notes)
         else:
             check(what, not found if message is None else any(message in error for error in found), found)
+    # Constants that nobody checks: a note, or an error with --strict. The menu of this test has one without a text
+    all_checked = MEGA65.replace("-- without a text", '-- menu: "Drive:%s"')
+    for what, mega65, names in (
+            ("each constant has a text", all_checked, []),
+            ("a constant without a text", MEGA65, ["C_MENU_OTHER"]),
+            ("a text that is there twice", all_checked.replace('"Turbo" > "On"', '"On"'), ["C_MENU_TRB_ON"]),
+            ("no constant at all", MEGA65.replace("C_MENU_", "C_LINE_"), ["C_MENU_*"])):
+        result = Check(flags + CONFIG, GLOBALS, mega65, FIRMWARE, MENU_ASM)
+        before = list(result.errors)
+        result.be_strict()
+        check("--strict: " + what, not before and [error.partition(":")[0] for error in result.errors] == names, result.errors)
     # A mistake must not hide behind others: most cases have exactly one message
     several = [what for what, changes, message in CASES if message and len(errors(changes)[0]) > 1 and what != "one word too few"]
     print("     more than one message: %s" % ", ".join(several))
