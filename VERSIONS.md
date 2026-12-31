@@ -28,6 +28,12 @@ Improvements
 
 ### Menu and Shell
 
+* The menu of the demo core has the settings for picture and sound that a user
+  of the MEGA65 knows from other cores: display modes, sync, filters, zoom,
+  VGA modes, volume, stereo mix and the size of the menu. A card says which
+  lines every core should offer, and which wire belongs to which line (card
+  `feature-standard-menu`).
+
 * Added submenus inside submenus (card `feature-menu-nested`), and menu lines
   that are only visible while an item of another group is selected, for
   example the HDMI modes for NTSC (card `feature-osm-deps`).
@@ -67,7 +73,8 @@ Improvements
 
 * The Shell calls `HANDLE_CORE_IO` of the core all the time, also while the
   menu is open (card `feature-core-io-hook`), and `OPTM_LIVE_TEXT` changes a
-  menu line without drawing the menu again (card `feature-live-text`).
+  menu line without drawing the menu again (card `feature-live-text`). With
+  both, the demo core shows the time in its menu.
 
 * Added the routine `M2M$RESET_CORE`, with which the firmware resets the
   machine like a short press of the reset button, for example for a menu line
@@ -100,9 +107,10 @@ Improvements
   in `CORE/vhdl/config.vhd` is their number, and 0 leaves the feature out.
   (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/67)
 
-* In the demo core, the user can load a small ROM, a picture for the ball, and
-  unload it with Space. `CORE/vhdl/demo_rom.vhd` is the example for a device
-  that takes a file and says what is wrong with it (no card).
+* In the demo core, the user can load two small ROMs, a picture for the ball
+  and colors for the paddle, and unload them with Space. The first one goes
+  into `CORE/vhdl/demo_rom.vhd`, the example for a device that takes a file
+  and says what is wrong with it, the second one into a plain RAM (no card).
 
 * Added the optional `img_mounted_toggle_o` output to `vdrives`. Each drive's
   bit changes exactly once per image event, including replacement and unmount
@@ -112,9 +120,9 @@ Improvements
 * A virtual drive can keep its disk image and the unsaved data in it during a
   reset (card `feature-vdrives-keep-mounted`). A block that the Shell has not
   taken from the drive yet is lost. `unmount_on_reset_i` of `vdrives.vhd` has
-  one bit per drive, for example for a menu line. Then also connect
-  `reset_hard_core_i`, so that a long press of the reset button still unmounts
-  all drives. Without these two inputs, every reset does.
+  one bit per drive, and the demo core has a menu line for each. Then also
+  connect `reset_hard_core_i`, so that a long press of the reset button still
+  unmounts all drives. Without these two inputs, every reset does.
 
 * A menu line can load a ROM into a memory that has no logic of its own: a
   block RAM, with the new type `C_CRTROMTYPE_PLAIN`, or the HyperRAM (card
@@ -134,26 +142,29 @@ Improvements
   too slow for HDMI and one a little too fast, and so keeps step with HDMI
   without a tear line (card `feature-flicker-free`). V2.0.1 already measured
   which side is ahead, but the demo core ignored it. This works in the HDMI
-  modes with 50 Hz, and a line in the menu switches it off.
+  modes with 50 Hz, and the line "Sync: Off" in the menu switches it off.
 
 * Added six raw HDMI modes: the machine keeps its exact speed, HDMI follows
   its frame rate, and no tear line wanders through the picture (card
-  `feature-hdmi-genlock`). Not every display accepts such a frame rate, so
-  offer a raw mode in the menu, but not as the default.
+  `feature-hdmi-genlock`). Not every display accepts such a frame rate, so in
+  the demo core "Sync: Raw" is a line of the menu with a warning window, and
+  not the default.
 
 * Added optional, core-configurable HDMI output fitting: `HDMI_VIEW` in
   `CORE/vhdl/globals.vhd` sets the physical aspect ratio of the uncropped and
   of the cropped view, and four sizes of the cropped view can be selected at
-  runtime (card `feature-hdmi-view`). The stock profile keeps the old picture,
+  runtime (card `feature-hdmi-view`). The demo core takes 4:3, and for its
+  "Zoom-in" 16:9 with three sizes. `C_HDMI_VIEW_LEGACY` keeps the old picture,
   apart from one row less in 576p 5:4.
 
 * "Zoom-in" shows the part of the picture that `HDMI_ZOOM_WINDOWS` sets. It
   was fixed to that of a PAL C64 (card `feature-crop-window`).
 
-* Added eight HDMI filters that a menu can offer, among them two with the look
-  of a CRT (card `feature-hdmi-filters`), and a routine that loads any other
-  pair of filters while the core runs (card `feature-hdmi-filter-loader`). The
-  tables come from MiSTer, and KiDra chose the pair of the filter Scanlines.
+* Added eight HDMI filters, among them two with the look of a CRT (card
+  `feature-hdmi-filters`), and a routine that loads any other pair of filters
+  while the core runs (card `feature-hdmi-filter-loader`). The demo core has
+  all eight in its menu, with Lanczos as the default. The tables come from
+  MiSTer, and KiDra chose the pair of the filter Scanlines.
 
 * HDMI shows interlaced pictures without flicker, if the core tells the two
   fields apart with the new output `video_fl_o` (card `feature-interlace`).
@@ -179,8 +190,9 @@ Improvements
 
 ### Audio
 
-* Added a volume and a stereo mix that a menu can offer, for HDMI and for the
-  analog jack (card `feature-volume-stereo`).
+* Added a volume and a stereo mix, for HDMI and for the analog jack (card
+  `feature-volume-stereo`). The demo core has a submenu for both, and F13 and
+  F14 change the volume.
 
 ### Memory
 
@@ -269,7 +281,8 @@ Improvements
 
 * Added `M2M/tools/check_menu.py`, which finds parts of the menu that do not
   fit together, for example a `C_MENU_*` constant with the number of a wrong
-  line (card `tool-menu-checker`).
+  line (card `tool-menu-checker`). The gate also fails for a constant without
+  the text of its line in a comment, because nobody can check its number.
 
 * The firmware can use the names of menu lines, menu groups and devices in the
   VHDL files (card `tool-osm-const-export`).
