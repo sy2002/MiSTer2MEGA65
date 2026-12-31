@@ -12,7 +12,7 @@ A flag `OPTM_G_ACTION` for a menu line that does something once, like "Format di
 - the settings file always has a 0 for the line, and a 1 in an old file is ignored
 - the line is no reason to save the settings
 
-The firmware can do the work in `OSM_SEL_POST`, or the hardware of the core looks for the rising edge of the bit. The bit is 1 for at least 1.3 ms, which is enough for each clock above 10 kHz.
+The firmware can do the work in `OSM_SEL_POST`, or the hardware of the core looks for the rising edge of the bit. The bit is 1 for at least 1.3 ms, which is enough for each clock above 10 kHz. "New game" in the demo core is such a line: the process `p_menu_main` in `mega65.vhd` looks for the edge.
 
 ## Who needs it
 
