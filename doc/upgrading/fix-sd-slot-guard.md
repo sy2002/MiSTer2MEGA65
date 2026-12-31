@@ -74,6 +74,8 @@ If the file is missing, you do not have it.
 10. Take `SDG$BEGIN` and `SDG$WAS_RESET` with all their calls. They belong around everything that must be right as a whole: the copy in `LOAD_IMAGE`, the write-back, the block in `SAVE_OLD_DISK`, the mount, the settings file up to its last value. They also belong around the first call of `PREP_LOAD_IMAGE` in `LOAD_IMAGE` and around the one in `VD_NEXT_DISK`, or a good file is refused. In `LOAD_IMAGE` take the call of `SDG$CHECK` with it: if the card is gone, the file cannot be opened again, and the core would stop. In `HELP_MENU_INIT` take the jump to `_HLP_CA_OFF` with it: if the card cannot be mounted a second time, the core has its factory settings, and they must not be saved into the file that is still open from the first time. If your core copies a file by itself and writes it back later, do the same there: call `SDG$BEGIN` before `f32_fopen` and `SDG$WAS_RESET` behind the last byte, and start again if it returns Carry = 1.
 11. Take the limit in `SAVE_OLD_DISK` (`SOD_ROUNDS`). It ends the routine if a drive hands in the same block 256 times, because it does not take back its request. Then all drives lose their card. It must only count the same block: a drive can have many different blocks one after the other.
 
+Together with `fix-unsaved-data-while-browsing.md` the guard needs about 1,500 words of ROM and three words of RAM.
+
 ## Test
 
 `python3 run_tests.py sd-guard mount-wait load-wait handle-io mounting next-disk remember bank-depth stack-room`
