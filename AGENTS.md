@@ -199,13 +199,13 @@ The status is 0 when at least one suite passed and none failed, 1 when one faile
 | any `.asm` file in `M2M/rom/` or `CORE/m2m-rom/` | `make-rom firmware-carry bank-depth fatal shell-session sim-boot`, and the row of the file | 4 min |
 | a text in an `.asm` file, or the routine that gets it; `strrom.asm`, `M2M/tools/asm_strrom.sh` | `strrom`; `strrom strrom-tool strrom-sim` | 50 s; 100 s |
 | `menu.asm`, `menu_struct.asm`, `optm_deps.asm` | `menu-size menu-struct menu-nav menu-start menu-keys optm-deps optm-live help-menu shortcuts`; at the end `sim-menu sim-fatal-lines sim-fatal-window` | 45 s; 3.5 min |
-| `options.asm` | `menu-start help-menu rosm-save menu-keys menu-update menu-bits drive-lines shortcuts select-cancel select-post menu-action menu-shared menu-close settings-file`; at the end `menu-key sim-menu sim-settings` | 4 min; 7 min |
+| `options.asm` | `menu-start help-menu rosm-save menu-keys menu-update menu-bits drive-lines shortcuts select-cancel select-post menu-action menu-shared menu-close settings-file`, and `remember` for the reading of the settings file; at the end `menu-key sim-menu sim-settings` | 6 min; 7 min |
 | `shortcuts.asm`, `shortcut_keys.asm`, `whs.asm` | `shortcuts shortcut-actions shortcut-keys main-loop help-titles`; at the end `sim-shortcuts` | 40 s; 4.5 min |
 | `llist.asm`, `dirbrowse.asm`, `selectfile.asm` | `llist dirbrowse browser-scroll next-disk`; at the end `sim-browser sim-long-names`, and `sd-guard` for the keys F1 and F3 | 10 s; 6.5 min, 10 min |
 | `keyboard.asm` (another speed also changes the numbers `SPEC_...` in `keyrepeat_test.py`) | `key-repeat` | 30 s |
-| `warnings.asm`, `warning_windows.asm` | `warnings load-wait strrom`; at the end `mount-wait sim-settings` | 3.5 min; 8 min |
-| `remember.asm`, a place that calls it, `remembered_files.asm` | `remember settings-file next-disk mounting strrom`; at the end `remember-full sim-remembered` | 3.5 min; 9 min |
-| `shell.asm`, `sdguard.asm`, `vdrives.asm`, `crts-and-roms.asm` | `handle-io load-image load-wait drive-block mounting next-disk crt-unload rosm-save system-start menu-start main-loop help-menu menu-close`, and `remember` for the guard of the SD card; at the end `rom-types` for the loading of ROMs, `mount-wait sd-guard` for everything that reads or writes the SD card, and `sim-drive sim-new-disk sim-unmount sim-together sim-save-delay sim-rom sim-settings sim-no-card sim-other-card` | 3.5 min; 1.5, 14 and 38 min |
+| `warnings.asm`, `warning_windows.asm` | `warnings load-wait strrom`; at the end `mount-wait sim-settings` | 3.5 min; 10 min |
+| `remember.asm`, a place that calls it, `remembered_files.asm` | `remember settings-file next-disk mounting strrom`; at the end `remember-full sim-remembered` | 3.5 min; 11 min |
+| `shell.asm`, `sdguard.asm`, `vdrives.asm`, `crts-and-roms.asm` | `handle-io load-image load-wait drive-block mounting next-disk crt-unload rosm-save system-start menu-start main-loop help-menu menu-close strrom`, and `remember` for the guard of the SD card; at the end `rom-types` for the loading of ROMs, `mount-wait sd-guard` for everything that reads or writes the SD card, and `sim-drive sim-new-disk sim-unmount sim-together sim-save-delay sim-rom sim-settings sim-no-card sim-other-card` | 5 min; 1.5, 16 and 39 min |
 | `tools.asm`; `strings.asm`, `screen.asm` | `menu-bits polyphase hdmi-filters help-menu drive-lines strrom-sim chk-ext reset-core menu-action menu-close settings-file`; `menu-start help-menu next-disk system-start browser-scroll strrom-sim help-titles printstr` | 4.5 min; 75 s |
 | `coreinfo.asm`; `main.asm`, `M2M/rom/monitor/` | `core-info` (long); `sim-monitor` (long) | 35 s; 90 s |
 | `filters.asm`, `gencfg.asm`; a filter table or a tool that makes one | `hdmi-filters polyphase system-start video-filters`; `hdmi-filters video-filters polyphase make-rom` | 30 s; 115 s |
@@ -219,7 +219,7 @@ The status is 0 when at least one suite passed and none failed, 1 when one faile
 | a Verilog or SystemVerilog file of the core | `project-verilog`; also `project-vhdl`, if its ports changed (the behavior needs a bench here, too) | 1 s; 6 s |
 | `mega65.vhd`; `framework.vhd`, a board top | `board-tops core-vhdl project-vhdl menu-wiring`; `board-tops core-vhdl project-vhdl input-path rtc-crossing reset-tops sdram av-wiring hdmi-modes zoom-window` | 25 s; 3.5 min |
 | a source file added, renamed or removed; a Vivado project | `vivado-projects core-vhdl project-vhdl project-verilog` | 10 s |
-| `vdrives.vhd` | `vdrives core-vhdl sim-boot`; at the end `keep-mounted sim-drive sim-new-disk sim-unmount sim-together sim-save-delay` | 95 s; 27 min |
+| `vdrives.vhd` | `vdrives core-vhdl sim-boot`; at the end `keep-mounted sim-drive sim-new-disk sim-unmount sim-together sim-save-delay` | 95 s; 28 min |
 | `qnice_wrapper.vhd`, `qnice_csr.vhd`; `M2M/vhdl/QNICE/` | `qnice-devices demo-rom board-tops input-path hdmi-filters strrom-sim sim-boot`; `menu-bits hdmi-filters strrom-sim sim-boot bank-depth board-tops project-vhdl` | 4 min; 4.5 min |
 | `avm_cache.vhd`, `avm_decrease.vhd`, `avm_increase.vhd` | the suite of the same name | 10 s each |
 | `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd`, `avm_fifo.vhd`, `axi_fifo.vhd` | `qnice2hyperram hyperram-mount-buffer`; at the end `qnice2hyperram-long` | 2 min; 5 min |
