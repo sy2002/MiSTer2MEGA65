@@ -59,9 +59,11 @@ No output: you do not have it. M2M measures, and your core ignores the result.
 
 `CORE/vhdl/tests/flicker_free/test_core_flicker_free.py` (nvc) runs `mega65.vhd` and `clk.vhd` with a clock generator that calculates its frequencies from the generics, and with a model of the scaler: the average is 50.000 pictures per second, no frame has a tear line, and the core keeps its original clock while the menu line is off or HDMI has 60 Hz. For another core change the numbers at the top of `test_core_flicker_free.py`: the names of the two MMCMs, the clock cycles and the lines of a picture, the frame rate of HDMI, and the texts of the menu lines. In `tb_core_flicker_free.vhd` change `C_RASTER`, `C_PIXEL_CLKS` and `C_LINE_TIME`. The second clock may be the slower one.
 
+The bench also looks at three signals inside of the core: `main_locked` and `fast_locked` in the instance `clk_gen`, and `hr_core_speed` in `mega65.vhd` as a single `std_logic`. Change the bench if they have other names or another type in your core. In the three cores of the table `hr_core_speed` is `unsigned(1 downto 0)`, and the C64 core has other names for the first two. The test only knows the output `CLKOUT0` of an MMCM: `clk_models.vhd` makes no other clock, and `test_core_flicker_free.py` reads only `CLKOUT0_DIVIDE_F`. The clock of the Game Boy Color core comes from `CLKOUT1`, so such a core has to add this output to both files first.
+
 The test needs `M2M/vhdl/tests/hdmi/scaler_accesses.vhd` (card `fix-flicker-free-thresholds.md`) and the tools of `core_box.py`, which the card `fix-video-mode-decoder.md` lists. In `CORE/vhdl/tests/static/files.txt` it needs `M2M/vhdl/cdc_stable.vhd`, which `mega65.vhd` uses for the menu line.
 
-The suite `build-tcl` compares `CORE.xdc`, `clk.vhd`, `signoff_gates.tcl` and `CORE_CLK_SPEED`: see `tool-signoff-gates.md`. It fails if `set_case_analysis` selects the wrong clock.
+The suite `build-tcl` compares `CORE.xdc`, `clk.vhd`, `signoff_gates.tcl` and `CORE_CLK_SPEED`: see `tool-signoff-gates.md`. It fails if `set_case_analysis` selects the wrong clock, and if a core with exactly two clocks has them more than 1 percent apart.
 
 On hardware: let something move over the whole screen for a minute, with flicker-free on and off.
 
