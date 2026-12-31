@@ -38,11 +38,13 @@ You have it if the first command finds the signal with its start value and the s
 
 `python3 run_tests.py vdrives`. The bench `vdrives_transfer_test.vhd` writes the delay before, during and after a reset, with another value for each drive, and measures when the drive may save.
 
-The suite also runs the benches of other cards. The section "Test" of `fix-reset-waiting-block.md` names what they need. For a core without `feature-vdrives-keep-mounted.md` take only the script as it is in commit `62008311` of the template, and `vdrives_transfer_test.vhd` as it is today:
+The suite also tests other cards. It needs `fix-reset-waiting-block.md`: `vdrives_transfer_test.vhd` expects that a drive also counts as dirty while a block of it waits, and `vdrives_reset_test.vhd` is the test of that card. Without it both say FAIL, although your change is right. The section "Test" of `fix-reset-waiting-block.md` names what else the benches need. For a core without `feature-vdrives-keep-mounted.md` take only the script as it is in commit `62008311` of the template, and `vdrives_transfer_test.vhd` as it is today:
 
 ```
 git -C ../MiSTer2MEGA65 archive 62008311 M2M/vhdl/tests/run_vdrives_test.sh | tar x
 ```
+
+The suite `vdrives` uses nvc, and nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script `M2M/vhdl/tests/run_vdrives_test.sh` with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
 
 ## Origin
 
