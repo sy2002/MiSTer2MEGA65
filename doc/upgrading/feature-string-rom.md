@@ -74,7 +74,7 @@ A firmware for RAM (without `RELEASE`) and the test programs do not use the stri
 
 `python3 run_tests.py strrom strrom-tool strrom-sim make-rom`
 
-- `strrom` compares every string with a firmware that keeps the strings in place, and checks the uses of the handles.
+- `strrom` compares every string with a firmware that keeps the strings in place, and checks the uses of the handles. For the ways of a message through `shell.asm` and `warnings.asm` it has pins, the exact lines of the template. Some of them belong to `fix-mount-reject.md`, `fix-unsaved-data-while-browsing.md`, `fix-picked-file-read-error.md` and `fix-sd-slot-guard.md`. A core without the last three takes the test as it is in commit `62008311` of the template: `git -C ../MiSTer2MEGA65 archive 62008311 M2M/rom/tests/strrom_test.py | tar x`.
 - `strrom-tool` gives `asm_strrom.sh` many small programs, good ones and broken ones.
 - `strrom-sim` runs the real CPU with the real `qnice_wrapper.vhd` in GHDL and prints strings from all four 4k windows.
 - `make-rom` checks the complete `make_rom.sh` of the template, so it needs `fix-qasm-bootstrap.md` and `fix-rom-ceiling-guard.md`.
