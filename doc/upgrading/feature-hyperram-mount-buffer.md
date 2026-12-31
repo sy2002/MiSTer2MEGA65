@@ -24,7 +24,7 @@ No output: your core has none of these two. `mount_buf_wrapper.vhd` is the older
 
 - `M2M/vhdl/hyperram_mount_buffer.vhd`
 - `M2M/vhdl/tests/hyperram_mount_buffer/` (the test)
-- `avm_test_pkg.vhd` and `avm_test_memory.vhd` in `M2M/vhdl/tests/memory/`, `xpm_vcomponents.vhd` in `M2M/vhdl/tests/stubs/` (the test needs them)
+- `avm_test_pkg.vhd` and `avm_test_memory.vhd` in `M2M/vhdl/tests/memory/`, `xpm_vcomponents.vhd` in `M2M/vhdl/tests/stubs/`, `hyperram_device.vhd` in `M2M/vhdl/tests/hyperram/`, and of your core `hyperram_errata.vhd` and `hyperram_ctrl.vhd` in `M2M/vhdl/controllers/hyperram/` (the test needs them)
 
 ## How to take it over
 
@@ -33,11 +33,11 @@ No output: your core has none of these two. `mount_buf_wrapper.vhd` is the older
 3. The header of the file shows the four places in your core: the region and the device number in `globals.vhd`, the instance and the device in `mega65.vhd`, and the way to the `hr_core_*` ports.
 4. Choose the region for the largest image that the drive takes. The buffer does not check the size, so your `PREP_LOAD_IMAGE` in `m2m-rom.asm` has to refuse larger files.
 
-If your core has `mount_buf_wrapper.vhd`: the ports and the generic have the same names, so only the name of the entity changes. New inside is the reset of the HyperRAM for `qnice2hyperram`. You can also add these few lines to your file.
+If your core has `mount_buf_wrapper.vhd`: the ports and the generic have the same names, so only the name of the entity changes. New inside are the reset of the HyperRAM for `qnice2hyperram` and the repeat of the last write after a reset (`fix-reset-during-image-copy.md`). You can also add these few lines to your file.
 
 ## Test
 
-`cd M2M/vhdl/tests/hyperram_mount_buffer && ./run.sh` (GHDL, up to half a minute).
+`cd M2M/vhdl/tests/hyperram_mount_buffer && ./run.sh` (GHDL, about 40 seconds).
 
 ## Origin
 
