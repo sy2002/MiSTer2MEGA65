@@ -196,22 +196,22 @@ The status is 0 when at least one suite passed and none failed, 1 when one faile
 
 | You changed | Run | Takes |
 | --- | --- | --- |
-| any `.asm` file in `M2M/rom/` or `CORE/m2m-rom/` | `make-rom firmware-carry bank-depth fatal shell-session sim-boot`, and the row of the file | 3.5 min |
-| a text in an `.asm` file, or the routine that gets it; `strrom.asm`, `M2M/tools/asm_strrom.sh` | `strrom`; `strrom strrom-tool strrom-sim` | 40 s; 95 s |
+| any `.asm` file in `M2M/rom/` or `CORE/m2m-rom/` | `make-rom firmware-carry bank-depth fatal shell-session sim-boot`, and the row of the file | 4 min |
+| a text in an `.asm` file, or the routine that gets it; `strrom.asm`, `M2M/tools/asm_strrom.sh` | `strrom`; `strrom strrom-tool strrom-sim` | 50 s; 100 s |
 | `menu.asm`, `menu_struct.asm`, `optm_deps.asm` | `menu-size menu-struct menu-nav menu-start menu-keys optm-deps optm-live help-menu shortcuts`; at the end `sim-menu sim-fatal-lines sim-fatal-window` | 45 s; 3.5 min |
 | `options.asm` | `menu-start help-menu rosm-save menu-keys menu-update menu-bits drive-lines shortcuts select-cancel select-post menu-action menu-shared menu-close settings-file`; at the end `menu-key sim-menu sim-settings` | 4 min; 7 min |
 | `shortcuts.asm`, `shortcut_keys.asm`, `whs.asm` | `shortcuts shortcut-actions shortcut-keys main-loop help-titles`; at the end `sim-shortcuts` | 40 s; 4.5 min |
 | `llist.asm`, `dirbrowse.asm`, `selectfile.asm` | `llist dirbrowse browser-scroll next-disk`; at the end `sim-browser sim-long-names`, and `sd-guard` for the keys F1 and F3 | 10 s; 6.5 min, 10 min |
 | `keyboard.asm` (another speed also changes the numbers `SPEC_...` in `keyrepeat_test.py`) | `key-repeat` | 30 s |
-| `warnings.asm`, `warning_windows.asm` | `warnings load-wait strrom`; at the end `mount-wait sim-settings` | 3 min; 4 min |
-| `remember.asm`, a place that calls it, `remembered_files.asm` | `remember settings-file next-disk mounting strrom`; at the end `remember-full sim-remembered` | 3 min; 8 min |
-| `shell.asm`, `sdguard.asm`, `vdrives.asm`, `crts-and-roms.asm` | `handle-io load-image load-wait drive-block mounting next-disk crt-unload rosm-save system-start menu-start main-loop help-menu menu-close`, and `remember` for the guard of the SD card; at the end `rom-types` for the loading of ROMs, `mount-wait sd-guard` for everything that reads or writes the SD card, and `sim-drive sim-new-disk sim-unmount sim-together sim-save-delay sim-rom sim-settings sim-no-card sim-other-card` | 95 s; 30 min |
+| `warnings.asm`, `warning_windows.asm` | `warnings load-wait strrom`; at the end `mount-wait sim-settings` | 3.5 min; 8 min |
+| `remember.asm`, a place that calls it, `remembered_files.asm` | `remember settings-file next-disk mounting strrom`; at the end `remember-full sim-remembered` | 3.5 min; 9 min |
+| `shell.asm`, `sdguard.asm`, `vdrives.asm`, `crts-and-roms.asm` | `handle-io load-image load-wait drive-block mounting next-disk crt-unload rosm-save system-start menu-start main-loop help-menu menu-close`, and `remember` for the guard of the SD card; at the end `rom-types` for the loading of ROMs, `mount-wait sd-guard` for everything that reads or writes the SD card, and `sim-drive sim-new-disk sim-unmount sim-together sim-save-delay sim-rom sim-settings sim-no-card sim-other-card` | 3.5 min; 1.5, 14 and 38 min |
 | `tools.asm`; `strings.asm`, `screen.asm` | `menu-bits polyphase hdmi-filters help-menu drive-lines strrom-sim chk-ext reset-core menu-action menu-close settings-file`; `menu-start help-menu next-disk system-start browser-scroll strrom-sim help-titles printstr` | 4.5 min; 75 s |
 | `coreinfo.asm`; `main.asm`, `M2M/rom/monitor/` | `core-info` (long); `sim-monitor` (long) | 35 s; 90 s |
-| `filters.asm`, `gencfg.asm`; a filter table or a tool that makes one | `hdmi-filters polyphase system-start video-filters`; `hdmi-filters video-filters polyphase make-rom` | 30 s; 105 s |
-| `config.vhd` (menu, help pages), `C_MENU_*` in `mega65.vhd`; `OPTM_FLAGS`, `RMB_FILES` | `menu-rules menu-wiring core-vhdl config-menu stack-room make-rom shell-session sim-boot`; also `settings-file` | 4 min; 45 s |
-| `MENU_HEAP_SIZE`, `HEAP_SIZE`, `STACK_SIZE`, `B_STACK_SIZE` in `m2m-rom.asm`, a new variable, a callback that needs much of the stack | `menu-rules stack-room make-rom` | 2 min |
-| `CORE/vhdl/globals.vhd` | `core-vhdl make-rom qnice-devices build-tcl menu-rules framebuffer_budget`; also `zoom-window` for `HDMI_ZOOM_WINDOWS`, `audio_out` (long) for the `audio_*` constants | 105 s; 30 s, 3 min |
+| `filters.asm`, `gencfg.asm`; a filter table or a tool that makes one | `hdmi-filters polyphase system-start video-filters`; `hdmi-filters video-filters polyphase make-rom` | 30 s; 115 s |
+| `config.vhd` (menu, help pages), `C_MENU_*` in `mega65.vhd`; `OPTM_FLAGS`, `RMB_FILES` | `menu-rules menu-wiring core-vhdl config-menu stack-room make-rom shell-session sim-boot`; also `settings-file` | 4.5 min; 50 s |
+| `MENU_HEAP_SIZE`, `HEAP_SIZE`, `STACK_SIZE`, `B_STACK_SIZE` in `m2m-rom.asm`, a new variable, a callback that needs much of the stack | `menu-rules stack-room make-rom` | 135 s |
+| `CORE/vhdl/globals.vhd` | `core-vhdl make-rom qnice-devices build-tcl menu-rules framebuffer_budget`; also `zoom-window` for `HDMI_ZOOM_WINDOWS`, `audio_out` (long) for the `audio_*` constants | 110 s; 30 s, 3 min |
 | `clk.vhd`, `CORE_CLK_SPEED`, `signoff_main_clk_period`, the process `p_core_speed` in `mega65.vhd` | `core-vhdl build-tcl core-flicker-free`; at the end `core-flicker-free-long` | 55 s; 3 min |
 | an `.xdc` file, a Tcl script below `CORE/`, the name of an instance or a register | `core-vhdl build-tcl board-tops` | 30 s |
 | `main.vhd`, `keyboard.vhd`, any VHDL of the core | `core-vhdl menu-wiring` (the behavior of a machine needs a bench of its own) | 4 s |
@@ -219,14 +219,14 @@ The status is 0 when at least one suite passed and none failed, 1 when one faile
 | a Verilog or SystemVerilog file of the core | `project-verilog`; also `project-vhdl`, if its ports changed (the behavior needs a bench here, too) | 1 s; 6 s |
 | `mega65.vhd`; `framework.vhd`, a board top | `board-tops core-vhdl project-vhdl menu-wiring`; `board-tops core-vhdl project-vhdl input-path rtc-crossing reset-tops sdram av-wiring hdmi-modes zoom-window` | 25 s; 3.5 min |
 | a source file added, renamed or removed; a Vivado project | `vivado-projects core-vhdl project-vhdl project-verilog` | 10 s |
-| `vdrives.vhd` | `vdrives core-vhdl sim-boot`; at the end `keep-mounted sim-drive sim-new-disk sim-unmount sim-together sim-save-delay` | 80 s; 18 min |
-| `qnice_wrapper.vhd`, `qnice_csr.vhd`; `M2M/vhdl/QNICE/` | `qnice-devices demo-rom board-tops input-path hdmi-filters strrom-sim sim-boot`; `menu-bits hdmi-filters strrom-sim sim-boot bank-depth board-tops project-vhdl` | 4 min each |
+| `vdrives.vhd` | `vdrives core-vhdl sim-boot`; at the end `keep-mounted sim-drive sim-new-disk sim-unmount sim-together sim-save-delay` | 95 s; 27 min |
+| `qnice_wrapper.vhd`, `qnice_csr.vhd`; `M2M/vhdl/QNICE/` | `qnice-devices demo-rom board-tops input-path hdmi-filters strrom-sim sim-boot`; `menu-bits hdmi-filters strrom-sim sim-boot bank-depth board-tops project-vhdl` | 4 min; 4.5 min |
 | `avm_cache.vhd`, `avm_decrease.vhd`, `avm_increase.vhd` | the suite of the same name | 10 s each |
-| `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd`, `avm_fifo.vhd`, `axi_fifo.vhd` | `qnice2hyperram hyperram-mount-buffer`; at the end `qnice2hyperram-long` | 100 s; 5 min |
+| `qnice2hyperram.vhd`, `hyperram_mount_buffer.vhd`, `avm_fifo.vhd`, `axi_fifo.vhd` | `qnice2hyperram hyperram-mount-buffer`; at the end `qnice2hyperram-long` | 2 min; 5 min |
 | the HyperRAM controller, the arbiters `avm_arbit*.vhd` | `hyperram-ctrl qnice2hyperram ascal_reset sdram` | 3 min |
 | `controllers/SDRAM/sdram.vhd` | `sdram`; at the end `sdram_full sdram_mutants` | 55 s; 25 and 3 min |
 | `ascal.vhd`, the resets of the scaler or of the HyperRAM | `ascal_reset sdram interlace genlock-picture`; after a change of the scaler itself at the end `flicker-free-picture` | 3.5 min; 1 h |
-| the frame buffer, `VGA_DX`, `VGA_DY`, the map of the HyperRAM | `framebuffer_budget core-vhdl sdram menu-rules warnings` | 130 s |
+| the frame buffer, `VGA_DX`, `VGA_DY`, the map of the HyperRAM | `framebuffer_budget core-vhdl sdram menu-rules warnings` | 140 s |
 | `video_out_clock.vhd` | `mmcm-tables video_out_clock pixel-clock-tables hdmi-modes hdmi-audio-clock` | 75 s |
 | `video_modes_pkg.vhd`, `av_pipeline.vhd`, `digital_pipeline.vhd`, `crop.vhd`, the zoom windows of HDMI; a new HDMI mode or timing | `hdmi-modes hdmi-audio-clock zoom-window interlace av-wiring genlock-picture`, and `board-tops`, if a port changed; also `flicker-free mmcm-tables pixel-clock-tables` | 2.5 min; 100 s |
 | `hdmi_flicker_free.vhd`, its thresholds in `av_pipeline.vhd` | `flicker-free core-flicker-free`; at the end `flicker-free-full core-flicker-free-long flicker-free-picture` | 2 min; 9 min, 3 min and 1 h |
@@ -243,13 +243,13 @@ The status is 0 when at least one suite passed and none failed, 1 when one faile
 | `rtc_controller.vhd`, `rtc_master.vhd` | `rtc_controller` | 35 s |
 | any other VHDL or Verilog below `M2M/vhdl/` | first the suites that execute the file (the command above the table finds them), then `board-tops vhdl-stubs project-vhdl project-verilog` | 30 s |
 | a stub in `M2M/vhdl/tests/stubs/`, also a new one for a part of `unisim` or `xpm` | the whole gate, and `vhdl-stubs-ghdl` | |
-| `CORE/build_all.sh`; `CORE/m2m-rom/make_rom.sh`; `M2M/tools/make_config.sh` | `build-all`; `make-rom`; `make-config settings-file` | 25 s; 80 s; 45 s |
+| `CORE/build_all.sh`; `CORE/m2m-rom/make_rom.sh`; `M2M/tools/make_config.sh` | `build-all`; `make-rom`; `make-config settings-file` | 25 s; 85 s; 50 s |
 | `make_release.py`, `CORE/release.toml`, `CORE_VERSION` or `CFG_FILE` in `config.vhd` | `make-release release-names` | 25 s |
 | `run_tests.py`; the check of the board tops | `run-tests`; `board-tops board-tops-test rtc-crossing` | 7 s; 70 s |
 | `check_firmware.py`, `check_menu.py`, `check_xpr.py`, `upgrading.py` in `M2M/tools/` | `check-firmware firmware-carry check-menu menu-rules make-config check-xpr-test vivado-projects check-sources check-sources-verilog project-vhdl project-verilog upgrade-cards upgrading-tool` | 75 s |
 | `check_sources.py`, `check_vhdl.py`; `mmcm_tables.py` in `M2M/tools/` | `check-sources check-sources-verilog project-vhdl project-verilog check-vhdl core-vhdl framebuffer_budget menu-wiring demo-rom core-flicker-free`; `mmcm-tables hdmi-modes hdmi-audio-clock pixel-clock-tables` | 2 min; 40 s |
 | `vhdl_reader.py`, `cut_entity.py` in `M2M/tools/` | the whole gate, because many suites read the VHDL with them | |
-| `shell_emu.py` and the other tools of the firmware tests, `M2M/rom/tests/fullsystem/` | `test-tools`, and the rows of [testing.md](doc/developers/testing.md), "How to test a change" | up to 50 min |
+| `shell_emu.py` and the other tools of the firmware tests, `M2M/rom/tests/fullsystem/` | `test-tools`, and the rows of [testing.md](doc/developers/testing.md), "How to test a change" | up to an hour |
 | a bench or another test | its own suite, and once more with a small mistake in the code under test, which it has to find ([testing.md](doc/developers/testing.md), "Tests of the tests") | |
 | the submodule `M2M/QNICE` | build the QNICE tools again, then the whole gate | |
 | a card in `doc/upgrading/`, a version in `VERSIONS.md` | `python3 M2M/tools/upgrading.py index --write`, then `python3 M2M/tools/upgrading.py check --index` (the suite `upgrade-cards` checks the cards and not the index) | 1 s |
