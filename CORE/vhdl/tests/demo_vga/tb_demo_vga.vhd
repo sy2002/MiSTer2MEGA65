@@ -281,6 +281,9 @@ begin
       if rising_edge(clk) and now > 2 us then
          since_ce  := since_ce + 1;
          since_ovl := since_ovl + 1;
+         assert (since_ce <= 4 and since_ovl <= 4) or now < 3 us
+            report "the last video_ce_o was " & integer'image(since_ce) & " clocks ago, the last video_ce_ovl_o " &
+                   integer'image(since_ovl) severity failure;
          if ce = '1' then
             assert since_ce = 4 or now < 3 us report "video_ce_o: " & integer'image(since_ce) & " clocks" severity failure;
             since_ce := 0;

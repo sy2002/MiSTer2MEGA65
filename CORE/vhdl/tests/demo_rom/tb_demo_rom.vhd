@@ -81,6 +81,7 @@ begin
    end process p_drive;
 
    p_firmware : process
+      alias    rst    is <<signal .tb_demo_rom.i_box.main_rst_o : std_logic>>;
       alias    answer is <<signal .tb_demo_rom.i_box.qnice_dev_data_o : std_logic_vector(15 downto 0)>>;
       alias    wait_o is <<signal .tb_demo_rom.i_box.qnice_dev_wait_o : std_logic>>;
       alias    clk    is <<signal .tb_demo_rom.i_box.video_clk_o : std_logic>>;
@@ -123,9 +124,8 @@ begin
       end procedure bus_access;
 
    begin
-      for i in 1 to 2000 loop                    -- the clock of the core needs 10 us
-         wait until rising_edge(qnice_clk);
-      end loop;
+      wait until rst = '0';                      -- the clock of the core runs
+      wait until rising_edge(qnice_clk);
       qnice_rst <= '0';
       while not endfile(f_in) loop
          readline(f_in, l_in);

@@ -67,12 +67,14 @@ begin
    end process p_overlay;
 
    p_firmware : process
+      alias    rst    is <<signal .tb_menu_wiring.i_box.main_rst_o : std_logic>>;
       file     f_menu : text open read_mode is "menu.txt";
       variable l      : line;
       variable number : natural;
       variable value  : bit;
    begin
-      wait for 12 us;                              -- the clock of the core runs
+      wait until rst = '0';                        -- the clock of the core runs
+      wait for 2 us;
       while not endfile(f_menu) loop
          readline(f_menu, l);
          read(l, number);

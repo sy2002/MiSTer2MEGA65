@@ -4,9 +4,10 @@
 -- Bench: models of the Xilinx parts in CORE/vhdl/clk.vhd
 --
 -- MMCME2_ADV     CLKOUT0 has the frequency that the generics say, for an input clock of
---                CLKIN1_PERIOD. The other outputs stay low. LOCKED rises after about 10 us,
---                and until then the clock stands still. A larger CLKFBOUT_MULT_F takes
---                longer, so two different clocks do not start at the same moment. The model
+--                CLKIN1_PERIOD. The other outputs stay low. LOCKED rises after 1.5 us for
+--                each step of CLKFBOUT_MULT_F, 10 us in the demo core, and until then the
+--                clock stands still. So two different clocks do not start at the same moment,
+--                and a bench waits for the end of the reset and not for a time. The model
 --                stops the simulation if a generic is outside of the limits of the FPGA on
 --                the MEGA65 (xc7a200t, speed grade -2: Xilinx DS181 and UG472).
 -- BUFG           a wire

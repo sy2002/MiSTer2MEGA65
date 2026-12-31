@@ -177,23 +177,29 @@ def clock_period(vhdl, instance, output):
 
 def clock_tree(vhdl, clock="main_clk_o", selects=()):
     """[(selects, MMCM, its output)] for each clock that a signal of clk.vhd can be. selects
-    are the values of the multiplexers on the way: {signal at the input S: 0 or 1}"""
+    are the values of the multiplexers on the way: {signal at the input S: 0 or 1}. If the way
+    ends at a signal that no such part drives, the MMCM is None and this signal is the output."""
     for label, kind, maps in re.findall(r"\b(\w+)\s*:\s*(BUFG\w*|MMCM\w+|PLL\w+)\b([^;]*);",
                                         re.sub(r"--.*", "", vhdl), re.I):
         ports = {port.upper(): signal.lower() for port, signal in re.findall(r"(\w+)\s*=>\s*(\w+(?:\(\d+\))?)", maps)}
         output = [port for port, signal in ports.items() if signal == clock and re.fullmatch(r"O|CLKOUT\d", port)]
-        if output and "I0" in ports:
+        if output and {"I0", "I1", "S"} <= set(ports):
             return [leaf for value in (0, 1) for leaf in
                     clock_tree(vhdl, ports[f"I{value}"], selects + ((ports["S"], value),))]
-        if output:
+        if output and (output[0] != "O" or "I" in ports):
             return [(dict(selects), label, output[0])] if output[0] != "O" else clock_tree(vhdl, ports["I"], selects)
-    return []
+    return [(dict(selects), None, clock)]
 
 
 def clock_problems(xdc, vhdl, top, speed):
     """What is wrong with the timing of a core that switches between several clocks.
     xdc, vhdl and top: the text of CORE.xdc, clk.vhd and mega65.vhd. speed: CORE_CLK_SPEED"""
     clocks = clock_tree(vhdl)
+    lost = [signal for _, label, signal in clocks if label is None]
+    if lost:
+        return ["CORE/vhdl/clk.vhd: this test cannot follow %s: it is at the output of no BUFG, BUFGMUX, MMCM or PLL that the"
+                " test knows, so nobody would check set_case_analysis in CORE.xdc. Connect the port of the part"
+                " directly, without a signal in between" % " and ".join(lost)]
     if len(clocks) < 2:
         return []
 
@@ -720,6 +726,17 @@ def case_several_clocks(name, box):
              ["the original clock i_original/CLKOUT0 has 27000000 Hz, but CORE_CLK_SPEED in globals.vhd says 27000100"])):
         result = clock_problems(constraints, vhdl, top, hertz)
         check(name, f"{what}: {found or 'fine'}", result == found, str(result))
+
+    # A clk.vhd that the test cannot follow, with a mistake behind it. One clock without a multiplexer is fine.
+    for what, old, new, lost in (
+            ("a signal in front of the port", "O => main_clk_o);", "O => d);\nmain_clk_o <= d;", "main_clk_o"),
+            ("a signal in front of the multiplexer", "I1 => b,", "I1 => d,", "d"),
+            ("a multiplexer with another input", "S => core_speed_i(0),", "S1 => core_speed_i(0),", "c")):
+        result = clock_problems(xdc % (0, "i_fast"), vhdl.replace(old, new), top, 27000000)
+        check(name, f"{what}: a problem that names {lost}", old in vhdl and len(result) == 1
+              and f"cannot follow {lost}:" in result[0] and "set_case_analysis" in result[0], str(result))
+    result = clock_problems(xdc % (0, "i_original"), generator % ("i_original", "6.750", "25.000", "main_clk_o"), top, 27000000)
+    check(name, "one clock: nothing to check", result == [], str(result))
 
     # Somebody has changed the first clock and has forgotten the second one, which is 54.128 MHz now
     timed = xdc % (1, "i_fast")

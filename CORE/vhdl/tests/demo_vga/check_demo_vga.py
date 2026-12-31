@@ -28,6 +28,7 @@ MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
 
 import argparse
 import bisect
+import itertools
 import os
 import shutil
 import subprocess
@@ -67,6 +68,7 @@ CLOCK_HZ = 54000000
 CHECKED = 298               # lines of a picture at the pins: behind them the bench changes the mode
 
 BALL, PADDLE, HEART = "EE4020", "40EE20", "EE40C0"
+LIGHT, DARK, BORDER = "88CCAA", "557766", "FFFFFF"      # the checkerboard, and the frame of 4 pixels around it
 MENU = ("0000FF", "FFFF00")      # the two backgrounds of the menu in tb_demo_vga.vhd
 COLUMNS, FONT_DX, FONT_DY = 45, 16, 16
 
@@ -222,6 +224,12 @@ def place(lines, color):
     return (left, rows[0], right - left, rows[-1] - rows[0] + 1) if rows else None
 
 
+def background(y, offset):
+    """A line that shows only the checkerboard. A square has 32 x 16 pixels."""
+    colors = [BORDER if x < 4 or x >= DX - 4 else LIGHT if (x + offset) // 32 % 2 == y // 16 % 2 else DARK for x in range(DX)]
+    return [(color, len(list(run))) for color, run in itertools.groupby(colors)]
+
+
 def check_game(pictures, errors):
     """Space starts the game with the second picture, the cursor key moves the paddle from the third one on."""
     balls = [place(lines, BALL) for lines in pictures]
@@ -230,6 +238,12 @@ def check_game(pictures, errors):
     print("   paddle: " + " ".join(str(box) for box in paddles))
     if place(pictures[0], HEART) != (100, 80, 62, 7):
         errors.append("the four hearts are at %s" % (place(pictures[0], HEART),))
+    # The checkerboard moves one pixel per picture. Two rows of squares, above the hearts
+    offset = next((offset for offset in range(64) if pictures[0][40] == background(40, offset)), 0)
+    for number, lines in enumerate(pictures):
+        for y in (40, 56):
+            if lines[y] != background(y, (offset - number) % 64):
+                errors.append("picture %d, line %d: the background is %s" % (number + 1, y, lines[y][:4]))
     for number, (ball, paddle) in enumerate(zip(balls, paddles), 1):
         # One position to the right and one down per picture. A line shows two positions.
         step = number - 1

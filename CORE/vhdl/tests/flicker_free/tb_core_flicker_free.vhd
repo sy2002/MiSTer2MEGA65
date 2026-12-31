@@ -13,7 +13,7 @@
 -- at the top of test_core_flicker_free.py.
 --
 -- G_LINE_1 to G_LINE_3 are the menu lines that are on. The bench stops with an error if
--- the reset of the core ends before both clock generators have locked. It prints
+-- the reset of the core does not wait for each of the two clock generators. It prints
 --
 --    CORE found=<HDMI frames until the distance is right, 0: it did not wait>
 --         frames=<HDMI frames> torn=<frames with a tear line> switches=<changes of the clock>
@@ -100,15 +100,30 @@ begin
 
    -- On the MEGA65 the firmware switches flicker-free on when it has read the menu, long after the clocks have
    -- started. So nothing selects the second clock before the reset has ended. If the reset does not wait for this
-   -- clock, only the check here notices it.
+   -- clock, only the check here notices it. It holds one LOCKED back after the other, because the numbers in clk.vhd
+   -- decide which of the clocks is the last one.
    p_reset : process
       alias rst         is <<signal .tb_core_flicker_free.i_box.main_rst_o : std_logic>>;
       alias main_locked is <<signal .tb_core_flicker_free.i_box.i_core.clk_gen.main_locked : std_logic>>;
       alias fast_locked is <<signal .tb_core_flicker_free.i_box.i_core.clk_gen.fast_locked : std_logic>>;
+      alias clk         is <<signal .tb_core_flicker_free.i_box.main_clk_o : std_logic>>;
+
+      procedure check_waits(constant text : in string) is
+      begin
+         for i in 1 to 20 loop                  -- longer than the synchronizer of the reset
+            wait until rising_edge(clk);
+         end loop;
+         assert rst = '1' report "The reset of the core does not wait for the " & text & " clock" severity failure;
+      end procedure check_waits;
    begin
+      wait until main_locked = '1' and fast_locked = '1';
+      fast_locked <= force '0';
+      check_waits("second");
+      main_locked <= force '0';
+      fast_locked <= release;
+      check_waits("original");
+      main_locked <= release;
       wait until rst = '0';
-      assert main_locked = '1' and fast_locked = '1'
-         report "The reset of the core ends before both clocks run" severity failure;
       running <= '1';
       wait;
    end process p_reset;
