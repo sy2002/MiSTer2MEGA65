@@ -40,7 +40,7 @@ Do not make the clone shallow (`--depth`): step 2 needs the tags of the old rele
 python3 ../MiSTer2MEGA65/M2M/tools/upgrading.py base .
 ```
 
-The tool compares every file below `M2M/` of the core with each release of the template, and with the newest commit of the template (`this template`). It only reads. Then it names the release that the core started from. That is the one with the most files in common, but a file that the core has in the state of an older release (the column `old`) counts against a release, as much as five common files count for it. If another release has more identical files, the tool says why the core did not start there. The command above lists the files by name. With `--brief` it prints only the counts, here for the Game Boy core:
+The tool compares every file below `M2M/` of the core with each release of the template, and with the newest commit of the template (`this template`). If nothing has been committed since the last release, that commit is the release itself, and the last two rows are the same. The tool only reads. Then it names the release that the core started from. That is the one with the most files in common, but a file that the core has in the state of an older release (the column `old`) counts against a release, as much as five common files count for it. If another release has more identical files, the tool says why the core did not start there. The command above lists the files by name. With `--brief` it prints only the counts, here for the Game Boy core:
 
 ```
 Files in M2M/      all  identical  changed  missing   old
@@ -49,13 +49,14 @@ V0.9.1             117         63       49        5     0
 V1.0.0             136         89       43        4     0
 V2.0.0             160        126       32        2     0
 V2.0.1             160        132       26        2     0
-this template      227        128       25       74    17
+V2.1.0             504         75       81      348    61
+this template      504         75       81      348    61
 old: files that the core has in the state of an older release
 
 Started from: V2.0.1 (132 of 160 files are still identical)
 
-Files of V2.0.1 that differ in the core: 26 (12 =template, 14 changed)
-Files that V2.0.1 does not have: 5 (1 =template, 4 own)
+Files of V2.0.1 that differ in the core: 26 (2 =template, 24 changed)
+Files that V2.0.1 does not have: 5 (2 =template, 3 changed)
 Files of V2.0.1 that the core does not have: 2
 
 The commit of the submodule M2M/QNICE:
@@ -64,11 +65,12 @@ V0.9.1          99b26394b76ab810b77328e03f94f12be0c64022
 V1.0.0          4aee558826e8f82b68ea90521fa85e0270afad05
 V2.0.0          2eb27dd58967dd95ffdce15304eb5b7143f14d4d
 V2.0.1          2eb27dd58967dd95ffdce15304eb5b7143f14d4d
+V2.1.0          5ccb507b922f72388962fc42bfd1fbe1bb559d1b
 this template   5ccb507b922f72388962fc42bfd1fbe1bb559d1b
 the core        5ccb507b922f72388962fc42bfd1fbe1bb559d1b
 ```
 
-The marks behind the counts compare the core with the template of today: `=template` is a file that is the same there, `changed` one of which the template has another version, and `own` one that the template does not have.
+The marks that can stand behind the counts compare the core with the template of today: `=template` is a file that is the same there, `changed` one of which the template has another version, and `own` one that the template does not have.
 
 The last block is about the submodule `M2M/QNICE`, which has the code for the SD card. What the commit of your core means, also if it is none of the commits above it, is in the card [`fix-qnice-fat32`](doc/upgrading/fix-qnice-fat32.md).
 
