@@ -648,7 +648,7 @@ Many messages begin with the file that has to be changed, for example `config.vh
 
 ### The Monitor
 
-The Monitor is a small command line that shows and changes everything that QNICE can reach, while the machine runs on. Hold Run/Stop and Cursor Up and press the menu key, which is Help unless your core has chosen another one. This works only while no menu, file browser, help page or welcome screen is open. The Shell stops, and so do the drives, because nobody serves them. [Debugging](debugging.md#the-monitor-looking-into-the-running-machine) shows the way back, the commands, and how to look into a device of your core.
+The Monitor is a small command line that shows and changes everything that QNICE can reach, while the machine runs on. Hold Run/Stop and Cursor Up and press the menu key, which is Help unless your core has chosen another one. If the welcome screen, the menu, a help page or the file browser is open, these keys close it first, so press them one after the other and then hold all three for about a second. The Shell stops, and so do the drives, because nobody serves them. [Debugging](debugging.md#the-monitor-looking-into-the-running-machine) shows the way back, the commands, and how to look into a device of your core.
 
 To look at a variable of the firmware, find its address in the label list at the end of `CORE/m2m-rom/m2m-rom.lis`. To write a larger piece of memory, type `M` `L`, paste pairs of address and value into the terminal, and press CTRL-E. `M2M/tools/bin2qnice.py` turns a binary file into such pairs.
 
