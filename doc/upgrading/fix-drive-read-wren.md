@@ -37,6 +37,12 @@ Replace `XOR 0, R9` by `XOR R9, R9`.
 
 `python3 run_tests.py drive-block`
 
+The suite also tests how `HANDLE_DRV_WR` acknowledges a block and what it does when a reset ends the request. This belongs to `feature-vdrives-keep-mounted.md`. For a core without that card take the test as it is in commit `62008311` of the template:
+
+```
+git -C ../MiSTer2MEGA65 archive 62008311 M2M/rom/tests/drive_block_test.asm M2M/rom/tests/drive_block_test.py | tar x
+```
+
 ## Origin
 
 Issue #52. MJoergen found the instruction. Rhialto proved the damage with his PET core and offered a fix in pull request #61. The version here is the one of C64MEGA65, commit `ba886b45`.
