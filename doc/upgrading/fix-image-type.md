@@ -40,13 +40,13 @@ The type arrives in the core at the port `img_type_o` of `vdrives.vhd`. Connect 
 
 `python3 run_tests.py load-image`
 
-The suite of the template tests two more cards: `fix-mount-reject.md` (a file that the core refuses does not touch the file handle of the drive) and `feature-unload-crtrom.md` (the device of a ROM hears of a new file only after the core has accepted it). In a core without them, the line `the four image types` says `ok` if this change is right, and the lines behind it say FAIL. For such a core take the test as it is in commit `0db65a03` of the template, which tests this card only. Run this in the root of your core:
+The suite of the template tests three more cards: `fix-mount-reject.md` (a file that the core refuses does not touch the file handle of the drive), `feature-unload-crtrom.md` (the device of a ROM hears of a new file only after the core has accepted it) and `feature-rom-without-csr.md` (a ROM without registers). In a core without them, the line `the four image types` says `ok` if this change is right, and the lines behind it say FAIL. For such a core take the test as it is in commit `0db65a03` of the template, which tests this card only. Run this in the root of your core:
 
 ```
 git -C ../MiSTer2MEGA65 archive 0db65a03 M2M/rom/tests/load_image_test.asm M2M/rom/tests/load_image_test.py | tar x
 ```
 
-When your core takes one of the two cards later, it needs the test of the template again.
+When your core takes one of these cards later, it needs the test of the template again.
 
 ## Origin
 
