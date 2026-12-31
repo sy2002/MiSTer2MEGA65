@@ -33,9 +33,15 @@ Search `vdrives.vhd` for `sd_blk_cnt_i_corrected` and `sd_blk_cnt_bytes` and tak
 
 ## Test
 
-`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed, a few seconds). It reads both registers for all 64 counts and all 8 block sizes.
+`M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed; about 20 seconds with nvc and one and a half minutes with GHDL). It reads both registers for all 64 counts and all 8 block sizes.
 
-The script tests three more cards, so it needs them: `fix-vdrives-reset-unmount-strobe.md`, the port `img_mounted_toggle_o` of `feature-vdrives-mount-toggle.md`, and `fix-reset-waiting-block.md` with its bench `vdrives_reset_test.vhd`. This bench also needs the reset manager of `fix-reset-hold-unsaved.md`. In a core without it, delete the line `"run_reset_${tool}"` in the script. nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
+The script tests three more cards, so it needs them: `fix-vdrives-reset-unmount-strobe.md`, the port `img_mounted_toggle_o` of `feature-vdrives-mount-toggle.md`, and `fix-reset-waiting-block.md` with its bench `vdrives_reset_test.vhd`. This bench also needs the reset manager of `fix-reset-hold-unsaved.md`. In a core without it, delete the line `"run_reset_${tool}"` in the script. The script also tests `fix-vdrives-delay.md` and `feature-vdrives-keep-mounted.md`. For a core without these two take the script and one bench as they are in commit `62008311` of the template:
+
+```
+git -C ../MiSTer2MEGA65 archive 62008311 M2M/vhdl/tests/run_vdrives_test.sh M2M/vhdl/tests/vdrives_transfer_test.vhd | tar x
+```
+
+nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
 
 ## Origin
 
