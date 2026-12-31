@@ -54,7 +54,7 @@ If the file is missing, you do not have it.
    - at `_ROSMS_NOWR` the two lines `RSUB RMB$DIRTY, 1` and `RSUB SC$SAVE_LATER, C`
    - at `_ROSMS_1` the two lines `RBRA _ROSMS_1F, C` and `RSUB RMB$DIRTY, 1` behind the call of `ROSM_CHANGES`
    - in `shell.asm` every call of `RMB$...`
-   - at `_ROSMS_1F` the line `RSUB SDG$BEGIN, 1`, and in `shell.asm` every call of `SDG$...`
+   - at `_ROSMS_1F` the line `RSUB SDG$BEGIN, 1` and the two lines behind it that set `SDG_F_SAVE`, and in `shell.asm` every call of `SDG$...`. The label `_ROSMS_1F` moves to the next instruction. If you take `ROSM_SAVE` as a whole, also leave out the two lines at `_ROSMS_8` that delete `SDG_F_SAVE`, in the same way
 4. Write your own `SC_KEY`. The names of the menu lines and groups come from `osm_const.asm`, see `tool-osm-const-export.md`. If you copy `shortcut_keys.asm`, take out the actions whose lines your menu does not have, with their code: the firmware does not assemble while it names `OPTM_G_Drive_X`, `OSM_HDMI_ZOOM`, `OSM_VOLUME_100` or `OSM_VOLUME_0` without such a constant. If your core opens the menu with F9, F11 or F13 (see `feature-osm-hotkey.md`), give this key no action.
 5. The core sees the function keys and Shift as well. If it uses them, hide them in your `keyboard.vhd` while F9, F11 or F13 is held. The C64 core has an example.
 6. An action that changes a setting without the menu calls `M2M$SET_SETTING`. Of a radio group, set the new item first and then clear the old one, so that the hardware never sees a group without an item.
