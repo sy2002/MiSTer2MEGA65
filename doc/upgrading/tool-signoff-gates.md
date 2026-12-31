@@ -35,7 +35,7 @@ If your core has `CORE/signoff_gates.tcl`, run this as well:
 grep -c signoff_pulse_width CORE/signoff_gates.tcl
 ```
 
-`0`: you have only the older part. It does not look at the pulse width, and a violated bus skew constraint ends the board without a re-roll. Take the last two points of "How to take it over".
+`0`: you have only the older part. It does not look at the pulse width, and a violated bus skew constraint ends the board without a re-roll. Take step 1 and the last two points of "How to take it over".
 
 ## Files
 
@@ -46,7 +46,7 @@ grep -c signoff_pulse_width CORE/signoff_gates.tcl
 
 ## How to take it over
 
-1. Copy `CORE/signoff_gates.tcl`, and take over the lines with `signoff` in `CORE/build_bitstream.tcl` and the line with `GATE` in `CORE/build_all.sh`.
+1. Copy `CORE/signoff_gates.tcl`, and take over the lines with `signoff` in `CORE/build_bitstream.tcl` and the line with `GATE` in `CORE/build_all.sh`. If your core has a `CORE/signoff_gates.tcl` of its own, as C64MEGA65 has, keep its gates and add four things to it from the file of the template: the line that sets `signoff_check_pulse_width`, and the procedures `signoff_pulse_width`, `signoff_pulse_width_parse` and `signoff_bus_skew_miss`. Do this in the same step as the build scripts, because `build_bitstream.tcl` and `reroll_bitstream.tcl` call them. With the older file the build of each board stops at its end with `invalid command name "signoff_pulse_width"`.
 2. The clock of the core. The file has the numbers of the demo core, which has two clocks (see `feature-flicker-free.md`), so this step is necessary for every core:
    - **One clock:** write `""` into `signoff_main_clk_period`. The gate then takes the period from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. And delete the gate of the pin `CORE/hr_core_speed_reg/Q`, because your core has no such register. If you forget one of the two, every build ends with `SIGNOFF-FAILED`.
    - **Two or more clocks,** for flicker-free or for PAL and NTSC: Vivado times the core at the fastest of them. Write the period of that one into `signoff_main_clk_period`: for C64MEGA65 this is 30.497, for AExp 35.165 and for gbc4mega65 29.644. In the gate write the name of the register that selects the clock in your core. If it is a vector, the name has an index: `CORE/hr_core_speed_reg[0]/Q` in AExp and gbc4mega65. C64MEGA65 has a second one with `[1]`.
