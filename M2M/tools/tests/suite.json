@@ -25,10 +25,10 @@
   },
   {
     "name": "upgrade-cards",
-    "about": "Every card in doc/upgrading is complete and well formed",
+    "about": "Every card in doc/upgrading is complete and well formed, and UPGRADING.md lists them all",
     "groups": ["gate"],
     "needs": [],
-    "run": "python3 ../upgrading.py check",
+    "run": "python3 ../upgrading.py check --index",
     "timeout": 30
   },
   {

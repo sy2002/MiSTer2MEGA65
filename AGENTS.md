@@ -252,7 +252,7 @@ The status is 0 when at least one suite passed and none failed, 1 when one faile
 | `shell_emu.py` and the other tools of the firmware tests, `M2M/rom/tests/fullsystem/` | `test-tools`, and the rows of [testing.md](doc/developers/testing.md), "How to test a change" | up to an hour |
 | a bench or another test | its own suite, and once more with a small mistake in the code under test, which it has to find ([testing.md](doc/developers/testing.md), "Tests of the tests") | |
 | the submodule `M2M/QNICE` | build the QNICE tools again, then the whole gate | |
-| a card in `doc/upgrading/`, a version in `VERSIONS.md` | `python3 M2M/tools/upgrading.py index --write`, then `python3 M2M/tools/upgrading.py check --index` (the suite `upgrade-cards` checks the cards and not the index) | 1 s |
+| a card in `doc/upgrading/`, a version in `VERSIONS.md` | `python3 M2M/tools/upgrading.py index --write`, then `upgrade-cards`, which checks the cards and the index in `UPGRADING.md` | 1 s |
 | comments or other documents | nothing, unless a script reads the text ([testing.md](doc/developers/testing.md), "Things that break easily") | |
 
 ## 7. Debugging: where to look first
