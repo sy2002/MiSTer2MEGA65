@@ -39,6 +39,8 @@ If it finds nothing, you do not have it.
 
 `python3 run_tests.py rom-types`
 
+The suite also tests `feature-rom-without-csr.md`. In a core without that card, delete the entry with `PLAIN` in the list `roms` at the beginning of `auto()` in `rom_types_test.py`, and let `test()` return only `auto()`.
+
 The test runs the complete firmware in the emulator. It needs `shell_emu.py`, `shell_emu.c`, `shell_devices.vhd`, `make_rom_test.py`, `mkfat32.py` and `testbed.py` from the same folder. The HyperRAM is a plain memory there.
 
 ## Origin
