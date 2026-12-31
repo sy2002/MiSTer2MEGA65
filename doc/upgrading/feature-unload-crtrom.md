@@ -37,6 +37,8 @@ If it finds nothing, you do not have it.
    - behind `_HM_UNLOADED` the line `RSUB _HM_FORGET, 1`: `feature-remember-files.md`
    - behind it the three lines that ask for `OPTM_DIRECT`: `feature-keyboard-shortcuts.md`
    - behind `_LI_FOPEN_OK` the two lines with `LOAD_IMAGE_TYPE`: `fix-image-type.md`
+   - at the beginning of `HANDLE_MOUNTING` the lines from `RSUB SDG$TELL, 1` to the jump in front of the label `_HM_TOLD`, and in `LOAD_IMAGE` every call of `SDG$BEGIN`, and every call of `SDG$WAS_RESET` with the jump behind it: `fix-sd-slot-guard.md`. A label in front of such a line moves to the next instruction
+   - in `CRTROM_M_UNLD` the call of `CRTROM_HAS_CSR` with the line in front of it and the jump behind it: `feature-rom-without-csr.md`. In front of `_LI_PROGRESS` write the four instructions `MOVE R0, R8`, `MOVE CRTROM_CSR_STATUS, R9`, `MOVE CRTROM_CSR_ST_LDNG, R10` and `RSUB CRTROM_CSR_W, 1` in the place of the two lines that call `_LI_CSR_STATUS`
 2. Teach your device that the status "idle" (`CRTROM_CSR_ST_IDLE`) means "nothing is loaded". In the C64 core, `sw_cartridge_csr.vhd` and `crt_parser.vhd` do this. The other states, "loading" and "error", leave the cartridge as it is in the C64 core. The floppy device of the Amiga core drops its disk when it sees "loading".
 3. Write `UNLOAD_CRTROM`: call `CRTROM_M_UNLD` and return with Carry set. The C64 core has an example with a reset around it. If the unload resets the machine, look at the drives first, as the example does: a drive loses its unsaved data in a reset. Call `VD_ANY_DIRTY` for this, see step 4 of `fix-load-wait.md`.
 4. If your `OSM_SEL_PRE` or `OSM_SEL_POST` does something when a cartridge is loaded, check whether the key in `R10` is Space.
@@ -68,10 +70,16 @@ The template cannot keep the old order for everybody: "loading" is the very sign
 
 `python3 run_tests.py crt-unload mounting load-image`
 
-`crt-unload` needs only this card. The other two test the complete way of a mount and of a load. In a core without the other cards they do not assemble, or they say FAIL although your change is right:
+`crt-unload` also unloads a ROM without registers, so it needs `feature-rom-without-csr.md`. The other two test the complete way of a mount and of a load. In a core without the other cards they do not assemble, or they say FAIL although your change is right:
 
-- `mounting`: `fix-rom-string-sharing.md`, `fix-sdchange-r0.md`, `fix-mount-reject.md`, `feature-keyboard-shortcuts.md`, `feature-next-disk.md`, and the question at `_HM_MOUNTED` of `fix-load-wait.md`.
-- `load-image`: `fix-image-type.md` and `fix-mount-reject.md`.
+- `mounting`: `fix-rom-string-sharing.md`, `fix-mount-reject.md`, `feature-keyboard-shortcuts.md`, `feature-next-disk.md`, `fix-load-wait.md`, `fix-unsaved-data-while-browsing.md` and `fix-sd-slot-guard.md`. The section "Test" of `feature-next-disk.md` says how to run it without the last two.
+- `load-image`: `fix-image-type.md`, `fix-mount-reject.md` and `feature-rom-without-csr.md`.
+
+For a core without `feature-rom-without-csr.md` take `crt-unload` and `load-image` as they are in commit `62008311` of the template:
+
+```
+git -C ../MiSTer2MEGA65 archive 62008311 M2M/rom/tests/crt_unload_test.asm M2M/rom/tests/crt_unload_test.py M2M/rom/tests/load_image_test.asm M2M/rom/tests/load_image_test.py | tar x
+```
 
 ## Origin
 
