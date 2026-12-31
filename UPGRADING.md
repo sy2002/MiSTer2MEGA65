@@ -178,25 +178,70 @@ A later version of the template describes its changes as cards of the same form.
 
 | Card | Area | Size | Since | What it is |
 | --- | --- | --- | --- | --- |
+| [fix-browser-heap-end](doc/upgrading/fix-browser-heap-end.md) | firmware | S | V2.1.0 | A folder that fills the heap no longer writes behind its end |
+| [fix-core-info-warning](doc/upgrading/fix-core-info-warning.md) | firmware | S | V2.1.0 | No warning about two measurements when there is no picture |
+| [fix-csr-error-code](doc/upgrading/fix-csr-error-code.md) | firmware, tests | S | V2.1.0 | A file parser can use all 16 error codes |
+| [fix-extension-check](doc/upgrading/fix-extension-check.md) | firmware | S | V2.1.0 | Files with the extension twice in their name are visible |
+| [fix-gencfg-r7](doc/upgrading/fix-gencfg-r7.md) | firmware | S | V2.1.0 | The Shell controls when the core leaves the reset |
 | [fix-prep-load-image-message](doc/upgrading/fix-prep-load-image-message.md) | firmware | S | V2.1.0 | Error messages for a refused file must not ask for the Space key |
+| [fix-printstr-backslash](doc/upgrading/fix-printstr-backslash.md) | firmware | S | V2.1.0 | A text may end with a backslash |
 | [fix-qnice-fat32](doc/upgrading/fix-qnice-fat32.md) | firmware | S | V2.1.0 | QNICE: repairs in the code that reads and writes the SD card |
+| [fix-register-banks-64](doc/upgrading/fix-register-banks-64.md) | firmware | S | V2.1.0 | 64 register banks for QNICE, and a test of the call depth |
+| [fix-rom-string-sharing](doc/upgrading/fix-rom-string-sharing.md) | firmware | S | V2.1.0 | Repeated messages exist only once |
+| [fix-shell-stack-sizes](doc/upgrading/fix-shell-stack-sizes.md) | firmware | S | V2.1.0 | The stacks survive file and folder names of 255 characters |
+| [fix-sysdef-device-names](doc/upgrading/fix-sysdef-device-names.md) | firmware | S | V2.1.0 | The firmware has the right names for the I2C bus and the clock chip |
+| [fix-menu-change-in-session](doc/upgrading/fix-menu-change-in-session.md) | menu | S | V2.1.0 | A menu line that the core changes is not switched back by the Shell |
+| [fix-menu-set-idempotent](doc/upgrading/fix-menu-set-idempotent.md) | menu | S | V2.1.0 | Selecting a menu item that is already selected no longer stops the core |
+| [fix-osm-percent-fix](doc/upgrading/fix-osm-percent-fix.md) | menu | S | V2.1.0 | A menu text that ends with a percent sign no longer shifts the menu |
+| [fix-osm-rows-fit](doc/upgrading/fix-osm-rows-fit.md) | menu, video | S | V2.1.0 | The menu stays complete on outputs with fewer lines |
 | [fix-osm-size-checks](doc/upgrading/fix-osm-size-checks.md) | menu | M | V2.1.0 | The Shell stops when the menu does not fit on the screen |
+| [fix-select-post-key](doc/upgrading/fix-select-post-key.md) | menu | S | V2.1.0 | OSM_SEL_POST gets the key again |
+| [fix-autoload-hyperram](doc/upgrading/fix-autoload-hyperram.md) | drives | S | V2.1.0 | Load a ROM into the HyperRAM at the start |
+| [fix-drive-read-wren](doc/upgrading/fix-drive-read-wren.md) | drives | S | V2.1.0 | Writing to a virtual drive no longer damages a byte in its buffer |
+| [fix-flush-one-drive](doc/upgrading/fix-flush-one-drive.md) | drives | S | V2.1.0 | Two virtual drives that save at the same time do not slow each other down |
+| [fix-image-type](doc/upgrading/fix-image-type.md) | drives | S | V2.1.0 | The image type of the core reaches the drive |
+| [fix-load-wait](doc/upgrading/fix-load-wait.md) | drives | S | V2.1.0 | Loading a cartridge or ROM waits until the drives have saved their data |
+| [fix-menu-close-drive-service](doc/upgrading/fix-menu-close-drive-service.md) | drives | S | V2.1.0 | The drives keep working while the menu closes |
 | [fix-menu-close-two-drives](doc/upgrading/fix-menu-close-two-drives.md) | drives | S | V2.1.0 | The Shell hangs when the menu closes and the core has two or more virtual drives |
+| [fix-mount-reject](doc/upgrading/fix-mount-reject.md) | drives | M | V2.1.0 | A file that the core refuses does not damage the mounted disk image |
+| [fix-picked-file-read-error](doc/upgrading/fix-picked-file-read-error.md) | drives | S | V2.1.0 | A file that cannot be read does not take the disks out of all drives |
+| [fix-reset-hold-unsaved](doc/upgrading/fix-reset-hold-unsaved.md) | drives | M | V2.1.0 | A short reset no longer destroys unsaved disk data |
+| [fix-reset-waiting-block](doc/upgrading/fix-reset-waiting-block.md) | drives | S | V2.1.0 | The reset button does not take away a block that waits for the Shell |
+| [fix-save-after-remount](doc/upgrading/fix-save-after-remount.md) | drives | S | V2.1.0 | A drive saves its complete image, also if the SD card is mounted again meanwhile |
+| [fix-saving-text](doc/upgrading/fix-saving-text.md) | drives | S | V2.1.0 | Two drives that save at the same time get their own names back |
+| [fix-sd-slot-guard](doc/upgrading/fix-sd-slot-guard.md) | drives | L | V2.1.0 | The Shell never writes to another SD card |
+| [fix-sdchange-r0](doc/upgrading/fix-sdchange-r0.md) | drives | S | V2.1.0 | No stray memory write when the SD card changes in the file browser |
+| [fix-unsaved-data-while-browsing](doc/upgrading/fix-unsaved-data-while-browsing.md) | drives | S | V2.1.0 | Mounting another disk image does not destroy unsaved data |
 | [fix-vdrives-blkcnt-7bit](doc/upgrading/fix-vdrives-blkcnt-7bit.md) | drives | S | V2.1.0 | A drive can transfer 64 blocks in one request |
+| [fix-vdrives-delay](doc/upgrading/fix-vdrives-delay.md) | drives | S | V2.1.0 | The delay before a drive saves is the one of config.vhd |
 | [fix-vdrives-reset-unmount-strobe](doc/upgrading/fix-vdrives-reset-unmount-strobe.md) | drives | S | V2.1.0 | After a reset the drives know that their disk is gone |
 | [fix-ascal-lutram-cdc](doc/upgrading/fix-ascal-lutram-cdc.md) | video, build | S | V2.1.0 | The two buffers of the HDMI scaler get timing constraints |
 | [fix-ascal-reset-burst](doc/upgrading/fix-ascal-reset-burst.md) | video, memory | S | V2.1.0 | A reset while the HDMI scaler writes no longer blocks the HyperRAM |
+| [fix-flicker-free-thresholds](doc/upgrading/fix-flicker-free-thresholds.md) | video | S | V2.1.0 | Flicker-free without a tear line at the bottom of the screen |
 | [fix-hdmi-clock-reset](doc/upgrading/fix-hdmi-clock-reset.md) | video | S | V2.1.0 | A long press of the reset button keeps the HDMI picture |
 | [fix-pixel-clock-tables](doc/upgrading/fix-pixel-clock-tables.md) | video | S | V2.1.0 | Three wrong tables of the HDMI pixel clock |
+| [fix-video-mode-decoder](doc/upgrading/fix-video-mode-decoder.md) | video | S | V2.1.0 | The HDMI mode changes without a third mode in between |
 | [fix-audio-48khz](doc/upgrading/fix-audio-48khz.md) | audio | S | V2.1.0 | "Audio improvements" delivers 48,000 samples per second |
 | [fix-joystick-port-2](doc/upgrading/fix-joystick-port-2.md) | inputs | S | V2.1.0 | Joystick port 2 works on R5 and R6 |
+| [fix-menu-key-shortcut](doc/upgrading/fix-menu-key-shortcut.md) | inputs | S | V2.1.0 | The key that closes the menu does not run its shortcut |
+| [fix-paddle-sync](doc/upgrading/fix-paddle-sync.md) | inputs | S | V2.1.0 | Paddle and mouse values reach the core without errors |
 | [fix-avm-cache-rewrite](doc/upgrading/fix-avm-cache-rewrite.md) | memory | S | V2.1.0 | The read-ahead cache `avm_cache.vhd` no longer returns old or misplaced data |
 | [fix-avm-increase-rewrite](doc/upgrading/fix-avm-increase-rewrite.md) | memory | S | V2.1.0 | `avm_increase.vhd` waits for late read data and survives an abandoned write burst |
 | [fix-hyperram-jail-bars](doc/upgrading/fix-hyperram-jail-bars.md) | memory | M | V2.1.0 | HDMI shows vertical bars because the HyperRAM hangs |
 | [fix-hyperram-rx-timing](doc/upgrading/fix-hyperram-rx-timing.md) | memory | S | V2.1.0 | The receive path of the HyperRAM stays close to its pins |
+| [fix-qnice2hyperram-exactly-once](doc/upgrading/fix-qnice2hyperram-exactly-once.md) | memory | S | V2.1.0 | A reset during HyperRAM accesses of QNICE no longer ends in wrong data |
+| [fix-qnice2hyperram-watchdog](doc/upgrading/fix-qnice2hyperram-watchdog.md) | memory | S | V2.1.0 | QNICE no longer freezes when the reset button is pressed during a HyperRAM read |
+| [fix-reset-during-image-copy](doc/upgrading/fix-reset-during-image-copy.md) | memory | S | V2.1.0 | A reset during the copy of a disk image leaves no wrong byte |
 | [fix-core-output-ties](doc/upgrading/fix-core-output-ties.md) | boards | S | V2.1.0 | The outputs of the unused serial port have a defined level |
+| [fix-qnice-reset-soft-only](doc/upgrading/fix-qnice-reset-soft-only.md) | boards | S | V2.1.0 | A reset by the firmware is a soft reset of the core |
 | [fix-r3-pmod-pin](doc/upgrading/fix-r3-pmod-pin.md) | boards | S | V2.1.0 | The right pin for the Pmod header of the R3 |
+| [fix-rtc-12-hour](doc/upgrading/fix-rtc-12-hour.md) | boards | S | V2.1.0 | R3: right hours from a clock chip in 12-hour mode |
+| [fix-rtc-cdc](doc/upgrading/fix-rtc-cdc.md) | boards | S | V2.1.0 | The date and time reach the core as one word |
+| [fix-rtc-day-rollover](doc/upgrading/fix-rtc-day-rollover.md) | boards | S | V2.1.0 | The running clock knows how many days a month has |
+| [fix-rtc-reset-after-write](doc/upgrading/fix-rtc-reset-after-write.md) | boards | S | V2.1.0 | A reset no longer overwrites the clock chip after the clock was set |
+| [fix-make-config-status](doc/upgrading/fix-make-config-status.md) | build | S | V2.1.0 | make_config.sh works from every folder and reports wrong arguments |
 | [fix-qasm-bootstrap](doc/upgrading/fix-qasm-bootstrap.md) | build | S | V2.1.0 | A fresh clone can build its assembler, and a missing assembler is an error |
+| [fix-release-build-result](doc/upgrading/fix-release-build-result.md) | build | S | V2.1.0 | The release script stops when the build of a board failed |
 | [fix-rom-ceiling-guard](doc/upgrading/fix-rom-ceiling-guard.md) | build | M | V2.1.0 | The build stops when the firmware does not fit into the ROM |
 | [fix-sim-stoppers](doc/upgrading/fix-sim-stoppers.md) | tests | S | V2.1.0 | Simulations of the QNICE system no longer stop at an index error |
 
@@ -204,27 +249,84 @@ A later version of the template describes its changes as cards of the same form.
 
 | Card | Area | Size | Since | What it is |
 | --- | --- | --- | --- | --- |
+| [feature-browser-scroll](doc/upgrading/feature-browser-scroll.md) | firmware | S | V2.1.0 | The file browser scrolls by one line without a redraw |
+| [feature-browser-sort](doc/upgrading/feature-browser-sort.md) | firmware | S | V2.1.0 | Large folders open much faster in the file browser |
+| [feature-core-io-hook](doc/upgrading/feature-core-io-hook.md) | firmware | S | V2.1.0 | A callback for background tasks of the core |
+| [feature-filter-rom-device](doc/upgrading/feature-filter-rom-device.md) | firmware | S | V2.1.0 | The tables of the HDMI filters leave the firmware ROM |
+| [feature-key-repeat-realtime](doc/upgrading/feature-key-repeat-realtime.md) | firmware | M | V2.1.0 | The cursor keys repeat by the clock |
+| [feature-reset-core-routine](doc/upgrading/feature-reset-core-routine.md) | firmware | S | V2.1.0 | A routine that resets the machine |
+| [feature-string-rom](doc/upgrading/feature-string-rom.md) | firmware | L | V2.1.0 | The messages of the firmware move into a block RAM of their own |
+| [feature-help-page-titles](doc/upgrading/feature-help-page-titles.md) | menu | S | V2.1.0 | Help pages get a title in another color |
+| [feature-live-text](doc/upgrading/feature-live-text.md) | menu | M | V2.1.0 | Change the text of a menu line while the menu is open |
+| [feature-menu-512-items](doc/upgrading/feature-menu-512-items.md) | menu | M | V2.1.0 | Menus with up to 512 lines |
+| [feature-menu-action-items](doc/upgrading/feature-menu-action-items.md) | menu | M | V2.1.0 | Menu lines that start an action |
+| [feature-menu-first-last](doc/upgrading/feature-menu-first-last.md) | menu | S | V2.1.0 | Cursor left and right jump to the first and last line of the menu |
+| [feature-menu-height-boot](doc/upgrading/feature-menu-height-boot.md) | menu | S | V2.1.0 | The Shell checks the height of all submenus when it starts |
+| [feature-menu-nested](doc/upgrading/feature-menu-nested.md) | menu | L | V2.1.0 | Submenus can contain other submenus |
+| [feature-menu-shared-ids](doc/upgrading/feature-menu-shared-ids.md) | menu | S | V2.1.0 | Several switches can share a menu group |
+| [feature-osm-deps](doc/upgrading/feature-osm-deps.md) | menu | L | V2.1.0 | Menu lines that are only visible while another item is selected |
+| [feature-osm-scaling-menu](doc/upgrading/feature-osm-scaling-menu.md) | menu, video | S | V2.1.0 | The user chooses the size of the menu |
+| [feature-select-cancel](doc/upgrading/feature-select-cancel.md) | menu | S | V2.1.0 | The core can refuse a selection in the menu |
+| [feature-settings-flags](doc/upgrading/feature-settings-flags.md) | menu | M | V2.1.0 | Settings that have no line in the menu |
+| [feature-standard-menu](doc/upgrading/feature-standard-menu.md) | menu | M | V2.1.0 | The menu lines that every core should offer |
+| [feature-unload-crtrom](doc/upgrading/feature-unload-crtrom.md) | menu | M | V2.1.0 | Space unloads a cartridge or ROM |
+| [feature-warning-windows](doc/upgrading/feature-warning-windows.md) | menu | L | V2.1.0 | Warning windows: explain a risky setting before it is switched on |
+| [feature-next-disk](doc/upgrading/feature-next-disk.md) | drives | L | V2.1.0 | Next disk: mount the image that follows in the folder |
+| [feature-remember-files](doc/upgrading/feature-remember-files.md) | drives | XL | V2.1.0 | The core remembers its disk images, cartridges and ROMs |
+| [feature-rom-without-csr](doc/upgrading/feature-rom-without-csr.md) | drives | M | V2.1.0 | Load a plain ROM or the HyperRAM from the menu |
+| [feature-vdrives-keep-mounted](doc/upgrading/feature-vdrives-keep-mounted.md) | drives | M | V2.1.0 | A drive can keep its disk image during a reset |
 | [feature-vdrives-mount-toggle](doc/upgrading/feature-vdrives-mount-toggle.md) | drives | S | V2.1.0 | A mount signal that changes once for each new disk |
+| [feature-crop-window](doc/upgrading/feature-crop-window.md) | video | M | V2.1.0 | The window of "Zoom-in" is a setting of the core |
+| [feature-flicker-free](doc/upgrading/feature-flicker-free.md) | video | M | V2.1.0 | Flicker-free: the core keeps step with HDMI |
+| [feature-hdmi-filter-loader](doc/upgrading/feature-hdmi-filter-loader.md) | video | S | V2.1.0 | The firmware can load any pair of HDMI filters |
+| [feature-hdmi-filters](doc/upgrading/feature-hdmi-filters.md) | video | M | V2.1.0 | Eight HDMI filters that a menu can offer |
+| [feature-hdmi-genlock](doc/upgrading/feature-hdmi-genlock.md) | video | L | V2.1.0 | Raw HDMI modes: HDMI follows the machine, and the machine keeps its exact speed |
+| [feature-hdmi-mode-table](doc/upgrading/feature-hdmi-mode-table.md) | video | M | V2.1.0 | One table describes all HDMI modes |
 | [feature-hdmi-view](doc/upgrading/feature-hdmi-view.md) | video | L | V2.1.0 | The core sets the shape and the size of the HDMI picture |
+| [feature-interlace](doc/upgrading/feature-interlace.md) | video | S | V2.1.0 | HDMI shows interlaced pictures without flicker |
+| [feature-line-doubler](doc/upgrading/feature-line-doubler.md) | video | S | V2.1.0 | A plain line doubler for VGA Standard |
+| [feature-ntsc-hdmi-modes](doc/upgrading/feature-ntsc-hdmi-modes.md) | video | M | V2.1.0 | HDMI modes with 59.94 Hz for machines with an NTSC picture |
+| [feature-osm-scale](doc/upgrading/feature-osm-scale.md) | video, menu | M | V2.1.0 | The menu stays sharp in every size |
+| [feature-screen-center](doc/upgrading/feature-screen-center.md) | video | M | V2.1.0 | Move the analog VGA picture and its edges |
+| [feature-vga-modes-menu](doc/upgrading/feature-vga-modes-menu.md) | video, menu | S | V2.1.0 | A menu for the three modes of the VGA output |
 | [feature-vga-sync-reshaper](doc/upgrading/feature-vga-sync-reshaper.md) | video | M | V2.1.0 | VGA sync pulses like those of a PC |
+| [feature-volume-stereo](doc/upgrading/feature-volume-stereo.md) | audio | M | V2.1.0 | Volume and Stereo Mix in the menu |
+| [feature-amiga-mouse](doc/upgrading/feature-amiga-mouse.md) | inputs | L | V2.1.0 | An Amiga mouse works in the joystick ports |
+| [feature-atari-paddles](doc/upgrading/feature-atari-paddles.md) | inputs | M | V2.1.0 | Atari paddles can use their whole range |
+| [feature-capslock-to-core](doc/upgrading/feature-capslock-to-core.md) | inputs | S | V2.1.0 | The core gets a reliable Caps Lock state |
+| [feature-joy-lines](doc/upgrading/feature-joy-lines.md) | inputs | M | V2.1.0 | Joystick ports in both directions, with raw or filtered lines |
+| [feature-keyboard-shortcuts](doc/upgrading/feature-keyboard-shortcuts.md) | inputs | L | V2.1.0 | Keyboard shortcuts run menu actions without opening the menu |
+| [feature-osm-hotkey](doc/upgrading/feature-osm-hotkey.md) | inputs | M | V2.1.0 | The core chooses the key that opens the menu |
 | [feature-avm-decrease-rewrite](doc/upgrading/feature-avm-decrease-rewrite.md) | memory | S | V2.1.0 | `avm_decrease.vhd`: free burst width, 32-bit addresses, explained in full |
+| [feature-framebuffer-budget-assert](doc/upgrading/feature-framebuffer-budget-assert.md) | memory, video | S | V2.1.0 | The build stops when the HDMI frame buffer grows into the memory of the core |
+| [feature-hyperram-mount-buffer](doc/upgrading/feature-hyperram-mount-buffer.md) | memory | S | V2.1.0 | A ready buffer for disk images in the HyperRAM |
+| [feature-sdram-framebuffer](doc/upgrading/feature-sdram-framebuffer.md) | memory, video, boards | L | V2.1.0 | The HDMI frame buffer in the SDRAM: on R4 to R6 the HyperRAM belongs to the core |
+| [feature-floppy-pins](doc/upgrading/feature-floppy-pins.md) | boards | M | V2.1.0 | The core can use the internal floppy drive |
+| [feature-core-version-constant](doc/upgrading/feature-core-version-constant.md) | build | S | V2.1.0 | The version of the core stands in one place |
 
 ### Tools
 
 | Card | Area | Size | Since | What it is |
 | --- | --- | --- | --- | --- |
 | [tool-firmware-carry-checker](doc/upgrading/tool-firmware-carry-checker.md) | firmware | S | V2.1.0 | A checker for 32-bit additions that lose their carry |
+| [tool-menu-checker](doc/upgrading/tool-menu-checker.md) | menu | S | V2.1.0 | Find mistakes in the menu before a build |
 | [tool-mmcm-tables](doc/upgrading/tool-mmcm-tables.md) | video | S | V2.1.0 | A tool that makes and checks the tables of the HDMI pixel clock |
 | [tool-board-top-lint](doc/upgrading/tool-board-top-lint.md) | boards | S | V2.1.0 | Check of all four board tops without Vivado |
+| [tool-build-ctrl-c](doc/upgrading/tool-build-ctrl-c.md) | build | S | V2.1.0 | Ctrl-C ends the build together with everything that Vivado has started |
 | [tool-build-one-command](doc/upgrading/tool-build-one-command.md) | build | M | V2.1.0 | Bitstreams of all boards with one command |
+| [tool-osm-const-export](doc/upgrading/tool-osm-const-export.md) | build | S | V2.1.0 | The firmware gets the names of menu lines, menu groups and devices |
 | [tool-release-packager](doc/upgrading/tool-release-packager.md) | build | S | V2.1.0 | One command packs a release of the core |
 | [tool-signoff-gates](doc/upgrading/tool-signoff-gates.md) | build | M | V2.1.0 | Sign-off gates: do the constraints still find their objects? |
+| [tool-source-check](doc/upgrading/tool-source-check.md) | build | S | V2.1.0 | Every source file of the Vivado projects is read by a simulator |
 | [tool-static-vhdl-chain](doc/upgrading/tool-static-vhdl-chain.md) | build | S | V2.1.0 | All VHDL of the core is checked in seconds, without Vivado |
+| [tool-synth-assertions](doc/upgrading/tool-synth-assertions.md) | build | S | V2.1.0 | The synthesis evaluates the assertions of the VHDL |
+| [tool-synth-warning-filter](doc/upgrading/tool-synth-warning-filter.md) | build | S | V2.1.0 | The synthesis log without the warnings that are known to be harmless |
 | [tool-timing-reroll](doc/upgrading/tool-timing-reroll.md) | build | M | V2.1.0 | Re-roll: another try for a board that just misses timing |
 | [tool-xpr-strategy](doc/upgrading/tool-xpr-strategy.md) | build | S | V2.1.0 | Implementation strategy with physical optimization after routing |
 | [tool-xpr-sync-check](doc/upgrading/tool-xpr-sync-check.md) | build | S | V2.1.0 | Check that the four Vivado projects list the same files |
+| [tool-fullsystem-sim](doc/upgrading/tool-fullsystem-sim.md) | tests | L | V2.1.0 | Simulate the whole Shell with the menu of your core |
 | [tool-test-runner](doc/upgrading/tool-test-runner.md) | tests | M | V2.1.0 | One command runs all tests |
 
-36 cards
+138 cards
 
 <!-- index:end -->
