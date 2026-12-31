@@ -49,7 +49,7 @@ If the file is not there, you do not have it.
 6. With the flags the settings file becomes longer. Make a new one with `M2M/tools/make_config.sh`.
 7. A keyboard shortcut that writes a setting itself with `M2M$SET_SETTING` shows no window. One that uses `SC$PRESS` does.
 
-The firmware grows by about 550 words, and the string ROM by about 600 characters without the texts of your core.
+The firmware grows by about 550 words, and the string ROM by about 1,900 characters without the texts of your core. These are the texts of all windows in `warnings.asm`, also of the ones that later cards use.
 
 ## Test
 
