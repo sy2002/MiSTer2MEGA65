@@ -316,8 +316,8 @@ The machine saves a file, and the drive writes a block. The way back has two hal
 
 1. The drive sets `sd_lba` and `sd_blk_cnt` and raises `sd_wr`. From this moment on its bit of `cache_dirty_o` is `'1'`, the output with which `vdrives.vhd` tells your core that data is not saved yet.
 2. `HANDLE_IO` sees the request and calls `HANDLE_DRV_WR`. For each byte it sets `sd_buff_addr`, reads `sd_buff_din` and writes the byte into the mount buffer. Then it pulses `sd_ack`, and the drive is done.
-3. The acknowledge of a write sets the *dirty flag* of the drive in `vdrives.vhd`. Dirty means: the mount buffer is newer than the file. The flag also starts a delay of two seconds, and every further write starts the delay again.
-4. When two seconds have passed without a write, `vdrives.vhd` reports that the write-back may start. `HANDLE_IO` calls `FLUSH_CACHE`, which goes to the first byte of the file and writes the complete image back, 100 bytes per call. Meanwhile the *flushing flag* of the drive is set, and its bit of `cache_flushing_o` is high. A core can use this output to show that the card is being written, for example with an LED.
+3. The acknowledge of a write sets the *dirty flag* of the drive in `vdrives.vhd`. Dirty means: the mount buffer is newer than the file. The flag also starts a delay, and every further write starts the delay again. The constant `VD_ANTI_THRASHING_DELAY` in `config.vhd` is its length in milliseconds, for all drives. In the template it is 2000, two seconds.
+4. When this time has passed without a write, `vdrives.vhd` reports that the write-back may start. `HANDLE_IO` calls `FLUSH_CACHE`, which goes to the first byte of the file and writes the complete image back, 100 bytes per call. Meanwhile the *flushing flag* of the drive is set, and its bit of `cache_flushing_o` is high. A core can use this output to show that the card is being written, for example with an LED.
 5. After the last byte, `FLUSH_CACHE` empties the sector buffer of the FAT32 library (`f32_fflush`) and clears the dirty flag. `cache_dirty_o` goes back to `'0'`.
 
 ```
@@ -337,11 +337,11 @@ The machine saves a file, and the drive writes a block. The way back has two hal
 
 **Why the complete image?** The mount buffer keeps no record of which parts have changed. For images of a few hundred kilobytes that is fast enough. The Amiga core, whose images have 880 KB, built its own write-back that knows the changed tracks.
 
-A new write in the middle of a write-back stops it. It starts again from the first byte, two seconds after the last write.
+A new write in the middle of a write-back stops it. It starts again from the first byte, one delay after the last write.
 
 A mount of the SD card in the middle of a write-back sends it back to the first byte, too. The mount drops what is in the sector buffer of the FAT32 library, and up to 512 bytes of the image may be waiting there. This happens when the card fails while the Shell opens a [remembered file](#a-disk-that-comes-back-at-the-next-start): the controller ignores every command after an error until a mount resets it. `FLUSH_CACHE` notices in its next call that the buffer does not belong to its file any more, and writes the complete image again. Nothing is lost, because the image is still in the mount buffer. (This was tried in the emulator and not with a failing card.)
 
-The two seconds are set in the reset branch of the process `write_qnice_registers` in `vdrives.vhd` (`cache_flush_de_r_qnice`, in milliseconds). If your core needs another delay, change the number there. The constant `VD_ANTI_THRASHING_DELAY` in `config.vhd` has no effect on the drives: the Shell writes it into its register at the start (`VD_INIT`), when the core is still in reset, and `vdrives.vhd` ignores every write during a reset.
+If your core needs another delay, change `VD_ANTI_THRASHING_DELAY`. With a short delay, a program that saves several files in a row makes the Shell start the write-back again and again. The Shell writes the number into the register `0xF` of each drive once, at its start (`VD_INIT`), when the core is still in reset. So `vdrives.vhd` takes a write to this register during a reset as well, and no reset changes it.
 
 ### What the FAT32 library can do
 
@@ -675,7 +675,7 @@ Run these suites from the root of the repository. The ones with `sim-` in front 
 | the restore of a remembered image, with the real `vdrives.vhd` | `python3 run_tests.py sim-remembered` | the image of a drive comes back behind the reset of the core, and the core reads a block of it |
 | what the Shell does when the SD card is missing or another one | `python3 run_tests.py sim-no-card sim-other-card` | the message and the way on, and that the settings do not go to the other card |
 
-In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out, and why `sim-save-delay` carries the mark of a known defect. `remember`, `remember-full`, `load-wait` and `menu-close` run the complete firmware in the QNICE emulator, and the other firmware suites run single routines of the Shell there. In both cases the registers of the drives are a model. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
+In the `sim-` suites the registers of the drives are real, the drive behind them is a model, and the buffer of an image is a simple memory. [Testing](testing.md#the-whole-shell-in-a-simulation) says what each of them leaves out. `remember`, `remember-full`, `load-wait` and `menu-close` run the complete firmware in the QNICE emulator, and the other firmware suites run single routines of the Shell there. In both cases the registers of the drives are a model. No suite runs the Shell together with the mount buffer in the HyperRAM, and none connects a real MiSTer drive with `vdrives.vhd` and the firmware, so the wiring of your drive is only tested on the machine. Try this there, with a copy of an image that you can afford to lose:
 
 1. Mount an image and read a file. Mount a second image without unmounting the first one, and look at its directory.
 2. Save a file, wait until `<Saving>` has gone, switch the MEGA65 off, and check the image on a PC or in an emulator.
