@@ -45,6 +45,8 @@ What a drive holds in its own buffer and has not handed in yet is not protected.
 
 The script also runs `vdrives_test.vhd` and `vdrives_keep_test.vhd`. The first one and `vdrives_transfer_test.vhd` need `fix-vdrives-blkcnt-7bit.md`, `fix-vdrives-reset-unmount-strobe.md` and `feature-vdrives-mount-toggle.md`, the transfer test also `fix-vdrives-delay.md`, and `vdrives_keep_test.vhd` needs `feature-vdrives-keep-mounted.md`. Commit `62008311` of the template has the script and `vdrives_transfer_test.vhd` without these last two cards. In a core that lacks one of the first three, delete the line `"run_${tool}"` in the script: then only `vdrives_reset_test.vhd` runs.
 
+nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
+
 ## Origin
 
 Found by reading while the firmware got the same rule for its own resets. The C64 core has the same gap. The repair was written for the template.
