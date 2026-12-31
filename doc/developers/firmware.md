@@ -424,7 +424,7 @@ In a real core a cartridge would disappear while the machine runs. [Drives and l
 | `OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE` in `config.vhd`: how many such settings and [remembered files](menu.md#files-that-the-core-remembers) there are | the same names, and `RMB_CFG_BYTES` for the size of all remembered paths | |
 | `C_VDNUM` and the numbers of ROMs in `globals.vhd` | `VDRIVES_MAX`, `CRTROM_MAN_MAX`, `CRTROM_AUT_MAX`, and one file handle for each | |
 
-Write each of these constants on a line of its own with a plain number. For all rows but the last one the script stops if it cannot read one. For the numbers in the last row it takes the first word behind `:=` without a check, so `2 + 1` becomes 2.
+Write each of these constants on a line of its own with a plain number. The script does not calculate, so it stops at `2 + 1` or at the name of another constant, and says which constant it cannot read.
 
 ### Traps of the assembler
 
@@ -432,7 +432,7 @@ The assembler is small and trusts you. Before it sees a source, the preprocessor
 
 - **No apostrophe and no single double quote in a comment.** The preprocessor takes it for the beginning of a text and prints a warning for the line. A hundred harmless warnings hide the one that matters. Write "the stack of the caller" and not "the caller's stack".
 - **A carry does not survive an address calculation.** A 32-bit addition takes `ADD` for the low words and `ADDC` for the high words. If the address of the high word is calculated in between, that `ADD` overwrites the carry, and the result is wrong as soon as a number passes 65,535. A test with a small file does not notice. `python3 M2M/tools/check_firmware.py` finds such places.
-- **A variable has to stand behind `END_OF_ROM`.** `.BLOCK 1` reserves a word where it stands. In front of the line `.ORG 0x8000` this is a word of ROM: a write to it is lost, and nobody complains. `make_rom.sh` stops if something that belongs into the ROM stands behind `END_OF_ROM`, but it cannot see the opposite.
+- **Code and texts stand in front of `END_OF_ROM`, variables behind it.** The line `.ORG 0x8000` behind this label begins the RAM. `.BLOCK 1` reserves a word where it stands. In front of this line it is a word of ROM, and every write to it is lost. An instruction or a text behind this line is not in the ROM, and nobody writes it into the RAM. The assembler accepts both, but `make_rom.sh` stops and names the line in `m2m-rom.lis`. Write a variable with `.BLOCK` and not with `.DW 0`: that is a value like any other, and in the ROM nobody can tell that it was meant as a variable.
 - **`\n` is two characters.** In a string of the assembler it becomes a carriage return and a line feed. In `config.vhd` it stays a backslash and the letter n. `SCR$PRINTSTR` and `LOG_STR` understand both. `SYSCALL(puts, 1)` understands only the first and writes a visible `\n` for the second, so print a text of `config.vhd` with `LOG_STR`. `strlen` counts two in both cases.
 - **`<` and `>` look different on the screen.** `SCR$PRINTSTR` prints them as the arrows that the file browser puts around the names of folders.
 
@@ -581,7 +581,7 @@ The deepest moment is a folder whose name has 255 characters: 807 words. `B_STAC
 
 ### The layout of the RAM
 
-The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. `make_rom.sh` does it after the build. It prints how many words are free, 122 for the demo core, and if the sum is too large it stops, leaves no ROM behind and says how many words are missing. The space is this tight because the heap of the file browser takes everything that nobody else needs.
+The variables, both heaps and both stacks share the RAM up to `0xFEE0`, in the order of the memory map at the beginning of this chapter. Nothing in the assembler checks that this fits, because both heaps are only a label and a number. `make_rom.sh` does it after the build. It prints how many words are free, 122 for the demo core, and if the sum is too large it stops, leaves no ROM behind, says how many words are missing and prints a new line for `HEAP_SIZE`. The space is this tight because the heap of the file browser takes everything that nobody else needs.
 
 A new variable moves both heaps up. The stacks stay where they are, because they begin at the fixed address `0xFEE0`. The words come out of the free part first, and when that is used up, the heap of the file browser would reach into the general stack. So if you add a buffer of 200 words, take 200 words off the second `HEAP_SIZE`, the one of the normal build, and correct the calculation in the comment behind it. Otherwise the suite `menu-rules` fails. One more virtual drive needs a file handle and a few words more, and each further remembered file needs 257. The file browser loses a few entries of a very large folder: an entry takes the length of its name and a few words more, so 28,000 words are enough for about a thousand files.
 

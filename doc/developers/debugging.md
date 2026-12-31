@@ -160,7 +160,7 @@ The numbers near 4096 come from the counter. It has 12 bits and calculates the l
 
 ### The report about the memory
 
-When the menu opens for the first time after a start, the firmware writes how much memory it has left, in words of 16 bits. The lines `Free menu heap space:` and `Free OPTM heap space:` shrink when the menu grows. If one of them is close to zero, enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` before you add more lines. The heap of the file browser, `HEAP_SIZE`, lies in the same RAM. So lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments. Otherwise the [menu checker](menu.md#the-menu-checker) reports a mistake, and if everything together is larger than the RAM, `make_rom.sh` stops and says how many words are missing. [The firmware](firmware.md#the-menu-heap) explains these memories.
+When the menu opens for the first time after a start, the firmware writes how much memory it has left, in words of 16 bits. The lines `Free menu heap space:` and `Free OPTM heap space:` shrink when the menu grows. If one of them is close to zero, enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm` before you add more lines. The heap of the file browser, `HEAP_SIZE`, lies in the same RAM. So lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments. Otherwise the [menu checker](menu.md#the-menu-checker) reports a mistake, and if everything together is larger than the RAM, `make_rom.sh` stops, says how many words are missing and prints a new line for the second `HEAP_SIZE`. [The firmware](firmware.md#the-menu-heap) explains these memories.
 
 ### Fatal errors
 
@@ -172,12 +172,13 @@ A fatal error is good news on the first day: the firmware runs and HDMI works. T
 | --- | --- |
 | begins with `config.vhd:` | the menu in `CORE/vhdl/config.vhd` contradicts itself. `python3 M2M/tools/check_menu.py` finds most of these mistakes without a MEGA65. The text names the constant. In many cases the error code is the index of the wrong menu line, counted from 0 and written as a hexadecimal number. See [The on-screen menu](menu.md) |
 | begins with `menu.asm: OPTM_CHK_WIN:` or `menu.asm: OPTM_SHOW:` | the menu window is larger than the screen, or the menu has more lines than its window. The text names `OPTM_DX` or `OPTM_DY` |
-| begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong, or `C_CRTROMS_MAN_NUM` or `C_CRTROMS_AUTO_NUM` is not written as a plain number. `make_rom.sh`, which hands both to the firmware, does not calculate: it reads `2 + 1` as 2, and the name of another constant as 1. Write the number itself and build again. The text `C_CRTROMS_MAN_NUM too large` can mean either of the two numbers |
+| begins with `globals.vhd:` | an entry in the lists `C_CRTROMS_MAN` or `C_CRTROMS_AUTO` in `CORE/vhdl/globals.vhd` is wrong. With the text `C_CRTROMS_MAN_NUM too large` the firmware has room for fewer ROMs than the hardware announces: the two were built from different versions of `globals.vhd`. This can happen with a [firmware in RAM](firmware.md#firmware-in-ram). Build both again. The text can mean `C_CRTROMS_AUTO_NUM` as well |
 | a file name, then `File not found or file read error.` | a ROM without which the machine cannot start is not on the SD card. The error code `EE20` means that the file or its folder is missing |
 | `This core needs to load one or more mandatory ROMs from SD card. But no SD card can be mounted.` | there is no card, or it is not formatted as FAT32 |
 | `Heap corruption: Hint: MENU_HEAP_SIZE` or `OPTM_HEAP_SIZE` | the menu needs more memory than it has. The error code is the number of missing words. Enlarge `MENU_HEAP_SIZE` in `CORE/m2m-rom/m2m-rom.asm`, and lower both lines `HEAP_SIZE` below it by the same number of words, together with the calculation in their comments, see [The menu heap](firmware.md#the-menu-heap). This error comes when the menu is opened for the first time, and not at the start. `python3 M2M/tools/check_menu.py` finds it without a MEGA65 |
 | `Stack overflow: Hint: B_STACK_SIZE` | the file browser has used more stack than it has. See [The firmware](firmware.md) |
-| `Too many virtual drives: Hint: VDRIVES_MAX` or `Not enough buffers for virtual drives.` | `C_VDNUM` and `C_VD_BUFFER` in `CORE/vhdl/globals.vhd` do not fit together, or `C_VDNUM` is not written as a plain number (see the row `globals.vhd:` above). See [Drives and loading](drives.md) |
+| `Not enough buffers for virtual drives.` | `C_VD_BUFFER` in `CORE/vhdl/globals.vhd` has fewer entries than `C_VDNUM` says. See [Drives and loading](drives.md) |
+| `Too many virtual drives: Hint: VDRIVES_MAX` | the firmware was built for fewer drives than `C_VDNUM` in the hardware, see the row `globals.vhd:` above |
 | begins with `SD Card:`, or an error code beside `Cannot mount SD card!` | see the next table. The second text stands in the file browser and does not stop the firmware: Return tries again |
 | any other text | search for a few words of its first line in `M2M/rom/`, mostly in `strings.asm` and `menu.asm`. Then search the same folder for the label in front of it: the code that uses this label shows what has gone wrong |
 
@@ -503,7 +504,7 @@ Many first-day problems can be found without a machine. These suites cover what 
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |
 | `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a wrong period for the sign-off gate, a constraint with a wrong name | seconds |
 | `core-flicker-free` | a reset that does not end because a clock generator does not start, numbers that the MMCM does not allow, and two clocks that do not fit to HDMI | 40 seconds |
-| `make-rom` | a firmware that does not assemble, or that does not fit into its ROM or its RAM | 20 to 40 seconds |
+| `make-rom` | a firmware that does not assemble, that does not fit into its ROM or its RAM, or that has code in the RAM or a variable in the ROM | one to two minutes |
 
 None of them knows your machine. They do not see an inverted reset, a blanking that is a pixel too long, or a ROM with the wrong content. For the part that you have written yourself, a small simulation is quicker than a second build: [Testing](testing.md) shows how to write one.
 

@@ -89,7 +89,7 @@ cd CORE/m2m-rom
 ./make_rom.sh
 ```
 
-This takes a few seconds. The last lines of the output are the ones that count:
+This takes a few seconds. You can also start the script from any other folder, for example with `CORE/m2m-rom/make_rom.sh` in the root of the repository. The last lines of the output are the ones that count:
 
 ```
 qasm2rom: 21942 ROM lines written.
@@ -100,12 +100,20 @@ Shell RAM: 122 words are free.
 
 In this output the firmware of the demo core has 20,794 words, and there is room for 28,672. The messages of the firmware are not in this number: the line above it counts them, see [Files that the script writes](#files-that-the-script-writes). The limit comes from the address space of QNICE. The ROM starts at `0x0000`, and at `0x7000`, which is 28,672, the CPU does not see memory any more but a window of 4,096 words into the devices: the memory of the menu, the texts of `CORE/vhdl/config.vhd`, the RAMs of the core. The RAM with the variables starts at `0x8000`. A firmware that reaches into the window assembles without a complaint, and on the MEGA65 the CPU reads the content of a device instead of the code. So `make_rom.sh` counts the words and refuses a firmware that is too large.
 
-The last line is about the RAM of QNICE, which the variables share with the memory of the menu, the list of the file browser and two stacks. A new variable, one more virtual drive or one more [remembered file](menu.md#files-that-the-core-remembers) takes some of the free words. If they do not suffice, the script stops with `the RAM is too small`, says how many words are missing, and names the constant that you lower by this number: `HEAP_SIZE` in `m2m-rom.asm`, the second one in the file, behind `#else`. The first one is for a firmware in the RAM. Correct the calculation in the comment behind the constant as well, because the suite `menu-rules` compares the two. [The firmware](firmware.md#the-layout-of-the-ram) explains what this costs.
+The last line is about the RAM of QNICE, which the variables share with the memory of the menu, the list of the file browser and two stacks. A new variable, one more virtual drive or one more [remembered file](menu.md#files-that-the-core-remembers) takes some of the free words. If they do not suffice, the script stops with `the RAM is too small`, says how many words are missing, and names the constant that you lower by this number: `HEAP_SIZE` in `m2m-rom.asm`, the second one in the file, behind `#else`. The first one is for a firmware in the RAM. The script also prints the new line for this constant. Take it with the calculation in its comment, because the suite `menu-rules` compares the two. [The firmware](firmware.md#the-layout-of-the-ram) explains what this costs.
 
-The script ends with status 0 if `m2m-rom.rom` is complete, and with status 1 after any problem: no assembler, a mistake in the assembler source, a missing table of an HDMI filter, a text that the string ROM cannot hold, too many words for the ROM or for the RAM, code or text behind the label `END_OF_ROM`, which has to be the last thing in the ROM. After a problem there is neither `m2m-rom.rom` nor `m2m-strings.rom`, so nobody can build a bitstream with the firmware of yesterday by accident. If the assembler is missing, the message says what to do:
+The script ends with status 0 if `m2m-rom.rom` is complete, and with status 1 after any problem: no assembler, a mistake in the assembler source, a constant in the VHDL that it cannot read, a missing table of an HDMI filter, a text that the string ROM cannot hold, too many words for the ROM or for the RAM, code in the RAM, or a variable in the ROM. After a problem there is neither `m2m-rom.rom` nor `m2m-strings.rom`, so nobody can build a bitstream with the firmware of yesterday by accident. If the assembler is missing, the message says what to do:
 
 ```
-ERROR: QNICE assembler not found: ../../M2M/QNICE/assembler/qasm and qasm2rom.
+ERROR: QNICE assembler not found: M2M/QNICE/assembler/qasm and qasm2rom.
+```
+
+The last two problems are about the order in `m2m-rom.asm`: code and texts first, then the label `END_OF_ROM`, then the line `.ORG 0x8000`, with which the RAM begins, and behind it the variables. An `#include` at the wrong place breaks this order, and the assembler accepts it. But code in the RAM is not in the ROM file, so the firmware does not find it on the MEGA65, and every write to a variable in the ROM is lost. The message names the line in the listing of the assembler, here for a variable that somebody has put in front of `END_OF_ROM`:
+
+```
+ERROR: a variable stands in the ROM, where every write to it is lost:
+       MY_VAR .BLOCK 1 (0x5139, line 22703 of m2m-rom.lis)
+       Move it behind the line .ORG 0x8000 in m2m-rom.asm.
 ```
 
 Look for the line `Shell ROM`, and not only at the status, because there is a second good ending. If the line `#define RELEASE` is missing in `CORE/m2m-rom/m2m-rom.asm`, the firmware is built for the RAM of QNICE, for a try without a new bitstream. The status is 0 as well, but the last line is `Firmware for RAM: N words including the variables; load m2m-rom.out via the QNICE Monitor.`, and the `m2m-rom.rom` of such a build does not belong in a bitstream.
@@ -149,11 +157,10 @@ The firmware uses the names, so it follows by itself when a new menu line moves 
 
 Never edit these files, because the next run overwrites them. Change the constant in the VHDL and run the script.
 
-The script reads the VHDL files line by line and does not understand VHDL. So write each of these constants on a line of its own, with a plain number: `constant C_VDNUM : natural := 3;`. What happens otherwise depends on the constant:
+The script reads the VHDL files line by line and does not understand VHDL. So write each of these constants on a line of its own, with a plain number: `constant C_VDNUM : natural := 3;`. Otherwise the build stops and names the constant:
 
-- **Menu lines, menu groups and devices:** the build stops with a message such as `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 316 of ../vhdl/mega65.vhd.` It also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
-- **`OPTM_FLAGS`, `RMB_FILES` and `RMB_PATH_SIZE`:** the build stops as well, also if one of them is missing. A core without such settings or files keeps the first two lines and writes 0.
-- **The three constants from `globals.vhd` in `globals.asm`:** the script takes the first word behind `:=` without a check. It reads `2 + 1` as 2, and the firmware has room for two drives while the hardware has three. With the name of another constant as the value of `C_VDNUM`, the build ends with a list of errors about `HNDL_VD_FILES`, which do not name the reason.
+- **Menu lines, menu groups and devices:** the message looks like this one: `ERROR: cannot read the constant C_MENU_HDMI_ZOOM in line 316 of ../vhdl/mega65.vhd.` The build also stops if there is no constant `C_MENU_*` or no `OPTM_G_*` at all. So keep at least one of each when you replace the menu of the demo core.
+- **The numbers in `globals.asm`:** the message begins with `ERROR: cannot read the constant C_VDNUM from ../vhdl/globals.vhd.` It comes for `2 + 1` and for the name of another constant, which are both correct VHDL, and also if the constant is missing. A core without drives, without files to load or without such settings keeps the lines and writes 0.
 
 The assembler leaves three more files, which help when you look for a mistake: `m2m-rom.lis` is the listing with the address of every line and a list of all labels at the end, `m2m-rom.def` has only the names and addresses of the Monitor functions, so look up a label of the firmware in `m2m-rom.lis`, and `m2m-rom.out` is the program with its addresses, in the format of the emulator and of the Monitor. `m2m-rom.rom` is a text file as well, with one word of 16 binary digits per line.
 
@@ -555,7 +562,7 @@ The build scripts have tests that need no Vivado. They run with `python3 run_tes
 | a VHDL file of the core, an assertion in it | `core-vhdl` | 1 second, needs `nvc` | reads the VHDL files of the core and *elaborates* the core for R3 and R6: it puts all parts together from the top down and checks whether they fit. Then it evaluates the assertions, so it finds a false one with `severity failure` before the build |
 | a VHDL file, or a file list | `project-vhdl` | 5 seconds, needs `nvc` | reads every VHDL file of the four projects and elaborates the complete design of each board, without evaluating assertions |
 | a Verilog file, or a file list | `project-verilog` | less than a second, needs `iverilog` | reads every Verilog file of the projects |
-| `CORE/m2m-rom/make_rom.sh` | `make-rom` | 20 to 40 seconds, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse, among them one that is too large for the ROM and one that is too large for the RAM |
+| `CORE/m2m-rom/make_rom.sh` | `make-rom` | one to two minutes, needs the QNICE tools | builds the firmware and compares the names in `osm_const.asm` with the VHDL files, builds one with a filter table of a core, and then builds broken ones that the script has to refuse, among them one that is too large for the ROM, one that is too large for the RAM, one with code in the RAM and one with a variable in the ROM |
 | `M2M/tools/make_config.sh` | `make-config`, `settings-file` | a second, and 45 seconds with GHDL and the QNICE tools | the first one calls the script from several folders, with right and with wrong arguments. In the second one the complete firmware loads and saves its settings with a file that the script has made |
 | `M2M/tools/asm_strrom.sh` | `strrom-tool` | 15 seconds, needs the QNICE tools | gives the script many small programs, good ones and broken ones, and looks at the ROM files and the messages |
 | `M2M/tools/make_filter_rom.sh`, `M2M/video_filters/convert.py`, a filter table | `video-filters` | 2 seconds | makes the tables of the folder again and compares them, collects them for the block RAM, and tries wrong tables that both tools have to refuse |
