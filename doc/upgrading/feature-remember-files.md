@@ -44,7 +44,7 @@ If the file is not there, you do not have it.
 
 ## How to take it over
 
-1. Take over these cards first: `feature-next-disk.md`, `feature-unload-crtrom.md`, `fix-mount-reject.md`, `fix-save-after-remount.md`, `feature-warning-windows.md` and everything that they need.
+1. Take over these cards first: `feature-next-disk.md`, `feature-unload-crtrom.md`, `fix-mount-reject.md`, `fix-save-after-remount.md`, `feature-warning-windows.md` and everything that they need. `remember.asm` also calls the guard of the SD card (`fix-sd-slot-guard.md`) and `CRTROM_HAS_CSR` (`feature-rom-without-csr.md`). Take these two cards first as well, or take `remember.asm` as it is in commit `62008311` of the template, the last one without them: `git -C ../MiSTer2MEGA65 show 62008311:M2M/rom/remember.asm`.
 2. Take all hooks. They are the calls of `RMB$...` in the five files of the Shell and `_HM_FORGET` in `shell.asm`. A missing one fails silently: without `RMB$CD_PATH`, for example, the path in the settings file is wrong. Two more lines of `options.asm` belong to them, although a search for `RMB$` does not find them:
    - `ADD RMB_CFG_BYTES, R2` in the size check behind `_HLP_CA_5`. Without it the Shell takes the longer settings file for a wrong one. It uses the default settings and saves nothing.
    - `RSUB SC$SAVE_LATER, C` behind `RMB$DIRTY` at `_ROSMS_NOWR`. Without it the core forgets a new file if another drive is still saving when the menu closes.
@@ -68,7 +68,8 @@ If the file is not there, you do not have it.
 Some of these suites need more than the cards of step 1. Without the other cards they stop, or they say FAIL although your change is right:
 
 - `remember`, `remember-full` and the suite of `feature-next-disk.md`: `fix-image-type.md`, because they look at the type of each image. `remember-full` also mounts files with very long paths and needs `fix-shell-stack-sizes.md`.
-- `mounting` and the suite of `feature-next-disk.md`: the question at `_HM_MOUNTED` of `fix-load-wait.md`. `mounting` also needs `fix-rom-string-sharing.md` and `fix-sdchange-r0.md`.
+- `remember` and `remember-full`: `fix-sd-slot-guard.md` and `fix-picked-file-read-error.md`. For a core without them take `M2M/rom/tests/remember_test.py` from commit `62008311`.
+- `mounting` and the suite of `feature-next-disk.md`: the cards that the section "Test" of that card names. It also says how to run the two without the guard of the SD card.
 - `make-rom`: `feature-filter-rom-device.md`.
 
 ## Origin
