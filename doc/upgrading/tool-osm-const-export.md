@@ -47,7 +47,7 @@ If it finds nothing, you do not have it. The C64, Amiga and Game Boy cores have 
 
 `python3 run_tests.py make-rom`. The function `names_test` in `make_rom_test.py` has the cases of this card.
 
-The suite tests the complete `make_rom.sh` of the template. It passes only in a core that also has `fix-qasm-bootstrap.md`, `fix-rom-ceiling-guard.md`, `feature-string-rom.md`, `feature-settings-flags.md` and `feature-filter-rom-device.md`, and in `config.vhd` the constant `RMB_FILES` of `feature-remember-files.md` (0 is enough). Without one of them it says FAIL, although this change is right; without the string ROM this happens at the first case, `the firmware of the core builds`. Then build the firmware and compare `CORE/m2m-rom/osm_const.asm` with the constants in your VHDL files.
+The suite tests the complete `make_rom.sh` of the template. It passes only in a core that also has `fix-qasm-bootstrap.md`, `fix-rom-ceiling-guard.md`, `feature-string-rom.md`, `feature-settings-flags.md` and `feature-filter-rom-device.md`, and in `config.vhd` the constant `RMB_FILES` of `feature-remember-files.md`. 0 is enough. With another number the suite also needs `tool-menu-checker.md`, and if there is a file `remembered_files.asm`, it needs the lines with `REMEMBER_FILES` in there. Without one of them it says FAIL, although this change is right; without the string ROM this happens at the first case, `the firmware of the core builds`. Then build the firmware and compare `CORE/m2m-rom/osm_const.asm` with the constants in your VHDL files.
 
 ## Origin
 
