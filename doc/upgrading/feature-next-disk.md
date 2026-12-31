@@ -38,6 +38,8 @@ If it finds nothing, you do not have it.
 
 ## How to take it over
 
+**Without the guard of the SD card.** `VD_NEXT_DISK` and `HANDLE_MOUNTING` of the template also have the changes of `fix-sd-slot-guard.md`, `fix-unsaved-data-while-browsing.md` and `fix-picked-file-read-error.md`. They call routines whose names begin with `SDG$`, and one of them counts `VD_SDGEN`. If your core does not take these cards in the same step, take the pieces of `vdrives.asm`, `shell.asm` and `selectfile.asm` from commit `62008311` of the template, the last one without them, for example with `git -C ../MiSTer2MEGA65 show 62008311:M2M/rom/vdrives.asm`.
+
 1. Take over `feature-browser-sort.md` and `feature-keyboard-shortcuts.md` first.
 2. Take all pieces of the firmware together. An old `selectfile.asm` with the new `dirbrowse.asm` mixes up files and folders. The firmware grows by about 290 words. Behind `_VDNX_READ`, `VD_NEXT_DISK` calls `RMB$NXT_DIR`, which belongs to `feature-remember-files.md`, a card that comes after this one. Until you take it, leave out the two lines `MOVE R7, R8` and `RSUB RMB$NXT_DIR, 1` there, and in `selectfile.asm` and `shell.asm` every call of `RMB$...`. Otherwise the firmware does not assemble.
 3. Call `VD_NEXT_DISK` only inside of `SC$SESSION`, as `shortcut_keys.asm` shows it. The name that it returns is only valid until the next file operation, so make the message in there.
@@ -53,7 +55,12 @@ If it finds nothing, you do not have it.
 
 - Both need the question at `_HM_MOUNTED` of `fix-load-wait.md`, which calls `VD_DIRTY`.
 - The suite of this card needs `fix-image-type.md`, because it looks at the type of each image.
-- `mounting` needs `fix-rom-string-sharing.md`, `fix-sdchange-r0.md`, `fix-mount-reject.md` and `feature-unload-crtrom.md`.
+- `mounting` needs `fix-rom-string-sharing.md`, `fix-mount-reject.md` and `feature-unload-crtrom.md`.
+- Both test the Shell with `fix-sd-slot-guard.md` and `fix-unsaved-data-while-browsing.md`. For a core without them take the two suites as they are in commit `62008311`. There `mounting` also needs `fix-sdchange-r0.md`:
+
+```
+git -C ../MiSTer2MEGA65 archive 62008311 M2M/rom/tests/next_disk_test.asm M2M/rom/tests/next_disk_test.py M2M/rom/tests/mounting_test.asm M2M/rom/tests/mounting_test.py | tar x
+```
 
 ## Origin
 
