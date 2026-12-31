@@ -107,11 +107,11 @@ def main():
                 errors.append("%s: the core is still in reset" % what)
             if on:
                 # The distance can change by a few lines in this time
-                if abs(int(result["rate"]) - int(result["hdmi"])) > 1000 * RATE * 5 / LINES / frames or \
+                if abs(int(result["rate"]) - int(result["hdmi"])) > 1000000 * RATE * 5 / LINES / frames or \
                         int(result["torn"]) != 0 or int(result["switches"]) < 2:
                     errors.append("%s: %s" % (what, found.group(1)))
             else:
-                if int(result["switches"]) != 0 or abs(int(result["rate"]) - 1000 * original / PICTURE) > 2:
+                if int(result["switches"]) != 0 or abs(int(result["rate"]) - 1000000 * original / PICTURE) > 2000:
                     errors.append("%s: the clock is not the original one: %s" % (what, found.group(1)))
 
         for hdmi in MODES if mode == "long" else MODES[-1:]:

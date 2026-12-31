@@ -17,7 +17,7 @@
 --
 --    CORE found=<HDMI frames until the distance is right, 0: it did not wait>
 --         frames=<HDMI frames> torn=<frames with a tear line> switches=<changes of the clock>
---         rate=<pictures of the core in 1,000 seconds> hdmi=<those of HDMI>
+--         rate=<pictures of the core in 1,000,000 seconds> hdmi=<those of HDMI>
 --         reset=<reset of the core at the end>
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2026 and licensed under GPL v3
@@ -209,7 +209,7 @@ begin
 
       impure function rate(count : natural; since : time) return natural is
       begin
-         return integer(real(count) * 1.0e9 / real((now - since) / 1 us));
+         return integer(real(count) * 1.0e12 / real((now - since) / 1 us));
       end function rate;
    begin
       if G_WAIT then
