@@ -65,6 +65,8 @@ SDG_F_SLOW      .EQU 0x0008                     ; a sector was not written, so..
                                                 ; ..sectors until it is done
 SDG_F_RESET     .EQU 0x0010                     ; the SD card controller got a..
                                                 ; ..reset, see SDG$BEGIN
+SDG_F_SAVE      .EQU 0x0020                     ; ROSM_SAVE is running, see..
+                                                ; ..SDG_BLOCK
 
 ; ----------------------------------------------------------------------------
 ; SDG$BEGIN and SDG$WAS_RESET: Are the bytes from the SD card right?
@@ -410,12 +412,13 @@ SDG$POLL        SYSCALL(enter, 1)
 #endif
                 ; The card with the settings file is gone: they are not saved any
                 ; more until the next start. ROSM_SAVE takes the settings file for
-                ; missing when the first word of its handle is zero.
+                ; missing when the first word of its handle is zero. The flag stays:
+                ; right after the mount of another card, _SDG_FRESH would let a core
+                ; read from there through CONFIG_DEVH. See SDG_BLOCK.
                 MOVE    SDG_FLAGS, R0
                 MOVE    @R0, R1
                 AND     SDG_F_CFG, R1
                 RBRA    _SDGP_RET, Z
-                XOR     R1, @R0
                 MOVE    CONFIG_FILE, R0
                 CMP     0, @R0
                 RBRA    _SDGP_RET, Z
@@ -704,10 +707,26 @@ _SDGSL_C0       DECRB
 ; the wrong card. So we take over the choice of the slot for this time. sdmux.vhd
 ; does not look at the detection of the cards then.
 ;
-; For the settings file there is no error: ROSM_SAVE would stop the core. It
-; writes into the buffer to its end, nothing reaches the card, and then SDG$POLL
-; closes the file. For the case that the library looks for the next cluster of
-; the file, the buffer holds entries that a FAT may have: cluster 2.
+; While ROSM_SAVE runs (SDG_F_SAVE), there is no error, because it would stop the
+; core. ROSM_SAVE writes into the buffer to its end, nothing reaches the card, and
+; then SDG$POLL closes the file. For the case that the library looks for the next
+; cluster of the file, the buffer holds entries that a FAT may have: cluster 2.
+;
+; A core must not open files of its own through CONFIG_DEVH, the comment of PREP_START
+; (CORE/m2m-rom/m2m-rom.asm) says why. But if it does, the firmware must not hang.
+; So when the card of the settings is gone (SDG_F_CFG), each read of a sector ends with
+; an error: SDG_ERR_CARD, or the one of the SD card controller. f32_fopen, f32_fseek
+; and f32_fread return it. A write of a sector is dropped without an error, like the one
+; of ROSM_SAVE. But f32_fwrite and f32_fseek also read a sector if it is not in the
+; buffer yet, and this read ends with the error.
+;
+; SDG_F_CFG means more than another card. SDG$LOST sets it for all files: after F1 or
+; F3 in the file browser, when HANDLE_IO sees that the slot has changed, even if it is
+; the old one again a moment later, and after an error of the card. And a write through
+; CONFIG_DEVH that is too late sets it, although the card is still there. The flag stays
+; until the next start, or until SDG$AGAIN mounts the same card again and it is the one
+; of the settings. Then a core can read again, but if SDG$POLL has closed the settings
+; file in the meantime, the settings stay off.
 ;
 ; Input:  R8 | R9: number of the sector, low and high word
 ;         R10: FAT32$DEV_BLOCK_READ or FAT32$DEV_BLOCK_WRITE
@@ -779,9 +798,16 @@ _SDGB_LATE_1    RSUB    SDG$BEGIN, 1            ; the core has to do it
                 MOVE    SDG_ERR_LATE, R8
                 RBRA    _SDGB_RET, 1
 
+                ; The card of the settings is gone, or a write through CONFIG_DEVH is
+                ; too late. Only a read ends with an error, and not in ROSM_SAVE
 _SDGB_CFG       MOVE    SDG_FLAGS, R2
                 OR      SDG_F_CFG, @R2
-                MOVE    IO$SD_DATA_POS, R2
+                CMP     FAT32$DEV_BLOCK_WRITE, R10
+                RBRA    _SDGB_CFG_1, Z
+                MOVE    @R2, R3
+                AND     SDG_F_SAVE, R3
+                RBRA    _SDGB_RET, Z            ; R8: error code
+_SDGB_CFG_1     MOVE    IO$SD_DATA_POS, R2
                 MOVE    IO$SD_DATA, R3
                 XOR     R4, R4                  ; R4: byte of the buffer
 _SDGB_FILL      MOVE    R4, @R2

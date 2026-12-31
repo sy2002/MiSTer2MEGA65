@@ -1026,6 +1026,8 @@ _ROSMS_1        ; We only save if there are changes. ROSM_CHANGES compares
 
                 ; Start at the beginning of the config file
 _ROSMS_1F       RSUB    SDG$BEGIN, 1
+                MOVE    SDG_FLAGS, R8           ; if the SD card is gone, the..
+                OR      SDG_F_SAVE, @R8         ; ..save must not stop the core
                 MOVE    CONFIG_FILE, R8
                 XOR     R9, R9                  ; restart reading from byte 0
                 XOR     R10, R10
@@ -1092,7 +1094,9 @@ _ROSMS_7        RSUB    RMB$WRITE, 1            ; the remembered files
                 RBRA    FATAL, 1
 
                 ; Log success message
-_ROSMS_8        RSUB    RMB$SAVED, 1            ; records saved
+_ROSMS_8        MOVE    SDG_FLAGS, R8
+                AND     0xFFDF, @R8             ; delete SDG_F_SAVE
+                RSUB    RMB$SAVED, 1            ; records saved
                 MOVE    LOG_STR_CFG_REM, R8
                 SYSCALL(puts, 1)
 

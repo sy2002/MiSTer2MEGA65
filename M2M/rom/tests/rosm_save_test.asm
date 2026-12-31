@@ -103,6 +103,7 @@ RMB$WRITE
 RMB$SAVED
 SC$SAVE_LATER   RET
 SDG$BEGIN       RET                             ; see sd_guard_test.py
+SDG_F_SAVE      .EQU 0x0020
 
 ; The first access to the config file. It fails, so that the test ends here
 TB_SEEK         INCRB
@@ -133,6 +134,7 @@ OPTM_FLAGS      .EQU 0
 #include "rosm_save_code.asm"
 
 ROSM_FORCE      .BLOCK 1
+SDG_FLAGS       .BLOCK 1
 VDRIVES_NUM     .BLOCK 1
 DIRTY           .BLOCK 1
 SAVES           .BLOCK 1

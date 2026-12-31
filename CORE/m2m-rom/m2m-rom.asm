@@ -251,6 +251,55 @@ UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1        ; unload number R8
 ;          switch *_AT_RESET in config.vhd is false, then the core sees this
 ;          device right after this callback (START_CONNECT in shell.asm).
 ;
+; If you read a file of your own, for example a table of the core, open it through
+; HANDLE_DEV, also if you never write to it. Do this here, in OSM_SEL_PRE, in
+; OSM_SEL_POST or in SC_KEY, because the file browser is closed there. The steps:
+;
+; * Call SDG$CHECK (sdguard.asm). With Carry=1 the SD card is mounted and still in
+;   its slot. With Carry=0 call WAIT_FOR_SD, FB_RE_INIT and SDG$MOUNT, in this order.
+;   SDG$MOUNT returns 0 or an error code in R9. FB_RE_INIT is necessary because the
+;   list of the file browser belongs to the old card: if the user picks a file from
+;   it, the core stops with a fatal error.
+; * Call SDG$BEGIN, and open the file with f32_fopen and HANDLE_DEV. Give f32_fopen
+;   the complete path, beginning with /. Without it the library looks in the folder
+;   that the user has opened last.
+; * Read the file to its end in the same call. If you keep it open for a later call,
+;   compare VD_SDGEN and call SDG$CHECK there first, as for a file that you write (see
+;   HANDLE_CORE_IO below). Otherwise you can read from another card.
+; * What you have read can be wrong if somebody has touched a card, and there is no
+;   error. So call SDG$WAS_RESET behind the last byte. With Carry=1 begin again with
+;   SDG$BEGIN and f32_fopen.
+; * Stop at the first error, and go on without the file or show a message. Behind an
+;   error the bytes of f32_fread are wrong, and there is not always another error.
+;
+; In all other callbacks never call SDG$MOUNT or FB_RE_INIT. HANDLE_CORE_IO and
+; FILTER_FILES also run while the file browser is open, and PREP_LOAD_IMAGE runs while
+; the Shell loads a file. After SDG$MOUNT the Shell does not notice that the list on
+; the screen belongs to the old card, and the next file that the user picks stops the
+; core. FB_RE_INIT deletes the context, and PREP_LOAD_IMAGE gets a 0 in R9. So only
+; call SDG$CHECK there. With Carry=0 give up, and open the file later in one of the
+; four callbacks above. In PREP_LOAD_IMAGE also leave out SDG$BEGIN and SDG$WAS_RESET:
+; the Shell has called SDG$BEGIN before, and it asks PREP_LOAD_IMAGE again after a
+; reset.
+;
+; Never open a file of your own through CONFIG_DEVH, the device handle of the
+; settings file, also not for reading:
+;
+; * There is one sector buffer for all files, and the FAT32 library only knows for
+;   each device handle whose data is in it. While a drive saves through HANDLE_DEV, a
+;   read through CONFIG_DEVH overwrites the data of the drive, and then the Shell
+;   writes the wrong bytes into the disk image of the user. This destroys a sector,
+;   and there is no error.
+; * CONFIG_DEVH is of no use any more when the card is gone. A read of a sector then
+;   ends with an error (SDG_ERR_CARD, or the one of the SD card controller), mostly
+;   until the next start, also if the card comes back. The same happens after F1 or F3
+;   in the file browser, when the slot changes for a moment because somebody touches a
+;   card, after a read error, and after a write that comes too late.
+; * A write through CONFIG_DEVH does not reach the card then, and there is not always
+;   an error.
+; * Never call f32_mnt_sd for CONFIG_DEVH: it takes the guard out of the handle, and
+;   the next save of the settings can destroy a file on the new card.
+;
 ; Input: None
 ; Output:
 ;   R8: 0=OK, else pointer to string with error message

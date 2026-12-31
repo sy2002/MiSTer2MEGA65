@@ -267,6 +267,7 @@ RMB$SAVED
 SC$SAVE_LATER
 VD_DRV_READ     RET
 SDG$BEGIN       RET                             ; see sd_guard_test.py
+SDG_F_SAVE      .EQU 0x0020
 
 ; the routines under test need FATAL and their strings
 FATAL           MOVE    0xBADF, R0
@@ -297,6 +298,7 @@ TB_IDX          .DW     0, 15, 16, 255, 256, 300, 511, 0xFFFF
 
 OPTM_ICOUNT     .BLOCK 1
 ROSM_FORCE      .BLOCK 1
+SDG_FLAGS       .BLOCK 1
 TB_POS          .BLOCK 1                        ; position in the settings file
 TB_SAVED        .BLOCK 513                      ; what ROSM_SAVE writes
 #include "menu_bits_vars.asm"

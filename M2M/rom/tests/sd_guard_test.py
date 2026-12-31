@@ -21,6 +21,7 @@ import os
 import re
 import sys
 
+import remember_test
 from mkfat32 import Fat32
 from shell_emu import CLOSE, DRIVE, KEYS, ROM, ROM_DEVICES, SELECTED, SINGLE, START, Card, Core, Shell, User
 from testbed import TestbedError, compare, report
@@ -108,6 +109,78 @@ TB_FILTER_SHOW  XOR     R8, R8
 VARIABLES = """TB_FDH          .BLOCK FAT32$FDH_STRUCT_SIZE
 TB_DEV          .BLOCK FAT32$DEV_STRUCT_SIZE
 """
+# Another core reads its file b.d64 through CONFIG_DEVH, the device handle of the settings file. No core should do this, the comment
+# of PREP_START in CORE/m2m-rom/m2m-rom.asm says why, but there are cores that do. This one opens the file and reads a byte
+# in PREP_START, when the user has selected drive A, and with F9 (REOPEN). SHIFT+F9 (AGAIN) goes back to the beginning of the open
+# file and reads a byte, F11 (ON) reads the next 512 bytes. It prints the error code, or the last byte. SHIFT+F11 (STORE) writes a
+# byte at the beginning of the open file.
+REOPEN, AGAIN, ON, STORE = "F9", "SHIFT+F9", "F11", "SHIFT+F11"
+READER = {
+    "PREP_START": """ RSUB    TB_OPEN, 1
+                XOR     R8, R8
+                XOR     R9, R9
+                RET""",
+    "OSM_SEL_POST": """ CMP     1, R8
+                RSUB    TB_OPEN, Z
+                XOR     R8, R8
+                XOR     R9, R9
+                RET""",
+    "SC_KEY": """ SYSCALL(enter, 1)
+                MOVE    R8, R7                  ; R7: key
+                MOVE    1, R0                   ; R0: bytes to read
+                XOR     R10, R10
+                CMP     2, R7
+                RBRA    TB_KEY_ON, Z
+                CMP     0, R7
+                RBRA    TB_KEY_AGAIN, !Z
+                RSUB    TB_OPEN, 1
+                RBRA    TB_KEY_RET, 1
+TB_KEY_AGAIN    MOVE    TB_FDH, R8
+                XOR     R9, R9
+                SYSCALL(f32_fseek, 1)
+                MOVE    R9, R10
+                CMP     3, R7
+                RBRA    TB_KEY_READ, !Z
+TB_KEY_STORE    MOVE    0x0057, R9
+                SYSCALL(f32_fwrite, 1)
+                SYSCALL(f32_fflush, 1)
+                MOVE    R9, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                RBRA    TB_KEY_RET, 1
+TB_KEY_ON       MOVE    512, R0
+TB_KEY_READ     RSUB    TB_READ, 1
+TB_KEY_RET      SYSCALL(leave, 1)
+                AND     0xFFFB, SR
+                RET
+
+TB_OPEN         SYSCALL(enter, 1)
+                MOVE    CONFIG_DEVH, R8
+                MOVE    TB_FDH, R9
+                MOVE    TB_NAME, R10
+                XOR     R11, R11
+                SYSCALL(f32_fopen, 1)
+                MOVE    1, R0
+                RSUB    TB_READ, 1
+                SYSCALL(leave, 1)
+                RET
+TB_NAME         .ASCII_W "/b.d64"
+
+; Print the error code R10, or read R0 bytes and print an error or the last one
+TB_READ         CMP     0, R10
+                RBRA    TB_READ_PRINT, !Z
+                MOVE    TB_FDH, R8
+                SYSCALL(f32_fread, 1)
+                SUB     1, R0
+                RBRA    TB_READ, !Z
+                CMP     0, R10
+                RBRA    TB_READ_PRINT, !Z
+                MOVE    R9, R10
+TB_READ_PRINT   MOVE    R10, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                RET""",
+}
 LATE, MOVED, OTHER_CARD = "EE41", "EE18", "EE40"        # SDG_ERR_LATE, FAT32$ERR_CORRUPT_DH, SDG_ERR_CARD
 ONE, TWO = ord("1"), ord("2")
 A, B = (["MOUNT DRIVE %d SIZE %d TYPE 0" % (drive, SIZE)] for drive in (0, 1))
@@ -527,6 +600,21 @@ def settings(t):
     user = swap(User().press("HELP"), 0, new).wait(1000).press("RETURN", "RETURN", "DOWN", "DOWN", "DOWN", "RETURN", "HELP").wait(500)
     t.run("another card, a new disk, then a new setting", user, (tray, None), A, OLD, [tray, new])
 
+    # With three remembered files the settings file has two sectors. So ROSM_SAVE reads the second one in the middle of the save,
+    # and when the card is gone, this must not stop the core either
+    r = remember_test
+    core = Core(r.MENU, flags=["WARN"], drives=2, roms=1, callbacks=r.CALLBACKS, code=r.CODE, settings={"RMB_FILES": 3})
+    with Shell(core) as shell:
+        for gone in False, True:
+            tray, new = r.card_with(r.ON + r.record() * 3), other()
+            user = User().wait(500)
+            if gone:
+                swap(user, 0, new)
+            trace = t.run("a settings file of two sectors, %s card, then a new setting" % ("another" if gone else "the same"),
+                          turbo(user.wait(500).press("HELP")).press("HELP").screen(), (tray, None), [], None, [tray, new] if gone else [new], shell)
+            t.check("the settings are %s, and the menu works" % ("off" if gone else "saved"), [gone, [0, 0, 0, int(gone), 1, 1, 0, 0], " Keep A"],
+                    ["Remember settings: OFF" in trace.console, list(tray.read("/settings"))[:8], trace.screens[0] and trace.screens[0].lines[3]])
+
 
 def errors(t):
     # The core writes to a drive that is empty
@@ -592,6 +680,65 @@ def files_of_the_core(t):
     user.press("HELP", "RETURN", "RETURN", "HELP").wait(500).press(ASK).wait(500).press("HELP").screen()
     trace = run("a copy of the device handle from the card before", user, ["0000", OTHER_CARD], old, A + GONE + A, tray, [tray, new_card])
     t.check("the drive keeps the new disk", "=A:a.d64", trace.screens[0].lines[0])
+
+
+def reads_of_the_core(t):
+    """The core reads a file of its own through the device handle of the settings file, and the card with the settings is gone: the core
+    gets an error, and it goes on."""
+    right = "%04X" % ord("b")
+    core = Core(MENU, drives=2, roms=2, callbacks=READER, variables=VARIABLES, settings={"WELCOME_ACTIVE": "true"})
+    with Shell(core) as shell:
+        def run(what, user, cards, answer, events, content=None, untouched=()):
+            trace = t.run(what, user, cards, events, content, untouched, shell)
+            t.check("what the core reads", answer, answers(trace))
+            return trace
+
+        # The user exchanges the card while the welcome screen is open. Then he switches a setting on
+        started = lambda change: change(User().wait(1000)).wait(1000).press("SPACE").wait(1000)
+        turbo = lambda user: user.press("HELP", "DOWN", "DOWN", "DOWN", "RETURN", "HELP").wait(500)
+        for name, change, answer in (("the same card", lambda user: user, right),
+                                     ("the card was out", lambda user: swap(swap(user, 0).wait(500), 0, tray), right),
+                                     ("another card", lambda user: swap(user, 0, new), OTHER_CARD),
+                                     ("no card", lambda user: swap(user, 0), OTHER_CARD),
+                                     ("a card at the back", lambda user: user.do("card", 1), OTHER_CARD)):
+            tray, new = card(), other()
+            gone = answer == OTHER_CARD
+            trace = run("PREP_START, %s" % name, turbo(started(change)), (tray, new), [answer], [], None, [tray, new] if gone else [new])
+            t.check("the settings", [gone, [0, 0, 0, int(not gone), 0, 0]],
+                    ["Remember settings: OFF" in trace.console, list(tray.read("/settings"))])
+
+        # The core opens the file or goes on in the open file, after the settings were saved. A drive has unsaved data, and the card in
+        # the same slot is another one. The user has to hear of the lost data
+        mount = lambda: User().press("SPACE").wait(1000).press("HELP", "RETURN", "RETURN")
+        playing = lambda: mount().press("DOWN", "DOWN", "DOWN", "RETURN", "HELP").wait(500).press(AGAIN)
+        for key in REOPEN, AGAIN, ON:
+            tray, new = card(), other()
+            user = swap(playing().do("write", 0, ONE), 0, new).wait(500).press(key).wait(3000).screen().press("SPACE").wait(500)
+            trace = run("another card, then %s" % key, user, (tray, None), [right] * 3 + [OTHER_CARD], A + GONE + DROPPED, OLD, [new])
+            t.check("the window", True, told(trace.screens[0]))
+
+        # A core must not write through this handle. If it does, the byte does not reach the other card, but there is no error
+        tray, new = card(), card(serial=0x87654321)
+        user = playing().at(shell.labels["TB_KEY_STORE"], "swap 0 %s; pause 12C" % new.path).press(STORE, AGAIN).wait(500)
+        run("another card while the core writes", user, (tray, None), [right] * 3 + ["0000", OTHER_CARD], A, OLD, [new])
+        t.check("the file of the core", "b*80", blocks(tray, "b.d64"))
+
+        # The same card is back. If the slot has changed in the meantime, the settings and their device are off until the next start
+        tray = card()
+        user = swap(swap(playing(), 0).wait(500), 0, tray).wait(500).press(REOPEN).wait(500)
+        run("the same card again", user, (tray, None), [right] * 4, A, OLD)
+        tray, back = card(), other()
+        user = User().press("SPACE").wait(1000).do("card", 1).wait(500).do("card", 0).wait(500).press(REOPEN).wait(500)
+        run("the slot changes twice", user, (tray, back), [right, OTHER_CARD], [], None, [tray, back])
+
+        # The user mounts a disk from another card, and the core opens its file right afterwards. The other card has a file with this
+        # name, and it can be at the same place
+        for spc in 2, 1:
+            tray, new = card(), card(serial=0x87654321, spc=spc, first=30000)
+            new.replace("/b.d64", b"x" * SIZE)
+            user = swap(User().press("SPACE").wait(1000).press("HELP"), 0, new).wait(1000).press("RETURN", "RETURN").wait(500).screen()
+            trace = run("a disk from another card, clusters of %d bytes" % (spc * 512), user, (tray, None), [right, OTHER_CARD], A, OLD, [tray, new])
+            t.check("the disk", "=A:a.d64", trace.screens[0].lines[0])
 
 
 def slow_core(t):
@@ -676,7 +823,7 @@ def quick(t, line):
 
 
 PARTS = (slot_changes, same_slot, right_before_a_write, nothing_to_browse, space, browser_keys, f3_and_a_block, waits, pauses, resets,
-         settings, errors, files_of_the_core, slow_core)
+         settings, errors, files_of_the_core, reads_of_the_core, slow_core)
 
 
 def test(*names):

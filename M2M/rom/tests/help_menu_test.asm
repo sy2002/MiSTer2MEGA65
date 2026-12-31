@@ -392,6 +392,7 @@ TB_CHARS        .EQU    0x6000                  ; 0x0800 words each
 TB_COLORS       .EQU    0x6800
 OPTM_FLAGS      .EQU    0                       ; no settings without a line
 RMB_CFG_BYTES   .EQU    0                       ; no remembered files
+SDG_F_SAVE      .EQU    0x0020                  ; see sd_guard_test.py
 
 ; ----------------------------------------------------------------------------
 ; Code under test, the generated menus and the variables
