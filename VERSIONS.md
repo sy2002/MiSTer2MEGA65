@@ -793,9 +793,14 @@ These changes give no message:
   error, mostly until the next start. The Amiga core opens its screen file
   this way (card `fix-sd-slot-guard`).
 
+* A file that a core keeps open through `HANDLE_DEV` can read from another SD
+  card without an error. So the core reads a file to its end in the call in
+  which it opens it, or it compares `VD_SDGEN` and calls `SDG$CHECK` before it
+  reads on (card `fix-sd-slot-guard`).
+
 * No core may call `f32_mnt_sd` for `CONFIG_DEVH`, as the Amiga core does for
   "Reload Screen Config". This takes the guard out of the handle, and the next
-  save of the settings lands in a file of the other SD card (card
+  save of the settings can destroy a file on the new SD card (card
   `fix-sd-slot-guard`).
 
 * Firmware of the core that mounts `HANDLE_DEV` with `f32_mnt_sd` switches the
