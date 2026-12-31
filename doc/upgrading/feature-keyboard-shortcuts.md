@@ -50,10 +50,11 @@ If the file is missing, you do not have it.
 
 1. Take over the 64 register banks first, see `fix-register-banks-64.md`. A shortcut that opens the file browser does not fit into 32 banks, and the emulator does not show it.
 2. Take over the menu engine, see `feature-menu-nested.md`.
-3. Take the files and the pieces. The firmware grows by about 650 words. Some of these places also have lines of `feature-remember-files.md`, a card that comes after this one. Until you take it, leave them out, otherwise the firmware does not assemble:
+3. Take the files and the pieces. The firmware grows by about 650 words. Some of these places also have lines of `feature-remember-files.md` and `fix-sd-slot-guard.md`, two cards that come after this one. Until you take them, leave these lines out, otherwise the firmware does not assemble:
    - at `_ROSMS_NOWR` the two lines `RSUB RMB$DIRTY, 1` and `RSUB SC$SAVE_LATER, C`
    - at `_ROSMS_1` the two lines `RBRA _ROSMS_1F, C` and `RSUB RMB$DIRTY, 1` behind the call of `ROSM_CHANGES`
    - in `shell.asm` every call of `RMB$...`
+   - at `_ROSMS_1F` the line `RSUB SDG$BEGIN, 1`, and in `shell.asm` every call of `SDG$...`
 4. Write your own `SC_KEY`. The names of the menu lines and groups come from `osm_const.asm`, see `tool-osm-const-export.md`. If your core opens the menu with F9, F11 or F13 (see `feature-osm-hotkey.md`), give this key no action.
 5. The core sees the function keys and Shift as well. If it uses them, hide them in your `keyboard.vhd` while F9, F11 or F13 is held. The C64 core has an example.
 6. An action that changes a setting without the menu calls `M2M$SET_SETTING`. Of a radio group, set the new item first and then clear the old one, so that the hardware never sees a group without an item.
@@ -68,7 +69,7 @@ If the file is missing, you do not have it.
 Some of these suites test more than this card. In a core without the other cards they stop, or they say FAIL although your change is right. So leave out a suite until your core has what it needs:
 
 - `shortcuts`: `feature-osm-deps.md`, `feature-menu-first-last.md` and `fix-menu-close-drive-service.md`.
-- `mounting`: `fix-rom-string-sharing.md`, `fix-sdchange-r0.md`, `fix-mount-reject.md`, `feature-unload-crtrom.md`, `feature-next-disk.md`, and the question at `_HM_MOUNTED` of `fix-load-wait.md`.
+- `mounting`: `fix-rom-string-sharing.md`, `fix-mount-reject.md`, `feature-unload-crtrom.md`, `feature-next-disk.md`, `fix-load-wait.md`, `fix-unsaved-data-while-browsing.md` and `fix-sd-slot-guard.md`. The section "Test" of `feature-next-disk.md` says how to run it without the last two.
 - `rosm-save`: `fix-menu-close-two-drives.md`.
 - `bank-depth`: remove the entries of features that your core does not have, see step 2 of `fix-register-banks-64.md`.
 - `shortcut-keys`: its bench connects ports of `feature-capslock-to-core.md`, `feature-amiga-mouse.md` and `feature-osm-hotkey.md`. If your `m2m_keyb.vhd` does not have them, take the lines with `capslock_n_o`, `mega_key_n_o`, `osm_key_a_i`, `osm_key_b_i` and `osm_combo_i` out of `shortcut_keys_test.vhd`.
