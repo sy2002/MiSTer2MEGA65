@@ -39,7 +39,15 @@ The firmware grows by 16 words.
 
 ## Test
 
-`python3 run_tests.py remember shortcuts help-menu`. In `remember` the machine switches a line on while the window of a missing file is open, and then the user selects another file.
+`python3 run_tests.py remember shortcuts help-menu`
+
+In `remember` the machine switches a line on while the window of a missing file is open, and then the user selects another file. The machine does this in the callback `HANDLE_CORE_IO`, so the suite needs `feature-core-io-hook.md`. Without that card nobody calls the callback, the line stays off, and the suite says FAIL although your change is right.
+
+All three suites need more cards. Leave out a suite until your core has them:
+
+- `remember`: see the section "Test" of `feature-remember-files.md`.
+- `shortcuts`: see the section "Test" of `feature-keyboard-shortcuts.md`.
+- `help-menu`: see the section "Test" of `feature-osm-deps.md`.
 
 ## Origin
 
