@@ -219,7 +219,7 @@ QNICE starts at address 0, where the jump table of the Monitor begins. Its first
 
 Because of this, a drive works while the user moves through the menu. It also means that **a routine that takes long stops every drive.** While the Shell copies a file into memory or reads a folder with a thousand entries, no drive gets an answer, and a machine that was loading from disk waits. If you write a loop that waits for something, call `HANDLE_IO` in it, except in three places where the call does harm:
 
-- In `PREP_LOAD_IMAGE`, and from there on until the file is loaded and the disk is mounted. This callback looks at a file before it is loaded. For a disk image, the file handle of the drive points to the new file already when the callback runs for the second time, so a write-back would put the old disk into the new file. A cartridge or ROM may reset the machine: `HANDLE_IO` would take a block from a drive and answer that it is stored, and the reset would then take it away.
+- In `PREP_LOAD_IMAGE`, and from there on until the file is loaded and the disk is mounted. This callback looks at a file before it is loaded. For a disk image, the file handle of the drive points to the new file already when the callback runs for the second time, so a write-back would put the old disk into the new file, and a block that the machine writes to the old disk would land in the new image. A cartridge or ROM may reset the machine: `HANDLE_IO` would take a block from a drive and answer that it is stored, and the reset would then take it away.
 - Between the question `VD_ANY_DIRTY` and a reset. The answer is out of date as soon as a drive has handed in another block, and the reset takes this block away.
 - In `HANDLE_CORE_IO`. `HANDLE_IO` calls this callback, so the two would call each other without an end.
 
@@ -399,7 +399,7 @@ In a real core a cartridge would disappear while the machine runs. [Drives and l
 | `RMB$SWITCH` | `R8` slot, `R9` 1 for on, 0 for off | call it in `OSM_SEL_POST` when the user has used the switch of a [remembered file](menu.md#files-that-the-core-remembers) |
 | `WARN$CONFIRM` | `R8` text, `R9` number of a flag, `R10` 1 if the setting resets the machine; returns the carry flag | shows a [warning window](menu.md#warning-windows). Call it in `OSM_SEL_PRE`. The carry flag is 1 if the user has left the window |
 | `VD_ANY_DIRTY` | returns the carry flag | 1 while a virtual drive holds unsaved data, also in a block that it has handed in and that the Shell has not taken yet. Ask this as the last step before a reset, with nothing in between that takes time |
-| `VD_DIRTY` | `R9` drive; returns the carry flag | the same question for one drive |
+| `VD_DIRTY` | `R9` drive, or `VD_ALL`; returns the carry flag | the same question for one drive. With `VD_ALL` it is `VD_ANY_DIRTY` |
 | `M2M$RESET_CORE` | | resets the machine like a short press of the button. Read [the two rules](clocks-and-resets.md#how-long-a-reset-has-to-be) first |
 | `WAIT_PULSE` | | waits 1.3 to 2.6 ms: long enough for a bit that QNICE has set to be seen in every clock above 10 kHz |
 | `WAIT333MS_IO` | | waits a third of a second and serves the drives meanwhile |
@@ -460,7 +460,7 @@ During the build, `make_rom.sh` calls `M2M/tools/asm_strrom.sh`. This script tak
 
 So `MOVE ERR_MOUNT, R8` loads `0x15BE`. This is the address of a word that holds a number, and not the address of the text. Such a label is called a *handle*. `STRROM$OPEN` turns a handle into a pointer: it reads the position `0x1935`, selects the string ROM with window 1, and returns `0x7935`. `STRROM$CLOSE` selects again what was selected before. The two belong together, because the old selection waits on the stack.
 
-These routines do this by themselves and take handles as well as ordinary addresses: `SYSCALL(puts, 1)`, `LOG_STR`, `SCR$PRINTSTR`, `SCR$PRINTSTRXY`, `FATAL`, `FATAL_IDX`, `WARN$CONFIRM` and `WARN$WAIT`. A callback may return a handle as its message.
+These routines do this by themselves and take handles as well as ordinary addresses: `SYSCALL(puts, 1)`, `LOG_STR`, `SCR$PRINTSTR`, `SCR$PRINTSTRXY`, `FATAL`, `FATAL_IDX`, `WARN$CONFIRM`, `WARN$WAIT` and `WARN$WAIT_FOR`. A callback may return a handle as its message.
 
 Everything else needs the real characters: `strlen`, `strcpy`, `strcmp` and the other string routines, `M2M$CHK_EXT`, `M2M$RPL_S`, `OPTM_LIVE_TEXT`, `SC$TOAST`, and every loop that reads a text with `@R8`. The rule is short: **a text that is only printed goes between the markers. A text that is compared, copied, measured or changed stays outside.** File extensions such as `.D64` stay outside, and so do the texts of [keyboard shortcuts](menu.md#keyboard-shortcuts) and the ones that replace the `%s` of a menu line.
 

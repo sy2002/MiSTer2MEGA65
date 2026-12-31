@@ -457,7 +457,7 @@ What else to know:
 - **A keyboard shortcut shows the window only if it selects the line** with `SC$PRESS`. A shortcut that writes the setting itself with `M2M$SET_SETTING` shows none.
 - **The drives keep working while a window is open,** because the window calls `HANDLE_IO`.
 - **There are no windows in a firmware that [runs in RAM](firmware.md#firmware-in-ram).** Each selection takes effect at once there.
-- **A core without warnings** leaves out the call of `WARN_PRE` in `OSM_SEL_PRE` together with the five lines behind it, which refuse the selection (up to the label `_OSM_PRE_GO`), its `#include` in `m2m-rom.asm`, the file `warning_windows.asm`, and the flag: delete `OPTM_FLAG_WARN_A4` and set `OPTM_FLAGS` to 0. `warnings.asm` stays, because the Shell uses "Please wait" itself, [before it loads a cartridge or a ROM](drives.md#a-load-that-resets-the-machine).
+- **A core without warnings** leaves out the call of `WARN_PRE` in `OSM_SEL_PRE` together with the five lines behind it, which refuse the selection (up to the label `_OSM_PRE_GO`), its `#include` in `m2m-rom.asm`, the file `warning_windows.asm`, and the flag: delete `OPTM_FLAG_WARN_A4` and set `OPTM_FLAGS` to 0. `warnings.asm` stays, because the Shell uses "Please wait" itself: [before it loads a cartridge or a ROM](drives.md#a-load-that-resets-the-machine), [before it mounts another disk image](drives.md#while-a-drive-holds-unsaved-data), and before F1 or F3 in the file browser changes the SD card. So the size of the screen also matters for a core that has a drive and no warning of its own.
 
 ## From a menu bit to the hardware
 

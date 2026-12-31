@@ -386,7 +386,7 @@ The models are the limit of these tests. Their author wrote the registers and th
 
 ### The whole Shell in a simulation
 
-Both kinds of tests in the emulator know the hardware only as a model or as a replacement. The *full-system simulation* in [`M2M/rom/tests/fullsystem/`](../../M2M/rom/tests/fullsystem/README.md) uses the hardware description itself: the complete firmware runs with the `config.vhd` and the `globals.vhd` of your core on the VHDL of the QNICE system. A script presses the keys and inserts an SD card, and a check looks at the screens, at the menu bits that the core gets, at the blocks that the virtual drives read and write, and at the blocks that arrive on the card. A script with its check is a *scenario*. The template has 17 of them. Each is one file in `scenarios/`, and each is a suite of the test runner with `sim-` in front of its name. In the folder of the simulation you can also run one by hand and look at what the user would have seen:
+Both kinds of tests in the emulator know the hardware only as a model or as a replacement. The *full-system simulation* in [`M2M/rom/tests/fullsystem/`](../../M2M/rom/tests/fullsystem/README.md) uses the hardware description itself: the complete firmware runs with the `config.vhd` and the `globals.vhd` of your core on the VHDL of the QNICE system. A script presses the keys and inserts an SD card, and a check looks at the screens, at the menu bits that the core gets, at the blocks that the virtual drives read and write, and at the blocks that arrive on the card. A script with its check is a *scenario*. The template has 18 of them. Each is one file in `scenarios/`, and each is a suite of the test runner with `sim-` in front of its name. In the folder of the simulation you can also run one by hand and look at what the user would have seen:
 
 ```
 cd M2M/rom/tests/fullsystem
@@ -394,7 +394,7 @@ python3 sim.py run boot
 python3 results.py screens boot
 ```
 
-The simulator is nvc. GHDL cannot run the testbench, because it looks into the CPU in a way that GHDL 5.1.1 does not support. A scenario takes between half a minute and seven minutes, all of them one after the other about 50 minutes. So only `sim-boot` is in the gate, and the others are in the group `long`. Run them after a change of the Shell or of your callbacks, while you write your menu, and before a release that nobody can try on a MEGA65.
+The simulator is nvc. GHDL cannot run the testbench, because it looks into the CPU in a way that GHDL 5.1.1 does not support. A scenario takes between half a minute and seven minutes, all of them one after the other about an hour. So only `sim-boot` is in the gate, and the others are in the group `long`. Run them after a change of the Shell or of your callbacks, while you write your menu, and before a release that nobody can try on a MEGA65.
 
 This is real in the simulation, and this is not:
 
@@ -411,6 +411,7 @@ This is real in the simulation, and this is not:
 | `sim-browser` | the file browser starts in `DIR_START` with the folders first and everything in order. Long names, a folder with 45 files, the way into a folder and back, and Run/Stop, which mounts nothing. Later it opens again where the user left it | the keys F1 and F3, which change the slot of the SD card, and a folder that is too large for the memory |
 | `sim-drive` | an image is mounted, and the core sees its size. It reads a block as it is in the file and writes two. The menu shows `<Saving>`, the two blocks arrive in the file on the card, and no other block of the card changes | the mount buffer in the HyperRAM, a large image, and the behavior of a real MiSTer drive |
 | `sim-rom` | the user loads a file with the line "ROM", and the line shows its name. Space unloads it again, and after that another file can be loaded. The core gets the bit of the line and loses it again | the device behind the line: a memory takes its place and finds every file good. `demo-rom` tests the real one |
+| `sim-new-disk` | the core writes two blocks to its disk while the Shell copies another image: they arrive in the old file and not in the new one, and then the core reads and writes the new image | a write-back that is running when the user picks the file: `mount-wait` has it |
 | `sim-save-delay` | a drive begins to save after the time that `VD_ANTI_THRASHING_DELAY` in `config.vhd` sets, here 4 seconds and not the 2 that `vdrives.vhd` has at power-on | whether this time is right for your machine |
 | `sim-unmount` | with images in two drives, Space empties one, and a reset of the core empties the other. The core sees both, and the open menu follows | the way of the reset from the button to the core, and a drive with unsaved data |
 | `sim-settings` | a warning window opens for "Item A.4", and nothing changes before the user has pressed its four keys. Closing the menu writes the file with the settings and nothing else. The next start gives the core the same bits before the menu opens, and it writes nothing by itself | a file of the wrong length |
@@ -758,7 +759,7 @@ This section is about the test tools themselves. For a change of anything else, 
 | `vhdl_reader.py` or `cut_entity.py` in `M2M/tools/` | all suites above, and `python3 run_tests.py qnice-devices input-path sdram hdmi-modes hdmi-audio-clock zoom-window interlace av-wiring genlock-picture flicker-free menu-wiring demo-rom core-flicker-free` | 10 min |
 | `shell_emu.py`, `shell_emu.c` or `shell_devices.vhd` in `M2M/rom/tests/` | `python3 run_tests.py test-tools shell-session select-cancel select-post menu-action menu-shared menu-close reset-core warnings remember load-wait help-titles settings-file stack-room`, then `menu-key core-info remember-full` | 10 min |
 | `testbed.py`, `mkfat32.py` or `menu_model.py` in `M2M/rom/tests/` | all suites with the folder `M2M/rom/tests` in the output of `--list`, because nearly all of them import one of these files, and `sim-drive` for the SD card of the simulation. `test-tools`, one of them, tests what `testbed.py` does when a test goes wrong | 20 min |
-| `sim.py`, `results.py`, `cards.py` or `tb/` in `M2M/rom/tests/fullsystem/` | `python3 run_tests.py sim-boot`, then the scenarios that use what you changed | 1 min, and about 50 min for all 17 |
+| `sim.py`, `results.py`, `cards.py` or `tb/` in `M2M/rom/tests/fullsystem/` | `python3 run_tests.py sim-boot`, then the scenarios that use what you changed | 1 min, and about an hour for all 18 |
 | a stub in `M2M/vhdl/tests/stubs/` | the complete gate, because other suites compile the stubs as well | about three quarters of an hour |
 
 ## Where to read next
