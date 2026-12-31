@@ -12,7 +12,10 @@ Now the buffer remembers the last write that the HyperRAM has taken, and repeats
 
 ## Who needs it
 
-Cores that have `hyperram_mount_buffer.vhd` or the older `mount_buf_wrapper.vhd` of the C64 core.
+Every core whose disk images lie in the HyperRAM behind `qnice2hyperram.vhd` and `avm_fifo.vhd`:
+
+- with `hyperram_mount_buffer.vhd`, or with the older `mount_buf_wrapper.vhd` of the C64 core.
+- with a buffer of its own, for example `AExp: CORE/vhdl/adf_mount_wrapper.vhd`, which the Amiga core has made from the older file of the C64 core. In that core the track engine writes into the same region, too, so step 4 matters there.
 
 ## Does your core have it?
 
