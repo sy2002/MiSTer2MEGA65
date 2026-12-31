@@ -49,6 +49,13 @@ If it finds nothing, you do not have it.
 
 `python3 run_tests.py rom-types crt-unload load-image next-disk`. In the template, `demo-menu` loads the file of the demo core, a wrong one first, and `demo-rom` looks at its colors in the picture.
 
+These suites also test other cards. In a core without them leave the suite out, because it stops or says FAIL although your change is right:
+
+- `rom-types` unloads ROMs with Space, remembers one, and shows the message of a device: `feature-unload-crtrom.md`, `feature-remember-files.md` and `fix-mount-reject.md`.
+- `crt-unload`: `feature-unload-crtrom.md`.
+- `load-image`: `fix-image-type.md`, `fix-mount-reject.md` and `feature-unload-crtrom.md`.
+- The suite of `feature-next-disk.md`: that card, and what its section "Test" names.
+
 ## Origin
 
 Issue #56 by Rhialto, who also asked for a type of its own. Written for the template.
