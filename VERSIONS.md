@@ -400,12 +400,14 @@ Bug fixes
   the Shell does not notice every change that was made there.
 
 * Fixed up to 512 wrong bytes in a disk image when somebody touches an SD card
-  while the Shell copies the image. Now the Shell copies it again (the same
-  card).
+  while the Shell copies the image, and settings that were all off when it
+  happened at the start. Now the Shell copies the image again and reads the
+  settings again (the same card).
 
 * Fixed the core stopping when the user picks a file that the SD card cannot
   read and `PREP_LOAD_IMAGE` refuses it. Now the Shell mounts the card again,
-  and all drives keep their disks (card `fix-picked-file-read-error`).
+  and if it is still the same one, all drives keep their disks (card
+  `fix-picked-file-read-error`).
 
 * Fixed disk images that were saved only in part, without a message: up to 512
   bytes were lost when the Shell mounted the SD card again during the save,
@@ -726,7 +728,8 @@ These changes give no message:
 * The Shell calls `PREP_LOAD_IMAGE` at least twice for a disk image, the first
   time while the old image is still mounted (card `fix-mount-reject`), and
   twice for a cartridge or ROM that it loads again at the start (card
-  `feature-remember-files`).
+  `feature-remember-files`). When somebody touches an SD card at this moment,
+  the Shell calls it once more (card `fix-sd-slot-guard`).
 
 * After a refused ROM the old one stays loaded, but the file handle is the one
   of the refused file: a core that writes changes back damages that file (card
