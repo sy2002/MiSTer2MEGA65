@@ -35,7 +35,7 @@ If the file is missing, you do not have it.
 ## Files
 
 - `M2M/rom/shortcuts.asm` and `M2M/rom/shortcuts_vars.asm`, new
-- `M2M/rom/options.asm`: the parts at `_HLP_HEAP2_OK`, `_HLP_DIRECT`, `_ROSMS_NOWR`, `_ROSMS_1` and `_OPTM_GK_MNT_S`. Without the question for `OPTM_DIRECT` at `_HLP_HEAP2_OK` everything assembles, but a shortcut opens the visible menu
+- `M2M/rom/options.asm`: the parts at `_HLP_HEAP2_OK`, `_HLP_DIRECT`, `_ROSMS_NOWR`, `_ROSMS_1` and `_OPTM_GK_MNT_S`. Without the question for `OPTM_DIRECT` at `_HLP_HEAP2_OK` everything assembles, but a shortcut opens the visible menu. Also the routine `OPTM_READ_BITS`, which `shortcuts.asm` calls, see step 1 of `fix-menu-change-in-session.md`
 - `M2M/rom/whs.asm`: `OPTM_DIRECT` in `HANDLE_HELP` and `HM_KEYREAD` in `WHS_SHOW_PAGES`, for a shortcut that opens a help page
 - `M2M/rom/menu.asm`: `OPTM_SET` works while the menu is closed (`_OPTM_SET_S`)
 - `M2M/rom/shell.asm`: `SC$INIT`, `SC$MAIN` in the main loop, and `OPTM_DIRECT` and `HM_KEYREAD` in `HANDLE_MOUNTING`
