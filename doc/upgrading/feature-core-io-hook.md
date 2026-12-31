@@ -31,7 +31,7 @@ You need a line with `RSUB` in `shell.asm` and a routine in `m2m-rom.asm`.
 ## How to take it over
 
 1. Add the call in `HANDLE_IO`, behind the part that notices a change of the SD card. Move the label `_HANDLE_IO_0` to this line.
-2. Add the routine with its comment to `m2m-rom.asm`. A core without a background task needs it as well, with a single `RET`. Without it the firmware does not assemble. The code of the template belongs to its demo core: `CLOCK_SHOW` shows the time in the first line of the menu and needs `C_MENU_CLOCK`, the variable `CLOCK_SECOND` and `feature-live-text.md`. Take it only if you want this.
+2. Add the routine with its comment to `m2m-rom.asm`. A core without a background task needs it as well, with a single `RET`. Without it the firmware does not assemble. The code of the template belongs to its demo core: `CLOCK_SHOW` shows the time in the first line of the menu. It needs the constant `CLOCK_COLUMN` above it, the variable `CLOCK_SECOND`, `C_MENU_CLOCK` in `mega65.vhd`, the text `00:00:00` at this column of the line in `OPTM_ITEMS`, and `feature-live-text.md`. Take it only if you want this.
 
 The rules in the comment matter: return quickly, keep all registers, and initialize your variables in `START_FIRMWARE`. The first call can come before `PREP_START`.
 
