@@ -35,7 +35,7 @@ Search `vdrives.vhd` for `sd_blk_cnt_i_corrected` and `sd_blk_cnt_bytes` and tak
 
 `M2M/vhdl/tests/run_vdrives_test.sh` (GHDL and nvc, whichever is installed, a few seconds). It reads both registers for all 64 counts and all 8 block sizes.
 
-The same bench tests two more cards, so it needs them: `fix-vdrives-reset-unmount-strobe.md` and the port `img_mounted_toggle_o` of `feature-vdrives-mount-toggle.md`. nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
+The script tests three more cards, so it needs them: `fix-vdrives-reset-unmount-strobe.md`, the port `img_mounted_toggle_o` of `feature-vdrives-mount-toggle.md`, and `fix-reset-waiting-block.md` with its bench `vdrives_reset_test.vhd`. This bench also needs the reset manager of `fix-reset-hold-unsaved.md`. In a core without it, delete the line `"run_reset_${tool}"` in the script. nvc cannot read the port maps that `vdrives.vhd` has in M2M V2.0.0 and V2.0.1 (`formal name must be locally static`). If your file still has them, start the script with the argument `ghdl`, or take over the port maps as step 5 of `tool-fullsystem-sim.md` says.
 
 ## Origin
 
