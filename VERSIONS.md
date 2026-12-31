@@ -794,9 +794,8 @@ These changes give no message:
   this way (card `fix-sd-slot-guard`).
 
 * A file that a core keeps open through `HANDLE_DEV` can read from another SD
-  card without an error. So the core reads a file to its end in the call in
-  which it opens it, or it compares `VD_SDGEN` and calls `SDG$CHECK` before it
-  reads on (card `fix-sd-slot-guard`).
+  card without an error. So the core reads it to its end in one call, or it
+  first compares `VD_SDGEN` and calls `SDG$CHECK` (card `fix-sd-slot-guard`).
 
 * No core may call `f32_mnt_sd` for `CONFIG_DEVH`, as the Amiga core does for
   "Reload Screen Config". This takes the guard out of the handle, and the next
@@ -804,10 +803,10 @@ These changes give no message:
   `fix-sd-slot-guard`).
 
 * Firmware of the core that mounts `HANDLE_DEV` with `f32_mnt_sd` switches the
-  guard of the SD card off: it has to call `SDG$MOUNT`. A loop that waits
-  until the drives have saved has to call `SDG$TELL`, or it waits forever when
-  the card is gone. Only the guard writes to `SD_CHANGED` (card
-  `fix-sd-slot-guard`).
+  guard off: it calls `FB_RE_INIT` and `SDG$MOUNT`, and only in `PREP_START`,
+  `OSM_SEL_PRE`, `OSM_SEL_POST` or `SC_KEY`. A loop that waits until the
+  drives have saved has to call `SDG$TELL`, or it waits forever when the card
+  is gone. Only the guard writes to `SD_CHANGED` (card `fix-sd-slot-guard`).
 
 * `shell.asm` counts on the FAT32 library in the new commit of the submodule
   `M2M/QNICE`. With the old commit the firmware assembles without a message
