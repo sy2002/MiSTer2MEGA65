@@ -457,7 +457,7 @@ A core can need a file of its own, for example a table or the high scores. Open 
 4. **Look whether somebody has touched a card while you were reading.** Then a part of the bytes is wrong, also without an error. Call `SDG$BEGIN` before `f32_fopen` and `SDG$WAS_RESET` behind the last byte, and start again if it returns the carry flag 1.
 5. **Stop at the first error,** and go on without the file or show a message. Behind an error, `f32_fread` can return wrong bytes without another one.
 
-**In all other callbacks, never call `SDG$MOUNT` or `FB_RE_INIT`.** `HANDLE_CORE_IO` and `FILTER_FILES` also run while the file browser is open, and `PREP_LOAD_IMAGE` runs while the Shell loads a file. `SDG$MOUNT` sets `SD_CHANGED` back, so the Shell does not notice that the list on the screen belongs to the card before, and the next file that the user picks stops the core (`EE20`). `FB_RE_INIT` deletes the context, and `PREP_LOAD_IMAGE` gets a 0 in `R9` in place of `CTX_MOUNT_DISKIMG`. So ask only `SDG$CHECK` there. If it returns the carry flag 0, give up, and open the file later in one of the four callbacks above.
+**In all other callbacks, never call `SDG$MOUNT` or `FB_RE_INIT`.** `HANDLE_CORE_IO` and `FILTER_FILES` also run while the file browser is open, and `PREP_LOAD_IMAGE` runs while the Shell loads a file. `SDG$MOUNT` sets `SD_CHANGED` back, so the Shell does not notice that the list on the screen belongs to the card before, and the next file that the user picks stops the core (`EE20`). `FB_RE_INIT` deletes the context, and `PREP_LOAD_IMAGE` gets a 0 in `R9` in place of `CTX_MOUNT_DISKIMG`. So ask only `SDG$CHECK` there. If it returns the carry flag 0, give up, and open the file later in one of the four callbacks above. In `PREP_LOAD_IMAGE`, also leave out the two calls of step 4. When the Shell loads a file, it looks for a touched card itself: it calls `SDG$BEGIN` before it opens the file, and after a reset of the controller it asks `PREP_LOAD_IMAGE` again. An `SDG$BEGIN` of your code would delete the sign that it looks for.
 
 **Never open a file through `CONFIG_DEVH`, the device handle of the settings file.** The guard also watches this handle, if there is a settings file on the card, but it is made for the Shell alone. Four things go wrong with it:
 
@@ -468,7 +468,7 @@ A core can need a file of its own, for example a table or the high scores. Open 
 
 If the card has no settings file, nobody guards `CONFIG_DEVH`, and after a change of the card a core reads from the other one.
 
-(This was tried in the emulator with two images of SD cards. Three things are only read in the source: what `SDG$AGAIN` does to `CONFIG_DEVH`, a mount in `FILTER_FILES`, and a card that is touched while a core reads its file.)
+(This was tried in the emulator with two images of SD cards: the steps in each of the four callbacks, with the same card and with another one, and in `PREP_START` also with a card that is touched while the core reads. Three things are only read in the source: what `SDG$AGAIN` does to `CONFIG_DEVH`, a mount in `FILTER_FILES`, and the two calls of step 4 in `PREP_LOAD_IMAGE`.)
 
 ### An error while a file is loaded
 
