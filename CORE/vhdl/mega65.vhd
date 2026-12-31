@@ -300,28 +300,60 @@ signal main_core_audio_right  : signed(15 downto 0);
 
 -- @PORT-TODO: Replace these numbers when you write your own menu. Each one is the position of a line in OPTM_ITEMS
 -- of config.vhd, counted from 0, and it is also the number of the bit in qnice_osm_control_i and main_osm_control_i.
--- The firmware gets them as OSM_* (see CORE/m2m-rom/make_rom.sh). CORE/vhdl/tests/menu_wiring compares them with the
--- text of the menu.
--- A new line in the menu moves all lines behind it. Write the text of the line behind the constant,
---    constant C_MENU_HDMI_ZOOM : natural := 31;   -- menu: "HDMI: Zoom-in"
--- then M2M/tools/check_menu.py finds a constant that is wrong, and it names the ones that it cannot check.
-constant C_MENU_HDMI_16_9_50   : natural := 12;
-constant C_MENU_HDMI_16_9_60   : natural := 13;
-constant C_MENU_HDMI_4_3_50    : natural := 14;
-constant C_MENU_HDMI_5_4_50    : natural := 15;
-constant C_MENU_HDMI_720_5994  : natural := 16;
-constant C_MENU_SVGA_800_60    : natural := 17;
-constant C_MENU_FLICKER_FREE   : natural := 30;
-constant C_MENU_CRT_EMULATION  : natural := 31;
-constant C_MENU_HDMI_ZOOM      : natural := 32;
-constant C_MENU_VGA_STD        : natural := 36;
-constant C_MENU_VGA_15KHZHSVS  : natural := 40;
-constant C_MENU_VGA_15KHZCS    : natural := 41;
-constant C_MENU_IMPROVE_AUDIO  : natural := 58;
-constant C_MENU_REMEMBER_X     : natural := 59;    -- only the firmware uses this one (remembered_files.asm)
+-- The firmware gets them as OSM_* (see CORE/m2m-rom/make_rom.sh). "(firmware)" marks those that only the firmware uses.
+--
+-- A new line in the menu moves all lines behind it. The text behind each constant is the text of its line:
+-- M2M/tools/check_menu.py compares the two and finds a constant that is wrong. CORE/vhdl/tests/menu_wiring selects each
+-- line and looks what it does.
+constant C_MENU_CLOCK             : natural :=   0;   -- menu: "Demo Core      00:00:00"  (firmware)
+constant C_MENU_REMEMBER_X        : natural :=   5;   -- menu: "Remember Drive X"  (firmware)
+constant C_MENU_ROM               : natural :=   7;   -- menu: "ROM: %s"  (firmware)
+constant C_MENU_WHITE_BALL        : natural :=   8;   -- menu: "White ball"
+constant C_MENU_NEW_GAME          : natural :=   9;   -- menu: "New game"
 
--- The nine sizes of the menu. The first line is 100%, and this is the lowest bit of the port: so the range counts down.
-subtype  C_MENU_OSM_SCALING    is natural range 55 downto 47;
+constant C_MENU_HDMI_SUBMENU      : natural :=  11;   -- menu: "HDMI: %s"  (firmware)
+constant C_MENU_HDMI_60HZ         : natural :=  15;   -- menu: "60 Hz"
+constant C_MENU_HDMI_16_9_50      : natural :=  17;   -- menu: "720p 50 Hz 16:9"
+constant C_MENU_HDMI_4_3_50       : natural :=  18;   -- menu: "576p 50 Hz 4:3"
+constant C_MENU_HDMI_5_4_50       : natural :=  19;   -- menu: "576p 50 Hz 5:4"
+constant C_MENU_HDMI_16_9_60      : natural :=  20;   -- menu: "720p 60 Hz 16:9"
+constant C_MENU_HDMI_16_9_5994    : natural :=  21;   -- menu: "720p 59.94 Hz 16:9"
+constant C_MENU_HDMI_4_3_5994     : natural :=  22;   -- menu: "480p 59.94 Hz 4:3"
+constant C_MENU_HDMI_5_4_5994     : natural :=  23;   -- menu: "480p 59.94 Hz 5:4"
+constant C_MENU_SVGA_800_60       : natural :=  24;   -- menu: "800x600 60 Hz 4:3"
+constant C_MENU_SYNC_FLICKER_FREE : natural :=  27;   -- menu: "Sync: Flicker-free"
+constant C_MENU_SYNC_RAW          : natural :=  28;   -- menu: "Sync: Raw"
+
+constant C_MENU_FLT_NONE          : natural :=  33;   -- menu: "No Filter"  (firmware)
+constant C_MENU_FLT_SHARP         : natural :=  34;   -- menu: "Sharp Bilinear"  (firmware)
+constant C_MENU_FLT_BICUBIC       : natural :=  35;   -- menu: "Bicubic"  (firmware)
+constant C_MENU_FLT_SMOOTH        : natural :=  36;   -- menu: "Smooth"  (firmware)
+constant C_MENU_FLT_LANCZOS       : natural :=  37;   -- menu: "Lanczos"  (firmware)
+constant C_MENU_FLT_SCANLINES     : natural :=  38;   -- menu: "Scanlines"  (firmware)
+constant C_MENU_FLT_SVIDEO        : natural :=  39;   -- menu: "CRT (S-Video)"  (firmware)
+constant C_MENU_FLT_COMPOSITE     : natural :=  40;   -- menu: "CRT (Composite)"  (firmware)
+
+constant C_MENU_HDMI_ZOOM         : natural :=  43;   -- menu: "Zoom-in"
+constant C_MENU_ZOOM_100          : natural :=  44;   -- menu: "Size: 100%"
+constant C_MENU_ZOOM_90           : natural :=  45;   -- menu: "Size: 90%"
+constant C_MENU_ZOOM_80           : natural :=  46;   -- menu: "Size: 80%"
+
+constant C_MENU_VGA_STD           : natural :=  52;   -- menu: "Standard"
+constant C_MENU_VGA_15KHZHSVS     : natural :=  56;   -- menu: "15 kHz with HS/VS"
+constant C_MENU_VGA_15KHZCS       : natural :=  57;   -- menu: "15 kHz with CSYNC"
+
+constant C_MENU_VOLUME_SUBMENU    : natural :=  60;   -- menu: "Volume: %s"  (firmware)
+constant C_MENU_VOLUME_100        : natural :=  63;   -- menu: "Volume: %s" > "100%"  (firmware)
+constant C_MENU_VOLUME_0          : natural :=  83;   -- menu: "Volume: %s" > "0%"  (firmware)
+
+constant C_MENU_IMPROVE_AUDIO     : natural :=  91;   -- menu: "Audio improvements"
+constant C_MENU_DVI               : natural :=  92;   -- menu: "DVI (no sound)"
+
+-- Lines that go to the hardware as they are, one bit per line. The first line is the lowest bit of the port, so these
+-- ranges count down.
+subtype  C_MENU_VOLUME            is natural range  83 downto 63;     -- menu: "Volume: %s" > "0%" .. "100%"
+subtype  C_MENU_STEREO            is natural range  88 downto 85;     -- menu: "Mono" .. "Full Stereo"
+subtype  C_MENU_OSM_SCALING       is natural range 104 downto 96;     -- menu: "OSM: %s" > "50%" .. "100%"
 
 -- Which line of a group is selected?
 --
@@ -353,16 +385,47 @@ begin
    return current;
 end function selected_line;
 
--- The lines of the menu that select an HDMI mode, and the mode of each of them. The modes are in video_modes_pkg.vhd.
+-- The lines of the menu that select an HDMI mode, and the mode of each of them (video_modes_pkg.vhd). There are two lists,
+-- and the user sees the one that fits to "50 Hz" or "60 Hz". Each list remembers its own choice: the lines of the other
+-- list are hidden, but one of them is still selected. So the core has to look at "60 Hz", too.
 -- HDMI 640x480 is not in the menu: the scaler only makes pictures larger, so of the 720 pixels per line of the demo
 -- core the last 95 would be missing. The test M2M/vhdl/tests/hdmi/test_flicker_free.py checks which modes are complete.
-constant C_HDMI_LINES : menu_lines_t := (
-   C_MENU_HDMI_16_9_50, C_MENU_HDMI_16_9_60, C_MENU_HDMI_4_3_50, C_MENU_HDMI_5_4_50, C_MENU_HDMI_720_5994,
-   C_MENU_SVGA_800_60);
 type hdmi_modes_t is array (natural range <>) of video_mode_type;
-constant C_HDMI_MODES : hdmi_modes_t(C_HDMI_LINES'range) := (
-   C_VIDEO_HDMI_16_9_50, C_VIDEO_HDMI_16_9_60, C_VIDEO_HDMI_4_3_50, C_VIDEO_HDMI_5_4_50, C_VIDEO_HDMI_720_5994,
-   C_VIDEO_SVGA_800_60);
+constant C_HDMI_50_LINES : menu_lines_t := (C_MENU_HDMI_16_9_50, C_MENU_HDMI_4_3_50, C_MENU_HDMI_5_4_50);
+constant C_HDMI_50_MODES : hdmi_modes_t(C_HDMI_50_LINES'range) := (
+   C_VIDEO_HDMI_16_9_50, C_VIDEO_HDMI_4_3_50, C_VIDEO_HDMI_5_4_50);
+constant C_HDMI_60_LINES : menu_lines_t := (
+   C_MENU_HDMI_16_9_60, C_MENU_HDMI_16_9_5994, C_MENU_HDMI_4_3_5994, C_MENU_HDMI_5_4_5994, C_MENU_SVGA_800_60);
+constant C_HDMI_60_MODES : hdmi_modes_t(C_HDMI_60_LINES'range) := (
+   C_VIDEO_HDMI_16_9_60, C_VIDEO_HDMI_16_9_5994, C_VIDEO_HDMI_720_5994, C_VIDEO_HDMI_5_4_5994, C_VIDEO_SVGA_800_60);
+
+-- The size of the picture while "Zoom-in" is on: the position in this list is the number of a size in HDMI_VIEW (globals.vhd)
+constant C_ZOOM_LINES   : menu_lines_t := (C_MENU_ZOOM_100, C_MENU_ZOOM_90, C_MENU_ZOOM_80);
+
+-- Which of these sizes has enough pixels in which HDMI mode? The scaler only makes pictures larger. If the picture on HDMI
+-- has fewer columns or rows than the window of "Zoom-in" (HDMI_ZOOM_WINDOWS in globals.vhd), HDMI shows the left part of the
+-- window and drops the rest. The window of the demo core has 720 columns, and so have all pictures in 576p and 480p: there,
+-- only 100% is possible. The table is calculated from the numbers in globals.vhd, so it follows them. It looks at the first
+-- window of HDMI_ZOOM_WINDOWS, because qnice_zoom_window_o below never selects the second one.
+type zoom_fits_t is array (C_VIDEO_MODES'range) of std_logic_vector(C_ZOOM_LINES'range);
+
+pure function make_zoom_fits return zoom_fits_t is
+   variable rect   : hdmi_output_rect_t;
+   variable result : zoom_fits_t := (others => (others => '0'));
+begin
+   for mode in C_VIDEO_MODES'range loop
+      for size in C_ZOOM_LINES'range loop
+         rect := make_hdmi_output_rect(C_VIDEO_MODES(mode).MODE, HDMI_VIEW.CROPPED, HDMI_VIEW.CROPPED_SIZES(size));
+         if rect.H_MAX - rect.H_MIN + 1 >= HDMI_ZOOM_WINDOWS(0).WIDTH and
+            rect.V_MAX - rect.V_MIN + 1 >= HDMI_ZOOM_WINDOWS(0).HEIGHT then
+            result(mode)(size) := '1';
+         end if;
+      end loop;
+   end loop;
+   return result;
+end function make_zoom_fits;
+
+constant C_ZOOM_FITS : zoom_fits_t := make_zoom_fits;
 
 -- The lines of the menu that select the mode of the VGA output:
 --    "Standard"            31 kHz for a PC monitor: the scandoubler sends each line of the core twice in half of the time
@@ -385,16 +448,23 @@ constant C_VGA_MODES : vga_modes_t(C_VGA_LINES'range) := (
 -- qnice_clk
 ---------------------------------------------------------------------------------------------
 
--- The selected lines, as positions in the lists above
-signal qnice_hdmi_line        : natural range C_HDMI_LINES'range := 0;
+-- The selected lines, as positions in the lists above. They start with the lines that config.vhd selects by default.
+signal qnice_hdmi_50_line     : natural range C_HDMI_50_LINES'range := 0;
+signal qnice_hdmi_60_line     : natural range C_HDMI_60_LINES'range := 0;
+signal qnice_zoom_line        : natural range C_ZOOM_LINES'range := 0;
 signal qnice_vga_line         : natural range C_VGA_LINES'range  := 0;
+
+signal qnice_video_mode       : video_mode_type := C_HDMI_50_MODES(0);
 signal qnice_flicker_free     : std_logic := '0';
+signal qnice_view_size        : natural range C_ZOOM_LINES'range := 0;    -- number of a size in HDMI_VIEW
 
 ---------------------------------------------------------------------------------------------
 -- main_clk (MiSTer core's clock)
 ---------------------------------------------------------------------------------------------
 
 signal main_vga_line          : natural range C_VGA_LINES'range  := 0;
+signal main_new_game_d        : std_logic := '0';
+signal main_new_game          : std_logic := '0';        -- one clock cycle for each "New game"
 
 ---------------------------------------------------------------------------------------------
 -- hr_clk (HyperRAM)
@@ -553,6 +623,10 @@ begin
    begin
       if rising_edge(main_clk) then
          main_vga_line <= selected_line(main_osm_control_i, C_VGA_LINES, main_vga_line);
+
+         -- A line that starts something (OPTM_G_ACTION) is '1' for about a millisecond: the rising edge counts
+         main_new_game_d <= main_osm_control_i(C_MENU_NEW_GAME);
+         main_new_game   <= main_osm_control_i(C_MENU_NEW_GAME) and not main_new_game_d;
       end if;
    end process p_menu_main;
 
@@ -571,6 +645,8 @@ begin
 
          video_retro15khz_i   => C_VGA_MODES(main_vga_line).RETRO15KHZ,
 
+         new_game_i           => main_new_game,
+         ball_white_i         => main_osm_control_i(C_MENU_WHITE_BALL),
          ball_rom_on_i        => main_demo_rom_loaded,
          ball_rom_addr_o      => main_demo_rom_addr,
          ball_rom_data_i      => main_demo_rom_data,
@@ -614,13 +690,12 @@ begin
          pot2_y_i             => main_pot2_y_i
       ); -- i_main
 
-   -- Volume and Stereo Mix. The demo core has no menu lines for them, so the volume is always 100% and the
-   -- stereo is always full. To add them, connect the bits of the menu lines: see audio_volume.vhd.
+   -- Volume and Stereo Mix. The entity has the register for the time between two lines, see selected_line.
    i_audio_volume : entity work.audio_volume
       port map (
          clk_i                => main_clk,
-         volume_menu_i        => (0 => '1', others => '0'),
-         stereo_menu_i        => (0 => '1', others => '0'),
+         volume_menu_i        => main_osm_control_i(C_MENU_VOLUME),
+         stereo_menu_i        => main_osm_control_i(C_MENU_STEREO),
          audio_left_i         => main_core_audio_left,
          audio_right_i        => main_core_audio_right,
          audio_left_o         => main_audio_left_o,
@@ -634,23 +709,48 @@ begin
    p_menu_qnice : process (qnice_clk_i)
    begin
       if rising_edge(qnice_clk_i) then
-         qnice_hdmi_line <= selected_line(qnice_osm_control_i, C_HDMI_LINES, qnice_hdmi_line);
-         qnice_vga_line  <= selected_line(qnice_osm_control_i, C_VGA_LINES,  qnice_vga_line);
+         qnice_hdmi_50_line <= selected_line(qnice_osm_control_i, C_HDMI_50_LINES, qnice_hdmi_50_line);
+         qnice_hdmi_60_line <= selected_line(qnice_osm_control_i, C_HDMI_60_LINES, qnice_hdmi_60_line);
+         qnice_zoom_line    <= selected_line(qnice_osm_control_i, C_ZOOM_LINES,    qnice_zoom_line);
+         qnice_vga_line     <= selected_line(qnice_osm_control_i, C_VGA_LINES,     qnice_vga_line);
 
-         -- Flicker-free needs an HDMI mode with 50 pictures per second, because the two clocks of the core are made
-         -- for this number. In a mode with 60 Hz the measurement of the framework jumps between too fast and too slow.
-         case C_HDMI_MODES(qnice_hdmi_line) is
-            when C_VIDEO_HDMI_16_9_50 | C_VIDEO_HDMI_4_3_50 | C_VIDEO_HDMI_5_4_50 =>
-               qnice_flicker_free <= qnice_osm_control_i(C_MENU_FLICKER_FREE);
-            when others =>
-               qnice_flicker_free <= '0';
-         end case;
+         -- How the core and HDMI get the same number of pictures per second:
+         --    "Sync: Off"            not at all: a tear line runs through the picture
+         --    "Sync: Flicker-free"   the core gets a bit faster, see p_core_speed
+         --    "Sync: Raw"            HDMI gets the frame rate of the core, see M2M/vhdl/av_pipeline/hdmi_genlock.vhd
+         --
+         -- The last two need an HDMI mode with 50 pictures per second. The two clocks of the core are made for this
+         -- number: in a mode with 60 Hz the measurement of the framework jumps between too fast and too slow. And a raw
+         -- mode with 60 Hz cannot follow a core with 50 Hz: a display may lose the signal. The menu hides the lines while
+         -- "60 Hz" is selected, but they keep their bits. So "60 Hz" comes first here.
+         --
+         -- These lines need no register: each one is asked alone, so a change in the menu never shows a third value. At
+         -- the start there can be one: the saved settings come bit by bit, from the first line to the last. With 480p,
+         -- "60 Hz" comes before the line of the mode, and for a moment the mode is 720p with 60 Hz. This does no harm: the
+         -- clock generator looks at the mode again after each programming.
+         if qnice_osm_control_i(C_MENU_HDMI_60HZ) = '1' then
+            qnice_video_mode   <= C_HDMI_60_MODES(qnice_hdmi_60_line);
+            qnice_flicker_free <= '0';
+         elsif qnice_osm_control_i(C_MENU_SYNC_RAW) = '1' then
+            qnice_video_mode   <= video_mode_raw(C_HDMI_50_MODES(qnice_hdmi_50_line));
+            qnice_flicker_free <= '0';
+         else
+            qnice_video_mode   <= C_HDMI_50_MODES(qnice_hdmi_50_line);
+            qnice_flicker_free <= qnice_osm_control_i(C_MENU_SYNC_FLICKER_FREE);
+         end if;
+
+         -- A size that would cut off a part of the picture in this mode has no effect
+         if C_ZOOM_FITS(video_mode_to_index(qnice_video_mode))(qnice_zoom_line) = '1' then
+            qnice_view_size <= qnice_zoom_line;
+         else
+            qnice_view_size <= 0;
+         end if;
       end if;
    end process p_menu_qnice;
 
    -- "4:3" and "5:4" in the name of an HDMI mode are the shape of the display that it is made for, see display_shape_t
    -- in video_modes_pkg.vhd.
-   qnice_video_mode_o         <= C_HDMI_MODES(qnice_hdmi_line);
+   qnice_video_mode_o         <= qnice_video_mode;
 
    qnice_scandoubler_o        <= C_VGA_MODES(qnice_vga_line).SCANDOUBLER;
    qnice_retro15kHz_o         <= C_VGA_MODES(qnice_vga_line).RETRO15KHZ;
@@ -658,11 +758,11 @@ begin
 
    -- Use On-Screen-Menu selections to configure several audio and video settings
    -- Video and audio mode control
-   qnice_dvi_o                <= '0';                                         -- 0=HDMI (with sound), 1=DVI (no sound)
+   qnice_dvi_o                <= qnice_osm_control_i(C_MENU_DVI);             -- 0=HDMI (with sound), 1=DVI (no sound)
    qnice_audio_mute_o         <= '0';                                         -- audio is not muted
    qnice_audio_filter_o       <= qnice_osm_control_i(C_MENU_IMPROVE_AUDIO);   -- 0 = raw audio, 1 = use filters from globals.vhd
    qnice_zoom_crop_o          <= qnice_osm_control_i(C_MENU_HDMI_ZOOM);       -- 0 = no zoom/crop
-   qnice_hdmi_view_size_o     <= (others => '0');                             -- use the first cropped-view size
+   qnice_hdmi_view_size_o     <= std_logic_vector(to_unsigned(qnice_view_size, 2));    -- size of the picture with zoom, see HDMI_VIEW
    qnice_zoom_window_o        <= '0';                                         -- use the first window of HDMI_ZOOM_WINDOWS
 
    -- Size of the On-Screen-Menu: the lowest bit that is '1' selects it, from bit 0 = 100% in steps of one pixel per
@@ -674,16 +774,10 @@ begin
    -- For example qnice_vga_adjust_o.POS_X <= 8 moves the picture 16 clocks of video_clk_o to the right.
    qnice_vga_adjust_o         <= C_VGA_ADJUST_OFF;
 
-   -- ascal filters that are applied while processing the input
-   -- 00 : Nearest Neighbour
-   -- 01 : Bilinear
-   -- 10 : Sharp Bilinear
-   -- 11 : Bicubic
+   -- The filter of the HDMI scaler. The firmware selects it, because it also has to load the tables of the filter
+   -- (HDMI_FILTERS in m2m-rom.asm). For this ASCAL_USAGE in config.vhd is 1, and these two outputs have no effect.
    qnice_ascal_mode_o         <= "00";
-
-   -- If polyphase is '1' then the ascal filter mode is ignored and polyphase filters are used instead.
-   -- This is one switch between two filters. For a menu with all eight filters see M2M/rom/filters.asm.
-   qnice_ascal_polyphase_o    <= qnice_osm_control_i(C_MENU_CRT_EMULATION);
+   qnice_ascal_polyphase_o    <= '0';
 
    -- ascal triple-buffering
    -- @TODO: Right now, the M2M framework only supports OFF, so do not touch until the framework is upgraded

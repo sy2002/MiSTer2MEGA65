@@ -1679,8 +1679,9 @@ _OPTMC_END      MOVE    SF_CONTEXT_DATA, R1
 ;
 ; In case of submenus, the semantics can be defined by the user of the
 ; framework in SUBMENU_SUMMARY in m2m-rom.asm. The standard semantics are:
-; Replace %s by the selected menu item of the first menu group. If there is
-; no menu group then fatal, because then one should not have put an %s in the
+; Replace %s by the selected menu item of the first menu group. SUBMENU_SUMMARY
+; can move the start of this search behind another line of the submenu. If there
+; is no menu group then fatal, because then one should not have put an %s in the
 ; headline - or - one should have used SUBMENU_SUMMARY to define a custom
 ; semantics.
 ;
@@ -1744,6 +1745,8 @@ OPTM_CB_SHOW    SYSCALL(enter, 1)
                 RBRA    _OPTM_CBS_RET, !Z       ; yes
                 MOVE    R7, R0                  ; no: standard semantics
                 MOVE    R9, R3                  ; R3: ptr to current men. item
+                                                ; ..or to the line behind which
+                                                ; ..SUBMENU_SUMMARY starts
 
                 ; Search for the first menu group within the submenu and
                 ; within this menu group, find the currently selected item;

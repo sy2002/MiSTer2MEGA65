@@ -111,6 +111,8 @@ constant SCR_WELCOME : string :=
 
    "\n\n    Press Space to continue.\n\n\n";
 
+-- @PORT-TODO: Write the help pages for the users of your core. HELP_2 and HELP_3 explain the settings for HDMI and VGA: keep
+-- them, and correct the numbers that belong to the demo core: 50 pictures per second, 0.2% and 12 seconds.
 constant HELP_1 : string :=
 
    "\n Demo Core for MEGA65 ============= 1 of 3\n\n" &
@@ -119,23 +121,66 @@ constant HELP_1 : string :=
    " MiSTer port 2022 by YOU\n" &
    " Powered by MiSTer2MEGA65\n\n" &
 
-   " Lorem ipsum dolor sit amet, consetetur\n" &
-   " sadipscing elitr, sed diam nonumy eirmod\n" &
-   " Mpor invidunt ut labore et dolore magna\n" &
-   " aliquyam erat, sed diam voluptua. At vero\n" &
-   " eos et accusam et justo duo.\n\n" &
+   " Keep the ball in the air.\n\n" &
 
-   " Dolores et ea rebum. Stet clita kasd gube\n" &
-   " gren, no sea takimata sanctus est Lorem ip\n" &
-   " Sed diam nonumy eirmod tempor invidunt ut\n" &
-   " labore et dolore magna aliquyam era\n\n" &
+   " Cursor left, right    Move the paddle\n" &
+   " Joystick in port 1    Move the paddle\n" &
+   " Space or fire         Start the game\n\n" &
 
-   " Cursor right to learn more.\n" &
+   " Help         Open and close the menu\n" &
+   " F9           Mount an image in drive X\n" &
+   " F10          Next image of the folder\n" &
+   " F11          Zoom-in on or off\n" &
+   " F13          Volume down\n" &
+   " Shift + F13  Volume up\n\n" &
+
+   " ROM loads a picture for the ball, Space\n" &
+   " on this line unloads it. White ball only\n" &
+   " works without such a picture.\n\n" &
+
+   " Remember Drive X mounts the same image\n" &
+   " again when the core starts.\n\n" &
+
+   " Cursor right: Next\n" &
    " Press Space to close the help screen.";
 
 constant HELP_2 : string :=
 
    "\n Demo Core for MEGA65 ============= 2 of 3\n\n" &
+
+   " HDMI: Which setting fits your display?\n\n" &
+
+   " 50 Hz or 60 Hz\n" &
+   "    The core makes 50 pictures per second.\n" &
+   "    With 60 Hz the ball does not move\n" &
+   "    smoothly, but most displays can do it.\n\n" &
+
+   " Sync: Flicker-free\n" &
+   "    The core runs 0.2% faster and fits to\n" &
+   "    HDMI: a smooth picture.\n\n" &
+
+   " Sync: Off\n" &
+   "    The original speed. A line runs through\n" &
+   "    the picture every 12 seconds.\n\n" &
+
+   " Sync: Raw\n" &
+   "    The original speed, and HDMI follows\n" &
+   "    it. Not every display can do this.\n\n" &
+
+   " Zoom-in\n" &
+   "    Cuts off the upper part and fills a\n" &
+   "    display of 16:9. On 4:3 it only cuts.\n" &
+   "    Size makes it smaller, only with 720p.\n\n" &
+
+   " DVI (no sound)\n" &
+   "    For a display that needs DVI.\n\n" &
+
+   " Cursor left: Back   Cursor right: Next\n" &
+   " Press Space to close the help screen.";
+
+constant HELP_3 : string :=
+
+   "\n Demo Core for MEGA65 ============= 3 of 3\n\n" &
 
    " VGA: Which mode fits your display?\n\n" &
 
@@ -160,24 +205,12 @@ constant HELP_2 : string :=
    " card. So switch on the tube display last\n" &
    " and never without the SD card.\n\n" &
 
-   " If the VGA picture flickers, switch off\n" &
-   " the line HDMI: Flicker-free.\n" &
+   " If the VGA picture flickers, select\n" &
+   " Sync: Off in the menu of HDMI.\n" &
    " With 15 kHz the letters of the menu are\n" &
    " complete at 100, 88, 75, 63 and 50%.\n\n" &
 
-   " Cursor left: Back   Cursor right: Next\n" &
-   " Press Space to close the help screen.";
-
-constant HELP_3 : string :=
-
-   "\n Help Screens ===================== 3 of 3\n\n" &
-
-   " You can have 255 screens per help topic.\n\n" &
-
-   " 15 topics overall.\n" &
-   " 1 menu item per topic.\n\n\n\n" &
-
-   " Cursor left to go back.\n" &
+   " Cursor left: Back\n" &
    " Press Space to close the help screen.";
 
 -- Concatenate all your Welcome and Help screens into one large string, so that during synthesis one large string ROM can be build.
@@ -270,7 +303,8 @@ constant JOY_2_AT_OSD      : boolean := false;
 -- 2=keep ascal mode in sync with the QNICE input register ascal_mode_i:
 --   use this if you want to control the ascal mode for example via the Options menu
 --   where you would wire the output of certain options menu bits with ascal_mode_i
-constant ASCAL_USAGE       : natural := 2;
+-- The menu of the HDMI filters (M2M/rom/filters.asm) needs the 1.
+constant ASCAL_USAGE       : natural := 1;
 constant ASCAL_MODE        : natural := 0;   -- see ascal.vhd for the meaning of this value
 
 -- Save on-screen-display settings if the file specified by CFG_FILE exists and if it has
@@ -383,7 +417,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 63;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 110; -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -397,78 +431,135 @@ constant OPTM_SIZE         : natural := 63;  -- amount of items including empty 
 -- large (see globals.vhd), so make sure that OPTM_DX + 2 <= VGA_DX/16 and OPTM_DY + 2 <= VGA_DY/16 and that no menu
 -- level (main menu or submenu) contains more visible lines than OPTM_DY. The firmware checks both and shows a fatal
 -- error if the menu does not fit.
-constant OPTM_DX           : natural := 23;
+constant OPTM_DX           : natural := 25;
 constant OPTM_DY           : natural := 30;
 
+-- @PORT-TODO: Write the menu of your core. The lines from "Drive X" to the separator behind "New game" belong to the demo
+-- and go away with it. "Drive X" has OPTM_G_START, so give this flag to another line of the main menu, for example to
+-- "HDMI: %s": without it the menu does not open. All other lines are the settings for picture and sound that the users of
+-- the MEGA65 know from other cores: keep them, with the display modes that fit to your machine.
+-- doc/upgrading/feature-standard-menu.md says which wire belongs to which of them.
+--
+-- The menu has an example of everything that a line can do, except for OPTM_DEP2 (see below).
 constant OPTM_ITEMS        : string :=
 
-   " Demo Headline A\n"     &
-   "\n"                     &
-   " Item A.1\n"            &
-   " Item A.2\n"            &
-   " Item A.3\n"            &
-   " Item A.4\n"            &
-   "\n"                     &
-   " Demo Headline B\n"     &
-   "\n"                     &
+   " Demo Core      00:00:00\n" &    -- the time: the firmware writes over the zeros (CLOCK_SHOW in m2m-rom.asm)
+   "\n"                         &
+   " Drive X:%s\n"              &    -- %s is OPTM_S_MOUNT, or the name of the file
+   " Drive Y:%s\n"              &
+   " Drive Z:%s\n"              &
+   " Remember Drive X\n"        &    -- mount the disk image of drive X again when the core starts, see RMB_FILES
+   "\n"                         &
+   " ROM: %s\n"                 &    -- picture for the ball: Space unloads it
+   " White ball\n"              &    -- refused while the ball has its picture from the ROM (warning_windows.asm)
+   " New game\n"                &    -- starts something, see OPTM_G_ACTION
+   "\n"                         &
 
-   " HDMI: %s\n"            &    -- HDMI submenu
-   " HDMI Settings\n"       &
-   "\n"                     &
-   " 720p 50 Hz 16:9\n"     &
-   " 720p 60 Hz 16:9\n"     &
-   " 576p 50 Hz 4:3\n"      &
-   " 576p 50 Hz 5:4\n"      &
-   " 720x480 59.94 Hz\n"    &
-   " 800x600 60 Hz\n"       &
-   "\n"                     &
-   " Back to main menu\n"   &
+   " HDMI: %s\n"                &    -- HDMI submenu: SUBMENU_SUMMARY (m2m-rom.asm) shows the display mode
+   " HDMI Settings\n"           &
+   "\n"                         &
+   " 50 Hz\n"                   &    -- mother of the two lists of display modes
+   " 60 Hz\n"                   &
+   "\n"                         &
+   " 720p 50 Hz 16:9\n"         &    -- visible with 50 Hz
+   " 576p 50 Hz 4:3\n"          &
+   " 576p 50 Hz 5:4\n"          &
+   " 720p 60 Hz 16:9\n"         &    -- visible with 60 Hz
+   " 720p 59.94 Hz 16:9\n"      &
+   " 480p 59.94 Hz 4:3\n"       &
+   " 480p 59.94 Hz 5:4\n"       &
+   " 800x600 60 Hz 4:3\n"       &
+   "\n"                         &
+   " Sync: Off\n"               &    -- visible with 50 Hz, because the core makes 50 pictures per second
+   " Sync: Flicker-free\n"      &
+   " Sync: Raw\n"               &    -- a window asks before it is selected (warning_windows.asm)
+   "\n"                         &
 
-   "\n"                     &
-   " Drives\n"              &
-   "\n"                     &
-   " Drive X:%s\n"          &
-   " Drive Y:%s\n"          &
-   " Drive Z:%s\n"          &
-   " ROM: %s\n"             &    -- picture for the ball
-   "\n"                     &
-   " Another Headline\n"    &
-   "\n"                     &
-   " HDMI: Flicker-free\n"  &
-   " HDMI: CRT emulation\n" &
-   " HDMI: Zoom-in\n"       &
+   " Filter: %s\n"              &    -- Filter submenu, inside of the HDMI submenu
+   " HDMI Filter\n"             &
+   "\n"                         &
+   " No Filter\n"               &
+   " Sharp Bilinear\n"          &
+   " Bicubic\n"                 &
+   " Smooth\n"                  &
+   " Lanczos\n"                 &
+   " Scanlines\n"               &
+   " CRT (S-Video)\n"           &
+   " CRT (Composite)\n"         &
+   "\n"                         &
+   " Back to HDMI Settings\n"   &
 
-   " VGA: %s\n"             &    -- VGA submenu
-   " VGA Display Mode\n"    &
-   "\n"                     &
-   " Standard\n"            &
-   "\n"                     &
-   " Retro 15 kHz mode\n"   &
-   "\n"                     &
-   " 15 kHz with HS/VS\n"   &
-   " 15 kHz with CSYNC\n"   &
-   "\n"                     &
-   " Back to main menu\n"   &
+   " Zoom-in\n"                 &
+   " Size: 100%\n"              &    -- visible while "Zoom-in" is on
+   " Size: 90%\n"               &
+   " Size: 80%\n"               &
+   "\n"                         &
+   " Back to main menu\n"       &
 
-   " OSM: %s\n"             &    -- submenu for the size of this menu
-   " OSM Scaling\n"         &
-   "\n"                     &
-   " 100%\n"                 &
-   " 94%\n"                  &
-   " 88%\n"                  &
-   " 81%\n"                  &
-   " 75%\n"                  &
-   " 69%\n"                  &
-   " 63%\n"                  &
-   " 56%\n"                  &
-   " 50%\n"                  &
-   "\n"                     &
-   " Back to main menu\n"   &
+   " VGA: %s\n"                 &    -- VGA submenu
+   " VGA Display Mode\n"        &
+   "\n"                         &
+   " Standard\n"                &
+   "\n"                         &
+   " Retro 15 kHz mode\n"       &
+   "\n"                         &
+   " 15 kHz with HS/VS\n"       &
+   " 15 kHz with CSYNC\n"       &
+   "\n"                         &
+   " Back to main menu\n"       &
 
-   " Audio improvements\n"  &
-   " Remember Drive X\n"    &    -- mount the disk image of drive X again when the core starts, see RMB_FILES
-   " About & Help\n"        &
-   "\n"                     &
+   " Volume: %s\n"              &    -- Volume submenu: SUBMENU_SUMMARY (m2m-rom.asm) shows "Mute" for 0%
+   " Volume Control\n"          &
+   "\n"                         &
+   " 100%\n"                    &
+   " 95%\n"                     &
+   " 90%\n"                     &
+   " 85%\n"                     &
+   " 80%\n"                     &
+   " 75%\n"                     &
+   " 70%\n"                     &
+   " 65%\n"                     &
+   " 60%\n"                     &
+   " 55%\n"                     &
+   " 50%\n"                     &
+   " 45%\n"                     &
+   " 40%\n"                     &
+   " 35%\n"                     &
+   " 30%\n"                     &
+   " 25%\n"                     &
+   " 20%\n"                     &
+   " 15%\n"                     &
+   " 10%\n"                     &
+   " 5%\n"                      &
+   " 0%\n"                      &
+   "\n"                         &
+   " Full Stereo\n"             &
+   " Wide Stereo\n"             &
+   " Narrow Stereo\n"           &
+   " Mono\n"                    &
+   "\n"                         &
+   " Back to main menu\n"       &
+
+   " Audio improvements\n"      &
+   " DVI (no sound)\n"          &
+
+   " OSM: %s\n"                 &    -- submenu for the size of this menu
+   " OSM Scaling\n"             &
+   "\n"                         &
+   " 100%\n"                    &
+   " 94%\n"                     &
+   " 88%\n"                     &
+   " 81%\n"                     &
+   " 75%\n"                     &
+   " 69%\n"                     &
+   " 63%\n"                     &
+   " 56%\n"                     &
+   " 50%\n"                     &
+   "\n"                         &
+   " Back to main menu\n"       &
+
+   " About & Help\n"            &
+   "\n"                         &
    " Close Menu\n";
 
 -- define your own constants here and choose meaningful names
@@ -487,20 +578,26 @@ constant OPTM_ITEMS        : string :=
 --    this line is hidden or in a submenu.
 -- 2. No other line can depend on such a number (OPTM_DEP, see below), because only the first switch would count.
 -- 3. If one of them is a dependent line, then all of them have to depend on the same group.
-constant OPTM_G_Demo_A     : integer := 1;
-constant OPTM_G_HDMI       : integer := 2;
-constant OPTM_G_Drive_X    : integer := 3;
-constant OPTM_G_Drive_Y    : integer := 4;
-constant OPTM_G_Drive_Z    : integer := 5;
-constant OPTM_G_ROM        : integer := 6;
-constant OPTM_G_Flicker    : integer := 7;
-constant OPTM_G_CRT        : integer := 8;
-constant OPTM_G_Zoom       : integer := 9;
-constant OPTM_G_VGA        : integer := 10;
-constant OPTM_G_OSM        : integer := 11;
-constant OPTM_G_Audio      : integer := 12;
-constant OPTM_G_Remember_X : integer := 13;
-constant OPTM_G_About      : integer := 14;
+constant OPTM_G_Drive_X    : integer := 1;
+constant OPTM_G_Drive_Y    : integer := 2;
+constant OPTM_G_Drive_Z    : integer := 3;
+constant OPTM_G_Remember_X : integer := 4;
+constant OPTM_G_ROM        : integer := 5;
+constant OPTM_G_White_Ball : integer := 6;
+constant OPTM_G_New_Game   : integer := 7;
+constant OPTM_G_HDMI_Rate  : integer := 8;
+constant OPTM_G_HDMI_50    : integer := 9;
+constant OPTM_G_HDMI_60    : integer := 10;
+constant OPTM_G_Sync       : integer := 11;
+constant OPTM_G_Filter     : integer := 12;
+constant OPTM_G_Zoom       : integer := 13;
+constant OPTM_G_Zoom_Size  : integer := 14;
+constant OPTM_G_VGA        : integer := 15;
+constant OPTM_G_Volume     : integer := 16;
+constant OPTM_G_Stereo     : integer := 17;
+constant OPTM_G_Sound      : integer := 18;     -- two switches share it: "Audio improvements" and "DVI (no sound)"
+constant OPTM_G_OSM        : integer := 19;
+constant OPTM_G_About      : integer := 20;
 
 -- Dependent lines: a line can be visible only while a certain item of another group is selected. This other group is the
 -- "mother" of the line. Example: the menu item that selects PAL or NTSC is the mother of two lists of HDMI modes, and the
@@ -564,77 +661,129 @@ type OPTM_GTYPE is array (0 to OPTM_SIZE - 1) of natural;
 -- define your menu groups: which menu items are belonging together to form a group?
 -- where are separator lines? which items should be selected by default?
 -- make sure that you have exactly the same amount of entries here than in OPTM_ITEMS and defined by OPTM_SIZE
-constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "Demo Headline A"
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_Demo_A + OPTM_G_START,             -- Item A.1, cursor start position
-                                             OPTM_G_Demo_A + OPTM_G_STDSEL,            -- Item A.2, selected by default
-                                             OPTM_G_Demo_A,                            -- Item A.3
-                                             OPTM_G_Demo_A,                            -- Item A.4
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "Demo Headline B"
-                                             OPTM_G_LINE,                              -- Line
+constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,                                    -- Headline "Demo Core" with the time
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_Drive_X + OPTM_G_MOUNT_DRV + OPTM_G_START,                 -- Drive X, cursor start position
+                                             OPTM_G_Drive_Y + OPTM_G_MOUNT_DRV,                                -- Drive Y
+                                             OPTM_G_Drive_Z + OPTM_G_MOUNT_DRV,                                -- Drive Z
+                                             OPTM_G_Remember_X + OPTM_G_SINGLESEL,                             -- On/Off toggle
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_ROM + OPTM_G_LOAD_ROM,                                     -- ROM: the picture of the ball
+                                             OPTM_G_White_Ball + OPTM_G_SINGLESEL,                             -- On/Off toggle
+                                             OPTM_G_New_Game + OPTM_G_SINGLESEL + OPTM_G_ACTION,               -- starts a new game
+                                             OPTM_G_LINE,                                                      -- Line
 
-                                             OPTM_G_SUBMENU,                           -- HDMI submenu block: START: "HDMI: %s"
-                                             OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "HDMI Settings"
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_HDMI + OPTM_G_STDSEL,              -- 720p 50 Hz 16:9, selected by default
-                                             OPTM_G_HDMI,                              -- 720p 60 Hz 16:9
-                                             OPTM_G_HDMI,                              -- 576p 50 Hz 4:3
-                                             OPTM_G_HDMI,                              -- 576p 50 Hz 5:4
-                                             OPTM_G_HDMI,                              -- 720x480 59.94 Hz
-                                             OPTM_G_HDMI,                              -- 600p 60 Hz
-                                             OPTM_G_LINE,                              -- open
-                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,            -- Close submenu / back to main menu
-                                                                                       -- HDMI submenu block: END
+                                             OPTM_G_SUBMENU,                                                   -- HDMI submenu block: START: "HDMI: %s"
+                                             OPTM_G_TEXT + OPTM_G_HEADLINE,                                    -- Headline "HDMI Settings"
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_HDMI_Rate + OPTM_G_STDSEL,                                 -- 50 Hz, selected by default
+                                             OPTM_G_HDMI_Rate,                                                 -- 60 Hz
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_HDMI_50 + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_HDMI_Rate, 0),   -- 720p 50 Hz 16:9, selected by default
+                                             OPTM_G_HDMI_50 + OPTM_DEP(OPTM_G_HDMI_Rate, 0),                   -- 576p 50 Hz 4:3
+                                             OPTM_G_HDMI_50 + OPTM_DEP(OPTM_G_HDMI_Rate, 0),                   -- 576p 50 Hz 5:4
+                                             OPTM_G_HDMI_60 + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_HDMI_Rate, 1),   -- 720p 60 Hz 16:9, selected by default
+                                             OPTM_G_HDMI_60 + OPTM_DEP(OPTM_G_HDMI_Rate, 1),                   -- 720p 59.94 Hz 16:9
+                                             OPTM_G_HDMI_60 + OPTM_DEP(OPTM_G_HDMI_Rate, 1),                   -- 480p 59.94 Hz 4:3
+                                             OPTM_G_HDMI_60 + OPTM_DEP(OPTM_G_HDMI_Rate, 1),                   -- 480p 59.94 Hz 5:4
+                                             OPTM_G_HDMI_60 + OPTM_DEP(OPTM_G_HDMI_Rate, 1),                   -- 800x600 60 Hz 4:3
+                                             OPTM_G_LINE + OPTM_DEP(OPTM_G_HDMI_Rate, 0),                      -- Line
+                                             OPTM_G_Sync + OPTM_DEP(OPTM_G_HDMI_Rate, 0),                      -- Sync: Off
+                                             OPTM_G_Sync + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_HDMI_Rate, 0),      -- Sync: Flicker-free, selected by default
+                                             OPTM_G_Sync + OPTM_DEP(OPTM_G_HDMI_Rate, 0),                      -- Sync: Raw
+                                             OPTM_G_LINE,                                                      -- Line
 
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "Drives"
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_Drive_X + OPTM_G_MOUNT_DRV,        -- Drive X
-                                             OPTM_G_Drive_Y + OPTM_G_MOUNT_DRV,        -- Drive Y
-                                             OPTM_G_Drive_Z + OPTM_G_MOUNT_DRV,        -- Drive Z
-                                             OPTM_G_ROM     + OPTM_G_LOAD_ROM,         -- ROM: the picture of the ball
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "Another Headline"
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_Flicker + OPTM_G_SINGLESEL + OPTM_G_STDSEL,   -- On/Off toggle, on by default
-                                             OPTM_G_CRT     + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
-                                             OPTM_G_Zoom    + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
+                                             OPTM_G_SUBMENU,                                                   -- Filter submenu block: START: "Filter: %s"
+                                             OPTM_G_TEXT + OPTM_G_HEADLINE,                                    -- Headline "HDMI Filter"
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_Filter,                                                    -- No Filter
+                                             OPTM_G_Filter,                                                    -- Sharp Bilinear
+                                             OPTM_G_Filter,                                                    -- Bicubic
+                                             OPTM_G_Filter,                                                    -- Smooth
+                                             OPTM_G_Filter + OPTM_G_STDSEL,                                    -- Lanczos, selected by default
+                                             OPTM_G_Filter,                                                    -- Scanlines
+                                             OPTM_G_Filter,                                                    -- CRT (S-Video)
+                                             OPTM_G_Filter,                                                    -- CRT (Composite)
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,                                    -- Close submenu / back to the HDMI submenu
+                                                                                                               -- Filter submenu block: END
 
-                                             OPTM_G_SUBMENU,                           -- VGA submenu block: START: "VGA: %s"
-                                             OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "VGA Display Mode"
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_VGA + OPTM_G_STDSEL,               -- Standard, selected by default
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_TEXT,                              -- Text "Retro 15 kHz mode"
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_VGA,                               -- 15 kHz with HS/VS
-                                             OPTM_G_VGA,                               -- 15 kHz with CSYNC
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,            -- Close submenu / back to main menu
-                                                                                       -- VGA submenu block: END
+                                             OPTM_G_Zoom + OPTM_G_SINGLESEL,                                   -- On/Off toggle: mother of the three sizes
+                                             OPTM_G_Zoom_Size + OPTM_G_STDSEL + OPTM_DEP(OPTM_G_Zoom, 1),      -- Size: 100%, selected by default
+                                             OPTM_G_Zoom_Size + OPTM_DEP(OPTM_G_Zoom, 1),                      -- Size: 90%
+                                             OPTM_G_Zoom_Size + OPTM_DEP(OPTM_G_Zoom, 1),                      -- Size: 80%
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,                                    -- Close submenu / back to main menu
+                                                                                                               -- HDMI submenu block: END
 
-                                             OPTM_G_SUBMENU,                           -- OSM submenu block: START: "OSM: %s"
-                                             OPTM_G_TEXT + OPTM_G_HEADLINE,            -- Headline "OSM Scaling"
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_OSM + OPTM_G_STDSEL,               -- 100%, selected by default
-                                             OPTM_G_OSM,                               -- 94%
-                                             OPTM_G_OSM,                               -- 88%
-                                             OPTM_G_OSM,                               -- 81%
-                                             OPTM_G_OSM,                               -- 75%
-                                             OPTM_G_OSM,                               -- 69%
-                                             OPTM_G_OSM,                               -- 63%
-                                             OPTM_G_OSM,                               -- 56%
-                                             OPTM_G_OSM,                               -- 50%
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,            -- Close submenu / back to main menu
-                                                                                       -- OSM submenu block: END
+                                             OPTM_G_SUBMENU,                                                   -- VGA submenu block: START: "VGA: %s"
+                                             OPTM_G_TEXT + OPTM_G_HEADLINE,                                    -- Headline "VGA Display Mode"
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_VGA + OPTM_G_STDSEL,                                       -- Standard, selected by default
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_TEXT,                                                      -- Text "Retro 15 kHz mode"
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_VGA,                                                       -- 15 kHz with HS/VS
+                                             OPTM_G_VGA,                                                       -- 15 kHz with CSYNC
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,                                    -- Close submenu / back to main menu
+                                                                                                               -- VGA submenu block: END
 
-                                             OPTM_G_Audio   + OPTM_G_SINGLESEL,        -- On/Off toggle ("Single Select")
-                                             OPTM_G_Remember_X + OPTM_G_SINGLESEL,     -- On/Off toggle ("Single Select")
-                                             OPTM_G_About   + OPTM_G_HELP,             -- Help screen: WHS(1)
-                                             OPTM_G_LINE,                              -- Line
-                                             OPTM_G_CLOSE                              -- Close Menu
+                                             OPTM_G_SUBMENU,                                                   -- Volume submenu block: START: "Volume: %s"
+                                             OPTM_G_TEXT + OPTM_G_HEADLINE,                                    -- Headline "Volume Control"
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_Volume + OPTM_G_STDSEL,                                    -- 100%, selected by default
+                                             OPTM_G_Volume,                                                    -- 95%
+                                             OPTM_G_Volume,                                                    -- 90%
+                                             OPTM_G_Volume,                                                    -- 85%
+                                             OPTM_G_Volume,                                                    -- 80%
+                                             OPTM_G_Volume,                                                    -- 75%
+                                             OPTM_G_Volume,                                                    -- 70%
+                                             OPTM_G_Volume,                                                    -- 65%
+                                             OPTM_G_Volume,                                                    -- 60%
+                                             OPTM_G_Volume,                                                    -- 55%
+                                             OPTM_G_Volume,                                                    -- 50%
+                                             OPTM_G_Volume,                                                    -- 45%
+                                             OPTM_G_Volume,                                                    -- 40%
+                                             OPTM_G_Volume,                                                    -- 35%
+                                             OPTM_G_Volume,                                                    -- 30%
+                                             OPTM_G_Volume,                                                    -- 25%
+                                             OPTM_G_Volume,                                                    -- 20%
+                                             OPTM_G_Volume,                                                    -- 15%
+                                             OPTM_G_Volume,                                                    -- 10%
+                                             OPTM_G_Volume,                                                    -- 5%
+                                             OPTM_G_Volume,                                                    -- 0%
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_Stereo + OPTM_G_STDSEL,                                    -- Full Stereo, selected by default
+                                             OPTM_G_Stereo,                                                    -- Wide Stereo
+                                             OPTM_G_Stereo,                                                    -- Narrow Stereo
+                                             OPTM_G_Stereo,                                                    -- Mono
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,                                    -- Close submenu / back to main menu
+                                                                                                               -- Volume submenu block: END
+
+                                             OPTM_G_Sound + OPTM_G_SINGLESEL,                                  -- On/Off toggle: Audio improvements
+                                             OPTM_G_Sound + OPTM_G_SINGLESEL,                                  -- On/Off toggle: DVI (no sound)
+
+                                             OPTM_G_SUBMENU,                                                   -- OSM submenu block: START: "OSM: %s"
+                                             OPTM_G_TEXT + OPTM_G_HEADLINE,                                    -- Headline "OSM Scaling"
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_OSM + OPTM_G_STDSEL,                                       -- 100%, selected by default
+                                             OPTM_G_OSM,                                                       -- 94%
+                                             OPTM_G_OSM,                                                       -- 88%
+                                             OPTM_G_OSM,                                                       -- 81%
+                                             OPTM_G_OSM,                                                       -- 75%
+                                             OPTM_G_OSM,                                                       -- 69%
+                                             OPTM_G_OSM,                                                       -- 63%
+                                             OPTM_G_OSM,                                                       -- 56%
+                                             OPTM_G_OSM,                                                       -- 50%
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_CLOSE + OPTM_G_SUBMENU,                                    -- Close submenu / back to main menu
+                                                                                                               -- OSM submenu block: END
+
+                                             OPTM_G_About + OPTM_G_HELP,                                       -- Help screen: WHS(1)
+                                             OPTM_G_LINE,                                                      -- Line
+                                             OPTM_G_CLOSE                                                      -- Close Menu
                                            );
 
 --------------------------------------------------------------------------------------------------------------------
@@ -652,7 +801,7 @@ constant OPTM_GROUPS       : OPTM_GTYPE := ( OPTM_G_TEXT + OPTM_G_HEADLINE,     
 --------------------------------------------------------------------------------------------------------------------
 
 constant OPTM_FLAGS        : natural := 1;   -- amount of flags; 0 if there are none, but do not delete the line
-constant OPTM_FLAG_WARN_A4 : natural := 0;   -- "do not show again" of the warning window of "Item A.4" (warning_windows.asm)
+constant OPTM_FLAG_WARN_RAW : natural := 0;  -- "do not show again" of the warning window of "Sync: Raw" (warning_windows.asm)
 
 --------------------------------------------------------------------------------------------------------------------
 -- Remembered files

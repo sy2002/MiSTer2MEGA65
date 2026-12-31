@@ -80,7 +80,7 @@ constant HDMI_VIEW            : hdmi_view_cfg_t :=
        3 => C_HDMI_SCALE_FULL));
 ```
 
-6. Drive `qnice_zoom_crop_o` and `qnice_hdmi_view_size_o` from the lines of your menu. The value of the second one is the number of the size in the list. No size may be larger than 1/1.
+6. Drive `qnice_zoom_crop_o` and `qnice_hdmi_view_size_o` from the lines of your menu. The value of the second one is the number of the size in the list. No size may be larger than 1/1. And no size may be smaller than the window of the cropped view, neither in columns nor in rows: the scaler only makes pictures larger, so HDMI would show the left upper part of the window and drop the rest. This depends on the HDMI mode. A window of 720 columns, for example, has no smaller size in 720x576 and 720x480. The function `make_zoom_fits` in `mega65.vhd` of the template calculates which size is large enough in which mode, and the process `p_menu_qnice` sends 0 for the others.
 
 What to look out for:
 

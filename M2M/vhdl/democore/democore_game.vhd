@@ -14,7 +14,8 @@ entity democore_game is
       update_i       : in  std_logic;
       player_left_i  : in  std_logic;
       player_right_i : in  std_logic;
-      player_start_i : in  std_logic;
+      player_start_i : in  std_logic;      -- the button: starts a game when the last one has ended
+      new_game_i     : in  std_logic;      -- the menu: starts one at any time
       ball_pos_x_o   : out std_logic_vector(15 downto 0);
       ball_pos_y_o   : out std_logic_vector(15 downto 0);
       paddle_pos_x_o : out std_logic_vector(15 downto 0);
@@ -95,8 +96,8 @@ begin
             end if;
          end if;
 
-         -- A new game starts with the button, a reset waits for it
-         if rst_i = '1' or (ended and player_start_i = '1') then
+         -- A new game starts with the button or in the menu, a reset waits for one of them
+         if rst_i = '1' or new_game_i = '1' or (ended and player_start_i = '1') then
             score <= 0;
             lives <= "1111";
             ended <= rst_i = '1';

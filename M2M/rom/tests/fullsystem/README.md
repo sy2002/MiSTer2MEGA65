@@ -90,7 +90,7 @@ Run the scenario, look at the screens, and write the check from what the user sh
 | `reset_core` | a short press of the reset button: the core and its virtual drives are reset, the Shell goes on |
 | `ready 100` | waits until the firmware waits for a key, at most 100 ms |
 | `press HELP` | presses a key and waits until the firmware has done its work. The names are the ones of `M2M$KEY_...` in `M2M/rom/sysdef.asm`: `UP`, `DOWN`, `LEFT`, `RIGHT`, `RETURN`, `SPACE`, `RUNSTOP`, `HELP`, `F1`, `F3`, `F9`, `F11`, `F13`, `SHIFT`. `press DOWN 3` presses it three times, `press SHIFT+F9` two keys together (this is F10) |
-| `goto Drive X` | presses cursor down until the highlighted line contains this text, in the menu and in the file browser. `goto UP Item A.1` goes up |
+| `goto Drive X` | presses cursor down until the highlighted line contains this text, in the menu and in the file browser. `goto UP White ball` goes up |
 | `screen name` | takes a picture of the screen for the check |
 | `sd int 1` | inserts the SD card into the slot at the bottom, `sd ext 1` into the one at the back, with `0` the card is taken out |
 | `drive_read 0 3 1` | the core reads from virtual drive 0, starting with block 3, one block of 512 bytes |

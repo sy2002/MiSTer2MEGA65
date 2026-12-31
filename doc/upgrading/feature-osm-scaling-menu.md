@@ -44,7 +44,7 @@ qnice_osm_cfg_scaling_o <= qnice_osm_control_i(C_MENU_OSM_SCALING);
    The range counts down. The first of the nine lines is 100%, and it has to become bit 0. With `to` instead of `downto` the design does not compile, and with exchanged numbers the range is empty.
 
 4. The menu needs about 180 words more of the menu heap: the text of the 14 lines, four words for each line, and 25 words for the `%s`. If `MENU_HEAP_SIZE` is too small, everything builds, and the Shell stops when the user opens the menu for the first time. Make it larger and take the same number of words away from both values of `HEAP_SIZE`. `python3 M2M/tools/check_menu.py` (card `tool-menu-checker.md`) calculates what your menu needs, and it wants the calculation in the comment behind each `HEAP_SIZE` corrected as well.
-5. On a help page recommend 88, 75, 63 or 50% for a display with 15 kHz: `feature-osm-scale.md`, step 9, has the reason. `HELP_2` of the demo core has an example.
+5. On a help page recommend 88, 75, 63 or 50% for a display with 15 kHz: `feature-osm-scale.md`, step 9, has the reason. `HELP_3` of the demo core has an example.
 
 ## Test
 

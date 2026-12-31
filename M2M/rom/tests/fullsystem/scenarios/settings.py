@@ -5,7 +5,7 @@ One of the settings has a warning window: nothing changes before the user has pr
 from cards import Card, settings_path
 from results import menu_line
 
-CHOICE = ["Item A.4", "720p 60 Hz 16:9", "Audio improvements"]
+CHOICE = ["576p 50 Hz 5:4", "Sync: Raw", "Audio improvements"]
 
 SESSIONS = ["""
 sd int 1
@@ -13,8 +13,12 @@ reset
 ready 100
 press SPACE
 press HELP
-screen defaults
-goto Item A.4
+goto HDMI:
+press RETURN
+goto 576p 50 Hz 5:4
+press RETURN
+goto Sync: Raw
+screen before
 press RETURN
 screen warning
 press LEFT
@@ -25,10 +29,6 @@ press DOWN
 wait_ms 5
 ready 100
 screen confirmed
-goto HDMI:
-press RETURN
-goto 720p 60 Hz 16:9
-press RETURN
 press RUNSTOP
 goto Audio improvements
 press RETURN
@@ -57,9 +57,9 @@ def check(run):
     sd = card()
     numbers = sd.numbers(settings_path())
     warning = first.screen("warning")
-    run.expect("Do not show this warning again" in warning and first.menu_bits("warning") == first.menu_bits("defaults"),
-               "a window warns before Item A.4 is selected, and nothing has changed")
-    run.expect("Item A.4" in first.screen("confirmed").selected(), "after the four keys the menu shows Item A.4")
+    run.expect("Do not show this warning again" in warning and first.menu_bits("warning") == first.menu_bits("before"),
+               "a window warns before \"Sync: Raw\" is selected, and nothing has changed")
+    run.expect("Sync: Raw" in first.screen("confirmed").selected(), "after the four keys the menu shows \"Sync: Raw\"")
     run.expect(first.writes() and all(number in numbers for number, _ in first.writes()),
                "the firmware writes the file with the settings, and nothing else on the card")
     data = sd.read_file(first.blocks_after(), settings_path())
@@ -70,6 +70,6 @@ def check(run):
     run.expect(second.menu_bits("start") == chosen,
                "after the next start the core gets the same menu bits before the menu opens")
     again = second.screen("again")
-    run.expect(set(again.selected()) >= {"Item A.4", "Audio improvements"} and "HDMI: 720p 60 Hz 16:9" in again,
+    run.expect("Audio improvements" in again.selected() and "HDMI: 576p 50 Hz 5:4" in again,
                "the menu shows the saved settings")
     run.expect(not second.writes(), "nothing is written when nothing has changed")

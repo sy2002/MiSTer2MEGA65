@@ -1,0 +1,8 @@
+{
+  "name": "demo-menu",
+  "about": "A user selects each line of the demo menu, and the next start brings everything back",
+  "groups": ["gate"],
+  "needs": ["qnice", "ghdl", "cc"],
+  "run": "python3 demo_menu_test.py",
+  "timeout": 300
+}

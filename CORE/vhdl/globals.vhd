@@ -102,7 +102,21 @@ constant VGA_ADJUST           : boolean := false;
 --        1 => make_hdmi_scale(4, 5),
 --        2 => make_hdmi_scale(9, 14),
 --        3 => C_HDMI_SCALE_FULL));
-constant HDMI_VIEW            : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY;
+--
+-- @PORT-TODO: Choose the two shapes and the sizes for the picture of your core.
+-- The demo core: the whole picture has the shape 4:3, and the window of "Zoom-in" (see below) has 16:9. The three sizes
+-- belong to the lines "Size: 100%", "90%" and "80%" of the menu (C_ZOOM_LINES in mega65.vhd). A core without such lines
+-- leaves the sizes out, and one that needs nothing of this writes C_HDMI_VIEW_LEGACY.
+-- In an HDMI mode in which a size has fewer pixels than the window of "Zoom-in", HDMI would not show the whole window.
+-- So mega65.vhd selects the full size there: see C_ZOOM_FITS.
+constant HDMI_VIEW            : hdmi_view_cfg_t :=
+   make_hdmi_view_cfg(
+      C_HDMI_FIT_4_3,
+      C_HDMI_FIT_16_9,
+      (0 => C_HDMI_SCALE_FULL,
+       1 => make_hdmi_scale(9, 10),
+       2 => make_hdmi_scale(4, 5),
+       3 => C_HDMI_SCALE_FULL));
 
 -- The window of "Zoom-in": the part of the core's picture that HDMI shows while qnice_zoom_crop_o is
 -- high. It cuts off borders that waste space on a wide display. The numbers count the pixels and lines

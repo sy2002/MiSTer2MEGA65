@@ -38,7 +38,7 @@ def card():
 
 
 def check(run):
-    zoom = menu_line("HDMI: Zoom-in")
+    zoom = menu_line("Zoom-in")
     run.expect("HDMI zoom-in: on" in run.screen("message"), "F11 shows the new state of the switch")
     run.expect(zoom in run.menu_bits("message") and run.csr("message")["keyboard"] == 1,
                "the bit of the switch is on, and the keyboard still belongs to the core")

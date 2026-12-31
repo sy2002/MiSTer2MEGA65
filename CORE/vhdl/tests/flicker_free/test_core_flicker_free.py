@@ -8,8 +8,9 @@ the frequencies of the generics in clk.vhd, and a model of the scaler.
 
 * Flicker-free on, HDMI with 50 Hz: the core gets as many pictures per second as HDMI, it changes
   between its two clocks, and no HDMI frame has a tear line.
-* Flicker-free off: the original clock, 49.920 pictures per second, and no change of the clock.
-* HDMI with 60 Hz: the same as switched off, because the two clocks cannot help there.
+* "Sync: Off" and "Sync: Raw": the original clock, 49.920 pictures per second, and no change of the clock.
+* HDMI with 60 Hz: the same, because the two clocks cannot help there. The user does not see "Sync" then, but its
+  line is still selected.
 * The reset of the core ends, but not before both clocks run, and clk.vhd stays within the limits of
   the clock generator (see clk_models.vhd).
 * CORE_CLK_SPEED is the original clock. The second one is 0.1 to 0.6 percent away from it, and the frame
@@ -44,8 +45,9 @@ PICTURE = 4 * 864 * LINES                           # clock cycles per picture
 SLOWDOWN = 432                                      # clock cycles for one of the bench: a line has 8 of them
 RATE = 50                                           # pictures per second of the HDMI modes for flicker-free
 MODES = [" 720p 50 Hz 16:9", " 576p 50 Hz 4:3", " 576p 50 Hz 5:4"]       # their lines in the menu
-OTHER_MODE = " 720p 60 Hz 16:9"                     # a mode with another rate: the clock must not change
-SWITCH, STANDARD = " HDMI: Flicker-free", " Standard"
+OTHER_RATE = " 60 Hz"                               # modes with another rate: the clock must not change
+FLICKER_FREE, OFF, RAW = " Sync: Flicker-free", " Sync: Off", " Sync: Raw"
+NOTHING = " Standard"                               # a line that has nothing to do with HDMI
 
 
 def clocks():
@@ -90,18 +92,20 @@ def main():
         box.compile(os.path.join(HDMI_TESTS, "scaler_accesses.vhd"))
         box.compile(os.path.join(HERE, "tb_core_flicker_free.vhd"))
 
-        def run(what, hdmi, on, frames):
-            output = box.run("tb_core_flicker_free", "G_LINE_1=%d" % line[hdmi], "G_LINE_2=%d" % line[STANDARD],
-                             "G_LINE_3=%d" % line[SWITCH if on else STANDARD], "G_SLOWDOWN=%d" % SLOWDOWN,
-                             "G_WAIT=%s" % str(on and hdmi in MODES).lower(), "G_FRAMES=%d" % frames)
+        def run(sync, hdmi, frames, rate=NOTHING):
+            what = "%s, %s" % (sync.strip(), (hdmi if rate == NOTHING else rate).strip())
+            on = sync == FLICKER_FREE and rate == NOTHING
+            output = box.run("tb_core_flicker_free", "G_LINE_1=%d" % line[hdmi], "G_LINE_2=%d" % line[sync],
+                             "G_LINE_3=%d" % line[rate], "G_SLOWDOWN=%d" % SLOWDOWN,
+                             "G_WAIT=%s" % str(on).lower(), "G_FRAMES=%d" % frames)
             found = re.search(r"^CORE (.*)", output, re.M)
             if not found:
                 raise Failure("%s: the bench did not finish\n%s" % (what, output[-1500:]))
             result = {name: value for name, value in (word.split("=") for word in found.group(1).split())}
-            print("%-34s %s" % (what, found.group(1)))
+            print("%-38s %s" % (what, found.group(1)))
             if result["reset"] != "0":
                 errors.append("%s: the core is still in reset" % what)
-            if on and hdmi in MODES:
+            if on:
                 # The distance can change by a few lines in this time
                 if abs(int(result["rate"]) - int(result["hdmi"])) > 1000 * RATE * 5 / LINES / frames or \
                         int(result["torn"]) != 0 or int(result["switches"]) < 2:
@@ -111,9 +115,10 @@ def main():
                     errors.append("%s: the clock is not the original one: %s" % (what, found.group(1)))
 
         for hdmi in MODES if mode == "long" else MODES[-1:]:
-            run("on, %s" % hdmi.strip(), hdmi, True, 1000 if mode == "long" else 300)
-        run("off, %s" % MODES[0].strip(), MODES[0], False, 100)
-        run("on, %s" % OTHER_MODE.strip(), OTHER_MODE, True, 100)
+            run(FLICKER_FREE, hdmi, 1000 if mode == "long" else 300)
+        run(OFF, MODES[0], 100)
+        run(RAW, MODES[0], 100)
+        run(FLICKER_FREE, MODES[0], 100, rate=OTHER_RATE)
     except Failure as failure:
         errors.append(str(failure))
     finally:

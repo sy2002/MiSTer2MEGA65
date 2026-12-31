@@ -1,9 +1,12 @@
 """A menu with more lines than OPTM_DY stops the Shell with a message at the start.
 
-The Shell counts the lines of the main menu and of each submenu. The error code is
-the number of lines."""
+The Shell takes the highest view, the main menu or a submenu. In a menu with dependent
+lines it subtracts the number of lines that are hidden at any time, whatever the user
+selects: see _HLP_HEIGHT in M2M/rom/options.asm. The error code is the result."""
 
-LINES = 30                              # of the main menu of the demo core; a submenu counts as one line
+# The highest view of the demo core is the submenu of the volume with 30 lines. At least 5 lines are always hidden: with
+# "50 Hz" the display modes for 60 Hz.
+LINES = 30 - 5
 
 PATCHES = {"CORE/vhdl/config.vhd": [(r"(constant OPTM_DY\s*:\s*natural\s*:=\s*)\d+;", r"\g<1>5;")]}
 

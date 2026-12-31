@@ -26,8 +26,9 @@ distance has to change as much as in the model. The two signals of hdmi_flicker_
 to the distance of the frame before. In all modes the lines and the columns of the core
 have to be there, except in 640x480: the scaler cannot make a picture smaller. It ends at column 625
 of 720, leaves out 14 columns on the way and shows 29 twice. That is why the menu of the demo core
-does not have this mode. "picture" takes about an hour, and "picture 0" to
-"picture 7" run one mode only.
+does not have this mode. Then it switches "Zoom-in" on, with the smallest size that the menu of the
+demo core allows in each mode: the window has to be complete, too. "picture" takes about two hours,
+and "picture 0" to "picture 16" run one line of the two lists PICTURES and ZOOMED only.
 
 -v prints the numbers of each run. Prints "RESULT: PASS" or "RESULT: FAIL ..." as its last line.
 Needs nvc.
@@ -152,19 +153,31 @@ PICTURES = [
     ("576p 50 Hz for 5:4, near the upper threshold", 3, 25.0, (0, 0)),
     ("720p 60 Hz", 1, None, (0, 0)),
     ("480p 59.94 Hz for 4:3", 5, None, (0, 0)),
+    ("480p 59.94 Hz for 5:4", 8, None, (0, 0)),
     ("800x600 60 Hz", 6, None, (0, 0)),
     ("640x480 60 Hz", 4, None, (95, 14)),
+]
+# The HDMI modes of the menu of the demo core with "Zoom-in": name, position of the mode, number of the size in HDMI_VIEW
+ZOOMED = [
+    ("720p 50 Hz, Zoom-in, 80%", 0, 2),
+    ("576p 50 Hz for 4:3, Zoom-in", 2, 0),
+    ("576p 50 Hz for 5:4, Zoom-in", 3, 0),
+    ("720p 60 Hz, Zoom-in, 80%", 1, 2),
+    ("720p 59.94 Hz, Zoom-in, 80%", 7, 2),
+    ("480p 59.94 Hz for 4:3, Zoom-in", 5, 0),
+    ("480p 59.94 Hz for 5:4, Zoom-in", 8, 0),
+    ("800x600 60 Hz, Zoom-in, 90%", 6, 1),
 ]
 STRIDE = 17 * 64                # words per line in the frame buffer
 CHECKED = 2                     # frames at the end. Before them, the scaler needs 7 pictures of the core to find its size
 NEAR = 128                      # words: so near to a threshold the bench and the module may see it differently
 
 
-def picture(bench, model, name, mode, ahead, missing, verbose, errors):
+def picture(bench, model, name, mode, ahead, missing, verbose, errors, zoom=None):
     # The clock of the core does not change here, so the core loses half a line per frame: start further ahead
     count = 10 if ahead is None else 9                  # with 60 Hz the same time has more frames
     output = bench.run("tb_flicker_free_picture", "G_MODE=%d" % mode, "G_AHEAD=%d" % (10 * ((ahead or 0) + 3)),
-                       "G_FRAMES=%d" % count)
+                       "G_FRAMES=%d" % count, *(["G_ZOOM=1", "G_SIZE=%d" % zoom] if zoom is not None else []))
     frames = re.findall(r"^FRAME rows=(\S*) columns=(\d+),(\d+) missing=(\d+) high=(\S+) low=(\S+) top=(-?\d+) "
                         r"distance=(-?\d+)", output, re.M)
     if len(frames) != count:
@@ -188,7 +201,7 @@ def picture(bench, model, name, mode, ahead, missing, verbose, errors):
         print("%-46s %d rows, lines %d to %d, columns to %s, pictures %s, %.1f lines ahead at the top, at least %.1f" % (
             name, len(lines), lines[0], lines[-1], last, sorted(set(pictures)), top, distance), flush=True)
         steps = {b - a for a, b in zip(lines, lines[1:])}
-        if lines[0] != 1 or lines[-1] != 288 or not steps <= {0, 1}:
+        if lines[0] != (1 if zoom is None else 73) or lines[-1] != 288 or not steps <= {0, 1}:
             errors.append("%s: the lines are not complete" % name)
         if (720 - int(last), int(lost)) != missing:
             errors.append("%s: %d columns are missing at the right and %s between, expected %d and %d" % (
@@ -219,6 +232,9 @@ def pictures(folder, only, verbose, errors):
     for number, (name, mode, ahead, missing) in enumerate(PICTURES):
         if only is None or only == number:
             picture(bench, model, name, mode, ahead, missing, verbose, errors)
+    for number, (name, mode, size) in enumerate(ZOOMED, len(PICTURES)):
+        if only is None or only == number:
+            picture(bench, model, name, mode, None, (0, 0), verbose, errors, size)
 
 
 def main():

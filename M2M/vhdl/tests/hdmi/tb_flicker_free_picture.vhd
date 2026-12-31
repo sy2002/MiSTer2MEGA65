@@ -38,6 +38,7 @@ entity tb_flicker_free_picture is
    generic (
       G_MODE     : natural;                -- position in video_mode_type
       G_ZOOM     : natural := 0;           -- 1: "Zoom-in"
+      G_SIZE     : natural := 0;           -- number of the size in HDMI_VIEW for "Zoom-in"
       G_CLOCK_PS : positive := 37037;      -- two of them are a pixel of the core: 27 MHz
       G_AHEAD    : natural;                -- tenths of a line of the core
       G_FRAMES   : positive := 5
@@ -138,6 +139,8 @@ begin
 
       <<signal .tb_flicker_free_picture.i_box.qnice_video_mode_i : video_mode_type>> <= force C_VIDEO_MODES(G_MODE).MODE;
       <<signal .tb_flicker_free_picture.i_box.qnice_zoom_crop_i  : std_logic>> <= force zoom;
+      <<signal .tb_flicker_free_picture.i_box.qnice_hdmi_view_size_i : std_logic_vector(1 downto 0)>> <=
+         force std_logic_vector(to_unsigned(G_SIZE, 2));
 
       -- instead of the clock generators, the arbiter and QNICE, which are empty here
       <<signal .tb_flicker_free_picture.i_box.i_framework.hdmi_clk             : std_logic>> <= force hdmi_clk;

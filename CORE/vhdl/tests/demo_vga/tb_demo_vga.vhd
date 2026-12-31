@@ -94,6 +94,8 @@ begin
          pause_i            => '0',
          clk_main_speed_i   => CORE_CLK_SPEED,
          video_retro15khz_i => retro15khz,
+         new_game_i         => '0',
+         ball_white_i       => '0',
          ball_rom_on_i      => '0',
          ball_rom_addr_o    => open,
          ball_rom_data_i    => (others => '0'),

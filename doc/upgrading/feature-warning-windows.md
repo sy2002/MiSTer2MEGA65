@@ -14,7 +14,7 @@ Some settings have side effects that surprise people. When the user selects such
 
 If the setting resets the machine, the window can also wait until all virtual drives have saved their data. The reset would lose it otherwise.
 
-In the demo core, "Item A.4" shows such a window.
+In the demo core, "Sync: Raw" in the submenu for HDMI shows such a window.
 
 ## Who needs it
 

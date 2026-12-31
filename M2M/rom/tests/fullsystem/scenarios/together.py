@@ -16,7 +16,7 @@ goto Drive X:
 press RETURN
 goto First.img
 press RETURN
-goto Zoom-in
+goto Audio improvements
 press RETURN
 press HELP
 screen saved
@@ -27,7 +27,7 @@ goto Drive Y:
 press RETURN
 goto Second.img
 press RETURN
-goto CRT emulation
+goto DVI
 press RETURN
 press HELP
 screen saved_again
@@ -63,7 +63,7 @@ def check(run):
 
     size = len(sd.read_file(after, settings_path()))
     number = sd.numbers(settings_path())[0]
-    run.expect(after[number][menu_line("HDMI: Zoom-in")] == 1 and after[number][menu_line("HDMI: CRT emulation")] == 1,
+    run.expect(after[number][menu_line("Audio improvements")] == 1 and after[number][menu_line("DVI (no sound)")] == 1,
                "both settings are saved")
     run.expect(size >= 512 or not any(after[number][size:]),
                "nothing strange is behind the end of the file with the settings")

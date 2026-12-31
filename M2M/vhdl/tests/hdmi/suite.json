@@ -85,6 +85,6 @@
     "groups": ["long"],
     "needs": ["nvc"],
     "run": "python3 test_flicker_free.py picture",
-    "timeout": 7200
+    "timeout": 14400
   }
 ]

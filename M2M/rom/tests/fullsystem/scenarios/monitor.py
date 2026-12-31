@@ -21,4 +21,4 @@ screen menu
 def check(run):
     run.expect("QMON>" in run.serial, "the Monitor shows its prompt")
     run.expect("MEMORY/EXAMINE" in run.serial.upper(), "the Monitor obeys a command")
-    run.expect("Demo Headline A" in run.screen("menu"), "back in the Shell, Help opens the menu")
+    run.expect("Demo Core" in run.screen("menu"), "back in the Shell, Help opens the menu")

@@ -24,7 +24,7 @@ A constant (`'0'` or `'1'`) behind all three: you do not have it. Expressions wi
 
 ## Files
 
-- `CORE/vhdl/config.vhd`: the submenu, the group `OPTM_G_VGA`, the page `HELP_2` and the line `About & Help`
+- `CORE/vhdl/config.vhd`: the submenu, the group `OPTM_G_VGA`, the page `HELP_3` and the line `About & Help`
 - `CORE/vhdl/mega65.vhd`: `C_MENU_VGA_...`, `C_VGA_LINES`, `C_VGA_MODES`, the registers `qnice_vga_line` and `main_vga_line`
 - `CORE/vhdl/main.vhd`: the input `video_retro15khz_i` and the calculation of `video_ce_ovl_o`
 - `CORE/vhdl/tests/menu_wiring/` and `CORE/vhdl/tests/demo_vga/`: the tests

@@ -30,7 +30,11 @@ entity main is
       -- '1' = VGA gets the picture with its original 15 kHz, '0' = with 31 kHz from the scandoubler
       video_retro15khz_i      : in  std_logic;
 
-      -- The picture of the ball in the ROM that the user has loaded, see demo_rom.vhd
+      -- "New game" in the menu: '1' for one clock cycle
+      new_game_i              : in  std_logic;
+
+      -- The ball: white instead of orange, or the picture in the ROM that the user has loaded, see demo_rom.vhd
+      ball_white_i            : in  std_logic;
       ball_rom_on_i           : in  std_logic;
       ball_rom_addr_o         : out std_logic_vector(7 downto 0);
       ball_rom_data_i         : in  std_logic_vector(7 downto 0);
@@ -79,11 +83,15 @@ architecture synthesis of main is
 -- @TODO: Remove these demo core signals
 signal keyboard_n          : std_logic_vector(79 downto 0);
 
+signal ball_color          : std_logic_vector(23 downto 0);        -- RGB
+
 -- Clock enables of the picture
 signal video_ce            : std_logic;
 signal video_ce_d          : std_logic_vector(1 downto 0) := "00";
 
 begin
+
+   ball_color <= x"FFFFFF" when ball_white_i = '1' else x"EE4020";
 
    -- @TODO: Add the actual MiSTer core here
    -- The demo core's purpose is to show a test image and to make sure, that the MiSTer2MEGA65 framework
@@ -95,8 +103,10 @@ begin
          reset_i              => reset_soft_i or reset_hard_i,       -- long and short press of reset button mean the same
          pause_i              => pause_i,
 
-         ball_col_rgb_i       => x"EE4020",                          -- ball color (RGB): orange
-         ball_rom_on_i        => ball_rom_on_i,                      -- or a picture that the user loads
+         new_game_i           => new_game_i,
+
+         ball_col_rgb_i       => ball_color,
+         ball_rom_on_i        => ball_rom_on_i,                      -- the picture from the ROM instead of the color
          ball_rom_addr_o      => ball_rom_addr_o,
          ball_rom_data_i      => ball_rom_data_i,
          paddle_speed_i       => x"1",                               -- paddle speed is about 50 pixels / sec (due to 50 Hz)

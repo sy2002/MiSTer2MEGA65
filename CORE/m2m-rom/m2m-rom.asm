@@ -61,10 +61,52 @@ START_FIRMWARE  RBRA    START_SHELL, 1
 ; Output:
 ;   R8: 0, if no custom SUBMENU_SUMMARY, else:
 ;       string pointer to completely new headline (do not modify/re-use R8)
-;   R9, R10: unchanged
+;   R9: unchanged. Or, with R8 = 0: a pointer to a line inside of the submenu.
+;       Then the Shell looks for the first choice behind this line, and not for
+;       the first one of the submenu
+;   R10: unchanged
+;
+; @PORT-TODO: These are the examples of the demo core. Without them this function
+; consists of two instructions: XOR R8, R8 and RET.
+; M2M/tools/check_menu.py knows an empty function by these two. Only then it
+; reports a submenu with a %s and without a choice as an error, because the Shell
+; stops with "No selected menu group item" when the menu opens. With examples it
+; is only a note: the script does not know which submenus get their text here.
+;
+; "HDMI: %s"    The user wants to see the display mode, but the first choice of
+;               this submenu is the one between 50 and 60 Hz. So the Shell has
+;               to start behind it. It skips the hidden lines, so it finds the
+;               list that belongs to the frequency.
+; "Volume: %s"  0% is called "Mute": this is a complete new line.
 
-SUBMENU_SUMMARY XOR     R8, R8                  ; R8 = 0 = no custom string
+SUBMENU_SUMMARY INCRB
+                MOVE    R9, R0
+                MOVE    R9, R1
+                SUB     M2M$RAMROM_DATA, R1     ; R1: number of the menu line
+
+                CMP     OSM_HDMI_SUBMENU, R1
+                RBRA    _SUMM_VOLUME, !Z
+                MOVE    M2M$RAMROM_DATA, R9
+                ADD     OSM_HDMI_60HZ, R9
+                RBRA    _SUMM_DEFAULT, 1
+
+_SUMM_VOLUME    CMP     OSM_VOLUME_SUBMENU, R1
+                RBRA    _SUMM_DEFAULT, !Z
+                MOVE    OSM_VOLUME_0, R8
+                RSUB    M2M$GET_SETTING, 1      ; R9: 1 = 0% is selected
+                MOVE    R9, R1
+                MOVE    R0, R9
+                CMP     1, R1
+                RBRA    _SUMM_DEFAULT, !Z
+                MOVE    SUMM_MUTE, R8
+                DECRB
                 RET
+
+_SUMM_DEFAULT   XOR     R8, R8                  ; the Shell fills in the %s
+                DECRB
+                RET
+
+SUMM_MUTE       .ASCII_W " Volume: Mute"
 
 ; ----------------------------------------------------------------------------
 ; Core specific callback functions: File browsing and disk image mounting
@@ -181,6 +223,8 @@ UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1        ; unload number R8
 ;   R8: 0=OK, else pointer to string with error message
 ;   R9: 0=OK, else error code
 PREP_START      INCRB
+                MOVE    HDMI_FILTERS, R8        ; the filter from the settings
+                RSUB    M2M$SET_FLT_MENU, 1
                 XOR     R8, R8
                 XOR     R9, R9
                 DECRB
@@ -222,7 +266,13 @@ OSM_SEL_POST    INCRB
                 ; the file of an empty drive is not forgotten, and nobody tells
                 ; the user why a file cannot be remembered. No tool notices it.
                 RSUB    RMB_POST, 1             ; keeps all registers
-                XOR     R8, R8
+
+                CMP     OPTM_G_Filter, R8       ; another filter for HDMI?
+                RBRA    _OSM_POST_OK, !Z
+                MOVE    HDMI_FILTERS, R8        ; its line is selected already
+                RSUB    M2M$SET_FLT_MENU, 1
+
+_OSM_POST_OK    XOR     R8, R8
                 XOR     R9, R9
                 DECRB
                 RET
@@ -310,7 +360,72 @@ _OSM_PRE_GO     XOR     R8, R8
 ;   a drive has a disk image or a ROM from the menu is loaded.
 ;
 ; Input/Output: none; all registers are preserved
-HANDLE_CORE_IO  RET
+;
+; @PORT-TODO: The demo core shows the time in the first line of the menu. If you
+; do not want this, delete CLOCK_SHOW, CLOCK_COLUMN and CLOCK_SECOND, the text
+; 00:00:00 in the first line of OPTM_ITEMS (config.vhd) and C_MENU_CLOCK
+; (mega65.vhd). Then HANDLE_CORE_IO consists of a RET.
+HANDLE_CORE_IO  SYSCALL(enter, 1)
+                RSUB    CLOCK_SHOW, 1
+                SYSCALL(leave, 1)
+                RET
+
+; CLOCK_SHOW: Show the time in the first line of the menu
+;
+; The example of a text that changes while the menu is open (OPTM_LIVE_TEXT in
+; M2M/rom/menu.asm). It paints only when the second has changed, otherwise the
+; menu would get slow. The menu always opens with the text of config.vhd, so the
+; second on the screen is forgotten while it is closed.
+;
+; The clock is M2M/vhdl/i2c/rtc_controller.vhd. Each of its registers has two
+; decimal digits, four bits each.
+CLOCK_COLUMN    .EQU 16                         ; place of the time in the line
+
+CLOCK_SHOW      MOVE    CLOCK_SECOND, R0        ; R0: the second on the screen
+                MOVE    OPTM_FOREGROUND, R1     ; is the menu visible?
+                CMP     0, @R1
+                RBRA    _CLOCK_OPEN, !Z
+                MOVE    0xFFFF, @R0             ; no: a second never has..
+                RET                             ; ..this value
+
+_CLOCK_OPEN     MOVE    M2M$RAMROM_DEV, R1
+                MOVE    M2M$RTC, @R1
+                MOVE    M2M$RAMROM_4KWIN, R1
+                MOVE    0, @R1
+                MOVE    M2M$RAMROM_DATA, R1
+                ADD     1, R1                   ; R1: seconds, minutes, hours
+                CMP     @R1, @R0
+                RBRA    _CLOCK_RET, Z           ; still the same second
+                MOVE    @R1, @R0
+
+                ; Write ":hh:mm:ss" on the stack, from the end to the beginning
+                SUB     10, SP
+                MOVE    SP, R2
+                ADD     9, R2
+                MOVE    0, @R2                  ; end of the string
+                MOVE    3, R3                   ; R3: registers to go
+_CLOCK_DIGITS   MOVE    @R1++, R4
+                MOVE    R4, R5
+                AND     0x000F, R5              ; the ones
+                ADD     0x0030, R5
+                MOVE    R5, @--R2
+                SHR     4, R4                   ; the tens
+                AND     0x000F, R4
+                ADD     0x0030, R4
+                MOVE    R4, @--R2
+                MOVE    0x003A, @--R2           ; the colon in front of them
+                SUB     1, R3
+                RBRA    _CLOCK_DIGITS, !Z
+
+                MOVE    OSM_CLOCK, R8           ; R8: line of the menu
+                MOVE    CLOCK_COLUMN, R9        ; R9: first character
+                MOVE    R2, R10
+                ADD     1, R10                  ; R10: without the first colon
+                MOVE    8, R11                  ; R11: characters
+                RSUB    OPTM_LIVE_TEXT, 1
+                ADD     10, SP
+
+_CLOCK_RET      RET
 
 ; ----------------------------------------------------------------------------
 ; Core specific callback functions: Remembered files
@@ -357,6 +472,18 @@ CUSTOM_MSG      XOR     R8, R8
 ; instead of numbers, because a new menu line moves all lines behind it.
 #include "osm_const.asm"
 
+; The lines of the menu for the filters of HDMI (M2M/rom/filters.asm): the line,
+; and the filter that belongs to it
+HDMI_FILTERS    .DW     OSM_FLT_NONE,      M2M$FLT_NONE
+                .DW     OSM_FLT_SHARP,     M2M$FLT_SHARP
+                .DW     OSM_FLT_BICUBIC,   M2M$FLT_BICUBIC
+                .DW     OSM_FLT_SMOOTH,    M2M$FLT_SMOOTH
+                .DW     OSM_FLT_LANCZOS,   M2M$FLT_LANCZOS
+                .DW     OSM_FLT_SCANLINES, M2M$FLT_SCANLINES
+                .DW     OSM_FLT_SVIDEO,    M2M$FLT_SVIDEO
+                .DW     OSM_FLT_COMPOSITE, M2M$FLT_COMPOSITE
+                .DW     M2M$FLT_END
+
 ; Add your core specific constants and strings here
 ;
 ; A message that is only printed belongs into the string ROM, because each
@@ -389,6 +516,9 @@ END_OF_ROM      .DW 0
 ; add your own variables here
 ;
 
+; The second that the clock in the menu shows (CLOCK_SHOW)
+CLOCK_SECOND    .BLOCK  1
+
 ; M2M Shell variables (only include, if you included "shell.asm" above)
 #include "../../M2M/rom/shell_vars.asm"
 
@@ -406,7 +536,7 @@ END_OF_ROM      .DW 0
 ; menu opens for the first time. M2M/tools/check_menu.py finds it earlier and
 ; prints how much is free. Every word here is missing in the heap of the file
 ; browser.
-MENU_HEAP_SIZE  .EQU 1280
+MENU_HEAP_SIZE  .EQU 2176
 
 #ifndef RELEASE
 
@@ -414,14 +544,14 @@ MENU_HEAP_SIZE  .EQU 1280
 ; this needs to be the last variable before the monitor variables as it is
 ; only defined as "BLOCK 1" to avoid a large amount of null-values in
 ; the ROM file
-HEAP_SIZE       .EQU 5888                       ; 7168 - 1280 = 5888
+HEAP_SIZE       .EQU 4992                       ; 7168 - 2176 = 4992
 HEAP            .BLOCK 1
 
-; in RELEASE mode: about 28k of heap which leads to a better user experience
+; in RELEASE mode: 27,008 words of heap, which leads to a better user experience
 ; when it comes to folders with a lot of files
 #else
 
-HEAP_SIZE       .EQU 27904                      ; 29184 - 1280 = 27904
+HEAP_SIZE       .EQU 27008                      ; 29184 - 2176 = 27008
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract

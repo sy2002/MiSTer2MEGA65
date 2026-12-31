@@ -14,7 +14,10 @@
 ;    F9    select "Drive X" in the menu, so the file browser opens
 ;    F10   mount the next disk image of the folder in drive X, for games that
 ;          come on several disks
-;    F11   switch "HDMI: Zoom-in" on or off and show a message
+;    F11   switch "Zoom-in" on or off and show a message
+;    F13   one line down in the menu of the volume, and show a message. The
+;          action repeats while the user holds the key
+;    F14   one line up
 ;
 ; The names of the menu lines (OSM_*) and of the menu groups (OPTM_G_*) come
 ; from the VHDL files, see osm_const.asm.
@@ -27,8 +30,8 @@ SC_KEY_ACTIONS  .DW     _SCK_MOUNT_X            ; F9
                 .DW     _SCK_NEXT_X             ; F10
                 .DW     _SCK_ZOOM               ; F11
                 .DW     _SCK_NONE               ; F12
-                .DW     _SCK_NONE               ; F13
-                .DW     _SCK_NONE               ; F14
+                .DW     _SCK_VOL_DOWN           ; F13
+                .DW     _SCK_VOL_UP             ; F14
 
 ; SC_KEY callback function:
 ;
@@ -85,6 +88,14 @@ _SCK_NONE       AND     0xFFFB, SR              ; Carry=0: do not repeat
                 SYSCALL(leave, 1)
                 RET
 
+_SCK_VOL_DOWN   MOVE    1, R8                   ; one line down is 5% less
+                RBRA    _SCK_VOLUME, 1
+_SCK_VOL_UP     MOVE    0xFFFF, R8              ; -1: one line up is 5% more
+_SCK_VOLUME     RSUB    SC_VOLUME, 1
+                OR      0x0004, SR              ; Carry=1: repeat
+                SYSCALL(leave, 1)
+                RET
+
 ; Routine for SC$SESSION: mount the next disk image. If there is none in the
 ; drive or if the SD card was changed, open the file browser instead. The
 ; message with the name of the image has to be made here, because the name is
@@ -115,11 +126,80 @@ _SCNI_RET       MOVE    R0, @--SP               ; bring R0 over "leave"
                 MOVE    @SP++, R8
                 RET
 
+; Go to the next line in the menu of the volume, and show the new volume. The
+; menu is closed, so it is enough to change the bits.
+;
+; Input:  R8: 1 = down, 0xFFFF = up
+; Output: all registers stay unchanged
+SC_VOLUME       SYSCALL(enter, 1)
+                MOVE    R8, R2                  ; R2: direction
+                MOVE    OSM_VOLUME_100, R0      ; R0: line that is selected
+_SCV_FIND       MOVE    R0, R8
+                RSUB    M2M$GET_SETTING, 1
+                CMP     1, R9
+                RBRA    _SCV_FOUND, Z
+                ADD     1, R0
+                CMP     OSM_VOLUME_0, R0
+                RBRA    _SCV_FIND, !Z
+
+_SCV_FOUND      MOVE    OSM_VOLUME_100, R1      ; the end of the list?
+                CMP     0xFFFF, R2
+                RBRA    _SCV_END, Z
+                MOVE    OSM_VOLUME_0, R1
+_SCV_END        CMP     R1, R0
+                RBRA    _SCV_SHOW, Z            ; yes: only show it
+
+                ; First the new line and then the old one: this order never
+                ; leaves the hardware without a volume
+                MOVE    R0, R8
+                ADD     R2, R8
+                MOVE    1, R9
+                RSUB    M2M$SET_SETTING, 1
+                MOVE    R0, R8
+                XOR     R9, R9
+                RSUB    M2M$SET_SETTING, 1
+                RSUB    SC$SAVE_LATER, 1
+                ADD     R2, R0
+
+                ; Write the volume on the stack. R3 counts the steps of 5%: half
+                ; of it are the tens, and an odd number has a 5 at the end
+_SCV_SHOW       MOVE    OSM_VOLUME_0, R3
+                SUB     R0, R3
+                SUB     5, SP                   ; "100%" and the end
+                MOVE    SP, R4
+                CMP     20, R3
+                RBRA    _SCV_TENS, !Z
+                MOVE    0x0031, @R4++
+                XOR     R3, R3                  ; "00" comes behind the 1
+                RBRA    _SCV_ZERO, 1
+_SCV_TENS       CMP     2, R3                   ; 0% and 5% have no tens
+                RBRA    _SCV_ONES, N
+_SCV_ZERO       MOVE    R3, R5
+                AND     0xFFFB, SR              ; SHR fills with Carry
+                SHR     1, R5
+                ADD     0x0030, R5
+                MOVE    R5, @R4++
+_SCV_ONES       MOVE    0x0030, R5
+                AND     1, R3
+                RBRA    _SCV_PERCENT, Z
+                ADD     5, R5
+_SCV_PERCENT    MOVE    R5, @R4++
+                MOVE    0x0025, @R4++
+                MOVE    0, @R4
+
+                MOVE    SC_S_VOLUME, R8
+                MOVE    SP, R9
+                RSUB    SC$TOAST2, 1
+                ADD     5, SP
+                SYSCALL(leave, 1)
+                RET
+
 ; SC$MSG_START, SC$MSG_ADD and SC$TOAST copy these texts, so they cannot be in
 ; the string ROM (M2M/rom/strrom.asm)
 SC_S_DRIVE_X    .ASCII_W "Drive X: "
 SC_S_NO_OTHER   .ASCII_W "no other disk image"
 SC_S_SAVING     .ASCII_W "still saving"
 SC_S_ZOOM       .ASCII_W "HDMI zoom-in: "
+SC_S_VOLUME     .ASCII_W "Volume: "
 SC_S_ON         .ASCII_W "on"
 SC_S_OFF        .ASCII_W "off"

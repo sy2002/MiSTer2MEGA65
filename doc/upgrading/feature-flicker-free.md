@@ -27,9 +27,9 @@ No output: you do not have it. M2M measures, and your core ignores the result.
 ## Files
 
 - `CORE/vhdl/clk.vhd`: the second MMCM `i_clk_fast`, the multiplexer, the input `core_speed_i`, the reset
-- `CORE/vhdl/mega65.vhd`: the process `p_core_speed`, `qnice_flicker_free`, the instance `i_cdc_flicker_free`, `C_MENU_FLICKER_FREE`
+- `CORE/vhdl/mega65.vhd`: the process `p_core_speed`, `qnice_flicker_free`, the instance `i_cdc_flicker_free`, `C_MENU_SYNC_FLICKER_FREE`
 - `CORE/CORE.xdc` and `CORE/signoff_gates.tcl`: the timing
-- `CORE/vhdl/config.vhd`: the menu line and its group `OPTM_G_Flicker`
+- `CORE/vhdl/config.vhd`: the lines "Sync: Off" and "Sync: Flicker-free" and their group `OPTM_G_Sync`
 - `CORE/vhdl/tests/flicker_free/`, and `CORE/vhdl/tests/core_box.py` and `clk_models.vhd`, which it uses
 - `CORE/tests/build_scripts/test_build_tcl.py`: `clock_tree`, `clock_problems` and the case `several_clocks`, which compare `CORE.xdc`, `clk.vhd` and `CORE_CLK_SPEED`
 
@@ -52,12 +52,12 @@ No output: you do not have it. M2M measures, and your core ignores the result.
 5. **Only in a mode with the right frame rate.** The two clocks of a machine with 50 Hz cannot reach 60 pictures per second. In such a mode the measurement means nothing, and the core would jump between its clocks. So `qnice_flicker_free` is only `'1'` in the modes with 50 Hz. A core for a machine with 60 Hz lists its own modes there.
 6. **The timing.** Vivado has to check the core with the faster of the two clocks. This takes three places: in `CORE.xdc` the line `set_case_analysis 1` on the register `hr_core_speed` (0, if the faster clock is the original one) and `create_generated_clock` on the MMCM of the faster clock, and in `signoff_gates.tcl` the period of the faster clock in `signoff_main_clk_period` and the gate for the pin of `hr_core_speed`. A wrong name in `CORE.xdc` gives only a warning, and the design is then checked with a wrong clock.
 7. **`CORE_CLK_SPEED` stays the original clock.** Everything that calculates with it, like a real-time clock inside of the machine, is then wrong by the same fraction of a percent as the machine itself. A second unit that has to keep step with the core, like a simulated disk drive, has to run on the same switched clock.
-8. **The menu:** a single line that is on by default (`OPTM_G_SINGLESEL + OPTM_G_STDSEL`). Tell users of VGA to switch it off if their monitor flickers: the VGA output follows the clock of the core and changes its frame rate by the same fraction of a percent.
+8. **The menu:** a choice with the lines "Sync: Off" and "Sync: Flicker-free", which is the default. If your core has the raw modes of `feature-hdmi-genlock.md`, "Sync: Raw" is the third line. If only some of your display modes have the right frame rate, show the lines only with them, see `feature-standard-menu.md`. Tell users of VGA to switch it off if their monitor flickers: the VGA output follows the clock of the core and changes its frame rate by the same fraction of a percent.
 9. Take `fix-flicker-free-thresholds.md` as well if your menu has a mode for 5:4 displays.
 
 ## Test
 
-`CORE/vhdl/tests/flicker_free/test_core_flicker_free.py` (nvc) runs `mega65.vhd` and `clk.vhd` with a clock generator that calculates its frequencies from the generics, and with a model of the scaler: the average is 50.000 pictures per second, no frame has a tear line, and the core keeps its original clock while the menu line is off or HDMI has 60 Hz. For another core change the numbers at the top of `test_core_flicker_free.py`: the names of the two MMCMs, the clock cycles and the lines of a picture, the frame rate of HDMI, and the texts of the menu lines. In `tb_core_flicker_free.vhd` change `C_RASTER`, `C_PIXEL_CLKS` and `C_LINE_TIME`. The second clock may be the slower one.
+`CORE/vhdl/tests/flicker_free/test_core_flicker_free.py` (nvc) runs `mega65.vhd` and `clk.vhd` with a clock generator that calculates its frequencies from the generics, and with a model of the scaler: the average is 50.000 pictures per second, no frame has a tear line, and the core keeps its original clock with "Sync: Off", with "Sync: Raw", and while HDMI has 60 Hz. For another core change the numbers at the top of `test_core_flicker_free.py`: the names of the two MMCMs, the clock cycles and the lines of a picture, the frame rate of HDMI, and the texts of the menu lines. In `tb_core_flicker_free.vhd` change `C_RASTER`, `C_PIXEL_CLKS` and `C_LINE_TIME`. The second clock may be the slower one.
 
 The bench also looks at three signals inside of the core: `main_locked` and `fast_locked` in the instance `clk_gen`, and `hr_core_speed` in `mega65.vhd` as a single `std_logic`. Change the bench if they have other names or another type in your core. In the three cores of the table `hr_core_speed` is `unsigned(1 downto 0)`, and the C64 core has other names for the first two. The test only knows the output `CLKOUT0` of an MMCM: `clk_models.vhd` makes no other clock, and `test_core_flicker_free.py` reads only `CLKOUT0_DIVIDE_F`. The clock of the Game Boy Color core comes from `CLKOUT1`, so such a core has to add this output to both files first.
 

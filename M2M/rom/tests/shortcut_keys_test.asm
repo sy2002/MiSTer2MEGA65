@@ -20,8 +20,8 @@
 TB_KEY          MOVE    @R1++, R0               ; R0: function key
                 CMP     0xFFFF, R0
                 RBRA    TB_END, Z
-                MOVE    TB_STATUS, R8           ; result of VD_NEXT_DISK
-                MOVE    @R1++, @R8
+                MOVE    TB_STATUS, R8           ; result of VD_NEXT_DISK, or..
+                MOVE    @R1++, @R8              ; ..the line of the volume
                 MOVE    R0, R9
                 MOVE    STR_KEY, R8
                 RSUB    TB_PRINT, 1
@@ -92,10 +92,20 @@ SC$PRESS        SYSCALL(enter, 1)
                 MOVE    1, R8                   ; the line was selected
                 RET
 
+                ; the lines of the volume: 1 for the line in TB_STATUS
 M2M$GET_SETTING INCRB
-                MOVE    TB_SETTING, R0
+                MOVE    TB_STATUS, R0
+                MOVE    R8, R1
+                SUB     OSM_VOLUME_100, R1
+                MOVE    1, R9
+                CMP     @R0, R1
+                RBRA    TB_GET_RET, Z
+                XOR     R9, R9
+                CMP     21, R1                  ; another line of the volume?
+                RBRA    TB_GET_RET, N
+                MOVE    TB_SETTING, R0          ; no: the switch
                 MOVE    @R0, R9
-                DECRB
+TB_GET_RET      DECRB
                 RET
 
 M2M$SET_SETTING SYSCALL(enter, 1)
@@ -154,4 +164,4 @@ STR_CHANGED     .ASCII_W "REGISTERS CHANGED"
 #include "../../../CORE/m2m-rom/shortcut_keys.asm"
 
 TB_SETTING      .BLOCK 1                        ; the setting that is toggled
-TB_STATUS       .BLOCK 1                        ; result of VD_NEXT_DISK
+TB_STATUS       .BLOCK 1                        ; result of VD_NEXT_DISK, line of the volume

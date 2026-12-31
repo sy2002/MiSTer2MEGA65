@@ -58,6 +58,8 @@
 **    bounce <ms>           the slot changes and comes back at once ("@BOUNCE"). This
 **                          resets the controller, and it is busy for this time
 **    hit <ms>              the same in the middle of the next read of a sector
+**    r8                    print the register R8, for "at": the argument of a
+**                          routine
 **    restart               a long press of the reset button: QNICE starts
 **                          again, the RAM keeps its content
 **    reset <ms>            the core resets itself for this time, and nobody has
@@ -81,6 +83,8 @@
 **    memory <device> <window> <words>
 **                          print the first words of a window of a device
 **
+** The real-time clock starts at 12:59:50 when the power goes on.
+**
 ** Lines that begin with "@" come from this file, all others are the serial
 ** console of the Shell.
 **
@@ -98,7 +102,7 @@
 #define POLLS                   12      /* how often the Shell asks for a key before each command */
 #define MAX_SILENCE             (60000 * CYCLES_PER_MS)     /* without a question for a key: the Shell hangs */
 
-enum { DEV_VRAM = 0, DEV_COLOR = 1, DEV_CONFIG = 2, DEV_STRINGS = 7, DEV_SYSINFO = 0xFF };
+enum { DEV_VRAM = 0, DEV_COLOR = 1, DEV_CONFIG = 2, DEV_RTC = 6, DEV_STRINGS = 7, DEV_SYSINFO = 0xFF };
 enum { CSR = 0xFFE0, OSM_XY = 0xFFE1, OSM_DXDY = 0xFFE2, KEYBOARD = 0xFFE8, CFD_ADDR = 0xFFF0, CFD_DATA = 0xFFF1,
        CFM_ADDR = 0xFFF2, CFM_DATA = 0xFFF3, RAMROM_DEV = 0xFFF4, RAMROM_WIN = 0xFFF5 };
 enum { CSR_RESET = 0x0001, CSR_OSM = 0x0004, CSR_CONNECT = 0x0038, CSR_SD_MODE = 0x0040, CSR_SD_FORCE = 0x0080,
@@ -402,6 +406,14 @@ static int sd_command(int write, unsigned value) {
 
 static int execute_command(const char *line);
 
+/* The seconds, minutes and hours of rtc_controller.vhd, two decimal digits each */
+static void tell_time(unsigned short *word) {
+  unsigned seconds = (12 * 60 + 59) * 60 + 50 + now / (1000 * CYCLES_PER_MS);
+  unsigned part[] = { seconds % 60, seconds / 60 % 60, seconds / 3600 % 24 };
+  int i;
+  for (i = 0; i < 3; i++) word[1 + i] = part[i] / 10 << 4 | part[i] % 10;
+}
+
 static int m2m_access(unsigned address, int write, unsigned value) {
   unsigned short *reg = &registers[address & 0x1F];
   unsigned old, offset = address & 0xFFF;
@@ -413,6 +425,7 @@ static int m2m_access(unsigned address, int write, unsigned value) {
   if (address < 0x8000) {
     if (!selected) selected = find_window(registers[RAMROM_DEV - 0xFFE0], registers[RAMROM_WIN - 0xFFE0]);
     window_event(selected->device, selected->number, offset, write, value);
+    if (selected->device == DEV_RTC) tell_time(selected->word);
     if (!write) return selected->word[offset];
     if (selected->device == DEV_CONFIG || selected->device == DEV_STRINGS || selected->device == DEV_SYSINFO) {
       say("@WRITE INTO DEVICE %04X", selected->device);
@@ -587,6 +600,7 @@ static int execute_command(const char *line) {
     stamp();
   }
   else if (!strcmp(name, "stamp")) stamps = 1;
+  else if (!strcmp(name, "r8")) say("@R8 %04X", read_register(8));
   else if (!strcmp(name, "late")) strcpy(late, line + 5);
   else if (!strcmp(name, "at")) { at_address = a; strcpy(at_command, strchr(line + 3, ' ') + 1); }
   else if (!strcmp(name, "pause")) now += a * CYCLES_PER_MS;

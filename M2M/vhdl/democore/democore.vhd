@@ -37,6 +37,8 @@ entity democore is
       joy_right_n_i        : in  std_logic;
       joy_fire_n_i         : in  std_logic;
 
+      new_game_i           : in  std_logic := '0';                -- '1' for one clock cycle: start again
+
       ball_col_rgb_i       : in  std_logic_vector(23 downto 0);
       ball_rom_on_i        : in  std_logic;                       -- the picture of the ball, see democore_video.vhd
       ball_rom_addr_o      : out std_logic_vector( 7 downto 0);
@@ -94,6 +96,7 @@ begin
          paddle_speed_i => paddle_speed_i,
          update_i       => update and not pause_i,
          player_start_i => not (keyboard_n_i(m65_space)     and joy_fire_n_i),
+         new_game_i     => new_game_i,
          player_left_i  => not (keyboard_n_i(m65_left_crsr) and joy_left_n_i),
          player_right_i => not (keyboard_n_i(m65_horz_crsr) and joy_right_n_i),
          ball_pos_x_o   => ball_pos_x,
