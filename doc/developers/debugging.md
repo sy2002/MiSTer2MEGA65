@@ -269,7 +269,7 @@ The power LED is blue while the *hard reset* is active, the reset of power-on an
 - Ask for the serial log. If it is empty, the reset button may be stuck: a button that is always pressed gives a blue LED as well, but it holds QNICE in reset, too.
 - Check the three numbers of the MMCM in `clk.vhd`. The frequency before the last division has to be between 600 and 1440 MHz. [Clocks and resets](clocks-and-resets.md#the-clock-of-your-core) has the formula and a script that finds good numbers. `CLKIN1_PERIOD` is `10.0` for the 100 MHz of the board. If one MMCM feeds another, the second one gets the period of its own input.
 - With more than one MMCM, look at the line that combines their `LOCKED` outputs. The template has two and waits for both. One that is not connected, or whose numbers are impossible, keeps the reset forever.
-- Compare the clocks that the MMCMs make with `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd` and with `signoff_main_clk_period` in `CORE/signoff_gates.tcl`. `python3 run_tests.py build-tcl` does this in seconds and without Vivado. The [sign-off gates](timing-closure.md#the-sign-off-gates), checks that `build_all.sh` makes in the finished design, compare the period as well, and the `RESULT` line is `SIGNOFF-FAILED` if it differs. But if the `RESULT` line says `TIMING-FAILED`, they have not run, and nothing was compared.
+- Compare the clocks that the MMCMs make with `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd` and with `signoff_main_clk_period` in `CORE/signoff_gates.tcl`. `python3 run_tests.py build-tcl` does this in seconds and without Vivado. The [sign-off gates](timing-closure.md#the-sign-off-gates), checks that `build_all.sh` makes in the finished design, compare the period as well, and the `RESULT` line is `SIGNOFF-FAILED` if it differs. But if the `RESULT` line says `TIMING-FAILED` and has no `BUS-SKEW`, they have not run, and nothing was compared.
 
 A related case: the LED is green and the picture is there, but keys react wrongly or not at all. The keyboard calculates its own speed from `CORE_CLK_SPEED` in `CORE/vhdl/globals.vhd`. Look whether the constant has the frequency that `i_clk_main` really makes.
 
@@ -502,7 +502,7 @@ Many first-day problems can be found without a machine. These suites cover what 
 | `project-vhdl`, `project-verilog` | a mistake in any other VHDL or Verilog file of the projects, ports that do not fit between the two languages, a Verilog signal that Vivado loses because it is [declared too late](quartus-to-vivado.md#a-name-used-in-an-instance-before-its-declaration) | seconds |
 | `vivado-projects` | a source file that is missing in the project of one board | a second |
 | `board-tops` | a port or a pin that is not connected on one board | 15 seconds |
-| `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a wrong period for the sign-off gate, a constraint with a wrong name | seconds |
+| `build-tcl` | `clk.vhd` and `CORE_CLK_SPEED` with different frequencies, a second clock that does not belong to the first one, a wrong period for the sign-off gate, a constraint with a wrong name | seconds |
 | `core-flicker-free` | a reset that does not end because a clock generator does not start, numbers that the MMCM does not allow, and two clocks that do not fit to HDMI | 40 seconds |
 | `make-rom` | a firmware that does not assemble, that does not fit into its ROM or its RAM, or that has code in the RAM or a variable in the ROM | one to two minutes |
 
