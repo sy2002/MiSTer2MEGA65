@@ -52,7 +52,7 @@ Three things to know:
 
 - The bench has a `sel` of 4 bits. If yours has 3, change two places in `tb_video_out_clock_reset.vhd`: the signal becomes `std_logic_vector(2 downto 0) := "010"`, and the later assignment becomes `sel <= "000"`.
 - For the broken copies the script looks for the changed lines of the template, with their spaces and comments. So copy these lines as they are, and take step 4 as well. Otherwise the script ends with `video_out_clock.vhd does not look as expected`.
-- The suite `pixel-clock-tables` in the same folder belongs to `feature-hdmi-genlock.md`. Without that card remove its entry from `suite.json`.
+- The suite with `test_tables.py` in the same folder belongs to `feature-hdmi-genlock.md`. Without that card remove its entry from `suite.json`.
 
 On hardware: hold the reset button for two seconds, release it, and look at the HDMI picture. Repeat this ten times.
 
