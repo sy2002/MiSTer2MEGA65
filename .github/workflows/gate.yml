@@ -1,0 +1,121 @@
+# Runs the quick tests of the repository on GitHub, for every push and for every
+# pull request: "python3 run_tests.py gate", the same command as on your computer.
+# There is no Vivado, so it builds no bitstream.
+#
+# Every core that is made from the template gets this file, and GitHub starts it by
+# itself. It is free in a public repository. In a private one, GitHub counts the
+# minutes, maybe an hour for each push, and your account pays for what is
+# above its free minutes. If you do not want it, delete this file.
+#
+# It needs no secrets and can only read. All tools have a fixed version, the one
+# that the tests were written with. To take a newer one, change its name here
+# together with its checksum.
+#
+# done by sy2002 in 2026 and licensed under GPL v3
+
+name: gate
+
+# Not for a tag: its commit has had its run when it was pushed to a branch.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A second push to the same branch stops the run for the first one.
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GHDL_URL: https://github.com/ghdl/ghdl/releases/download/v5.1.1/ghdl-llvm-5.1.1-ubuntu24.04-x86_64.tar.gz
+  GHDL_SHA256: 7c01d68fa63f7e03726c7c089d60565f04d27d5e8966bce23d7286bf0ecee70d
+  NVC_URL: https://github.com/nickg/nvc/releases/download/r1.21.0/nvc_1.21.0-1_amd64_ubuntu-24.04.deb
+  NVC_SHA256: d2fc583c0b51b4784886b5180ed7edad3e02f8351add85286c080bfee7a9786d
+  # Icarus Verilog 14.0 (devel). The package of Ubuntu is 12.0, which does not warn
+  # about a signal that is used above its declaration. There is no release with this
+  # warning yet, so it is built from the source. The number of the commit is the
+  # checksum.
+  IVERILOG_URL: https://github.com/steveicarus/iverilog
+  IVERILOG_COMMIT: 7a93fe4aba59ab3a00ebe4eff6c99617211b53df
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install the packages of Ubuntu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc perl tcl make g++ autoconf bison flex gperf libbz2-dev libreadline-dev
+
+      - name: Install GHDL
+        run: |
+          file="$RUNNER_TEMP/ghdl.tar.gz"
+          curl -fsSL --retry 3 -o "$file" "$GHDL_URL"
+          echo "$GHDL_SHA256  $file" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/ghdl"
+          tar -xzf "$file" -C "$RUNNER_TEMP/ghdl" --strip-components=1
+          sudo xargs -a "$RUNNER_TEMP/ghdl/ubuntu.requirements" apt-get install -y --no-install-recommends
+          echo "$RUNNER_TEMP/ghdl/bin" >> "$GITHUB_PATH"
+          echo "GHDL_PREFIX=$RUNNER_TEMP/ghdl/lib/ghdl" >> "$GITHUB_ENV"
+
+      - name: Install nvc
+        run: |
+          file="$RUNNER_TEMP/nvc.deb"
+          curl -fsSL --retry 3 -o "$file" "$NVC_URL"
+          echo "$NVC_SHA256  $file" | sha256sum --check --strict
+          sudo apt-get install -y --no-install-recommends "$file"
+
+      - name: Build Icarus Verilog
+        run: |
+          git init --quiet "$RUNNER_TEMP/iverilog"
+          cd "$RUNNER_TEMP/iverilog"
+          git fetch --quiet --depth 1 "$IVERILOG_URL" "$IVERILOG_COMMIT"
+          git checkout --quiet FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$IVERILOG_COMMIT"
+          autoconf
+          ./configure
+          make -j "$(nproc)"
+          sudo make install
+
+      - name: Show the versions
+        run: |
+          ghdl --version
+          nvc --version
+          iverilog -V
+          python3 --version
+
+      - name: Build the tools of QNICE
+        run: |
+          CORE/make_qasm.sh
+          ( cd M2M/QNICE/emulator && bash make.bash )
+
+      # A tool that is missing is a failure here and no reason to skip a suite.
+      - name: Run the gate
+        run: python3 run_tests.py --no-skip gate
+
+      # The runner of the tests shows only the end of a failed suite.
+      - name: Show the complete output of the suites that failed
+        if: failure()
+        run: |
+          shopt -s nullglob
+          for log in /tmp/m2m-tests-*/*.log; do
+            if [ "$(tail -n 1 "$log")" != "RESULT: PASS" ]; then
+              echo "::group::$log"
+              cat "$log"
+              echo "::endgroup::"
+            fi
+          done

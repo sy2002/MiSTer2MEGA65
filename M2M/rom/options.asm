@@ -6,13 +6,13 @@
 ; This On-Screen-Menu (OSM) offers various facilities that can be configured
 ; using config.vhd. The file options.asm needs the environment of shell.asm.
 ;
-; done by sy2002 in 2023 and licensed under GPL v3
+; done by sy2002 in 2023 - 2026 and licensed under GPL v3
 ; ****************************************************************************
 
 ; ----------------------------------------------------------------------------
 ; Main routine
 ;
-; Expects a M2M$KEY_* in R8 and returns immediatelly, if it is not the
+; Expects a M2M$KEY_* in R8 and returns immediately, if it is not the
 ; HELP key. Otherwise it runs the whole OSM logic, manages file browsing
 ; for drive mounting and also manages M2M$CFM_DATA.
 ; ----------------------------------------------------------------------------
@@ -95,41 +95,48 @@ HELP_MENU       SYSCALL(enter, 1)
                 MOVE    HEAP, R8                ; modify the menu data struct.
                 ADD     OPTM_IR_STDSEL, R8
                 MOVE    R9, @R8
-
-                MOVE    R3, R4                  ; R4: amount of menu items                
-                MOVE    M2M$CFM_ADDR, R5        ; R5: "bank" selector
-                MOVE    0, @R5                  ; start with bank 0
-                MOVE    M2M$CFM_DATA, R6        ; R6: the flag register
-
-                XOR     R7, R7                  ; bit within current "bank"
-_HLP_SSICA      ADD     1, R7                   ; at 16 bits we need to switch
-                CMP     17, R7                  ; the bank, i.e. R7 = 17
-                RBRA    _HLP_SSICS, !Z
-                ADD     1, @R5                  ; next "bank"
-                MOVE    1, R7
-_HLP_SSICS      MOVE    @R6, R8                 ; SHR is a destructive op.
-                SHR     R7, R8                  ; shift into X
-                RBRA    _HLP_SSIC0, !X          ; X = 0 (R7th bit = 0)?
-                MOVE    1, @R9++                ; selector true at this pos.
-                RBRA    _HLP_SSIC1, 1
-_HLP_SSIC0      MOVE    0, @R9++                ; selector false at this pos.
-_HLP_SSIC1      SUB     1, R4                   ; one less menu item to go
-                RBRA    _HLP_SSICA, !Z          ; next menu item
+                RSUB    OPTM_READ_BITS, 1
 
                 ; Copy positions of separator lines & modify men. dta. struct.
                 MOVE    M2M$CFG_OPTM_LINES, @R0
                 MOVE    M2M$RAMROM_DATA, R8
                 MOVE    R2, R9                  ; R9: free word beh. selectors
+                ADD     R3, R2                  ; R2: free word behind lines
                 MOVE    R3, R10                 ; R10: menu items counter
                 SYSCALL(memcpy, 1)
                 MOVE    HEAP, R8
                 ADD     OPTM_IR_LINES, R8
                 MOVE    R9, @R8
 
-                ; Calculate, if the menu is within its heap boundaries
-                MOVE    HEAP, R8
+                ; Copy the dependency word of each line (OPTM_DEP, see
+                ; optm_deps.asm) to the heap and resolve them in place. If
+                ; config.vhd does not support dependencies, OPTM_IR_DEPS stays
+                ; 0 and every line is visible.
+                MOVE    R2, R9                  ; R9: dependency array on heap
+                ADD     R3, R2                  ; R2: free word behind it
+                MOVE    HEAP, R8                ; OPTM_IR_DEPS := 0 (feature off)
+                ADD     OPTM_IR_DEPS, R8
+                MOVE    0, @R8
+                RSUB    OPTM_DEPS_PROBE, 1      ; does config.vhd have it?
+                RBRA    _HLP_DEPS_OFF, !C       ; no: keep it off
+                MOVE    M2M$CFG_OPTM_DEPS, @R0  ; yes: copy the raw dep words
+                MOVE    M2M$RAMROM_DATA, R8     ; (R9: destination on heap)
+                MOVE    R3, R10                 ; R10: menu items counter
+                SYSCALL(memcpy, 1)
+                MOVE    R2, R8                  ; resolve in place:
+                SUB     R3, R8                  ; R8: dep array base (= R2 - N)
+                MOVE    R12, R9                 ; R9: groups array
+                MOVE    R3, R10                 ; R10: amount of menu items
+                RSUB    OPTM_DEPS_RESOLVE, 1
+                MOVE    HEAP, R8                ; OPTM_IR_DEPS := resolved array
+                ADD     OPTM_IR_DEPS, R8
                 MOVE    R2, R9
-                ADD     R10, R9
+                SUB     R3, R9
+                MOVE    R9, @R8
+
+_HLP_DEPS_OFF   ; Calculate, if the menu is within its heap boundaries
+                MOVE    HEAP, R8
+                MOVE    R2, R9                  ; R2: first free word on heap
                 SUB     R8, R9
                 ADD     1, R9
                 RSUB    LOG_HEAP1, 1
@@ -163,12 +170,15 @@ _HLP_HEAP1_OK   MOVE    MENU_HEAP_SIZE, R8
                 ; of submenus plus the amount of manual CRT/ROM loading items
                 ; (i.e. CRTROM_MAN_NUM).
                 ;
-                ; But need one more than that (i.e. VDRIVES_NUM +
-                ; amount of submenus + CRTROM_MAN_NUM) because we need a
-                ; scratch buffer to remember the adjusted filename during the
+                ; Behind these strings, every virtual drive needs one more
+                ; buffer of @SCR$OSM_O_DX words, its parking slot: it
+                ; remembers the text of the line of the drive during the
                 ; period, where OPTM_S_SAVING from config.vhd is being shown,
-                ; i.e. while the save buffer is dirty. We store the pointer
-                ; to this in OPTM_HEAP_LAST.
+                ; i.e. while the save buffer is dirty. OPTM_HEAP_LAST points
+                ; to the parking slot of drive 0; the slot of drive n is at
+                ; @OPTM_HEAP_LAST + n x @SCR$OSM_O_DX. So the demand is
+                ; (2 x VDRIVES_NUM + amount of submenus + CRTROM_MAN_NUM)
+                ; times @SCR$OSM_O_DX.
                 MOVE    OPTM_SCOUNT, R11        ; R11: amount of submenus
                 MOVE    @R11, R11
                 MOVE    SCR$OSM_O_DX, R8
@@ -183,8 +193,11 @@ _HLP_HEAP1_OK   MOVE    MENU_HEAP_SIZE, R8
                 MOVE    R10, @R8
                 MOVE    OPTM_HEAP, R11
                 ADD     @R11, @R8
-                MOVE    SCR$OSM_O_DX, R8        ; VDRIVES_NUM + amt submen + 1
-                ADD     @R8, R10
+                MOVE    SCR$OSM_O_DX, R8        ; demand: R9 is still the
+                MOVE    @R8, R8                 ; amount of %s strings; add
+                MOVE    VDRIVES_NUM, R11        ; one parking slot per
+                ADD     @R11, R9                ; virtual drive and multiply
+                SYSCALL(mulu, 1)                ; with @SCR$OSM_O_DX
                 RSUB    LOG_HEAP2, 1
                 MOVE    OPTM_HEAP_SIZE, R8
                 CMP     R10, @R8                ; demand > heap?
@@ -199,6 +212,9 @@ _HLP_HEAP1_OK   MOVE    MENU_HEAP_SIZE, R8
 
                 ; run the menu
 _HLP_HEAP2_OK   RSUB    ROSM_REM_OLD, 1         ; remember current settings
+                MOVE    OPTM_DIRECT, R8         ; invisible session of a
+                CMP     0, @R8                  ; keyboard shortcut?
+                RBRA    _HLP_DIRECT, !Z         ; yes (see shortcuts.asm)
                 RSUB    OPTM_SHOW, 1            ; fill VRAM
                 RSUB    SCR$OSM_O_ON, 1         ; make overlay visible
                 MOVE    OPTM_SELECTED, R9       ; use recently selected line
@@ -219,20 +235,77 @@ _HLP_HEAP2_OK   RSUB    ROSM_REM_OLD, 1         ; remember current settings
                 RBRA    _HLP_RET, 1
 _HLP_RESETPOS   MOVE    OPTM_START, R0
                 MOVE    @R0, @R9
+                RBRA    _HLP_RET, 1
+
+                ; Invisible menu session of a keyboard shortcut:
+                ; SC$IN_SESSION runs the shortcut instead of OPTM_RUN. Saving
+                ; and reconnecting work as after a normal session. We only
+                ; need to wait before the reconnect if the session read a key
+                ; of the user (HM_KEYREAD). The last selected line of the user
+                ; stays as it is.
+_HLP_DIRECT     RSUB    SC$IN_SESSION, 1
+                RSUB    SCR$OSM_OFF, 1          ; hide a file browser, if any
+                RSUB    ROSM_SAVE, 1            ; save settings if appropriate
+                MOVE    HM_KEYREAD, R0          ; no key of the user read:
+                CMP     0, @R0                  ; no key to keep away from
+                RBRA    _HLP_RECONN, Z          ; the core, no waiting time
 
                 ; when the menu was exited via "Close" + Return or via
                 ; Run/Stop, make sure that the Return key press is not
-                ; registered by the core
-_HLP_RET        RSUB    WAIT333MS, 1
+                ; registered by the core. The core may read from a drive
+                ; meanwhile.
+_HLP_RET        RSUB    WAIT333MS_IO, 1
+
+                ; The key that closes the menu can be F9, F11 or F13 at the
+                ; same time (osm_key_a_o in mega65.vhd). It is still marked as
+                ; new, and the main loop would run its shortcut.
+                MOVE    KEYB_NEWKEYS, R0
+                MOVE    0, @R0
 
                 ; Unpause (in case the core was at pause state due to
                 ; OPTM_PAUSE in config.vhd) and reactivate keyboard and
                 ; joysticks in case they were inactive
-                MOVE    M2M$CSR, R0
+_HLP_RECONN     MOVE    M2M$CSR, R0
                 AND     M2M$CSR_UN_PAUSE, @R0
                 OR      M2M$CSR_KBD_JOY, @R0
 
 _HLP_RET_DIRECT SYSCALL(leave, 1)
+                RET
+
+; ----------------------------------------------------------------------------
+; Copy the bit of each menu line from M2M$CFM_DATA into the menu on the heap
+; (OPTM_IR_STDSEL). A selection writes the bits of all lines back, so the copy
+; has to be as new as the start of the menu: before the menu runs invisibly,
+; the core may have changed a line with M2M$SET_SETTING.
+; ----------------------------------------------------------------------------
+
+OPTM_READ_BITS  SYSCALL(enter, 1)
+
+                MOVE    HEAP, R0
+                ADD     OPTM_IR_STDSEL, R0
+                MOVE    @R0, R0                 ; R0: the copy
+                MOVE    OPTM_ICOUNT, R4
+                MOVE    @R4, R4                 ; R4: amount of menu items
+                MOVE    M2M$CFM_ADDR, R5        ; R5: "bank" selector
+                MOVE    0, @R5                  ; start with bank 0
+                MOVE    M2M$CFM_DATA, R6        ; R6: the flag register
+
+                XOR     R7, R7                  ; bit within current "bank"
+_HLP_SSICA      ADD     1, R7                   ; at 16 bits we need to switch
+                CMP     17, R7                  ; the bank, i.e. R7 = 17
+                RBRA    _HLP_SSICS, !Z
+                ADD     1, @R5                  ; next "bank"
+                MOVE    1, R7
+_HLP_SSICS      MOVE    @R6, R8                 ; SHR is a destructive op.
+                SHR     R7, R8                  ; shift into X
+                RBRA    _HLP_SSIC0, !X          ; X = 0 (R7th bit = 0)?
+                MOVE    1, @R0++                ; selector true at this pos.
+                RBRA    _HLP_SSIC1, 1
+_HLP_SSIC0      MOVE    0, @R0++                ; selector false at this pos.
+_HLP_SSIC1      SUB     1, R4                   ; one less menu item to go
+                RBRA    _HLP_SSICA, !Z          ; next menu item
+
+                SYSCALL(leave, 1)
                 RET
 
 ; ----------------------------------------------------------------------------
@@ -248,6 +321,14 @@ HELP_MENU_INIT  SYSCALL(enter, 1)
                 MOVE    OPTM_HEAP_SIZE, R8
                 MOVE    0, @R8
 
+                ; The checks below report an error through the function pointers
+                ; of the initialization record, so it needs to be on the heap.
+                ; HELP_MENU copies it again each time the menu opens.
+                MOVE    OPT_MENU_DATA, R8
+                MOVE    HEAP, R9
+                MOVE    OPTM_STRUCTSIZE, R10
+                SYSCALL(memcpy, 1)
+
                 ; fill menu data structure (see menu.asm)
                 MOVE    HEAP, R8
                 MOVE    SCR$OSM_O_X, R9
@@ -260,6 +341,16 @@ HELP_MENU_INIT  SYSCALL(enter, 1)
                 MOVE    @R12, R12
                 RSUB    OPTM_INIT, 1
 
+                ; The menu window (net size from config.vhd plus two
+                ; characters for the frame) needs to fit on the screen,
+                ; otherwise the firmware would draw outside the video ram:
+                ; Show a fatal error, if it does not fit
+                MOVE    SCR$SYS_DX, R8          ; screen width in chars
+                MOVE    @R8, R8
+                MOVE    SCR$SYS_DY, R9          ; screen height in chars
+                MOVE    @R9, R9
+                RSUB    OPTM_CHK_WIN, 1
+
                 ; extract the amount of menu items (including empty lines and
                 ; headlines) from config.vhd
                 MOVE    M2M$RAMROM_DEV, R0      ; Device=config.vhd
@@ -271,13 +362,19 @@ HELP_MENU_INIT  SYSCALL(enter, 1)
                 MOVE    OPTM_ICOUNT, R0
                 MOVE    R7, @R0
 
-                ; check, if menu size in config.vhd is between 1 and 254
+                ; check, if menu size in config.vhd is between 1 and 512
+                ; minus OPTM_FLAGS: the menu state is one bit per item in the
+                ; 512-bit M2M$CFM_DATA register (M2M$CFM_BANKS windows of 16
+                ; bits), followed by the invisible settings (OPTM_FLAG_* in
+                ; config.vhd)
                 MOVE    1, R9
                 MOVE    R7, R8
-                MOVE    255, R10
+                MOVE    513, R10
+                SUB     OPTM_FLAGS, R10
                 SYSCALL(in_range_u, 1)          ; R9 <= R8 < R10?
                 RBRA    _HLP_ITEM, C           ; yes: search start item
                 MOVE    ERR_F_MENUSIZE, R8      ; no: fatal error and end
+                MOVE    R7, R9                  ; error code: the wrong size
                 RBRA    FATAL, 1
 
                 ; extract the initially selected item from config.vhd
@@ -309,13 +406,15 @@ _HLP_START      MOVE    OPTM_START, R8
                 ;
                 ; a) In config.vhd: If SAVE_SETTINGS is true and the file
                 ;    specified by CFG_FILE exists and is exactly OPTM_SIZE
-                ;    bytes in size and the first byte of this file is not
-                ;    0xFF, then this file is read and each byte of this file
-                ;    that is 1 represents a set bit (byte 0 = bit 0).
+                ;    plus OPTM_FLAGS plus RMB_CFG_BYTES bytes in size and the
+                ;    first byte of this file is not 0xFF, then this file is
+                ;    read and each byte that is 1 represents a set bit (byte 0
+                ;    = bit 0): first the menu items, then the invisible
+                ;    settings. The records of the remembered files follow.
                 ;
                 ; b) If the conditions of (a) are not met, then M2M$CFM_DATA
                 ;    is initialized using the standard selectors specified by
-                ;    OPTM_G_STDSEL in config.vhd
+                ;    OPTM_G_STDSEL in config.vhd; all invisible settings are 0
 
                 ; ------------------------------------------------------------
                 ; Case (a): Config file / Remember settings
@@ -349,8 +448,13 @@ _HLP_CA_1       MOVE    LOG_STR_CFG_ON, R8
                 ; the case, see also CSR_DEFAULT in M2M/vhdl/QNICE/qnice.vhd
                 RSUB    WAIT_FOR_SD, 1
 
-                ; Mount SD card
-                MOVE    CONFIG_DEVH, R8         ; device handle
+                ; Mount SD card. If a change of the slot resets the controller
+                ; from here to the end of f32_fopen, the place of the config file
+                ; can be wrong, and a save would destroy another file. Then do it
+                ; again (SDG$BEGIN in sdguard.asm). The same from there to the
+                ; last value: the values can be wrong, and the next new setting
+                ; would save them
+_HLP_CA_MNT     MOVE    CONFIG_DEVH, R8         ; device handle
                 MOVE    1, R9                   ; partition #1 hardcoded
                 SYSCALL(f32_mnt_sd, 1)
                 CMP     0, R9                   ; R9=error code; 0=OK
@@ -358,14 +462,24 @@ _HLP_CA_1       MOVE    LOG_STR_CFG_ON, R8
 
                 MOVE    LOG_STR_CFG_E1, R8      ; cannot mount
                 SYSCALL(puts, 1)
-                RBRA    _HLP_STDSEL, 1          ; use factory defaults
+                RBRA    _HLP_CA_OFF, 1          ; it may be open from before
 
                 ; Open config file
-_HLP_CA_4       MOVE    M2M$CFG_CFG_FILE, @R0
+_HLP_CA_4       RSUB    _SDG_TRACE, 1
+                RBRA    _HLP_CA_MNT, C
+#ifdef RELEASE
+                MOVE    CONFIG_DEVH, R9
+                ADD     FAT32$DEV_BLOCK_READ, R9
+                MOVE    _SDG_READ, @R9
+#endif
+                RSUB    SDG$BEGIN, 1
+                MOVE    M2M$CFG_CFG_FILE, @R0
                 MOVE    CONFIG_FILE, R9
                 MOVE    M2M$RAMROM_DATA, R10
                 XOR     R11, R11
                 SYSCALL(f32_fopen, 1)
+                RSUB    SDG$WAS_RESET, 1
+                RBRA    _HLP_CA_MNT, C
                 CMP     0, R10                  ; file open worked
                 RBRA    _HLP_CA_5, Z            ; yes
 
@@ -376,7 +490,7 @@ _HLP_CA_NCF     SYSCALL(puts, 1)
                 SYSCALL(puts, 1)
                 MOVE    LOG_STR_CFG_SP, R8
                 SYSCALL(puts, 1)
-                MOVE    CONFIG_FILE, R8         ; file handle dubs as flag
+_HLP_CA_OFF     MOVE    CONFIG_FILE, R8         ; file handle dubs as flag
                 MOVE    0, @R8                  ; therefore reset it
                 RBRA    _HLP_STDSEL, 1          ; use factory defaults
 
@@ -387,7 +501,10 @@ _HLP_CA_5       MOVE    R9, R8                  ; R9: file handle
                 RBRA    _HLP_CA_CCF, !Z         ; yes: corrupt config file
                 MOVE    R9, R8
                 ADD     FAT32$FDH_SIZE_LO, R8
-                CMP     R7, @R8                 ; filesize = menu size?
+                MOVE    R7, R2                  ; filesize = menu size plus..
+                ADD     OPTM_FLAGS, R2          ; ..invisible settings..
+                ADD     RMB_CFG_BYTES, R2       ; ..plus remembered files?
+                CMP     R2, @R8
                 RBRA    _HLP_CA_CCF, !Z         ; no: corrupt config file
                 RBRA    _HLP_CA_6, 1            ; yes
 
@@ -428,11 +545,12 @@ _HLP_CA_8       MOVE    R8, R0
                 SYSCALL(crlf, 1)                
 
                 MOVE    R0, R8                  ; R8: file handle
-                MOVE    M2M$CFM_ADDR, R0        ; R0: select "bank" (0..15)
+                MOVE    M2M$CFM_ADDR, R0        ; R0: select "bank" (0..31)
                 MOVE    M2M$CFM_DATA, R1        ; R1: menu settings
                 XOR     R2, R2                  ; R2: current "bank"/"window"
-                MOVE    OPTM_ICOUNT, R3         ; R3: amount of bits to write
-                MOVE    @R3, R3
+                MOVE    OPTM_ICOUNT, R3         ; R3: amount of bits to write:
+                MOVE    @R3, R3                 ; menu items plus invisible..
+                ADD     OPTM_FLAGS, R3          ; ..settings
 
 _HLP_CA_9       MOVE    R2, @R0                 ; currently active window
                 MOVE    1, R4                   ; R4: bit-pointer (bit 0)
@@ -455,7 +573,17 @@ _HLP_CA_12      MOVE    R4, R5                  ; delete current bit
                 AND     R5, @R1
                 RBRA    _HLP_CA_14, 1
 
-_HLP_CA_13      OR      R4, @R1                 ; set current bit
+                ; The file says 1. That is only right for a setting: an action
+                ; must not start again because the file remembers it
+_HLP_CA_13      MOVE    R8, R5                  ; R5: save the file handle
+                MOVE    OPTM_ICOUNT, R8         ; R8: index of the line: all..
+                MOVE    @R8, R8                 ; ..bytes minus the ones that..
+                ADD     OPTM_FLAGS, R8          ; ..are left
+                SUB     R3, R8
+                RSUB    ROSM_NO_SETTING, 1
+                MOVE    R5, R8                  ; (MOVE keeps the Carry flag)
+                RBRA    _HLP_CA_12, C
+                OR      R4, @R1                 ; set current bit
 
 _HLP_CA_14      SUB     1, R3                   ; done reading config file?
                 RBRA    _HLP_CA_15, Z           ; yes
@@ -465,10 +593,16 @@ _HLP_CA_14      SUB     1, R3                   ; done reading config file?
                 RBRA    _HLP_CA_10, !Z          ; next bit
 
                 ADD     1, R2                   ; next M2M$CFM_DATA window
-                CMP     16, R2
+                CMP     M2M$CFM_BANKS, R2
                 RBRA    _HLP_CA_9, !Z
 
-_HLP_CA_15      RBRA    _HLP_S3, 1              ; Case (a) successful
+_HLP_CA_15      RSUB    RMB$READ, 1             ; the remembered files
+                RSUB    SDG$WAS_RESET, 1        ; are all values right?
+                RBRA    _HLP_S3, !C             ; yes: case (a) successful
+                MOVE    M2M$RAMROM_DEV, R0      ; no: once more
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                RBRA    _HLP_CA_MNT, 1
 
                 ; ------------------------------------------------------------
                 ; Case (b): Use standard selectors from config.vhd
@@ -479,17 +613,17 @@ _HLP_STDSEL     MOVE    LOG_STR_CFG_STD, R8
 
                 ; Get the standard selectors (which menu items are selcted by
                 ; default) from config.vhd and store them in M2M$CFM_DATA                
-                MOVE    M2M$CFM_ADDR, R0        ; R0: select "bank" (0..15)
+                MOVE    M2M$CFM_ADDR, R0        ; R0: select "bank" (0..31)
                 MOVE    M2M$CFM_DATA, R1        ; R1: write data
-                MOVE    16, R2                  ; init all "banks" to zero
-                MOVE    15, @R0                 ; (@R0 can only store values
-_HLP_S0         MOVE    0, @R1                  ; between 0 and 15, so we need
-                SUB     1, R2                   ; R2 to count)
-                RBRA    _HLP_S0E, Z             ; Make sure that @R0 = 0 when
-                SUB     1, @R0                  ; we leave this loop
-                RBRA    _HLP_S0, 1
+                XOR     R2, R2                  ; init all "banks" to zero
+_HLP_S0         MOVE    R2, @R0
+                MOVE    0, @R1
+                ADD     1, R2
+                CMP     M2M$CFM_BANKS, R2
+                RBRA    _HLP_S0, !Z
+                MOVE    0, @R0                  ; leave with @R0 = 0
 
-_HLP_S0E        MOVE    M2M$RAMROM_4KWIN, R2
+                MOVE    M2M$RAMROM_4KWIN, R2
                 MOVE    M2M$CFG_OPTM_STDSEL, @R2
                 MOVE    M2M$RAMROM_DATA, R2     ; R2: read config.vhd data
                 MOVE    R7, R3                  ; R3: amount of menu items
@@ -497,7 +631,13 @@ _HLP_S0E        MOVE    M2M$RAMROM_4KWIN, R2
                 XOR     R5, R5                  ; R5: bit pattern
 
 _HLP_S1         MOVE    @R2++, R6               ; get bit from config.vhd
-                AND     0xFFFD, SR              ; clear X
+                RBRA    _HLP_S1A, Z
+                MOVE    R7, R8                  ; R8: index of the line
+                SUB     R3, R8
+                RSUB    ROSM_NO_SETTING, 1      ; only a setting has a default
+                RBRA    _HLP_S1A, !C
+                XOR     R6, R6
+_HLP_S1A        AND     0xFFFD, SR              ; clear X
                 SHL     R4, R6                  ; shift bit to correct pos.
                 OR      R6, R5                  ; R5: target pattern
                 ADD     1, R4                   ; next bit
@@ -513,38 +653,177 @@ _HLP_S2         SUB     1, R3                   ; one less menu item to go
                 RBRA    _HLP_S3, Z              ; no: do not destroy @R1
                 MOVE    R5, @R1                 ; yes: update @R1
 
-                ; determine the amount of submenus (if any)
-                ; fatal if the amount is an odd number, because this indicates
-                ; that at least one "opened" OPTM_G_SUBMENU in config.vhd is
-                ; not "closed" by another instance of OPTM_G_SUBMENU
+                ; determine the amount of submenus (if any) and validate the
+                ; menu structure: balanced submenu brackets in OPTM_GROUPS and
+                ; an OPTM_G_START item that is visible in the main menu
+                ; (OPTM_STRUCT_VAL in menu_struct.asm)
 _HLP_S3         MOVE    M2M$RAMROM_DEV, R0
                 MOVE    M2M$CONFIG, @R0
                 MOVE    M2M$RAMROM_4KWIN, R0
                 MOVE    M2M$CFG_OPTM_GROUPS, @R0
-                MOVE    M2M$RAMROM_DATA, R0     ; R0: ptr cur men itm grp id
 
-                MOVE    OPTM_ICOUNT, R1
-                MOVE    @R1, R1                 ; R1: amount of menu items
-                XOR     R8, R8                  ; R8: amount of submenus
+                MOVE    M2M$RAMROM_DATA, R8     ; R8: menu item groups
+                MOVE    OPTM_ICOUNT, R9
+                MOVE    @R9, R9                 ; R9: amount of menu items
+                MOVE    OPTM_START, R10
+                MOVE    @R10, R10               ; R10: OPTM_G_START item
+                RSUB    OPTM_STRUCT_VAL, 1
+                RBRA    _HLP_S4, !C             ; structure is OK
 
-_HLP_S4         MOVE    @R0++, R2
-                AND     OPTM_SUBMENU, R2        ; is a submenu?
-                RBRA    _HLP_S5, Z              ; no
-                ADD     1, R8                   ; yes
-_HLP_S5         SUB     1, R1                   ; one more item done
-                RBRA    _HLP_S4, !Z             ; iterate until done
+                CMP     2, R9                   ; which fatal?
+                RBRA    _HLP_S5, Z
+                MOVE    R10, R9                 ; unbalanced submenu flags
+                MOVE    ERR_F_MENUSUB, R8       ; R9: offending item index
+                RBRA    FATAL_IDX, 1
+_HLP_S5         MOVE    R10, R9                 ; OPTM_G_START on an item
+                MOVE    ERR_F_MENUSTRT2, R8     ; invisible in the main menu
+                RBRA    FATAL_IDX, 1            ; R9: offending item index
 
-                AND     0xFFFB, SR              ; clear Carry
-                SHR     1, R8                   ; divide R8 by two
-                RBRA    _HLP_S_RET, !X          ; R8 was an even number..
-                MOVE    ERR_F_MENUSUB, R8       ; ..else fatal
-                XOR     R9, R9
+_HLP_S4         MOVE    OPTM_SCOUNT, R0         ; store amount of submenus
+                MOVE    R9, @R0
+                MOVE    OPTM_MAXHT, R0          ; store the height of the
+                MOVE    R10, @R0                ; largest view (check below)
+
+                ; Validate the dependencies (OPTM_DEP, see optm_deps.asm) once
+                ; at start-up. OPTM_DEPS_VAL needs three arrays, which we put
+                ; on the heap behind the init record (HELP_MENU overwrites
+                ; them later): the groups, the raw dependency words and a flag
+                ; per line for HELP lines, because the groups window of
+                ; config.vhd does not show this flag. Load lines need no flag:
+                ; the loader counts all of them, visible or not.
+_HLP_DEPVAL     MOVE    LOG_STR_DEPS, R8
+                SYSCALL(puts, 1)
+                RSUB    OPTM_DEPS_PROBE, 1      ; does config.vhd support it?
+                RBRA    _HLP_DEP_ON, C
+                MOVE    LOG_STR_CFG_OFF, R8     ; no: log and skip validation
+                SYSCALL(puts, 1)
+                SYSCALL(crlf, 1)
+                RBRA    _HLP_HEIGHT0, 1
+_HLP_DEP_ON     MOVE    LOG_STR_CFG_ON, R8
+                SYSCALL(puts, 1)
+                SYSCALL(crlf, 1)
+
+                MOVE    OPTM_ICOUNT, R7         ; R7: amount of menu items (N)
+                MOVE    @R7, R7
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+
+                MOVE    M2M$CFG_OPTM_GROUPS, @R0 ; groups -> scratch base
+                MOVE    M2M$RAMROM_DATA, R8
+                MOVE    HEAP, R9
+                ADD     OPTM_STRUCTSIZE, R9     ; scratch starts behind record
+                MOVE    R7, R10
+                SYSCALL(memcpy, 1)
+
+                MOVE    M2M$CFG_OPTM_DEPS, @R0  ; raw dependencies -> base + N
+                MOVE    M2M$RAMROM_DATA, R8
+                MOVE    HEAP, R9
+                ADD     OPTM_STRUCTSIZE, R9
+                ADD     R7, R9
+                MOVE    R7, R10
+                SYSCALL(memcpy, 1)
+
+                MOVE    M2M$CFG_OPTM_HELP, @R0  ; help flags -> special base+2N
+                MOVE    M2M$RAMROM_DATA, R8
+                MOVE    HEAP, R9
+                ADD     OPTM_STRUCTSIZE, R9
+                ADD     R7, R9
+                ADD     R7, R9
+                MOVE    R7, R10
+                SYSCALL(memcpy, 1)
+
+                MOVE    HEAP, R8                ; R8: masked groups array
+                ADD     OPTM_STRUCTSIZE, R8
+                MOVE    R7, R9                  ; R9: amount of menu items (N)
+                MOVE    R8, R10                 ; R10: dependency array (base+N)
+                ADD     R7, R10
+                MOVE    R10, R11                ; R11: special array (base+2N)
+                ADD     R7, R11
+                RSUB    OPTM_DEPS_VAL, 1
+                RBRA    _HLP_HEIGHT, !C         ; valid: check the height
+
+                MOVE    R10, R0                 ; R0: offending item index
+                MOVE    R9, R1                  ; R1: error class
+                MOVE    ERR_F_DEPMOTHER, R8
+                CMP     0, R1
+                RBRA    _HLP_DEPFAT, Z
+                MOVE    ERR_F_DEPIDX, R8
+                CMP     1, R1
+                RBRA    _HLP_DEPFAT, Z
+                MOVE    ERR_F_DEPMIX, R8
+                CMP     2, R1
+                RBRA    _HLP_DEPFAT, Z
+                MOVE    ERR_F_DEPSELF, R8
+                CMP     3, R1
+                RBRA    _HLP_DEPFAT, Z
+                MOVE    ERR_F_DEPSPECIAL, R8
+_HLP_DEPFAT     MOVE    R0, R9                  ; R9: offending index = err code
+                RBRA    FATAL_IDX, 1
+
+                ; Check the height of the menu: no view, i.e. neither the main
+                ; menu nor a submenu, may have more lines than the window.
+                ; OPTM_SHOW checks this as well, but only for the view that it
+                ; draws. Here we find a submenu that is too high before anybody
+                ; opens it.
+                ; Dependent lines that are never visible at the same time do
+                ; not count: OPTM_DEPS_MINHID uses the arrays of the validation
+                ; above. The height that we get can be too small, but it is
+                ; never too large. So a view with dependent lines can pass this
+                ; check and still fail in OPTM_SHOW.
+_HLP_HEIGHT0    XOR     R11, R11                ; dependencies off: adjust by 0
+                RBRA    _HLP_HEIGHT1, 1
+_HLP_HEIGHT     MOVE    OPTM_ICOUNT, R10        ; R10: amount of menu items
+                MOVE    @R10, R10
+                MOVE    HEAP, R8                ; R8: masked groups scratch
+                ADD     OPTM_STRUCTSIZE, R8
+                MOVE    R8, R9                  ; R9: raw dependency scratch
+                ADD     R10, R9
+                RSUB    OPTM_DEPS_MINHID, 1
+                MOVE    R8, R11                 ; R11: height adjustment
+_HLP_HEIGHT1    MOVE    OPTM_MAXHT, R8          ; R8: largest structural view
+                MOVE    @R8, R8
+                SUB     R11, R8                 ; dependency-aware height
+                MOVE    SCR$OSM_O_DY, R9
+                MOVE    @R9, R9
+                SUB     2, R9                   ; net height: minus the frame
+                CMP     R8, R9                  ; view height > net height?
+                RBRA    _HLP_S_RET, !N          ; no: all good
+                MOVE    R8, R9                  ; yes: fatal
+                MOVE    ERR_F_MENUHGT, R8
                 RBRA    FATAL, 1
 
-_HLP_S_RET      MOVE    OPTM_SCOUNT, R0         ; store in variable
-                MOVE    R8, @R0
+_HLP_S_RET      SYSCALL(leave, 1)
+                RET
 
-                SYSCALL(leave, 1)
+; ----------------------------------------------------------------------------
+; OPTM_DEPS_PROBE: Does config.vhd support dependent menu lines?
+;
+; Reads the magic word at address 0xFFF of the SEL_OPTM_DEPS window: 0x2DEF
+; means dependency format 2 (bits 11-8 are an item mask). Everything else
+; means no, for example 0xEEEE (an old config.vhd that does not know the
+; window) or 0x1DEF (format 1). This routine is here and not in optm_deps.asm,
+; because it uses the config device.
+;
+; Input:  none
+; Output: C=1 feature available, C=0 otherwise; all registers are preserved
+; ----------------------------------------------------------------------------
+
+OPTM_DEPS_PROBE INCRB
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    M2M$CFG_OPTM_DEPS, @R0
+                MOVE    M2M$RAMROM_DATA, R0
+                ADD     0x0FFF, R0              ; magic word at address 0xFFF
+                MOVE    @R0, R0
+                CMP     0x2DEF, R0
+                RBRA    _ODP_ON, Z
+                AND     0xFFFB, SR              ; clear Carry: feature off
+                DECRB
+                RET
+_ODP_ON         OR      0x0004, SR              ; set Carry: feature on
+                DECRB
                 RET
 
 ; ----------------------------------------------------------------------------
@@ -559,15 +838,16 @@ ROSM_REM_OLD    INCRB
                 CMP     0, @R0
                 RBRA    _ROSMRO_RET, Z
 
-                ; Copy by iterating through the 16 "windows" of M2M$CFM_DATA
-                XOR     R0, R0                  ; R1 is only 4-bits (0..15)
+                ; Copy by iterating through all M2M$CFM_BANKS "windows" of
+                ; M2M$CFM_DATA
+                XOR     R0, R0                  ; R1 is only 5-bits (0..31)
                 MOVE    M2M$CFM_ADDR, R1
                 MOVE    M2M$CFM_DATA, R2
                 MOVE    OLD_SETTINGS, R3
 _ROSMRO_LOOP    MOVE    R0, @R1                 ; new M2M$CFM_DATA "window"
                 MOVE    @R2, @R3++              ; copy to OLD_SETTINGS
                 ADD     1, R0
-                CMP     16, R0
+                CMP     M2M$CFM_BANKS, R0
                 RBRA    _ROSMRO_LOOP, !Z
 
 _ROSMRO_RET     DECRB
@@ -606,41 +886,63 @@ ROSM_INTEGRITY  SYSCALL(enter, 1)
 _ROSMI_RET      SYSCALL(leave, 1)
                 RET
 
+; Is this a menu line that holds no setting? The bit of a line that mounts a
+; drive, loads a ROM or starts an action (OPTM_G_ACTION) only says what happens
+; right now. In the config file it is always 0, a 1 that is there or in
+; OPTM_G_STDSEL does not count, and a change of it is no reason to save.
+; Input:  R8: index of the line; the invisible settings follow the menu lines
+; Output: Carry=1: no setting, Carry=0: a setting
+;         All registers and the device selection stay unchanged
+ROSM_NO_SETTING INCRB
+                MOVE    OPTM_ICOUNT, R0
+                CMP     @R0, R8                 ; menu line?
+                RBRA    _ROSMN_NO, !N           ; no: invisible setting
+
+                MOVE    M2M$RAMROM_DEV, R0      ; R1, R3: save the selection
+                MOVE    @R0, R1
+                MOVE    M2M$RAMROM_4KWIN, R2
+                MOVE    @R2, R3
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_DATA, R4     ; R4: entry of the line
+                ADD     R8, R4
+                MOVE    M2M$CFG_OPTM_GROUPS, @R2
+                MOVE    @R4, R5                 ; R5: not 0 = no setting
+                AND     OPTM_ACTION, R5
+                MOVE    M2M$CFG_OPTM_MOUNT, @R2
+                OR      @R4, R5
+                MOVE    M2M$CFG_OPTM_CRTROM, @R2
+                OR      @R4, R5
+                MOVE    R1, @R0
+                MOVE    R3, @R2
+
+                CMP     0, R5
+                RBRA    _ROSMN_NO, Z
+                OR      0x0004, SR              ; set Carry
+                RBRA    _ROSMN_RET, 1
+_ROSMN_NO       AND     0xFFFB, SR              ; clear Carry
+_ROSMN_RET      DECRB
+                RET
+
 ; Detect if the user made any changes to the configuration
 ; Returns C=1 (Carry flag), if there are changes C=0 otherwise
 ROSM_CHANGES    SYSCALL(enter, 1)
 
-                XOR     R0, R0                  ; R1 is only 4-bits (0..15)
+                XOR     R0, R0                  ; R1 is only 5-bits (0..31)
                 MOVE    M2M$CFM_ADDR, R1
                 MOVE    M2M$CFM_DATA, R2
                 MOVE    OLD_SETTINGS, R3
                 XOR     R4, R4                  ; R4: currently active bit
-                MOVE    OPTM_ICOUNT, R5         ; R5: amount of bits to write
-                MOVE    @R5, R5                
+                MOVE    OPTM_ICOUNT, R5         ; R5: amount of bits to check:
+                MOVE    @R5, R5                 ; menu items plus invisible..
+                ADD     OPTM_FLAGS, R5          ; ..settings
 
 _ROSMC_LOOP     MOVE    R0, @R1                 ; new M2M$CFM_DATA "window"
                 MOVE    1, R7                   ; R7: "pointer" to curr. bit 0
 
-_ROSMC_NEXTBIT  MOVE    M2M$RAMROM_DEV, R6      ; do we need to ignore the..
-                MOVE    M2M$CONFIG, @R6         ; current bit?
+_ROSMC_NEXTBIT  MOVE    R4, R8                  ; ignore this line?
+                RSUB    ROSM_NO_SETTING, 1
+                RBRA    _ROSMC_INCBIT, C        ; yes
 
-                ; exclude OPTM_G_MOUNT_DRV items
-                MOVE    M2M$RAMROM_4KWIN, R6
-                MOVE    M2M$CFG_OPTM_MOUNT, @R6 ; yes we need to ignore, if..
-                MOVE    M2M$RAMROM_DATA, R6     ; ..the menu item is about..
-                ADD     R4, R6                  ; ..mounting a drive
-                CMP     1, @R6
-                RBRA    _ROSMC_INCBIT, Z        ; ignore
-
-                ; exclude OPTM_G_LOAD_ROM items
-                MOVE    M2M$RAMROM_4KWIN, R6
-                MOVE    M2M$CFG_OPTM_CRTROM, @R6
-                MOVE    M2M$RAMROM_DATA, R6
-                ADD     R4, R6
-                CMP     1, @R6
-                RBRA    _ROSMC_INCBIT, Z
-
-                ; do not exclude
                 MOVE    @R2, R8
                 AND     R7, R8
                 MOVE    @R3, R9
@@ -658,7 +960,7 @@ _ROSMC_INCBIT   ADD     1, R4
 
                 ADD     1, R0                   ; next M2M$CFM_DATA "window"
                 ADD     1, R3                   ; next OLD_SETTINGS "window"
-                CMP     16, R0
+                CMP     M2M$CFM_BANKS, R0
                 RBRA    _ROSMC_LOOP, !Z
 
 _ROSMC_C0       AND     0xFFFB, SR              ; no changes: clear Carry
@@ -671,6 +973,8 @@ _ROSMC_RET      SYSCALL(leave, 1)
 
 ; Save the current state of M2M$CFG_DATA to the SD card
 ; Byte 0 in the file represents bit 0 in the register, byte 1 = bit1, ...
+; The invisible settings (OPTM_FLAG_* in config.vhd) follow the menu items, and
+; then the records of the remembered files (RMB$WRITE in remember.asm)
 ROSM_SAVE       SYSCALL(enter, 1)
 
                 ; If CONFIG_FILE is null: We are not remembering the settings
@@ -686,26 +990,44 @@ ROSM_SAVE       SYSCALL(enter, 1)
                 RSUB    VD_ACTIVE, 1            ; any vdrives at all?
                 RBRA    _ROSMS_1, !C            ; no, so no danger of corruptn
                 MOVE    R8, R0                  ; R0: amount of vdrives
-                XOR     R8, R8                  ; vdrive id
-_ROSMS_0        MOVE    VD_CACHE_DIRTY, R9
+                XOR     R1, R1                  ; R1: vdrive id
+_ROSMS_0        MOVE    R1, R8                  ; VD_DRV_READ destroys R8, so
+                                                ; the id is kept in R1
+                MOVE    VD_CACHE_DIRTY, R9
                 RSUB    VD_DRV_READ, 1          ; get dirty flag for curr. drv
                 CMP     0, R8                   ; dirty?
                 RBRA    _ROSMS_NOWR, !Z         ; yes: do not save
-                ADD     1, R8                   ; no: check next vdrive
-                CMP     R0, R8                  ; done?
+                ADD     1, R1                   ; no: check next vdrive
+                CMP     R0, R1                  ; done?
                 RBRA    _ROSMS_0, !Z            ; no: next iteration
                 RBRA    _ROSMS_1, 1             ; yes: detect changes & save
 
 _ROSMS_NOWR     MOVE    LOG_STR_CFG_NO, R8
                 SYSCALL(puts, 1)
+                RSUB    RMB$DIRTY, 1            ; a changed remembered file..
+                RSUB    SC$SAVE_LATER, C        ; ..is saved later
+                MOVE    ROSM_FORCE, R8          ; a forced save of a keyboard
+                CMP     0, @R8                  ; shortcut tries again later
+                RBRA    _ROSMS_RET, Z
+                MOVE    2, @R8
                 RBRA    _ROSMS_RET, 1
 
-_ROSMS_1        ; Iterate through the 16 windows of M2M$CFM_DATA to detect
-                ; changes because we only save if there are changes
+_ROSMS_1        ; We only save if there are changes. ROSM_CHANGES compares
+                ; with the state at the start of the menu, so a keyboard
+                ; shortcut that changed settings while the menu was closed
+                ; forces the save instead (ROSM_FORCE, see shortcuts.asm).
+                MOVE    ROSM_FORCE, R8
+                CMP     0, @R8
+                RBRA    _ROSMS_1F, !Z
                 RSUB    ROSM_CHANGES, 1
+                RBRA    _ROSMS_1F, C
+                RSUB    RMB$DIRTY, 1            ; or a remembered file?
                 RBRA    _ROSMS_RET, !C
 
                 ; Start at the beginning of the config file
+_ROSMS_1F       RSUB    SDG$BEGIN, 1
+                MOVE    SDG_FLAGS, R8           ; if the SD card is gone, the..
+                OR      SDG_F_SAVE, @R8         ; ..save must not stop the core
                 MOVE    CONFIG_FILE, R8
                 XOR     R9, R9                  ; restart reading from byte 0
                 XOR     R10, R10
@@ -715,51 +1037,30 @@ _ROSMS_1        ; Iterate through the 16 windows of M2M$CFM_DATA to detect
                 MOVE    ERR_FATAL_ROSMS, R8     ; yes: fatal; R9: error code
                 RBRA    FATAL, 1
 
-                ; Save settings by iterating through the 16 windows of
-                ; M2M$CFM_DATA (accessed by R1 & R2; R8: file handle) and then
+                ; Save settings by iterating through the M2M$CFM_BANKS windows
+                ; of M2M$CFM_DATA (accessed by R1 & R2; R8: file handle) and then
                 ; going from the lowest bit to the highest and saving each
                 ; set-bit as a "1" and each deleted-bit as a "0".
                 ;
-                ; It might be that we need to ignore certain settings for
-                ; example the disk mount status because because these kind of
-                ; settings are not intended to be saved. Even though
-                ; ROSM_CHANGES checks if nothing than these kind of settings
-                ; have been changed: It might be that the user for example
-                ; mounted a disk and in parallel changed a setting so that
-                ; ROSM_CHANGES would still return C=1.
+                ; A line that holds no setting (ROSM_NO_SETTING) is saved as
+                ; 0. Its bit can be 1 here: the user may have mounted a disk
+                ; and changed a setting while the menu was open.
 _ROSMS_2        XOR     R0, R0                  ; R0: M2M$CFM_ADDR
                 MOVE    M2M$CFM_ADDR, R1
                 MOVE    M2M$CFM_DATA, R2
                 XOR     R3, R3                  ; no. of currently active bit
-                MOVE    OPTM_ICOUNT, R5         ; R5: amount of bits to write
-                MOVE    @R5, R5
+                MOVE    OPTM_ICOUNT, R5         ; R5: amount of bits to write:
+                MOVE    @R5, R5                 ; menu items plus invisible..
+                ADD     OPTM_FLAGS, R5          ; ..settings
 _ROSMS_3        MOVE    R0, @R1                 ; new M2M$CFM_DATA "window"
                 MOVE    1, R7                   ; R7: "pointer" to curr. bit 0
 
-_ROSMS_4A       MOVE    M2M$RAMROM_DEV, R4      ; do we need to ignore the..
-                MOVE    M2M$CONFIG, @R4         ; current bit?
-
-                ; exclude OPTM_G_MOUNT_DRV items
-                MOVE    M2M$RAMROM_4KWIN, R4
-                MOVE    M2M$CFG_OPTM_MOUNT, @R4 ; yes we need to ignore, if..
-                MOVE    M2M$RAMROM_DATA, R4     ; ..the menu item is about..
-                ADD     R3, R4                  ; ..mounting a drive
-                CMP     1, @R4
-                RBRA    _ROSMS_4B, !Z           ; it is not: do not ignore
-                XOR     R9, R9                  ; ignoring means writing a 0
-                RBRA    _ROSMS_5, 1
-
-                ; exclude OPTM_G_LOAD_ROM items
-_ROSMS_4B       MOVE    M2M$RAMROM_4KWIN, R4
-                MOVE    M2M$CFG_OPTM_CRTROM, @R4
-                MOVE    M2M$RAMROM_DATA, R4
-                ADD     R3, R4
-                CMP     1, @R4
-                RBRA    _ROSMS_4C, !Z
-                XOR     R9, R9
-                RBRA    _ROSMS_5, 1
-
-_ROSMS_4C       XOR     R9, R9
+_ROSMS_4A       MOVE    R8, R4                  ; R4: save the file handle
+                MOVE    R3, R8
+                XOR     R9, R9                  ; R9: value to write
+                RSUB    ROSM_NO_SETTING, 1
+                MOVE    R4, R8                  ; (MOVE keeps the Carry flag)
+                RBRA    _ROSMS_5, C             ; no setting: write 0
                 MOVE    R7, R6
                 AND     @R2, R6                 ; current bit set?
                 RBRA    _ROSMS_5, Z             ; no: write R9, which is 0
@@ -780,19 +1081,23 @@ _ROSMS_6        ADD     1, R3                   ; all menu items written?
                 RBRA    _ROSMS_4A, !Z           ; next bit
 
                 ADD     1, R0                   ; next M2M$CFM_DATA "window"
-                CMP     16, R0
+                CMP     M2M$CFM_BANKS, R0
                 RBRA    _ROSMS_3, !Z
 
                 ; Flush SD card write buffer (R8: file handle) to write
                 ; the file to the actual hardware.
-_ROSMS_7        SYSCALL(f32_fflush, 1)          ; flush SD write buffer
+_ROSMS_7        RSUB    RMB$WRITE, 1            ; the remembered files
+                SYSCALL(f32_fflush, 1)          ; flush SD write buffer
                 CMP     0, R9                   ; error?
                 RBRA    _ROSMS_8, Z             ; no: proceed
                 MOVE    ERR_FATAL_ROSMF, R8     ; yes: fatal; R9: error code
                 RBRA    FATAL, 1
 
                 ; Log success message
-_ROSMS_8        MOVE    LOG_STR_CFG_REM, R8
+_ROSMS_8        MOVE    SDG_FLAGS, R8
+                AND     0xFFDF, @R8             ; delete SDG_F_SAVE
+                RSUB    RMB$SAVED, 1            ; records saved
+                MOVE    LOG_STR_CFG_REM, R8
                 SYSCALL(puts, 1)
 
 _ROSMS_RET      SYSCALL(leave, 1)
@@ -810,7 +1115,9 @@ OPT_MENU_DATA   .DW     SCR$CLR, SCR$PRINTFRAME, OPT_PRINTSTR, SCR$PRINTSTRXY
                 .DW     OPTM_CB_SEL, OPTM_CB_SHOW, FATAL,
                 .DW     M2M$OPT_SEL_MULTI, 0    ; selection char + zero term.:
                 .DW     M2M$OPT_SEL_SINGLE, 0   ; multi- and single-select
-                .DW     0, 0, 0, 0, 0           ; will be filled dynamically
+                .DW     0, 0, 0, 0, 0, 0        ; will be filled dynamically
+                                                ; (size,items,groups,stdsel,
+                                                ;  lines,deps)
 
 ; Print function that handles everything incl. cursor pos and \n by itself
 ; R8 contains the string that shall be printed
@@ -955,7 +1262,7 @@ _OPTM_FPS_L     CMP     R2, R4
 _OPTM_FPS_RET   DECRB
                 RET                
 
-; Waits until one of the five Option Menu keys is pressed
+; Waits until one of the eight Option Menu keys is pressed
 ; and returns the OPTM_KEY_* code in R8
 ;
 ; since the "wait for keypress" loop would otherwise block the entire QNICE
@@ -979,8 +1286,14 @@ _OPTMGK_LOOP    RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
                 MOVE    OPTM_SEL_SEL, R9
                 RSUB    OPTM_SELECT, 1
 
+                ; If one of the tasks above has changed a mother, then return
+                ; without a key: the menu lists its visible lines anew
+_OPTMGK_KEYSCAN MOVE    OPTM_RELIST, R8
+                CMP     0, @R8
+                RBRA    _OPTMGK_RET, !Z
+
                 ; scan for any key
-_OPTMGK_KEYSCAN RSUB    KEYB$SCAN, 1            ; wait until key is pressed
+                RSUB    KEYB$SCAN, 1            ; wait until key is pressed
                 RSUB    KEYB$GETKEY, 1
                 CMP     0, R8
                 RBRA    _OPTMGK_LOOP, Z
@@ -1014,8 +1327,18 @@ _OPTM_GK_3      CMP     M2M$KEY_HELP, R8        ; Help (close menu)
                 RBRA    _OPTMGK_RET, 1
 
 _OPTM_GK_4      CMP     M2M$KEY_RUNSTOP, R8     ; Run/Stop (one menu level up)
-                RBRA    _OPTMGK_LOOP, !Z        ; other key: ignore
+                RBRA    _OPTM_GK_5, !Z
                 MOVE    OPTM_KEY_MENUUP, R8
+                RBRA    _OPTMGK_RET, 1
+
+_OPTM_GK_5      CMP     M2M$KEY_LEFT, R8        ; Cursor left (first item)
+                RBRA    _OPTM_GK_6, !Z
+                MOVE    OPTM_KEY_FIRST, R8
+                RBRA    _OPTMGK_RET, 1
+
+_OPTM_GK_6      CMP     M2M$KEY_RIGHT, R8       ; Cursor right (last item)
+                RBRA    _OPTMGK_LOOP, !Z        ; other key: ignore
+                MOVE    OPTM_KEY_LAST, R8
 
 _OPTMGK_RET     DECRB
                 RET
@@ -1056,14 +1379,15 @@ _OPTM_GK_MNT_X1 MOVE    1, R9
 _OPTM_GK_MNT_3  RSUB    OPTM_SET, 1             ; set/unset menu item
                                                 ; (R8=menu item, R9=value)
 
-                ; update M2M$CFM_DATA accordingly:
-                ; window within M2M$CFM_DATA = R0 / 16
-                ; bit within window = R0 % 16
+                ; update M2M$CFM_DATA accordingly; R8 contains the flat menu
+                ; item index that VD_MENGRP returned:
+                ; window within M2M$CFM_DATA = R8 / 16
+                ; bit within window = R8 % 16
                 MOVE    R8, R3
                 MOVE    R8, R4
                 AND     0xFFFB, SR              ; clear Carry
-                SHR     4, R3                   ; R3 = R0 / 16
-                AND     0x000F, R4              ; R4 = R0 % 16
+                SHR     4, R3                   ; R3 = R8 / 16
+                AND     0x000F, R4              ; R4 = R8 % 16
                 MOVE    M2M$CFM_ADDR, R5
                 MOVE    R3, @R5
 
@@ -1089,7 +1413,16 @@ _OPTM_GK_MNT_5  ADD     1, R0
                 ; a core-reset unmounts some or all drives: redraw menu to
                 ; make sure that the drives are not shown as mounted any more
                 ; (this routine is also used by _OPTM_GK_CRTROM)
-_OPTM_GK_MNT_S  RSUB    OPTM_SHOW, 1
+                ;
+                ; No redraw in the invisible session of a keyboard shortcut
+                ; (OPTM_DIRECT), where HANDLE_MOUNTING calls this routine after
+                ; loading a CRT/ROM: the OSM is off, and the next opening of
+                ; the menu draws everything anew. The updates above are done
+                ; in both cases.
+_OPTM_GK_MNT_S  MOVE    OPTM_DIRECT, R8         ; invisible session of a
+                CMP     0, @R8                  ; keyboard shortcut?
+                RBRA    _OPTM_GK_MNT_R, !Z      ; yes: no redraw
+                RSUB    OPTM_SHOW, 1
 
                 ; re-show the currently selected item
                 MOVE    OPTM_CUR_SEL, R8
@@ -1141,6 +1474,9 @@ _OPTM_GK_CR_R   SYSCALL(leave, 1)
 ; R10: OPTM_KEY_SELECT (normally means "Return") or
 ;      OPTM_KEY_SELALT (normally means "Space")
 ;
+; A line with OPTM_G_ACTION starts something and has no state. Its bit is only 1
+; while OSM_SEL_POST runs and for the time of WAIT_PULSE afterwards.
+;
 ; For making sure that the hardware can react in "real-time" to menu item
 ; changes, i.e. even before the menu is closed, we are updating the
 ; QNICE M2M$CFM_DATA register each time something changes.
@@ -1156,7 +1492,23 @@ OPTM_CB_SEL     SYSCALL(enter, 1)
                 MOVE    R8, @R1
                 AND     0x00FF, @R1             ; only the actual ID
 
-                MOVE    R8, R2
+                MOVE    R10, R7                 ; R7: key
+
+                ; An action is always switched on. OPTM_RUN has just switched it
+                ; off if its bit was 1, because the core has set it.
+                MOVE    R8, R4                  ; R4: not 0 = this is an action
+                AND     OPTM_ACTION, R4
+                RBRA    _OPTMC_PRE, Z
+                MOVE    OPTM_CUR_SEL, R5        ; R5: index of its line
+                MOVE    @R5, R5
+                MOVE    HEAP, R6
+                ADD     OPTM_IR_STDSEL, R6
+                MOVE    @R6, R6
+                ADD     R5, R6
+                MOVE    1, @R6
+                MOVE    1, R9
+
+_OPTMC_PRE      MOVE    R8, R2
                 MOVE    R9, R3
 
                 INCRB
@@ -1165,13 +1517,47 @@ OPTM_CB_SEL     SYSCALL(enter, 1)
                 MOVE    R8, R0
                 AND     0x00FF, R8              ; remove flags
                 MOVE    R9, R1
+                MOVE    R10, R2
                 RSUB    OSM_SEL_PRE, 1
                 CMP     0, R8
                 RBRA    _OPTMC_START, Z
+                CMP     OSM_SEL_CANCEL, R8
+                RBRA    _OPTMC_CANCEL, Z
                 RBRA    FATAL, 1
+
+                ; The core cancelled the selection, for example because the
+                ; user left a warning window: nothing happens. menu.asm has
+                ; already changed OPTM_IR_STDSEL, but M2M$CFM_DATA still has
+                ; the state from before the selection, so copy it back. The
+                ; core has used the screen, so draw the menu anew, but not in
+                ; the invisible session of a keyboard shortcut. All further
+                ; steps including OSM_SEL_POST are skipped. SC$PRESS returns
+                ; "not selected".
+_OPTMC_CANCEL   MOVE    SC_P_DONE, R0
+                MOVE    0, @R0
+                MOVE    OPTM_ICOUNT, R0         ; R0: amount of menu items
+                MOVE    @R0, R0
+                MOVE    HEAP, R1                ; R1: selected state
+                ADD     OPTM_IR_STDSEL, R1
+                MOVE    @R1, R1
+                XOR     R8, R8                  ; R8: menu item
+_OPTMC_CANCEL_1 RSUB    M2M$GET_SETTING, 1      ; R9: state in M2M$CFM_DATA
+                MOVE    R9, @R1++
+                ADD     1, R8
+                CMP     R0, R8
+                RBRA    _OPTMC_CANCEL_1, !Z
+
+                MOVE    OPTM_DIRECT, R0         ; invisible session?
+                CMP     0, @R0
+                RBRA    _OPTMC_CANCEL_2, !Z     ; yes: no redraw
+                RSUB    OPTM_SHOW, 1
+                RSUB    SCR$OSM_O_ON, 1
+_OPTMC_CANCEL_2 DECRB
+                RBRA    _OPTMC_END, 1
 
 _OPTMC_START    MOVE    R0, R8
                 MOVE    R1, R9
+                MOVE    R2, R10
 
                 ; Special treatment for help menu items
                 RSUB    HANDLE_HELP, 1
@@ -1264,10 +1650,22 @@ _OPTMCB_RET     DECRB
                 MOVE    R2, R8
                 AND     0x00FF, R8              ; remove flags            
                 MOVE    R3, R9
+                MOVE    R7, R10
                 RSUB    OSM_SEL_POST, 1
                 CMP     0, R8
-                RBRA    _OPTMC_END, Z
+                RBRA    _OPTMC_ACTION, Z
                 RBRA    FATAL, 1
+
+                ; The action is done: clear its bit and its mark. If the
+                ; hardware does the work, it only sees the bit, so hold it long
+                ; enough for the slowest clock (see OPTM_G_ACTION in config.vhd)
+_OPTMC_ACTION   CMP     0, R4
+                RBRA    _OPTMC_END, Z
+                RSUB    WAIT_PULSE, 1
+                MOVE    R5, R8
+                XOR     R9, R9
+                RSUB    OPTM_SET, 1             ; the mark
+                RSUB    M2M$SET_SETTING, 1      ; the bit
 
 _OPTMC_END      MOVE    SF_CONTEXT_DATA, R1
                 MOVE    R0, @R1                 ; restore context
@@ -1285,8 +1683,9 @@ _OPTMC_END      MOVE    SF_CONTEXT_DATA, R1
 ;
 ; In case of submenus, the semantics can be defined by the user of the
 ; framework in SUBMENU_SUMMARY in m2m-rom.asm. The standard semantics are:
-; Replace %s by the selected menu item of the first menu group. If there is
-; no menu group then fatal, because then one should not have put an %s in the
+; Replace %s by the selected menu item of the first menu group. SUBMENU_SUMMARY
+; can move the start of this search behind another line of the submenu. If there
+; is no menu group then fatal, because then one should not have put an %s in the
 ; headline - or - one should have used SUBMENU_SUMMARY to define a custom
 ; semantics.
 ;
@@ -1350,37 +1749,34 @@ OPTM_CB_SHOW    SYSCALL(enter, 1)
                 RBRA    _OPTM_CBS_RET, !Z       ; yes
                 MOVE    R7, R0                  ; no: standard semantics
                 MOVE    R9, R3                  ; R3: ptr to current men. item
+                                                ; ..or to the line behind which
+                                                ; ..SUBMENU_SUMMARY starts
 
                 ; Search for the first menu group within the submenu and
-                ; within this menu group, find the currently selected item
-_OPTM_CBS_A     ADD     1, R3                   ; next item
-                CMP     R6, R3                  ; end of (overall)menu?
-                RBRA    _OPTM_CBS_B, !Z         ; no: continue
-                MOVE    ERR_F_MENUSUB, R8       ; yes: fatal
-                XOR     R9, R9
-                RBRA    FATAL, 1
-_OPTM_CBS_B     MOVE    @R3, R1
-                AND     OPTM_SUBMENU, R1        ; end-of-submenu marker?
-                RBRA    _OPTM_CBS_C, Z          ; no: continue
-                MOVE    ERR_F_MENUNGRP, R8      ; yes: fatal
-                MOVE    R5, R9
-                RBRA    FATAL, 1
-_OPTM_CBS_C     MOVE    @R3, R8
-                MOVE    1, R9
-                MOVE    255, R10
-                SYSCALL(in_range_u, 1)          ; is the item a menu group?
-                RBRA    _OPTM_CBS_A, !C         ; no: next item
-                MOVE    HEAP, R8                ; get selected menu group item
-                ADD     OPTM_IR_STDSEL, R8
-                MOVE    @R8, R8
-                ADD     R3, R8
-                SUB     M2M$RAMROM_DATA, R8     ; R3 is relative to RAMROM_DTA
-                MOVE    @R8, R8                 ; is the item selected?
-                RBRA    _OPTM_CBS_A, Z          ; no
+                ; within this menu group, find the currently selected item;
+                ; the contents of nested submenus are skipped, see
+                ; OPTM_SUMM_SCAN in menu_struct.asm
+                MOVE    R3, R8                  ; R8: ptr to the submenu item
+                MOVE    R6, R9                  ; R9: end-of-menu sentinel
+                MOVE    HEAP, R10               ; R10: selected-state array
+                ADD     OPTM_IR_STDSEL, R10
+                MOVE    @R10, R10
+                MOVE    M2M$RAMROM_DATA, R11    ; R11: groups array base
+                RSUB    OPTM_SUMM_SCAN, 1
+                MOVE    R8, R3                  ; R3: ptr to the found item
+                RBRA    _OPTM_CBS_C, C          ; found: extract the label
+                CMP     0, R8                   ; not found: which fatal?
+                RBRA    _OPTM_CBS_B, !Z
+                MOVE    ERR_F_MENUSUB, R8       ; reached the end of the
+                MOVE    R5, R9                  ; whole menu: broken
+                RBRA    FATAL_IDX, 1            ; menu structure
+_OPTM_CBS_B     MOVE    ERR_F_MENUNGRP, R8      ; reached the end of the
+                MOVE    R5, R9                  ; submenu: no selected menu
+                RBRA    FATAL, 1                ; group item inside
 
                 ; extract the label of the selected item from the \n separated
                 ; OPTM_ITEMS string
-                SUB     M2M$RAMROM_DATA, R3     ; R3: index of selected item
+_OPTM_CBS_C     SUB     M2M$RAMROM_DATA, R3     ; R3: index of selected item
                 MOVE    HEAP, R1
                 ADD     OPTM_IR_ITEMS, R1
                 MOVE    @R1, R1                 ; R1: current segment in strng
@@ -1473,10 +1869,10 @@ _OPTM_CBS_I2    MOVE    @R0++, R1               ; is current item a submenu?
                 MOVE    R1, R2
                 AND     OPTM_SUBMENU, R1
                 RBRA    _OPTM_CBS_I3, Z         ; no
-                AND     0x00FF, R2              ; yes, but is it a close flag?
-                CMP     OPTM_CLOSE, R2
-                RBRA    _OPTM_CBS_I3, Z         ; yes: so do not count it
-                ADD     1, R9                   ; no: increase submenu index
+                AND     0x00FF, R2              ; yes, but only count the
+                CMP     0, R2                   ; opener (low byte 0x00) and
+                RBRA    _OPTM_CBS_I3, !Z        ; not the submenu-end item
+                ADD     1, R9                   ; opener: incr. submenu index
 
 _OPTM_CBS_I3    CMP     0, R8                   ; done?
                 RBRA    _OPTM_CBS_I4, Z         ; yes
@@ -1512,7 +1908,6 @@ _OPTM_CBS_I5    MOVE    VDRIVES_NUM, R8
                 SUB     2, R11
                 RSUB    M2M$RPL_S, 1            ; replace %s
 
-                ADD     1, @R2                  ; next iteration of callback
                 MOVE    R9, R0                  ; return target string
                 MOVE    R7, SP                  ; restore SP
 
@@ -1589,10 +1984,26 @@ _OPTM_CBS_1     MOVE    VD_CACHE_DIRTY, R9
                 CMP     2, @R8                  ; did we replace earlier?
                 RBRA    _OPTM_CBS_RET, Z        ; yes: return
 
-                MOVE    R0, R8                  ; remember filename
-                MOVE    OPTM_HEAP_LAST, R9
-                MOVE    @R9, R9
+                MOVE    OPTM_HEAP_LAST, R9      ; remember the text of the line
+                MOVE    @R9, R9                 ; in the parking slot of this
+                ADD     R0, R9                  ; drive: @OPTM_HEAP_LAST plus
+                MOVE    OPTM_HEAP, R8           ; R0 minus @OPTM_HEAP
+                SUB     @R8, R9
+                MOVE    R0, R8
                 SYSCALL(strcpy, 1)
+
+                ; A keyboard shortcut can mount a disk image while the menu
+                ; is invisible, so the line may still hold the bare file name
+                ; of HANDLE_MOUNTING (flag 0) instead of the complete line
+                ; (flag 1). Park the flag, too, in the last word of the slot,
+                ; so that case #2b can complete a bare file name. (Why this
+                ; word is free: see case #2b.)
+                MOVE    SCR$OSM_O_DX, R8
+                MOVE    @R8, R8
+                SUB     1, R8                   ; R8: offset of the flag
+                ADD     R8, R9                  ; R9: flag in the parking slot
+                ADD     R0, R8                  ; R8: flag of the line
+                MOVE    @R8, @R9
 
                 MOVE    M2M$RAMROM_DEV, R3      ; replace %s w. OPTM_S_SAVING
                 MOVE    M2M$CONFIG, @R3
@@ -1616,16 +2027,14 @@ _OPTM_CBS_1     MOVE    VD_CACHE_DIRTY, R9
                 ; _OPTM_CBS_REPL can do its job
 
                 ; Check, if we already did replace "%s" during a former
-                ; callback: we use the last byte within the current line
-                ; of the scratch buffer as flag. We can do this, because the
-                ; scratch buffer is 2 bytes longer than the maximum length
-                ; of the string; one of these bytes is used for the zero
-                ; terminator in case of a long string and one is used for
-                ; this flag.
-                ; We need to check this, because otherwise we will have a
-                ; nested replacement because %s will replaced by something
-                ; that has already been the result of a replacement.
+                ; callback, otherwise we would replace it a second time. The
+                ; flag is the last word of the slot of the line (index
+                ; @SCR$OSM_O_DX - 1). This word is free: a complete line has
+                ; at most @SCR$OSM_O_DX - 2 characters plus zero terminator,
+                ; and the bare file name of HANDLE_MOUNTING can be one longer,
+                ; then its zero terminator is the flag and means 0.
                 ;
+                ; Flag = 0: The slot holds the bare file name: replace
                 ; Flag = 1: We replaced the file name in a former run of #2b
                 ; Flag = 2: We replaced due to case #2a, i.e. we need to
                 ;           restore the original filename
@@ -1639,10 +2048,19 @@ _OPTM_CBS_2     MOVE    SCR$OSM_O_DX, R8        ; read "%s is replaced" flag
                 RBRA    _OPTM_CBS_3, !Z         ; no: normal case #2b
 
                 ; we need to restore the original filename
-                MOVE    OPTM_HEAP_LAST, R8
-                MOVE    @R8, R8
+                MOVE    OPTM_HEAP_LAST, R8      ; restore the text from the
+                MOVE    @R8, R8                 ; parking slot of this drive
+                ADD     R0, R8
+                MOVE    OPTM_HEAP, R9
+                SUB     @R9, R8
                 MOVE    R0, R9
                 SYSCALL(strcpy, 1)
+                MOVE    SCR$OSM_O_DX, R9        ; parked flag 0 (see case #2a):
+                MOVE    @R9, R9                 ; the text is the bare file
+                SUB     1, R9                   ; name, so replace %s by it
+                ADD     R8, R9                  ; like the normal case #2b
+                CMP     0, @R9
+                RBRA    _OPTM_CBS_3, Z
                 RBRA    _OPTM_CBS_4, 1          ; set replaced flag
 
                 ; Replace %s by filename
@@ -1713,7 +2131,7 @@ _OPTM_CBS_CTRM  MOVE    R1, R8
                 RSUB    _OPTM_CBS_REPL, 1
                 RBRA    _OPTM_CBS_RET, 1
 
-                ; Replace %s by filename by leveraging the existing
+                ; Replace %s by filename using the existing
                 ; routine above in _OPTM_CBS_3, but only if not already
                 ; replaced. Within "Case (b-1)" above, see "Case #2b" to learn
                 ; how the mechanism works.
@@ -1731,7 +2149,7 @@ _OPTM_CBS_RET   MOVE    R0, @--SP               ; lift R0 over the leave hump
                 RET
 
                 ; subroutine within OPTM_CB_SHOW: expects R0 to point to
-                ; the heap buffer where the ouput string shall land and
+                ; the heap buffer where the output string shall land and
                 ; expects the input string that has the "%s" that shall
                 ; be replaced in R7 and actual replacement for the "%s"
                 ; is expected in R8

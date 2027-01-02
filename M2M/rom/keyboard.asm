@@ -6,17 +6,51 @@
 ; The basic idea is: A key first has to be released until it can be counted
 ; as pressed again.
 ;
+; The exception are cursor up and cursor down: They repeat while they are
+; held down (typematic repeat). The repeat is timed with the cycle counter of
+; QNICE, so its speed does not depend on how fast the caller loops.
+;
 ; originally made for gbc4mega65 by sy2002 in 2021
 ; adpoted for MiSTer2MEGA65 by sy2002 in 2021 and licensed under GPL v3
 ; ****************************************************************************
 
+; ----------------------------------------------------------------------------
+; Repeat profiles for the typematic repeat
+;
+; First word: amount of intervals, then the intervals. Interval 1 is the time
+; from the key press to the first repeat, interval 2 the time to the second
+; repeat and so on. The last interval is used for all further repeats.
+;
+; Unit: one count of IO$CYC_MID = 65536 cycles of 50 MHz = 1.31 ms
+; ----------------------------------------------------------------------------
+
+; Menus (KEYB$SCAN): first repeat after 0.3 s, then 20 repeats per second
+KEYB_REP_STD    .DW     2
+                .DW     229, 38
+
+; File browser (KEYB$SCAN_ACC): starts like KEYB_REP_STD. After 1.5 s (24
+; intervals of 38) the speed doubles every 0.75 s until it reaches 76 repeats
+; per second after 2.9 s. Interval k of this phase is round(1 / (v x 1.31 ms))
+; with v = 20.08 x 2 ^ (t / 0.75) and t = sum of the intervals of the phase
+; before k in seconds, so it starts with one more 38. The phase ends before
+; the first interval that would be 10 or less, and 10 is the last interval.
+KEYB_REP_ACC    .DW     83
+                .DW     229
+                .DW     38, 38, 38, 38, 38, 38, 38, 38, 38, 38, 38, 38
+                .DW     38, 38, 38, 38, 38, 38, 38, 38, 38, 38, 38, 38
+                .DW     38, 36, 35, 33, 32, 31, 30, 29, 28, 27, 26, 25
+                .DW     24, 24, 23, 22, 22, 21, 21, 20, 20, 19, 19, 18
+                .DW     18, 17, 17, 17, 16, 16, 16, 16, 15, 15, 15, 14
+                .DW     14, 14, 14, 13, 13, 13, 13, 13, 12, 12, 12, 12
+                .DW     12, 12, 11, 11, 11, 11, 11, 11, 11, 10
+
 ; call this before working with this library
 KEYB$INIT       INCRB
-                MOVE    KEYB_PRESSED, R0
-                MOVE    0xFFFF, @R0             ; low active, i.e. no keys
-                MOVE    KEYB_NEWKEYS, R0
+                MOVE    KEYB_PRESSED, R0        ; high active: all keys count
+                MOVE    0xFFFF, @R0             ; as pressed, so that a key..
+                MOVE    KEYB_NEWKEYS, R0        ; ..held right now is not new
                 MOVE    0, @R0                  ; high active, i.e. no keys
-                MOVE    KEYB_CDN_DELAY, R0
+                MOVE    KEYB_CDN_T, R0
                 MOVE    0, @R0++
                 MOVE    0, @R0++
                 MOVE    0, @R0++
@@ -25,14 +59,22 @@ KEYB$INIT       INCRB
                 RET
 
 ; perform one scan iteration; meant to be called repeatedly
+;
+; KEYB$SCAN:     cursor up/down repeat with KEYB_REP_STD (constant speed)
+; KEYB$SCAN_ACC: cursor up/down repeat with KEYB_REP_ACC (accelerates)
+;
+; The profile belongs to the call and not to the key: A key that stays held
+; while the caller changes repeats with the profile of the new caller.
+;
+; Input/Output: none; all registers stay unchanged
 KEYB$SCAN       INCRB
-                MOVE    R8, R0
-                MOVE    R9, R1
-                MOVE    R10, R2
-                MOVE    R11, R3
-                INCRB
+                MOVE    KEYB_REP_STD, R7        ; R7: repeat profile
+                RBRA    _KEYB_SCAN, 1
 
-                MOVE    M2M$KEYBOARD, R0        ; R0: keyboard status
+KEYB$SCAN_ACC   INCRB
+                MOVE    KEYB_REP_ACC, R7        ; R7: repeat profile
+
+_KEYB_SCAN      MOVE    M2M$KEYBOARD, R0        ; R0: keyboard status
                 MOVE    @R0, R0
                 NOT     R0, R0                  ; convert to high-active
 
@@ -48,22 +90,14 @@ KEYB$SCAN       INCRB
                 MOVE    R0, @R1
 
                 ; typematic repeat for up/down cursor keys
-                ; (only inside QNICE as Game Boy does its own thing)
-                MOVE    M2M$KEY_DOWN, R8        ; handle cursor down
-                MOVE    R1, R9
-                MOVE    KEYB_CDN_DELAY, R10
-                MOVE    KEYB_CDN_TRIG, R11
+                ; (only inside QNICE as the core does its own thing)
+                MOVE    M2M$KEY_DOWN, R4        ; handle cursor down
+                MOVE    KEYB_CDN_T, R5
                 RSUB    _KEYB_TYPEMATIC, 1
-                MOVE    M2M$KEY_UP, R8          ; handle cursor up
-                MOVE    KEYB_CUP_DELAY, R10
-                MOVE    KEYB_CUP_TRIG, R11
+                MOVE    M2M$KEY_UP, R4          ; handle cursor up
+                MOVE    KEYB_CUP_T, R5
                 RSUB    _KEYB_TYPEMATIC, 1
 
-                DECRB
-                MOVE    R0, R8
-                MOVE    R1, R9
-                MOVE    R2, R10
-                MOVE    R3, R11
                 DECRB
                 RET
 
@@ -90,33 +124,42 @@ _KEYBGK_RET_0   MOVE    0, R8
 _KEYBGK_RET     DECRB
                 RET
 
-; internal helper function for typematic repeat
-; R8: key code of key that shall be handled
-; R9: pointer to PRESSED flag-word
-; R10: pointer to speed/delay counter
-; R11: pointer to delay-is-over-flag (trigger)
-_KEYB_TYPEMATIC INCRB
-
-                MOVE    @R9, R0
-                AND     R8, R0                  ; to-be-handled key pressed?
-                RBRA    _KEYB_TYPEM_DTD, Z      ; no: delete trg./dly. vars
-                CMP     1, @R11                 ; typem, rep. alrdy triggered?
-                RBRA    _KEYB_TYPEM_T, Z        ; yes: choose rep. speed
-                MOVE    M2M$TYPEMATIC_DLY, R6   ; no: choose delay speed
-                RBRA    _KEYB_TYPEM_C, 1
-_KEYB_TYPEM_T   MOVE    M2M$TYPEMATIC_SPD, R6   ; repeat speed     
-_KEYB_TYPEM_C   ADD     1, @R10                 ; inc speed/delay counter
-                CMP     R6, @R10                ; speed/delay reached?      
-                RBRA    _KEYB_TYPEM_RET, !Z     ; no: return
-
-                MOVE    R8, R0                  ; yes: unpress key
-                NOT     R0, R0
-                AND     R0, @R9
-                MOVE    1, @R11                 ; set triggered flag
-                RBRA    _KEYB_TYPEM_DTO, 1      ; clear delay and return
-
-_KEYB_TYPEM_DTD MOVE    0, @R11                 ; clear trigger flag
-_KEYB_TYPEM_DTO MOVE    0, @R10                 ; clear speed/delay counter
-
-_KEYB_TYPEM_RET DECRB
+; internal helper function for typematic repeat; it works in the register
+; bank of _KEYB_SCAN
+; R0: currently pressed keys (high-active)
+; R2: pointer to NEWKEYS
+; R4: key code of key that shall be handled
+; R5: pointer to the _T variable of the key (its _N variable follows)
+; R7: repeat profile
+; changes R1, R3 and R6
+_KEYB_TYPEMATIC MOVE    R5, R6
+                ADD     1, R6                   ; R6: pointer to _N
+                MOVE    R0, R3
+                AND     R4, R3                  ; to-be-handled key pressed?
+                RBRA    _KEYB_TYPEM_P, !Z       ; yes
+                MOVE    0, @R6                  ; no: key is not held
                 RET
+
+_KEYB_TYPEM_P   MOVE    IO$CYC_MID, R3
+                MOVE    @R3, R3                 ; R3: now
+                MOVE    @R6, R1                 ; R1: number of the interval
+                RBRA    _KEYB_TYPEM_W, !Z       ; an interval is running
+                MOVE    1, @R6                  ; key went down: interval 1..
+                MOVE    R3, @R5                 ; ..starts now
+                RET
+
+_KEYB_TYPEM_W   CMP     R1, @R7                 ; number > amount of intervals?
+                RBRA    _KEYB_TYPEM_I, !N       ; no
+                MOVE    @R7, R1                 ; yes: use the last interval
+_KEYB_TYPEM_I   ADD     R7, R1                  ; R1: pointer to the interval
+                SUB     @R5, R3                 ; R3: time since the last step
+                CMP     @R1, R3                 ; interval > time?
+                RBRA    _KEYB_TYPEM_RET, N      ; yes: not yet
+
+                OR      R4, @R2                 ; no: key counts as new again
+                ADD     R3, @R5                 ; this step happened now
+                CMP     @R7, @R6                ; amount of intervals > number?
+                RBRA    _KEYB_TYPEM_RET, !N     ; no: stay at this interval
+                ADD     1, @R6                  ; yes: next interval
+
+_KEYB_TYPEM_RET RET

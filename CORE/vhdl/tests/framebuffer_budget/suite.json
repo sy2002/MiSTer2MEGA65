@@ -1,0 +1,8 @@
+{
+  "name": "framebuffer_budget",
+  "about": "The build stops when the frame buffer of the HDMI scaler grows into the memory of the core",
+  "groups": ["gate"],
+  "needs": ["nvc"],
+  "run": "./framebuffer_budget.py",
+  "timeout": 180
+}

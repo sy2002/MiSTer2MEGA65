@@ -1,0 +1,8 @@
+{
+  "name": "rtc-crossing",
+  "about": "The date and time reach the core as one word, never as a mix of two",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "python3 run.py",
+  "timeout": 180
+}

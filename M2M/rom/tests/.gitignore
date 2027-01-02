@@ -1,0 +1,7 @@
+# The asm wrapper of QNICE writes next to the source
+__temp__.asm
+*.def
+*.lis
+*.out
+*.rom
+__pycache__/

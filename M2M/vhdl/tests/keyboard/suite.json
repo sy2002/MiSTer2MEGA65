@@ -1,0 +1,8 @@
+{
+  "name": "keyboard",
+  "about": "m2m_keyb.vhd with a model of the MEGA65 keyboard: menu key, Caps Lock, MEGA key",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "./run.sh",
+  "timeout": 180
+}

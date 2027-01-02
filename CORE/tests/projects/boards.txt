@@ -1,0 +1,21 @@
+# Files that belong to some of the boards only, for M2M/tools/check_xpr.py: the boards, separated by
+# commas, and the file. All other files have to be in the Vivado projects of all boards.
+
+R3        M2M/MEGA65-R3.xdc
+R4        M2M/MEGA65-R4.xdc
+R5        M2M/MEGA65-R5.xdc
+R6        M2M/MEGA65-R6.xdc
+
+R3        M2M/vhdl/top_mega65-r3.vhd
+R4        M2M/vhdl/top_mega65-r4.vhd
+R5        M2M/vhdl/top_mega65-r5.vhd
+R6        M2M/vhdl/top_mega65-r6.vhd
+
+# R3 has the MAX10 and makes its analog sound with PDM, the other boards have an audio DAC
+R3        M2M/vhdl/controllers/M65/max10.vhdl
+R3        M2M/vhdl/controllers/M65/pcm_to_pdm.vhdl
+R4,R5,R6  M2M/vhdl/controllers/M65/audio.vhd
+
+# R3 has no SDRAM
+R4,R5,R6  M2M/vhdl/controllers/SDRAM/sdram.vhd
+R4,R5,R6  M2M/vhdl/axi_fifo_small.vhd

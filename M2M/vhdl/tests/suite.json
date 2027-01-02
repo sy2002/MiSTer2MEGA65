@@ -1,0 +1,18 @@
+[
+  {
+    "name": "vdrives",
+    "about": "vdrives.vhd with nvc: mount events, resets with and without an unmount, block transfers, write-back cache",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "./run_vdrives_test.sh nvc",
+    "timeout": 120
+  },
+  {
+    "name": "vdrives-ghdl",
+    "about": "vdrives.vhd with GHDL: the same tests",
+    "groups": ["long"],
+    "needs": ["ghdl"],
+    "run": "./run_vdrives_test.sh ghdl",
+    "timeout": 180
+  }
+]

@@ -18,12 +18,25 @@
 ; and an array of RAM buffers for the disk images
 VD_INIT         SYSCALL(enter, 1)
 
+                ; HANDLE_MOUNTING: no direct mode, nothing preselected and no
+                ; remembered folders for VD_NEXT_DISK (consecutive variables);
+                ; the same words tell sdguard.asm that nothing is mounted
+                XOR     R2, R2                  ; R2: zero
+                MOVE    OPTM_DIRECT, R1
+                MOVE    R2, @R1++               ; OPTM_DIRECT
+                MOVE    R2, @R1++               ; HM_PRESELECT
+                MOVE    R2, @R1++               ; VD_SDGEN
+
                 ; initialize the double-indirectly located file handles for
-                ; the virtual drive system
+                ; the virtual drive system and VD_NXT_INFO
                 MOVE    HNDL_VD_FILES, R8
                 MOVE    VDRIVES_MAX, R9
 _VDI_L1         MOVE    @R8++, R0               ; double indirection leads..
-                MOVE    0, @R0                  ; to the data of the file hdl
+                MOVE    R2, @R0                 ; to the data of the file hdl
+                MOVE    R2, @R1++               ; VD_NXT_INFO: 4 words/drive
+                MOVE    R2, @R1++
+                MOVE    R2, @R1++
+                MOVE    R2, @R1++
                 SUB     1, R9
                 RBRA    _VDI_L1, !Z
 
@@ -170,6 +183,34 @@ VD_MNT_ST_SET   INCRB
 _VD_MNT_ST_SR   DECRB
                 RET
 
+; Has the mount status of any other drive changed since we remembered it? The
+; one that HANDLE_MOUNTING works with is no surprise, but another one may have
+; lost its SD card meanwhile (sdguard.asm), or a reset has unmounted it.
+;
+; Input:   R8: drive number that does not count, or VD_ALL if all of them count
+; Returns: Carry=1: yes, else Carry=0; all registers are unchanged
+VD_MNT_ST_OTH   INCRB
+                MOVE    R8, R0
+                RSUB    VD_ACTIVE, 1            ; any virtual drives at all?
+                RBRA    _VDMSO_C0, !C
+                MOVE    VD_DRV_MOUNT, R8
+                RSUB    VD_CAD_READ, 1
+                MOVE    OPTM_MNT_STATUS, R1
+                XOR     @R1, R8                 ; R8: drives that have changed
+                CMP     VD_ALL, R0
+                RBRA    _VDMSO_1, Z
+                MOVE    1, R1                   ; delete the bit of the drive
+                AND     0xFFFD, SR              ; clear X
+                SHL     R0, R1
+                NOT     R1, R1
+                AND     R1, R8
+_VDMSO_1        CMP     0, R8
+                RBRA    _VDMSO_C0, Z
+                MOVE    R0, R8
+                RBRA    _VDD_C1, 1              ; DECRB and RET
+_VDMSO_C0       MOVE    R0, R8
+                RBRA    _VDD_C0, 1
+
 ; Check if the write cache of any virtual drive is different from the one
 ; we remembered (and in this case we remember automatically the new status).
 ;
@@ -268,6 +309,72 @@ VD_ACTIVE       INCRB
 _VDA_C1         OR      0x0004, SR              ; set Carry
 
 _VDA_RET        DECRB
+                RET
+
+; Check if any virtual drive holds data that is not on the SD card yet: in its
+; write cache, or in a block that it has handed in and that HANDLE_IO has not
+; taken yet.
+;
+; The rule for everything that resets the core or switches a drive off, because
+; both lose this data (vdrives.vhd): this question comes last. If the answer is
+; yes, let HANDLE_IO save the data and ask again. If it is no, then do it right
+; away. A drive can hand in the next block at any time, so nothing that takes
+; time may stand in between: no window, no access to the SD card, and no
+; HANDLE_IO either, which may write a sector after it has looked at the drives.
+;
+; Returns: Carry=1 if there is unsaved data, else Carry=0
+;          All registers are unchanged
+VD_ANY_DIRTY    INCRB
+                MOVE    R8, R0                  ; save R8 and R9
+                MOVE    R9, R1
+                MOVE    VDRIVES_NUM, R2         ; R2: amount of vdrives
+                MOVE    @R2, R2
+                XOR     R3, R3                  ; R3: current vdrive
+
+_VDAD_1         CMP     R2, R3                  ; all drives checked?
+                RBRA    _VDAD_C0, Z             ; yes: no unsaved data
+                RSUB    _VDAD_DRIVE, 1
+                RBRA    _VDAD_C1, C
+                ADD     1, R3
+                RBRA    _VDAD_1, 1
+
+; The same question for one drive
+;
+; Input:   R9: virtual drive number, or VD_ALL for any drive (VD_ANY_DIRTY)
+; Returns: Carry=1 if there is unsaved data, else Carry=0
+;          All registers are unchanged
+VD_ALL          .EQU 0xFFFF
+VD_DIRTY        CMP     VD_ALL, R9
+                RBRA    VD_ANY_DIRTY, Z
+                INCRB
+                MOVE    R8, R0                  ; save R8 and R9
+                MOVE    R9, R1
+                MOVE    R9, R3                  ; R3: vdrive
+                RSUB    _VDAD_DRIVE, 1
+                RBRA    _VDAD_C1, C
+_VDAD_C0        MOVE    R0, R8
+                MOVE    R1, R9
+                RBRA    _VDD_C0, 1              ; DECRB and RET
+_VDAD_C1        MOVE    R0, R8
+                MOVE    R1, R9
+                RBRA    _VDD_C1, 1              ; DECRB and RET
+
+                ; Drive R3 in the bank of the caller: Carry as above, changes
+                ; R8 and R9. First the cache and then the block: a block that
+                ; comes between the two questions is seen.
+_VDAD_DRIVE     MOVE    R3, R8
+                MOVE    VD_CACHE_DIRTY, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     0, R8                   ; unsaved data in the cache?
+                RBRA    _VDAD_DRV_C1, !Z        ; yes
+                MOVE    R3, R8
+                MOVE    VD_WR, R9
+                RSUB    VD_DRV_READ, 1
+                CMP     0, R8                   ; a block that waits?
+                RBRA    _VDAD_DRV_C1, !Z        ; yes
+                AND     0xFFFB, SR              ; clear Carry
+                RET
+_VDAD_DRV_C1    OR      0x0004, SR              ; set Carry
                 RET
 
 ; Return the menu group ID of a single-select menu item that corresponds
@@ -496,6 +603,11 @@ VD_CAD_WRITE    INCRB
 ; Input:   R8: Virtual drive number
 ;          R9: Register number
 ; Output:  R8: Value
+; CAUTION: R8 is DESTROYED, i.e. the input value (the virtual drive number) is
+;          overwritten by the return value. When iterating over all virtual
+;          drives, keep the loop counter in another register and copy it to R8
+;          before each call. (See VD_DRV_WRITE below, which in contrast to this
+;          function does leave R8 unchanged.)
 VD_DRV_READ     INCRB
 
                 MOVE    M2M$RAMROM_DEV, R0
@@ -524,5 +636,222 @@ VD_DRV_WRITE    INCRB
                 ADD     R8, @R0                 ; drive windows are ascending
                 MOVE    R10, @R9
 
+                DECRB
+                RET
+
+; ----------------------------------------------------------------------------
+; Next disk
+; ----------------------------------------------------------------------------
+
+; Mount the disk image that follows the mounted image of a drive in its folder
+;
+; Order and filter are the ones of the file browser (DIRBROWSE_READ with
+; FILTER_FILES in the context CTX_MOUNT_DISKIMG). After the last image it
+; starts again at the first one, and images that PREP_LOAD_IMAGE rejects are
+; skipped. If the mounted image is not in the list, the first image of the
+; folder is mounted. HANDLE_MOUNTING mounts it as a preselected file
+; (HM_PRESELECT), so afterwards the file browser continues in this folder with
+; the cursor on the new image.
+;
+; Needs to run in an invisible options menu session (SC$SESSION), because
+; HANDLE_MOUNTING uses OPTM_SET. The full-screen window shows the progress bar
+; while loading. HANDLE_IO is called once before that, and by the window that
+; says that the new image cannot be remembered (RMB$TELL_DUE), which comes after
+; the mount.
+;
+; Input:
+;   R8: Virtual drive number
+; Output:
+;   R8: 0 = OK: the next disk image is mounted
+;       1 = No disk image is mounted on this drive
+;       2 = There is no other (valid) disk image in the folder
+;       3 = The write cache of the drive is dirty (saving is pending)
+;       4 = SD card changed since the mount or folder is not readable, or the
+;           SD card has failed while we looked for the next image. If one file
+;           cannot be read, then this is the answer each time: only the file
+;           browser gets past it.
+;       5 = Any other error (reserved: currently not returned)
+;       In all cases but 0 the drive and its disk image did not change. The
+;       file browser state may have changed (it is always consistent).
+;   R9: If R8 = 0: File name of the new disk image (zero terminated); it
+;       points into the file browser heap and is valid until the next
+;       operation of the file browser or of VD_NEXT_DISK
+;   R10..R12: Not preserved
+VD_NEXT_DISK    INCRB
+
+                MOVE    R8, R7                  ; R7: virtual drive number
+                MOVE    1, R6                   ; R6: status: not mounted
+                RSUB    VD_MOUNTED, 1
+                RBRA    _VDNX_RET, !C
+
+                ; FILTER_FILES and PREP_LOAD_IMAGE get the menu group of the
+                ; drive, as if the user had selected its line in the menu
+                RSUB    VD_MENGRP, 1            ; R8: group with flags
+                AND     0x00FF, R8
+                MOVE    SF_CONTEXT_DATA, R0
+                MOVE    R8, @R0
+
+                ; The SD card must not have changed since the image was
+                ; mounted: neither right now nor by a re-mount meanwhile
+                MOVE    4, R6                   ; status: SD card changed
+                RSUB    SDG$CHECK, 1
+                RBRA    _VDNX_RET, !C
+                MOVE    R7, R0                  ; R0: VD_NXT_INFO of drive
+                ADD     R0, R0
+                ADD     R0, R0
+                ADD     VD_NXT_INFO, R0
+                MOVE    @R0++, R1               ; 0: no folder remembered
+                RBRA    _VDNX_RET, Z
+                MOVE    VD_SDGEN, R2
+                CMP     @R2, R1
+                RBRA    _VDNX_RET, !Z
+                MOVE    @R0++, R2               ; R2: folder: 1st cluster low
+                MOVE    @R0++, R3               ; R3: folder: 1st cluster high
+                                                ; R0: browser stack of folder
+
+                ; Reuse the sorted list of the file browser if it belongs to
+                ; this folder and to this drive (see _HM_SDMOUNTED2 for the
+                ; FB_LASTCALLER encoding); otherwise read the folder
+                MOVE    R7, R4
+                SWAP    R4, R4                  ; R4: vdrive id + mode 0
+                MOVE    HANDLE_DEV, R1
+                ADD     FAT32$DEV_AD_1STCLUS_LO, R1
+                CMP     @R1++, R2               ; R1: DEV_AD_1STCLUS_HI
+                RBRA    _VDNX_READ, !Z
+                CMP     @R1, R3
+                RBRA    _VDNX_READ, !Z
+                MOVE    FB_LASTCALLER, R8
+                CMP     @R8, R4
+                RBRA    _VDNX_READ, !Z
+                MOVE    FB_HEAD, R5
+                MOVE    @R5, R5                 ; R5: sorted directory list
+                RBRA    _VDNX_FIND, !Z
+
+_VDNX_READ      MOVE    R3, @R1                 ; change to the folder
+                MOVE    R2, @--R1
+                MOVE    R7, R8                  ; its path
+                RSUB    RMB$NXT_DIR, 1
+                MOVE    SF_CONTEXT, R8          ; file filter context
+                MOVE    CTX_MOUNT_DISKIMG, @R8
+                MOVE    HANDLE_DEV, R8
+                XOR     R9, R9                  ; read the active directory
+                MOVE    FB_HEAP, R10
+                MOVE    @R10, R10
+                MOVE    HEAP_SIZE, R11
+                MOVE    FILTER_FILES, R12
+                RSUB    DIRBROWSE_READ, 1       ; R10: list, R11: status
+                MOVE    R10, R5                 ; R5: sorted directory list
+
+                ; The list replaced the one of the file browser: make it the
+                ; browser state of this drive, as if the user had browsed here
+                ; (cursor 0 on each folder level of the browser stack).
+                ; Without a usable list, reset the file browser instead.
+                RSUB    FB_RE_INIT, 1
+                MOVE    4, R6                   ; status: folder not readable
+                CMP     2, R11                  ; incomplete list: use it
+                RBRA    _VDNX_INST, Z
+                MOVE    R11, R11
+                RBRA    _VDNX_RET, !Z
+_VDNX_INST      MOVE    2, R6                   ; status: no other image
+                MOVE    R5, R5                  ; empty folder?
+                RBRA    _VDNX_RET, Z
+                MOVE    FB_HEAD, R8
+                MOVE    R5, @R8
+                MOVE    FB_LASTCALLER, R8
+                MOVE    R4, @R8
+                MOVE    @R0, R1                 ; R1: browser stack of folder
+                MOVE    FB_STACK, R8
+                MOVE    R1, @R8
+                MOVE    FB_STACK_INIT, R8
+                MOVE    @R8, R8
+                ADD     2, R8                   ; R8: bottom of browser stack
+_VDNX_STACK     CMP     R8, R1
+                RBRA    _VDNX_FIND, Z
+                MOVE    0, @R1++
+                RBRA    _VDNX_STACK, 1
+
+                ; Next image after the mounted one (by its start cluster)
+_VDNX_FIND      MOVE    HNDL_VD_FILES, R10
+                ADD     R7, R10
+                MOVE    @R10, R10
+                ADD     FAT32$FDH_START_CLUS_LO, R10
+                MOVE    @R10++, R9              ; FDH_START_CLUS_HI follows
+                MOVE    @R10, R10
+                MOVE    R5, R8
+                RSUB    DIRBROWSE_NEXT, 1       ; R10: candidate, R11: index
+                MOVE    R9, R4                  ; R4: end of circle or 0
+_VDNX_CHK       MOVE    2, R6                   ; status: no other image
+                MOVE    R10, R10                ; no image at all?
+                RBRA    _VDNX_RET, Z
+                CMP     R10, R4                 ; circle complete?
+                RBRA    _VDNX_RET, Z
+                MOVE    R4, R4                  ; mounted image not in list:
+                RBRA    _VDNX_TRY, !Z           ; the first candidate marks..
+                MOVE    R10, R4                 ; ..the end of the circle
+_VDNX_TRY       MOVE    R10, R2                 ; R2: candidate
+                MOVE    R11, R3                 ; R3: index of candidate
+                MOVE    R10, R1
+                ADD     SLL$DATA, R1            ; R1: file name
+
+                ; Check the candidate with PREP_LOAD_IMAGE before mounting it,
+                ; so that a rejected image is skipped: HANDLE_MOUNTING would
+                ; show the error message and then open the file browser.
+_VDNX_ASK       RSUB    SDG$BEGIN, 1
+                MOVE    HANDLE_DEV, R8
+                MOVE    _DIRBR_FH, R9           ; scratch file handle
+                MOVE    R1, R10
+                XOR     R11, R11
+                SYSCALL(f32_fopen, 1)
+                MOVE    R10, R10
+                RBRA    _VDNX_SKIP, !Z
+                MOVE    R9, R8                  ; R8: file handle
+                MOVE    CTX_MOUNT_DISKIMG, R9   ; R9: context
+                MOVE    SF_CONTEXT_DATA, R10    ; R10: menu group
+                MOVE    @R10, R10
+                RSUB    PREP_LOAD_IMAGE, 1
+                MOVE    R8, R8
+                RBRA    _VDNX_LOAD, Z
+_VDNX_SKIP      RSUB    SDG$WAS_RESET, 1        ; has it seen wrong bytes?
+                RBRA    _VDNX_ASK, C            ; yes: once more
+                MOVE    4, R6                   ; status: the SD card has failed
+                RSUB    SDG$REFUSED, 1
+                RBRA    _VDNX_RET, C
+                MOVE    R2, R10                 ; continue after the candidate:
+                ADD     SLL$DATA_SIZE, R10      ; its start cluster is at the..
+                ADD     @R10, R10               ; ..end of its data blob
+                MOVE    @R10, R11
+                MOVE    @--R10, R9
+                MOVE    R11, R10
+                MOVE    R5, R8
+                RSUB    DIRBROWSE_NEXT, 1
+                RBRA    _VDNX_CHK, 1
+
+                ; Mount the candidate the regular way, but without browser.
+                ; Reading the folder has taken a while: a block that the drive
+                ; has handed in since then belongs to the old image, and with
+                ; it the write cache is dirty.
+_VDNX_LOAD      RSUB    HANDLE_IO, 1
+                MOVE    4, R6                   ; status: SD card changed
+                MOVE    SD_CHANGED, R0
+                CMP     0, @R0
+                RBRA    _VDNX_RET, !Z
+                MOVE    HM_PRESELECT, R0
+                MOVE    R1, @R0
+                MOVE    R7, R8                  ; R8: virtual drive number
+                XOR     R9, R9                  ; R9: not OPTM_KEY_SELALT
+                XOR     R10, R10                ; R10: virtual drive mode
+                RSUB    HANDLE_MOUNTING, 1
+                MOVE    @R0, R8                 ; not consumed: the write..
+                XOR     @R0, @R0                ; ..cache is dirty
+                MOVE    3, R6                   ; status: write cache dirty
+                MOVE    R8, R8
+                RBRA    _VDNX_RET, !Z
+                MOVE    FB_STACK, R8            ; cursor of the file browser..
+                MOVE    @R8, R8                 ; ..on the new image
+                MOVE    R3, @R8
+                XOR     R6, R6                  ; status: OK
+
+_VDNX_RET       MOVE    R6, R8
+                MOVE    R1, R9
                 DECRB
                 RET

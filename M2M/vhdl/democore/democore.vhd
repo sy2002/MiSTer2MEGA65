@@ -17,7 +17,14 @@ use work.video_modes_pkg.all;
 
 entity democore is
    generic (
-      G_VIDEO_MODE : video_modes_t := C_PAL_720_576_50
+      -- The picture and the number of clock cycles per pixel: 54 MHz / 4 = 13.5 MHz
+      G_RASTER      : raster_t := C_RASTER_PAL_288P;
+      G_PIXEL_CLKS  : positive := 4;
+
+      -- A pixel of a 15 kHz picture is only about half as wide as it is high. So the game plays on a field
+      -- of 720 x 576 positions, which are nearly square, and a line of the picture shows two of them.
+      -- Use 1 for a picture with 31 kHz.
+      G_LINE_HEIGHT : positive := 2
    );
    port (
       clk_main_i           : in  std_logic;
@@ -30,7 +37,15 @@ entity democore is
       joy_right_n_i        : in  std_logic;
       joy_fire_n_i         : in  std_logic;
 
+      new_game_i           : in  std_logic := '0';                -- '1' for one clock cycle: start again
+
       ball_col_rgb_i       : in  std_logic_vector(23 downto 0);
+      ball_rom_on_i        : in  std_logic;                       -- the picture of the ball, see democore_video.vhd
+      ball_rom_addr_o      : out std_logic_vector( 7 downto 0);
+      ball_rom_data_i      : in  std_logic_vector( 7 downto 0);
+      paddle_rom_on_i      : in  std_logic;                       -- the colors of the paddle
+      paddle_rom_addr_o    : out std_logic_vector( 6 downto 0);
+      paddle_rom_data_i    : in  std_logic_vector( 7 downto 0);
       paddle_speed_i       : in  std_logic_vector(3 downto 0);
 
       -- Video output
@@ -50,6 +65,10 @@ entity democore is
 end entity democore;
 
 architecture synthesis of democore is
+
+   -- The playing field
+   constant C_DX : natural := G_RASTER.H_PIXELS;
+   constant C_DY : natural := G_RASTER.V_PIXELS * G_LINE_HEIGHT;
 
    constant m65_space     : integer := 60;
    constant m65_horz_crsr : integer := 2;   -- means cursor right in C64 terminology
@@ -71,8 +90,8 @@ begin
 
    i_democore_game : entity work.democore_game
       generic  map (
-         G_VGA_DX => G_VIDEO_MODE.H_PIXELS,
-         G_VGA_DY => G_VIDEO_MODE.V_PIXELS
+         G_DX => C_DX,
+         G_DY => C_DY
       )
       port map (
          clk_i          => clk_main_i,
@@ -80,6 +99,7 @@ begin
          paddle_speed_i => paddle_speed_i,
          update_i       => update and not pause_i,
          player_start_i => not (keyboard_n_i(m65_space)     and joy_fire_n_i),
+         new_game_i     => new_game_i,
          player_left_i  => not (keyboard_n_i(m65_left_crsr) and joy_left_n_i),
          player_right_i => not (keyboard_n_i(m65_horz_crsr) and joy_right_n_i),
          ball_pos_x_o   => ball_pos_x,
@@ -92,11 +112,19 @@ begin
 
    i_democore_video : entity work.democore_video
       generic map (
-         G_VIDEO_MODE => G_VIDEO_MODE
+         G_RASTER      => G_RASTER,
+         G_PIXEL_CLKS  => G_PIXEL_CLKS,
+         G_LINE_HEIGHT => G_LINE_HEIGHT
       )
       port map (
          clk_main_i     => clk_main_i,
          ball_col_rgb_i => ball_col_rgb_i,
+         ball_rom_on_i   => ball_rom_on_i,
+         ball_rom_addr_o => ball_rom_addr_o,
+         ball_rom_data_i => ball_rom_data_i,
+         paddle_rom_on_i   => paddle_rom_on_i,
+         paddle_rom_addr_o => paddle_rom_addr_o,
+         paddle_rom_data_i => paddle_rom_data_i,
          ball_pos_x_i   => ball_pos_x,
          ball_pos_y_i   => ball_pos_y,
          paddle_pos_x_i => paddle_pos_x,
@@ -114,14 +142,12 @@ begin
          vga_vblank_o   => vga_vblank_o
       ); -- i_democore_video
 
-   audio_freq      <= std_logic_vector(unsigned(ball_pos_y) + G_VIDEO_MODE.V_PIXELS);
-   audio_vol_left  <= std_logic_vector(G_VIDEO_MODE.H_PIXELS - unsigned(ball_pos_x));
+   -- The ball makes the sound: the pitch rises on the way down, and the volume follows it left and right
+   audio_freq      <= std_logic_vector(unsigned(ball_pos_y) + C_DY);
+   audio_vol_left  <= std_logic_vector(C_DX - unsigned(ball_pos_x));
    audio_vol_right <= std_logic_vector(unsigned(ball_pos_x));
 
    i_democore_audio : entity work.democore_audio
-      generic map (
-         G_CLOCK_FREQ_HZ => G_VIDEO_MODE.CLK_KHZ * 1000
-      )
       port map (
          clk_i         => clk_main_i,
          freq_i        => audio_freq,

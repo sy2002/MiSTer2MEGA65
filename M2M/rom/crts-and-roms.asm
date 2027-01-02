@@ -70,7 +70,7 @@ _CRTRI_L2A      MOVE    CRTROM_AUT_NUM_A, R8    ; num. auto-load ROMs
 
                 CMP     R1, CRTROM_AUT_MAX      ; illegal amount of aut. ld.
                 RBRA    _CRTRI_L2B, !N
-                MOVE    ERR_F_CR_M_CNT, R8
+                MOVE    ERR_F_CR_A_CNT, R8
                 MOVE    R1, R9
                 RBRA    FATAL, 1
 
@@ -99,17 +99,18 @@ _CRTRI_L3       MOVE    @R1++, R2               ; R2: type
                 MOVE    R3, R4                  ; in this case: R3=device id
                 RBRA    _CRTRI_L7, 1
 
-_CRTRI_L4       CMP     CRTROM_TYPE_HYPRAM, R2  ; HyperRAM device?
+_CRTRI_L4       CMP     CRTROM_TYPE_PLAIN, R2   ; device without registers?
                 RBRA    _CRTRI_L5, !Z           ; no
+                MOVE    R3, R4
+                RBRA    _CRTRI_L7, 1
+
+_CRTRI_L5       CMP     CRTROM_TYPE_HYPRAM, R2  ; HyperRAM device?
+                RBRA    _CRTRI_L6, !Z           ; no
                 MOVE    M2M$HYPERRAM, R4        ; use M2M HyperRAM device
                 MOVE    R3, R5                  ; start address: 4k window
                 RBRA    _CRTRI_L7, 1
 
-_CRTRI_L5       CMP     CRTROM_TYPE_SDRAM, R2   ; SDRAM device?
-                RBRA    _CRTRI_L6, !Z           ; no
-                                                ; @TODO: future R4 boards
-                                                ; for now: fatal
-
+                ; CRTROM_TYPE_SDRAM is an illegal type, too: see sysdef.asm
 _CRTRI_L6       MOVE    ERR_F_CR_M_TYPE, R8     ; Fatal: Illegal type
                 MOVE    R2, R9
                 RBRA    FATAL, 1
@@ -128,13 +129,18 @@ _CRTRI_L8       SUB     1, R0
 
                 ; set all CSRs of all CRT/ROM devices to "idle"
                 MOVE    CRTROM_MAN_NUM, R0
-                MOVE    @R0, R0
-                MOVE    CRTROM_MAN_DEV, R1
+                MOVE    @R0, R0                 ; R0: CRT/ROM id plus 1
                 MOVE    CRTROM_CSR_STATUS, R9
-                MOVE    CRTROM_CSR_ST_IDLE, R10            
-_CRTRI_L9       MOVE    @R1++, R8
+                MOVE    CRTROM_CSR_ST_IDLE, R10
+_CRTRI_L9       SUB     1, R0
+                MOVE    R0, R8
+                RSUB    CRTROM_HAS_CSR, 1
+                RBRA    _CRTRI_L9A, !C          ; device without CSR
+                MOVE    CRTROM_MAN_DEV, R8
+                ADD     R0, R8
+                MOVE    @R8, R8
                 RSUB    CRTROM_CSR_W, 1
-                SUB     1, R0
+_CRTRI_L9A      CMP     0, R0
                 RBRA    _CRTRI_L9, !Z
 
                 ; ------------------------------------------------------------
@@ -178,20 +184,20 @@ _CRTRI_A_LOOP   MOVE    LOG_STR_ARLINE1, R8
                 MOVE    @R1++, R8               ; get entry type..
                 SYSCALL(puthex, 1)              ; ..and log it
                 CMP     CRTROM_TYPE_DEVICE, R8  ; Is it a QNICE device?
-                RBRA    _CRTRI_A2, !Z           ; no
-                MOVE    @R1++, @R2              ; yes: store device id..
+                RBRA    _CRTRI_A1A, Z           ; yes
+                CMP     CRTROM_TYPE_PLAIN, R8   ; only for a load from the..
+                RBRA    _CRTRI_A2, !Z           ; ..menu this is a difference
+_CRTRI_A1A      MOVE    @R1++, @R2              ; store device id..
                 MOVE    0, @R3                  ; ..and set 4k window to zero
                 RBRA    _CRTRI_A5, 1
 
-_CRTRI_A2       CMP    CRTROM_TYPE_HYPRAM, R2   ; HyperRAM device?
-                RBRA    _CRTRI_A3, !Z           ; no
-                MOVE   M2M$HYPERRAM, @R2        ; yes: use HyperRAM dev. id..
-                MOVE   @R1++, @R3               ; ..and store the 4k window
+_CRTRI_A2       CMP     CRTROM_TYPE_HYPRAM, R8  ; HyperRAM device?
+                RBRA    _CRTRI_A4, !Z           ; no
+                MOVE    M2M$HYPERRAM, @R2       ; yes: use HyperRAM dev. id..
+                MOVE    @R1++, @R3              ; ..and store the 4k window
+                RBRA    _CRTRI_A5, 1
 
-_CRTRI_A3       CMP     CRTROM_TYPE_SDRAM, R2   ; SRAM device?
-                RBRA   _CRTRI_A4, !Z            ; no
-                                                ; @TODO: future R4 boards
-                                                ; for now: fatal
+                ; CRTROM_TYPE_SDRAM is an illegal type, too: see sysdef.asm
 
 _CRTRI_A4       MOVE    R8, R9                  ; illegal entry type
                 MOVE    ERR_F_CR_A_TYPE, R8
@@ -396,6 +402,30 @@ _CRTRMGI_4      MOVE    0xEEEE, R8
                 ; DECRB and 
                 ; RET done via _CRMN_C0 and _CRMN_C1
 
+; Has the device of a manually loadable CRT/ROM the control and status registers
+; (4k window CRTROM_CSR_4KWIN)? Ask before each access to them: in a plain ROM
+; the window is not decoded, so a write would change the ROM, and in the
+; HyperRAM it would hit the registers of the chip.
+;
+; Input:   R8: CRT/ROM id
+; Returns: Carry=1: yes; all registers stay unchanged
+;          Selects the system info device
+CRTROM_HAS_CSR  INCRB
+
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$SYS_INFO, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    M2M$SYS_CRTSANDROMS, @R0
+                MOVE    CRTROM_MAN_BUFFERS, R0  ; two words per CRT/ROM: the..
+                ADD     R8, R0                  ; ..first one is the type
+                ADD     R8, R0
+                CMP     CRTROM_TYPE_DEVICE, @R0
+                RBRA    _CRMN_C1, Z             ; set Carry and return
+                RBRA    _CRMN_C0, 1             ; clear Carry and return
+
+                ; DECRB and
+                ; RET done via _CRMN_C0 and _CRMN_C1
+
 ; Write to the control and status register of a CRT/ROM device
 ; Input:
 ;   R8: device id
@@ -482,8 +512,17 @@ CRTROM_MLST_GET INCRB
                 MOVE    CRTROM_MAN_DEV, R2      ; R2: dev ids man. ld CRT/ROM
                 XOR     R3, R3                  ; R3: current CRT/ROM ID
 
-_CRTROM_MLSTGT0 MOVE    M2M$RAMROM_DEV, R5      ; switch to CRT/ROM device
-                MOVE    @R2++, @R5
+                ; a device without CSR never changes its status by itself: only
+                ; the flag counts
+_CRTROM_MLSTGT0 MOVE    @R2++, R4               ; R4: device id
+                MOVE    R3, R8
+                RSUB    CRTROM_HAS_CSR, 1
+                RBRA    _CRTROM_MLSTGTC, C
+                ADD     1, R1
+                RBRA    _CRTROM_MLSTGTN, 1
+
+_CRTROM_MLSTGTC MOVE    M2M$RAMROM_DEV, R5      ; switch to CRT/ROM device
+                MOVE    R4, @R5
                 MOVE    M2M$RAMROM_4KWIN, R5
                 MOVE    CRTROM_CSR_4KWIN, @R5
 
@@ -497,7 +536,7 @@ _CRTROM_MLSTGT1 MOVE    1, R6
 
 _CRTROM_MLSTGT2 CMP     @R1++, R6               ; status still the same?
                 RBRA    _CRTROM_MLSTGT3, !Z     ; no: status changed
-                ADD     1, R3                   ; yes: the same: iterate
+_CRTROM_MLSTGTN ADD     1, R3                   ; yes: the same: iterate
                 CMP     R0, R3
                 RBRA    _CRTROM_MLSTGT0, !Z
 
@@ -518,7 +557,8 @@ _CRTROM_MLSTGTR DECRB
                 RET
 
 ; ----------------------------------------------------------------------------
-; Handle manual CRT/ROM loading
+; Handle manual CRT/ROM loading: the file is in the device, let the device parse
+; it. A device without CSR has no parser: the file only counts as loaded.
 ; Input:
 ;    R8: CRT/ROM device
 ;    R9: CRT/ROM id
@@ -541,13 +581,24 @@ HANDLE_CRTROM_M INCRB
                 MOVE    ERR_FATAL_INST5, R9
                 RSUB    CRTROM_CHK_NO, 1
 
+                ; set the load flag so that the filename can be shown
+                MOVE    CRTROM_MAN_LDF, R8
+                ADD     R1, R8
+                MOVE    1, @R8
+                MOVE    R1, R8
+                RSUB    CRTROM_HAS_CSR, 1
+                RBRA    _HNDLCRTROM_0, C
+                XOR     R8, R8                  ; no parser, no error
+                XOR     R9, R9
+                RBRA    _HNDLCRTROM_R, 1
+
                 ; log to serial terminal
-                MOVE    LOG_STR_ROMPRS, R8
+_HNDLCRTROM_0   MOVE    LOG_STR_ROMPRS, R8
                 SYSCALL(puts, 1)
 
                 ; start the parsing of the CRT/ROM by providing the file size
-                ; of the loaded CRT/ROM via CSR registers, set CSR status to
-                ; OK and set the load flag so that the filename can be shown
+                ; of the loaded CRT/ROM via CSR registers and set CSR status
+                ; to OK
                 MOVE    R0, R8                  ; R0: CRT/ROM device id
                 MOVE    CRTROM_CSR_FS_LO, R9    ; transmit filesize: low
                 MOVE    R2, R10
@@ -562,11 +613,13 @@ HANDLE_CRTROM_M INCRB
                 MOVE    CRTROM_CSR_STATUS, R9   ; start cartridge parser
                 MOVE    CRTROM_CSR_ST_OK, R10
                 RSUB    CRTROM_CSR_W, 1
-                MOVE    CRTROM_MAN_LDF, R8      ; set "loaded" flag
-                ADD     R1, R8
-                MOVE    1, @R8
 
                 ; wait until parsing is done and retrieve status
+                ;
+                ; Do not call HANDLE_IO in this loop, although it waits: the
+                ; machine may be reset when the parser is done, and a drive
+                ; that gets unsaved data now would lose it (see _HM_SDMOUNTED3
+                ; in HANDLE_MOUNTING, shell.asm)
                 MOVE    R0, R8
                 MOVE    CRTROM_CSR_PARSEST, R9
 _HNDLCRTROM_1   RSUB    CRTROM_CSR_R, 1
@@ -600,6 +653,111 @@ _HNDLCRTROM_3   MOVE    CRTROM_CSR_PARSEE1, R9  ; retrieve error code
 _HNDLCRTROM_R   MOVE    R2, R10                 ; R10: unchanged
                 DECRB
                 RET
+
+; ----------------------------------------------------------------------------
+; Unload a manually loaded CRT/ROM
+;
+; Sets the CSR status of the device to idle (nothing loaded), waits until its
+; parser is idle and clears the load flag, so that the menu shows <Load>
+; (OPTM_S_CRTROM) again. The device has to drop the cartridge or ROM when it
+; sees idle. A device without a parser never reports idle, so we give up after
+; 65536 polls. A device without CSR keeps its content, only the menu changes.
+; Redrawing the menu is up to the caller.
+;
+; The core calls this from its UNLOAD_CRTROM callback (see HANDLE_MOUNTING in
+; shell.asm), because only the core knows the side effects, e.g. a reset.
+;
+; Input:  R8: CRT/ROM id
+; Output: none, all registers remain unchanged
+; ----------------------------------------------------------------------------
+
+CRTROM_M_UNLD   INCRB
+
+                MOVE    R8, R0                  ; R0: CRT/ROM id
+                MOVE    R9, R1                  ; R1, R2: save R9, R10
+                MOVE    R10, R2
+
+                MOVE    ERR_FATAL_INSTC, R9     ; check the id
+                RSUB    CRTROM_CHK_NO, 1
+                XOR     R4, R4                  ; R4=1: time limit reached
+
+                MOVE    R0, R8
+                RSUB    CRTROM_HAS_CSR, 1
+                RBRA    _CRTRUNL_2, !C
+                MOVE    CRTROM_MAN_DEV, R8      ; R8: CRT/ROM device id
+                ADD     R0, R8
+                MOVE    @R8, R8
+                MOVE    CRTROM_CSR_STATUS, R9   ; CSR status: nothing loaded
+                MOVE    CRTROM_CSR_ST_IDLE, R10
+                RSUB    CRTROM_CSR_W, 1
+
+                MOVE    CRTROM_CSR_PARSEST, R9  ; wait for the idle parser
+                XOR     R3, R3                  ; R3: time limit (65536 polls)
+_CRTRUNL_1      RSUB    CRTROM_CSR_R, 1
+                CMP     CRTROM_CSR_PT_IDLE, R10
+                RBRA    _CRTRUNL_2, Z
+                SUB     1, R3
+                RBRA    _CRTRUNL_1, !Z
+                MOVE    1, R4
+
+_CRTRUNL_2      MOVE    CRTROM_MAN_LDF, R8      ; clear the "loaded" flag
+                ADD     R0, R8
+                MOVE    0, @R8
+
+                MOVE    LOG_STR_ROMUNL, R8      ; log to serial terminal
+                SYSCALL(puts, 1)
+                MOVE    R0, R8
+                SYSCALL(puthex, 1)
+                CMP     0, R4                   ; time limit reached?
+                RBRA    _CRTRUNL_3, Z
+                MOVE    LOG_STR_ROMUNLT, R8
+                SYSCALL(puts, 1)
+_CRTRUNL_3      SYSCALL(crlf, 1)
+
+                MOVE    R0, R8                  ; restore R8, R9, R10
+                MOVE    R1, R9
+                MOVE    R2, R10
+                DECRB
+                RET
+
+; ----------------------------------------------------------------------------
+; Return the id of the manually loadable CRT/ROM that belongs to a menu group
+;
+; Input:   R8: menu group id (without flags, as in config.vhd)
+; Returns: Carry=1 if a manually loadable CRT/ROM belongs to it, else Carry=0
+;          R8: CRT/ROM id (only valid if Carry=1)
+;          R9: unchanged
+; ----------------------------------------------------------------------------
+
+CRTROM_G_ID     INCRB
+
+                MOVE    R8, R0                  ; R0: group we look for
+                MOVE    R9, R1                  ; R1: save R9
+                MOVE    CRTROM_MAN_NUM, R2      ; R2: amount of CRTs/ROMs
+                MOVE    @R2, R2
+                XOR     R3, R3                  ; R3: CRT/ROM id
+
+_CRTRGID_1      CMP     R3, R2                  ; all CRTs/ROMs checked?
+                RBRA    _CRTRGID_C0, Z          ; yes: not found
+                MOVE    R3, R8
+                RSUB    CRTROM_M_GI, 1          ; R8: group id incl. flags
+                RBRA    _CRTRGID_2, !C
+                AND     0x00FF, R8              ; remove flags
+                CMP     R0, R8
+                RBRA    _CRTRGID_C1, Z          ; found
+_CRTRGID_2      ADD     1, R3
+                RBRA    _CRTRGID_1, 1
+
+_CRTRGID_C0     MOVE    R0, R8                  ; not found: restore R8, R9
+                MOVE    R1, R9
+                RBRA    _CRMN_C0, 1             ; clear Carry and return
+
+_CRTRGID_C1     MOVE    R3, R8                  ; found: return the id
+                MOVE    R1, R9
+                RBRA    _CRMN_C1, 1             ; set Carry and return
+
+                ; DECRB and
+                ; RET done via _CRMN_C0 and _CRMN_C1
 
 ; ----------------------------------------------------------------------------
 ; Perform the automatic loading of ROMs

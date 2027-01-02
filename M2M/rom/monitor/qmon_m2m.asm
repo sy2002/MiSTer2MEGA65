@@ -13,6 +13,10 @@
 ; c) To use the soft start, one can enter the monitor via QMON$SOFTMON.
 ;    This is for example done by the Shell when entering the debug mode.
 ;
+; d) The strings of the monitor are stored in the string ROM instead of in the
+;    firmware ROM (see ../strrom.asm and the markers STRROM_BEGIN and
+;    STRROM_END at the end of this file). They are only passed to IO$PUTS.
+;
 ; This solution is not (Q)NICE - so with QNICE V1.7 we should find a more
 ; elegant solution that works without QNICE Monitor code hacking.
 ;
@@ -281,7 +285,7 @@ QMON$M_MAYBE_F  CMP     'F', R8
                 RSUB    IO$PUTS, 1
                 RSUB    IO$GET_W_HEX, 1
                 MOVE    R8, R0
-                MOVE    QMON$CG_M_F2, R8
+                MOVE    QMON$CG_M_D2, R8        ; shared " END ADDRESS=" prompt
                 RSUB    IO$PUTS, 1
                 RSUB    IO$GET_W_HEX, 1
                 MOVE    R8, R1
@@ -333,7 +337,7 @@ QMON$M_MAYBE_S  CMP     'S', R8
                 RSUB    IO$PUTS, 1
                 RSUB    IO$GET_W_HEX, 1         ; Get start address
                 MOVE    R8, R0                  ; Remember start address in R8
-                MOVE    QMON$CG_M_S2, R8        ; Print prompt for end address
+                MOVE    QMON$CG_M_D2, R8        ; Print prompt for end address
                 RSUB    IO$PUTS, 1
                 RSUB    IO$GET_W_HEX, 1         ; Get end address
                 RSUB    IO$PUT_CRLF, 1
@@ -642,6 +646,7 @@ QMON$LOAD_E1C   SUB     IO$HEX_NIBBLES, R10     ; get numeric representation of 
 ;* Strings
 ;***************************************************************************************
                 
+;STRROM_BEGIN
 QMON$WELCOME    .ASCII_P    "\n\nSimple QNICE-monitor - Version 1.6 (Bernd Ulmann, sy2002, August 2020)\n"
 #ifdef RAM_MONITOR
                 .ASCII_P    "Running in RAM!\n"
@@ -676,17 +681,15 @@ QMON$CG_M_C     .ASCII_W    "CHANGE ADDRESS="
 QMON$CG_M_C1    .ASCII_W    " CURRENT VALUE="
 QMON$CG_M_C2    .ASCII_W    " NEW VALUE="
 QMON$CG_M_D     .ASCII_W    "DUMP START ADDRESS="
-QMON$CG_M_D2    .ASCII_W    " END ADDRESS="
+QMON$CG_M_D2    .ASCII_W    " END ADDRESS="     ; shared by DUMP/FILL/DISASSEMBLE
 QMON$CG_M_E     .ASCII_W    "EXAMINE ADDRESS="
 QMON$CG_M_F     .ASCII_W    "FILL START ADDRESS="
-QMON$CG_M_F2    .ASCII_W    " END ADDRESS="
 QMON$CG_M_F3    .ASCII_W    " VALUE="
 QMON$CG_M_L     .ASCII_W    "LOAD - ENTER ADDRESS/VALUE PAIRS, TERMINATE WITH CTRL-E\n"
 QMON$CG_M_M     .ASCII_W    "MOVE FROM="
 QMON$CG_M_M2    .ASCII_W    " TO="
 QMON$CG_M_M3    .ASCII_W    " LENGTH="
 QMON$CG_M_S     .ASCII_W    "DISASSEMBLE START ADDRESS="
-QMON$CG_M_S2    .ASCII_W    " END ADDRESS="
 QMON$CG_F       .ASCII_W    "ILE/"
 QMON$CG_F_D     .ASCII_W    "LIST DIRECTORY\n"
 QMON$CG_F_EMNT  .ASCII_W    "Error mounting device: SD Card. Error code: "
@@ -706,3 +709,4 @@ QMON$CG_F_S2    .ASCII_W    " from "
 QMON$CG_F_S3    .ASCII_W    " to "
 QMON$CG_F_R     .ASCII_W    "RUN: "
 QMON$CG_F_R_MSG .ASCII_W    "Running...\n"
+;STRROM_END

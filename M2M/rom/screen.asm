@@ -238,6 +238,91 @@ _SCR$CLRINNER2  MOVE    M2M$VRAM_DATA, @R0      ; VRAM: data
                 RET
 
 ; ----------------------------------------------------------------------------
+; Scroll the inner part of the screen (leave the frame) by one line
+;
+; Only the characters move. The line that becomes free is filled with 0
+; (empty char) and the attributes of all lines stay as they are. The internal
+; cursor is not changed. Uses the same geometry as SCR$CLRINNER.
+;
+; This routine reads the VRAM: QNICE writes the VRAMs of VGA and HDMI at once
+; but reads only the one of VGA. Both have the same content.
+;
+; Input:  R8: 1: move everything one line up, the last line becomes free
+;            -1: move everything one line down, the first line becomes free
+; Output: None; all registers stay unmodified
+;         The VRAM data device and the 4k window 0 are selected
+; ----------------------------------------------------------------------------
+
+SCR$SCROLLINNER INCRB
+
+                MOVE    M2M$RAMROM_DEV, R0      ; VRAM: data
+                MOVE    M2M$VRAM_DATA, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0    ; 4k window selector = 0
+                MOVE    0, @R0
+
+                MOVE    SCR$OSM_M_DX, R4        ; R4: DX
+                MOVE    @R4, R4
+                MOVE    R4, R2                  ; R2: width = DX minus 2 (frame)
+                SUB     2, R2
+                MOVE    SCR$OSM_M_DY, R3        ; R3: lines to move = DY minus..
+                MOVE    @R3, R3                 ; ..2 (frame) minus 1
+                SUB     3, R3
+
+                ; start address = DX + 1, because we need to skip the frame
+                MOVE    M2M$RAMROM_DATA, R0     ; R0: first char of first line
+                ADD     R4, R0
+                ADD     1, R0
+
+                CMP     1, R8                   ; move up?
+                RBRA    _SCR$SCRLI_D, !Z        ; no: move down
+
+                ; move up: start with the first line and copy forward; the
+                ; source is always one line below the target
+                MOVE    R0, R1                  ; R1: source
+                ADD     R4, R1
+                CMP     0, R3                   ; anything to move?
+                RBRA    _SCR$SCRLI_U3, Z        ; no: only one line
+_SCR$SCRLI_U1   MOVE    R2, R5
+_SCR$SCRLI_U2   MOVE    @R1++, @R0++
+                SUB     1, R5
+                RBRA    _SCR$SCRLI_U2, !Z
+                ADD     2, R0                   ; skip the frame
+                ADD     2, R1
+                SUB     1, R3
+                RBRA    _SCR$SCRLI_U1, !Z
+_SCR$SCRLI_U3   MOVE    0, @R0++                ; R0 is at the start of the..
+                SUB     1, R2                   ; ..last line: clear it
+                RBRA    _SCR$SCRLI_U3, !Z
+                RBRA    _SCR$SCRLI_RET, 1
+
+                ; move down: start with the last line and copy backward; the
+                ; source is always one line above the target
+_SCR$SCRLI_D    MOVE    R3, R5                  ; R0: behind the last char..
+                RBRA    _SCR$SCRLI_D2, Z        ; ..of the last line
+_SCR$SCRLI_D1   ADD     R4, R0
+                SUB     1, R5
+                RBRA    _SCR$SCRLI_D1, !Z
+_SCR$SCRLI_D2   ADD     R2, R0
+                MOVE    R0, R1                  ; R1: source
+                SUB     R4, R1
+                CMP     0, R3                   ; anything to move?
+                RBRA    _SCR$SCRLI_D5, Z        ; no: only one line
+_SCR$SCRLI_D3   MOVE    R2, R5
+_SCR$SCRLI_D4   MOVE    @--R1, @--R0
+                SUB     1, R5
+                RBRA    _SCR$SCRLI_D4, !Z
+                SUB     2, R0                   ; skip the frame
+                SUB     2, R1
+                SUB     1, R3
+                RBRA    _SCR$SCRLI_D3, !Z
+_SCR$SCRLI_D5   MOVE    0, @--R0                ; R0 is behind the end of the..
+                SUB     1, R2                   ; ..first line: clear it
+                RBRA    _SCR$SCRLI_D5, !Z
+
+_SCR$SCRLI_RET  DECRB
+                RET
+
+; ----------------------------------------------------------------------------
 ; Move the internal cursor (the cursor variables) to x|y = R8|R9
 ; ----------------------------------------------------------------------------
 
@@ -278,7 +363,7 @@ SCR$CALC_VRAM   SYSCALL(enter, 1)
 ; Print a string at the current cursor position (screen only)
 ; Respects the left side of the frame by starting at 1 at a new line
 ;
-; Input:  R8: String
+; Input:  R8: String: pointer or handle of a string ROM string (strrom.asm)
 ; Output: R8 stays unmodified
 ;
 ; Special characters inside R8:
@@ -286,10 +371,14 @@ SCR$CALC_VRAM   SYSCALL(enter, 1)
 ; \n (backslash char and n)        ditto
 ; <  (less than)                   special character in Anikki-16x16 font
 ; >  (greater than)                ditto
+;
+; _WHS_TITLE (whs.asm) finds the lines of a page by the same rules: If you
+; change how a new line starts here, then change it there, too.
 ; ----------------------------------------------------------------------------
 
 SCR$PRINTSTR    SYSCALL(enter, 1)
 
+                RSUB    STRROM$OPEN, 1          ; R8: pointer to the string
                 MOVE    R8, R0                  ; R0: string to be printed
                 MOVE    SCR$CUR_X, R1           ; R1: running x-cursor
                 MOVE    SCR$CUR_Y, R2           ; R2: running y-cursor
@@ -318,7 +407,9 @@ _PS_L6          RSUB    _PS_PRE, 1              ; no: print char
                 RBRA    _PS_L1, 1               ; next char
 
 _PS_L2          MOVE    R4, R7                  ; remember original char
-                MOVE    @R0++, R5               ; next char
+                MOVE    @R0, R5                 ; next char
+                RBRA    _PS_L6, Z               ; end-of-string: print R4
+                ADD     1, R0
                 CMP     0x000A, R5              ; is it a LF?
                 RBRA    _PS_L3, Z               ; yes: process
                 CMP     'n', R5                 ; is it a n after a \?
@@ -327,6 +418,7 @@ _PS_L2          MOVE    R4, R7                  ; remember original char
                 MOVE    R7, @R8++               
                 MOVE    R5, @R8++
                 RSUB    _PS_POST, 1
+                ADD     2, @R1                  ; x-cursor + 2
                 RBRA    _PS_L1, 1
 
 _PS_L3          MOVE    SCR$ILX, R12
@@ -335,11 +427,13 @@ _PS_L3          MOVE    SCR$ILX, R12
                 RSUB    SCR$CALC_VRAM, 1
                 RBRA    _PS_L1, 1
 
-_PS_RET         SYSCALL(leave, 1)
+_PS_RET         RSUB    STRROM$CLOSE, 1
+                SYSCALL(leave, 1)
                 RET
 
 ; remember any device and selector setting and change it to VRAM; this is
-; necessary, because the input string might come from a device
+; necessary, because the input string might come from a device, for example
+; from the string ROM
 _PS_PRE         INCRB
                 MOVE    R8, @--SP
                 MOVE    TEMP_2W, R8

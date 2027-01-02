@@ -21,13 +21,22 @@ use xpm.vcomponents.all;
 
 entity av_pipeline is
    generic (
-      G_VIDEO_MODE_VECTOR     : video_modes_vector;   -- Desired video format of HDMI output.
       G_AUDIO_CLOCK_RATE      : natural;
       G_VGA_DX                : natural;              -- Actual format of video from Core (in pixels).
       G_VGA_DY                : natural;
       G_FONT_FILE             : string;
       G_FONT_DX               : natural;
-      G_FONT_DY               : natural
+      G_FONT_DY               : natural;
+      -- Optional analog VGA Standard-mode sync reshaping.
+      G_VGA_STD_SYNC          : vga_sync_reshaper_cfg_t := C_VGA_SYNC_RESHAPER_OFF;
+      -- Optional digital HDMI output fitting.
+      G_HDMI_VIEW             : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY;
+      -- The two windows of the zoomed-in view.
+      G_ZOOM_WINDOWS          : zoom_windows_t;
+      -- Analog VGA scandoubler: true = plain line doubler, false = MiSTer's Hq2x.
+      G_VGA_LINEDOUBLER       : boolean;
+      -- Analog VGA: true = qnice_vga_adjust_i moves the picture and its edges.
+      G_VGA_ADJUST            : boolean
    );
    port (
       -- From CORE
@@ -42,6 +51,7 @@ entity av_pipeline is
       video_hs_i              : in  std_logic;
       video_hblank_i          : in  std_logic;
       video_vblank_i          : in  std_logic;
+      video_fl_i              : in  std_logic := '0'; -- field of an interlaced picture
       audio_clk_i             : in  std_logic; -- 12.288 MHz
       audio_rst_i             : in  std_logic;
       audio_left_i            : in  std_logic_vector(15 downto 0);
@@ -58,6 +68,7 @@ entity av_pipeline is
       qnice_scandoubler_i     : in  std_logic;
       qnice_csync_i           : in  std_logic;
       qnice_zoom_crop_i       : in  std_logic;
+      qnice_hdmi_view_size_i  : in  std_logic_vector(1 downto 0) := (others => '0');
       qnice_audio_filter_i    : in  std_logic;
       qnice_audio_mute_i      : in  std_logic;
       qnice_video_mode_i      : in  std_logic_vector( 3 downto 0);
@@ -67,6 +78,8 @@ entity av_pipeline is
       qnice_poly_a_i          : in  std_logic_vector( 9 downto 0);
       qnice_poly_wr_i         : in  std_logic;
       qnice_ascal_mode_i      : in  std_logic_vector( 4 downto 0);
+      qnice_zoom_window_i     : in  std_logic := '0';
+      qnice_vga_adjust_i      : in  vga_adjust_t;
 
       -- To QNICE
       qnice_hdmax_o           : out std_logic_vector(11 downto 0);
@@ -93,7 +106,7 @@ entity av_pipeline is
       sys_clk_i               : in  std_logic;
       sys_pps_i               : in  std_logic;
 
-      -- HyperRAM access for framebuffer
+      -- Frame buffer of the scaler (HyperRAM on R3, SDRAM on R4, R5 and R6)
       hr_clk_i                : in  std_logic;
       hr_rst_i                : in  std_logic;
       hr_write_o              : out std_logic;
@@ -157,6 +170,7 @@ signal video_retro15kHz       : std_logic;
 signal video_scandoubler      : std_logic;
 signal video_csync            : std_logic;
 signal video_zoom_crop        : std_logic;
+signal video_zoom_window      : std_logic;
 
 signal video_crop_ce          : std_logic;
 signal video_crop_red         : std_logic_vector(7 downto 0);
@@ -169,6 +183,7 @@ signal video_crop_vblank      : std_logic;
 
 -- On-Screen-Menu (OSM) for VGA
 signal video_osm_cfg_scaling  : std_logic_vector(8 downto 0);
+signal video_osm_size         : natural range 0 to 8 := 0;
 signal video_osm_cfg_enable   : std_logic;
 signal video_osm_cfg_xy       : std_logic_vector(15 downto 0);
 signal video_osm_cfg_dxdy     : std_logic_vector(15 downto 0);
@@ -188,12 +203,16 @@ signal video_v_bp             : std_logic_vector(11 downto 0); -- horizontal bac
 signal video_v_fp             : std_logic_vector(11 downto 0); -- horizontal front porch width in pixels
 signal video_h_freq           : std_logic_vector(15 downto 0); -- horizontal sync frequency
 
+-- Position and overscan of the analog picture, 6 values of 12 bits
+signal video_vga_adjust       : std_logic_vector(71 downto 0);
+
 ---------------------------------------------------------------------------------------------
 -- hdmi_clk
 ---------------------------------------------------------------------------------------------
 
 -- On-Screen-Menu (OSM) for HDMI
 signal hdmi_osm_cfg_scaling   : std_logic_vector(8 downto 0);
+signal hdmi_osm_size          : natural range 0 to 8 := 0;
 signal hdmi_osm_cfg_enable    : std_logic;
 signal hdmi_osm_cfg_xy        : std_logic_vector(15 downto 0);
 signal hdmi_osm_cfg_dxdy      : std_logic_vector(15 downto 0);
@@ -202,6 +221,7 @@ signal hdmi_osm_vram_data     : std_logic_vector(15 downto 0);
 
 signal hdmi_video_mode        : std_logic_vector(3 downto 0);
 signal hdmi_zoom_crop         : std_logic;
+signal hdmi_view_size         : std_logic_vector(1 downto 0);
 
 -- QNICE On Screen Menu selections
 signal hdmi_osm_control_m     : std_logic_vector(255 downto 0);
@@ -218,7 +238,7 @@ component audio_out
       reset       : in  std_logic;
       clk         : in  std_logic;
 
-      -- 0 - 48KHz, 1 - 96KHz
+      -- 0: clk / 512, 1: clk / 256 samples per second (48 kHz and 96 kHz on MiSTer's 24.576 MHz)
       sample_rate : in  std_logic;
 
       flt_rate    : in  std_logic_vector(31 downto 0);
@@ -294,6 +314,43 @@ begin
          dest_out(45 downto 37) => video_osm_cfg_scaling
       ); -- i_qnice2video
 
+   -- The size of the menu. When the user selects another one, the firmware writes the bits of all menu
+   -- lines, beginning with line 0. If the new line stands below the old one, no bit is set for some
+   -- microseconds: keep the last size. If it stands above, both bits are set for this time, and the
+   -- lower number counts.
+   p_video_osm_size : process (video_clk_i)
+   begin
+      if rising_edge(video_clk_i) then
+         if first_nonzero_bit(video_osm_cfg_scaling) <= 8 then
+            video_osm_size <= first_nonzero_bit(video_osm_cfg_scaling);
+         end if;
+      end if;
+   end process p_video_osm_size;
+
+   -- Position and overscan of the analog picture. The bits of a value can arrive in different
+   -- clocks; analog_pipeline takes the values over once per picture.
+   gen_vga_adjust : if G_VGA_ADJUST generate
+      i_qnice2video_vga_adjust: xpm_cdc_array_single
+         generic map (
+            WIDTH => 72
+         )
+         port map (
+            src_clk              => qnice_clk_i,
+            src_in(11 downto  0) => std_logic_vector(to_signed(qnice_vga_adjust_i.POS_X,       12)),
+            src_in(23 downto 12) => std_logic_vector(to_signed(qnice_vga_adjust_i.POS_Y,       12)),
+            src_in(35 downto 24) => std_logic_vector(to_signed(qnice_vga_adjust_i.EDGE_LEFT,   12)),
+            src_in(47 downto 36) => std_logic_vector(to_signed(qnice_vga_adjust_i.EDGE_RIGHT,  12)),
+            src_in(59 downto 48) => std_logic_vector(to_signed(qnice_vga_adjust_i.EDGE_TOP,    12)),
+            src_in(71 downto 60) => std_logic_vector(to_signed(qnice_vga_adjust_i.EDGE_BOTTOM, 12)),
+            dest_clk             => video_clk_i,
+            dest_out             => video_vga_adjust
+         ); -- i_qnice2video_vga_adjust
+   end generate gen_vga_adjust;
+
+   gen_no_vga_adjust : if not G_VGA_ADJUST generate
+      video_vga_adjust <= (others => '0');
+   end generate gen_no_vga_adjust;
+
    -- Clock domain crossing: QNICE to AUDIO
    i_qnice2audio: xpm_cdc_array_single
       generic map (
@@ -309,6 +366,10 @@ begin
       ); -- i_qnice2audio
 
 
+   -- audio_out.v was made for MiSTer's audio clock of 24.576 MHz and divides its clock by 512 or by 256
+   -- (sample_rate). HDMI and the DAC take 48,000 samples per second, and on our 12.288 MHz only the divider
+   -- 256 delivers that many. With 512 every sample goes out twice, and you hear mirror tones and less treble.
+   -- If the audio clock changes, sample_rate has to follow. Test: M2M/vhdl/tests/audio_out
    i_audio_out : audio_out
       generic map (
          CLK_RATE => G_AUDIO_CLOCK_RATE
@@ -317,7 +378,7 @@ begin
          reset       => audio_rst_i,
          clk         => audio_clk_i,
 
-         sample_rate => '0', -- 0 - 48KHz, 1 - 96KHz
+         sample_rate => '1', -- clk / 256, which is 48 kHz on our 12.288 MHz
 
          flt_rate    => audio_flt_rate,
          cx          => audio_cx,
@@ -394,7 +455,10 @@ begin
          G_VGA_DY                => G_VGA_DY,
          G_FONT_FILE             => G_FONT_FILE,
          G_FONT_DX               => G_FONT_DX,
-         G_FONT_DY               => G_FONT_DY
+         G_FONT_DY               => G_FONT_DY,
+         G_VGA_STD_SYNC          => G_VGA_STD_SYNC,
+         G_VGA_LINEDOUBLER       => G_VGA_LINEDOUBLER,
+         G_VGA_ADJUST            => G_VGA_ADJUST
       )
       port map (
          -- Input from Core (video and audio)
@@ -423,6 +487,15 @@ begin
          -- Configure 15 kHz mode: 0 =off/1=on
          video_retro15kHz_i      => video_retro15kHz,
 
+         -- Position and overscan
+         video_pos_x_i           => signed(video_vga_adjust(11 downto  0)),
+         video_pos_y_i           => signed(video_vga_adjust(23 downto 12)),
+         video_edge_left_i       => signed(video_vga_adjust(35 downto 24)),
+         video_edge_right_i      => signed(video_vga_adjust(47 downto 36)),
+         video_edge_top_i        => signed(video_vga_adjust(59 downto 48)),
+         video_edge_bottom_i     => signed(video_vga_adjust(71 downto 60)),
+         video_fl_i              => video_fl_i,
+
          -- Analog output (VGA and audio jack)
          vga_red_o               => vga_red,
          vga_green_o             => vga_green,
@@ -434,7 +507,7 @@ begin
          vdac_blankn_o           => vdac_blank_n,
 
          -- Connect to QNICE and Video RAM
-         video_osm_cfg_scaling_i => first_nonzero_bit(video_osm_cfg_scaling),
+         video_osm_cfg_scaling_i => video_osm_size,
          video_osm_cfg_enable_i  => video_osm_cfg_enable,
          video_osm_cfg_xy_i      => video_osm_cfg_xy,
          video_osm_cfg_dxdy_i    => video_osm_cfg_dxdy,
@@ -501,8 +574,59 @@ begin
          dest_out(46 downto 38) => hdmi_osm_cfg_scaling
       ); -- i_qnice2hdmi
 
+   -- The size of the menu, see p_video_osm_size
+   p_hdmi_osm_size : process (hdmi_clk_i)
+   begin
+      if rising_edge(hdmi_clk_i) then
+         if first_nonzero_bit(hdmi_osm_cfg_scaling) <= 8 then
+            hdmi_osm_size <= first_nonzero_bit(hdmi_osm_cfg_scaling);
+         end if;
+      end if;
+   end process p_hdmi_osm_size;
+
+   -- Keep the legacy CDC structurally unchanged unless the core configures at
+   -- least one non-full cropped-view size. This makes the feature disappear
+   -- at elaboration time for unchanged cores.
+   gen_hdmi_view_size : if G_HDMI_VIEW.CROPPED_SIZES /= C_HDMI_VIEW_SIZES_FULL generate
+      i_qnice2hdmi_view_size: xpm_cdc_array_single
+         generic map (
+            WIDTH => 2
+         )
+         port map (
+            src_clk  => qnice_clk_i,
+            src_in   => qnice_hdmi_view_size_i,
+            dest_clk => hdmi_clk_i,
+            dest_out => hdmi_view_size
+         ); -- i_qnice2hdmi_view_size
+   end generate gen_hdmi_view_size;
+
+   gen_legacy_view_size : if G_HDMI_VIEW.CROPPED_SIZES = C_HDMI_VIEW_SIZES_FULL generate
+      hdmi_view_size <= (others => '0');
+   end generate gen_legacy_view_size;
+
+   -- The same for the zoomed-in view: with two equal windows there is nothing to select.
+   gen_zoom_window : if G_ZOOM_WINDOWS(0) /= G_ZOOM_WINDOWS(1) generate
+      i_qnice2video_zoom_window: xpm_cdc_array_single
+         generic map (
+            WIDTH => 1
+         )
+         port map (
+            src_clk     => qnice_clk_i,
+            src_in(0)   => qnice_zoom_window_i,
+            dest_clk    => video_clk_i,
+            dest_out(0) => video_zoom_window
+         ); -- i_qnice2video_zoom_window
+   end generate gen_zoom_window;
+
+   gen_one_zoom_window : if G_ZOOM_WINDOWS(0) = G_ZOOM_WINDOWS(1) generate
+      video_zoom_window <= '0';
+   end generate gen_one_zoom_window;
+
 
    i_crop : entity work.crop
+      generic map (
+         G_WINDOWS         => G_ZOOM_WINDOWS
+      )
       port map (
          video_clk_i       => video_clk_i,
          video_rst_i       => video_rst_i,
@@ -515,6 +639,7 @@ begin
          video_hblank_i    => video_hblank_i,
          video_vblank_i    => video_vblank_i,
          video_crop_mode_i => video_zoom_crop,
+         video_window_i    => video_zoom_window,
          video_ce_o        => video_crop_ce,
          video_red_o       => video_crop_red,
          video_green_o     => video_crop_green,
@@ -527,13 +652,13 @@ begin
 
    i_digital_pipeline : entity work.digital_pipeline
       generic map (
-         G_VIDEO_MODE_VECTOR => G_VIDEO_MODE_VECTOR,
          G_AUDIO_CLOCK_RATE  => G_AUDIO_CLOCK_RATE,
          G_VGA_DX            => G_VGA_DX,
          G_VGA_DY            => G_VGA_DY,
          G_FONT_FILE         => G_FONT_FILE,
          G_FONT_DX           => G_FONT_DX,
-         G_FONT_DY           => G_FONT_DY
+         G_FONT_DY           => G_FONT_DY,
+         G_HDMI_VIEW         => G_HDMI_VIEW
       )
       port map (
          -- Input from Core (video and audio)
@@ -547,6 +672,7 @@ begin
          video_vs_i               => video_crop_vs,
          video_hblank_i           => video_crop_hblank,
          video_vblank_i           => video_crop_vblank,
+         video_fl_i               => video_fl_i, -- goes around i_crop: the scaler looks at it once in a field, not in every pixel
          video_hdmax_o            => video_hdmax,
          video_vdmax_o            => video_vdmax,
          audio_clk_i              => audio_clk_i,
@@ -567,7 +693,8 @@ begin
          hdmi_dvi_i               => qnice_dvi_i, -- proper clock domain crossing for this very signal happens inside vga_to_hdmi.vhd
          hdmi_video_mode_i        => slv_to_video_mode(hdmi_video_mode),
          hdmi_crop_mode_i         => hdmi_zoom_crop,
-         hdmi_osm_cfg_scaling_i   => first_nonzero_bit(hdmi_osm_cfg_scaling),
+         hdmi_view_size_i         => hdmi_view_size,
+         hdmi_osm_cfg_scaling_i   => hdmi_osm_size,
          hdmi_osm_cfg_enable_i    => hdmi_osm_cfg_enable,
          hdmi_osm_cfg_xy_i        => hdmi_osm_cfg_xy,
          hdmi_osm_cfg_dxdy_i      => hdmi_osm_cfg_dxdy,
@@ -583,7 +710,7 @@ begin
          qnice_poly_a_i           => unsigned(qnice_poly_a_i),
          qnice_poly_wr_i          => qnice_poly_wr_i,
 
-         -- Connect to HyperRAM controller
+         -- Connect to the frame buffer
          hr_clk_i                 => hr_clk_i,
          hr_rst_i                 => hr_rst_i,
          hr_write_o               => hr_write_o,
@@ -597,10 +724,13 @@ begin
          hr_waitrequest_i         => hr_waitrequest_i
       ); -- i_digital_pipeline
 
-   -- Monitor the read and write accesses to the HyperRAM by the ascaler.
+   -- Is the core too fast or too slow for HDMI? The core has to stay between 4,096 and 8,192 words of 16 bits
+   -- in front of HDMI. For 720 pixels per line these are 3.8 to 7.5 lines, for 320 pixels 8 to 16. The lower
+   -- threshold has to be larger than the part of a line that the slower one of the two clocks loses in a frame.
+   -- Every line that you add makes the HDMI picture come a line later.
    i_hdmi_flicker_free : entity work.hdmi_flicker_free
       generic map (
-         G_THRESHOLD_LOW  => X"0000_1000",  -- @TODO: Optimize these threshold values
+         G_THRESHOLD_LOW  => X"0000_1000",
          G_THRESHOLD_HIGH => X"0000_2000"
       )
       port map (
@@ -668,4 +798,3 @@ begin
    audio_right_o <= signed(audio_right);
 
 end architecture synthesis;
-

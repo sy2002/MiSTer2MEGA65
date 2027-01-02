@@ -22,9 +22,37 @@ Workflow: How to generate a font
    `psf2inc` and copy/paste the beginning and end of `Anikki-16x16-m2m.h` to
    your own `*.h` file.
 
-6. Copy, rename and modify `Anikki-16x16-m2m.c` to fit the needs of your font.
+7. Copy, rename and modify `Anikki-8x8-m2m.c` to fit the needs of your font.
 
-7. Compile and run your C file to generate a `.rom` file.
+8. Compile and run your C file to generate a `.rom` file.
+
+A 16x16 source for an 8x8 ROM
+-----------------------------
+
+One character of the menu covers 16x16 pixels of the canvas, but the ROM holds
+only 8x8 pixels per character. The renderer
+(`M2M/vhdl/av_pipeline/vga_osm.vhd`) enlarges them: at 100% each font pixel
+becomes a block of 2x2 pixels, and for the smaller sizes a filter mixes the
+neighbors, so that no stroke of a letter gets lost.
+
+`Anikki-16x16-m2m.h` is the source. Each of its 2x2 blocks holds four equal
+pixels. `Anikki-8x8-m2m.c` checks this and writes `Anikki-8x8-m2m.rom`: 256
+lines, one character per line, 64 bits, the eight rows one after the other from
+top to bottom. The renderer reads a whole character at once and picks rows and
+pixels afterwards.
+
+If a font of yours has details that are one pixel wide, the generator stops with
+an error. Do not remove this check: redraw the letter with blocks of 2x2 pixels.
+
+Generate the ROM in this folder with:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -o Anikki-8x8-m2m Anikki-8x8-m2m.c
+./Anikki-8x8-m2m
+```
+
+The bench `M2M/vhdl/tests/osm` compares the ROM with the output of the generator
+and the picture on the screen with the 16x16 source.
 
 Potential for a future optimized workflow
 -----------------------------------------

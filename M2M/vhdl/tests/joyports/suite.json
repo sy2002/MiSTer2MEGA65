@@ -1,0 +1,18 @@
+[
+  {
+    "name": "joyports",
+    "about": "debouncer.vhd: joystick lines in both directions, no echo, 1 ms filter, Amiga mouse, short run",
+    "groups": ["gate"],
+    "needs": ["ghdl"],
+    "run": "./run.sh",
+    "timeout": 120
+  },
+  {
+    "name": "joyports-long",
+    "about": "debouncer.vhd: joystick lines in both directions, no echo, 1 ms filter, Amiga mouse, long run",
+    "groups": ["long"],
+    "needs": ["ghdl"],
+    "run": "./run.sh long",
+    "timeout": 1800
+  }
+]

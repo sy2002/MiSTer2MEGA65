@@ -1,0 +1,8 @@
+{
+  "name": "cdc-stable",
+  "about": "cdc_stable.vhd never shows a mix of two values",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "./run.sh",
+  "timeout": 120
+}

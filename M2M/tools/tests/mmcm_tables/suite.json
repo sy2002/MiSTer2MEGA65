@@ -1,0 +1,8 @@
+{
+  "name": "mmcm-tables",
+  "about": "The pixel clock tables of video_out_clock.vhd match their parameters",
+  "groups": ["gate"],
+  "needs": [],
+  "run": "python3 test_mmcm_tables.py",
+  "timeout": 120
+}

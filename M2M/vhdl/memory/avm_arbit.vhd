@@ -134,7 +134,9 @@ begin
    end process cnt_proc;
 
    -- Validation check that the two Masters are not granted access at the same time.
+   -- synthesis translate_off
    assert not (s0_active_grant and s1_active_grant);
+   -- synthesis translate_on
 
    s0_avm_waitrequest_o   <= m_avm_waitrequest_i or not s0_active_grant;
    s1_avm_waitrequest_o   <= m_avm_waitrequest_i or not s1_active_grant;
@@ -289,8 +291,11 @@ begin
                end if;
 
             when others =>
+               -- synthesis translate_off
                report "S0 and S1 both active"
                   severity failure;
+               -- synthesis translate_on
+               null;
 
          end case;
 

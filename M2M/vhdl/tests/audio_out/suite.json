@@ -1,0 +1,18 @@
+[
+  {
+    "name": "audio_out",
+    "about": "The filter stage behind \"Audio improvements\" delivers 48,000 clean samples per second",
+    "groups": ["long"],
+    "needs": ["iverilog"],
+    "run": "./run.sh",
+    "timeout": 900
+  },
+  {
+    "name": "audio_out_mutants",
+    "about": "The bench audio_out finds 21 wrong versions of the filter stage, its wiring and its clock",
+    "groups": ["long"],
+    "needs": ["iverilog"],
+    "run": "./mutants.py",
+    "timeout": 10800
+  }
+]

@@ -3,6 +3,9 @@
 --
 -- Optional crop/zoom feature used by the digital pipeline.
 --
+-- Nothing is cut here: we raise hblank and vblank outside of the window. ascal measures its input
+-- from the blanking, so it sees a smaller picture and scales it up to the size that HDMI_VIEW asks for.
+--
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2022 and licensed under GPL v3
 ----------------------------------------------------------------------------------
 
@@ -10,9 +13,16 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
+library work;
+use work.video_modes_pkg.all;
+
 entity crop is
+   generic (
+      G_WINDOWS         : zoom_windows_t
+   );
    port (
       video_crop_mode_i : in  std_logic;
+      video_window_i    : in  std_logic;  -- selects one of the two windows
 
       -- Input video stream
       video_clk_i       : in  std_logic;
@@ -40,27 +50,18 @@ end entity crop;
 
 architecture synthesis of crop is
 
-   -- These constants are properties of the input stream
-   constant LEFT_BORDER_IN    : natural := 33;
-   constant TOP_BORDER_IN     : natural := 35;
-   constant IMAGE_SIZE_X      : natural := 320;
-   constant IMAGE_SIZE_Y      : natural := 200;
-
-   -- These are the new desired borders
-   constant LEFT_BORDER_NEW   : natural := 14;
-   constant RIGHT_BORDER_NEW  : natural := 14;
-   constant TOP_BORDER_NEW    : natural := 4;
-   constant BOTTOM_BORDER_NEW : natural := 4;
-
-   constant X_MIN : natural := LEFT_BORDER_IN-LEFT_BORDER_NEW;
-   constant X_MAX : natural := LEFT_BORDER_IN+IMAGE_SIZE_X+RIGHT_BORDER_NEW-1;
-   constant Y_MIN : natural := TOP_BORDER_IN-TOP_BORDER_NEW;
-   constant Y_MAX : natural := TOP_BORDER_IN+IMAGE_SIZE_Y+BOTTOM_BORDER_NEW-1;
-
    signal video_hblank_d : std_logic;
    signal video_vblank_d : std_logic;
+
+   -- x_count is 0 on the first visible pixel of a line. y_count is 0 on the first visible line, or 1,
+   -- if the core ends the vertical blanking before the horizontal one.
    signal x_count : natural range 0 to 2047;
    signal y_count : natural range 0 to 1023;
+
+   signal x_min   : natural range 0 to 2047;
+   signal x_max   : natural range 0 to 2047;
+   signal y_min   : natural range 0 to 1023;
+   signal y_max   : natural range 0 to 1023;
 
    signal crop_active : std_logic;
 
@@ -93,8 +94,22 @@ begin
       end if;
    end process p_count;
 
-   crop_active <= video_crop_mode_i when x_count < X_MIN or x_count > X_MAX or
-                                         y_count < Y_MIN or y_count > Y_MAX else '0';
+   assert G_WINDOWS(0).LEFT + G_WINDOWS(0).WIDTH <= 2048 and G_WINDOWS(0).TOP + G_WINDOWS(0).HEIGHT <= 1024 and
+          G_WINDOWS(1).LEFT + G_WINDOWS(1).WIDTH <= 2048 and G_WINDOWS(1).TOP + G_WINDOWS(1).HEIGHT <= 1024
+      report "crop: a window of HDMI_ZOOM_WINDOWS ends behind pixel 2047 or line 1023"
+      severity failure;
+
+   x_min <= G_WINDOWS(1).LEFT                            when video_window_i = '1' else
+            G_WINDOWS(0).LEFT;
+   x_max <= G_WINDOWS(1).LEFT + G_WINDOWS(1).WIDTH - 1   when video_window_i = '1' else
+            G_WINDOWS(0).LEFT + G_WINDOWS(0).WIDTH - 1;
+   y_min <= G_WINDOWS(1).TOP                             when video_window_i = '1' else
+            G_WINDOWS(0).TOP;
+   y_max <= G_WINDOWS(1).TOP + G_WINDOWS(1).HEIGHT - 1   when video_window_i = '1' else
+            G_WINDOWS(0).TOP + G_WINDOWS(0).HEIGHT - 1;
+
+   crop_active <= video_crop_mode_i when x_count < x_min or x_count > x_max or
+                                         y_count < y_min or y_count > y_max else '0';
 
    video_hblank_o <= video_hblank_d or crop_active;
    video_vblank_o <= video_vblank_d or crop_active;

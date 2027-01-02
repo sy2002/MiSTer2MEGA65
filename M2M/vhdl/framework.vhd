@@ -102,6 +102,19 @@ port (
    hr_clk_p_o              : out   std_logic;
    hr_cs0_o                : out   std_logic;
 
+   -- Built-in SDRAM (R4, R5 and R6)
+   sdram_clk_o             : out   std_logic;
+   sdram_cke_o             : out   std_logic;
+   sdram_ras_n_o           : out   std_logic;
+   sdram_cas_n_o           : out   std_logic;
+   sdram_we_n_o            : out   std_logic;
+   sdram_cs_n_o            : out   std_logic;
+   sdram_ba_o              : out   std_logic_vector(1 downto 0);
+   sdram_a_o               : out   std_logic_vector(12 downto 0);
+   sdram_dqml_o            : out   std_logic;
+   sdram_dqmh_o            : out   std_logic;
+   sdram_dq_io             : inout std_logic_vector(15 downto 0);
+
    -- Connect to CORE
    qnice_clk_o             : out   std_logic;
    qnice_rst_o             : out   std_logic;
@@ -111,13 +124,18 @@ port (
    main_qnice_pause_o      : out   std_logic;
    main_reset_m2m_o        : out   std_logic;
    main_reset_core_o       : out   std_logic;
+   main_prevent_reset_i    : in    std_logic;                 -- '1' while a virtual drive holds unsaved data
    main_key_num_o          : out   integer range 0 to 79;
    main_key_pressed_n_o    : out   std_logic;
+   main_capslock_n_o       : out   std_logic;                 -- '0' while Caps Lock is engaged (LED on)
+   osm_key_a_i             : in    integer range 0 to 79;
+   osm_key_b_i             : in    integer range 0 to 79;
+   osm_combo_i             : in    std_logic;
    main_power_led_i        : in    std_logic;
    main_power_led_col_i    : in    std_logic_vector(23 downto 0);
    main_drive_led_i        : in    std_logic;
    main_drive_led_col_i    : in    std_logic_vector(23 downto 0);
-   main_osm_control_m_o    : out   std_logic_vector(255 downto 0);
+   main_osm_control_m_o    : out   std_logic_vector(511 downto 0);
    main_qnice_gp_reg_o     : out   std_logic_vector(255 downto 0);
    main_audio_l_i          : in    signed(15 downto 0);
    main_audio_r_i          : in    signed(15 downto 0);
@@ -132,6 +150,7 @@ port (
    video_hs_i              : in    std_logic;
    video_hblank_i          : in    std_logic;
    video_vblank_i          : in    std_logic;
+   video_fl_i              : in    std_logic := '0';
    main_joy1_up_n_o        : out   std_logic;
    main_joy1_down_n_o      : out   std_logic;
    main_joy1_left_n_o      : out   std_logic;
@@ -156,6 +175,8 @@ port (
    main_pot1_y_o           : out   std_logic_vector(7 downto 0);
    main_pot2_x_o           : out   std_logic_vector(7 downto 0);
    main_pot2_y_o           : out   std_logic_vector(7 downto 0);
+   main_mouse_amiga_i      : in    std_logic_vector(1 downto 0);   -- '1': Amiga mouse; 0 = port 1, 1 = port 2
+   main_mouse_rclick_i     : in    std_logic_vector(1 downto 0);   -- '1': MEGA+left = right; 0 = port 1, 1 = port 2
    main_rtc_o              : out   std_logic_vector(64 downto 0);
 
 
@@ -190,11 +211,15 @@ port (
    qnice_audio_mute_i      : in    std_logic;
    qnice_audio_filter_i    : in    std_logic;
    qnice_zoom_crop_i       : in    std_logic;
+   qnice_hdmi_view_size_i  : in    std_logic_vector(1 downto 0) := (others => '0');
    qnice_ascal_mode_i      : in    std_logic_vector(1 downto 0);
    qnice_ascal_polyphase_i : in    std_logic;
    qnice_ascal_triplebuf_i : in    std_logic;
    qnice_flip_joyports_i   : in    std_logic;
-   qnice_osm_control_m_o   : out   std_logic_vector(255 downto 0);
+   qnice_zoom_window_i     : in    std_logic := '0';
+   qnice_paddle_atari_i    : in    std_logic_vector(1 downto 0);   -- '1': Atari CX30 paddles; 0 = port 1, 1 = port 2
+   qnice_vga_adjust_i      : in    vga_adjust_t;
+   qnice_osm_control_m_o   : out   std_logic_vector(511 downto 0);
    qnice_gp_reg_o          : out   std_logic_vector(255 downto 0);
 
    -- QNICE device management
@@ -239,21 +264,6 @@ end entity framework;
 architecture synthesis of framework is
 
 ---------------------------------------------------------------------------------------------
--- Constants
----------------------------------------------------------------------------------------------
-
-constant VIDEO_MODE_VECTOR    : video_modes_vector(0 to 6) := (
-   C_HDMI_720p_50,        -- HDMI 1280x720   @ 50 Hz
-   C_HDMI_720p_60,        -- 1280x720        @ 60 Hz
-   C_HDMI_576p_50,        -- PAL 576p in 4:3 @ 50 Hz
-   C_HDMI_576p_50,        -- PAL 576p in 5:4 @ 50 Hz
-   C_HDMI_640x480p_60,    -- HDMI 640x480    @ 60 Hz
-   C_HDMI_720x480p_5994,  -- HDMI 720x480    @ 59.94 Hz
-   C_SVGA_800_600_60);    -- SVGA 800x600    @ 60 Hz
-
-signal video_mode : video_modes_t;
-
----------------------------------------------------------------------------------------------
 -- Clocks and active high reset signals for each clock domain
 ---------------------------------------------------------------------------------------------
 
@@ -261,7 +271,7 @@ signal qnice_clk              : std_logic;               -- QNICE main clock @ 5
 signal hr_clk                 : std_logic;               -- HyperRAM @ 100 MHz
 signal hr_clk_del             : std_logic;               -- HyperRAM @ 100 MHz phase delayed
 signal hr_delay_refclk        : std_logic;               -- HyperRAM @ 200 MHz
-signal audio_clk              : std_logic;               -- Audio clock @ 60 MHz
+signal audio_clk              : std_logic;               -- Audio clock @ 12.288 MHz
 signal tmds_clk               : std_logic;               -- HDMI pixel clock at 5x speed for TMDS @ 371.25 MHz
 signal hdmi_clk               : std_logic;               -- HDMI pixel clock at normal speed @ 74.25 MHz
 signal sys_pps                : std_logic;               -- One pulse per second
@@ -277,6 +287,7 @@ signal hdmi_rst               : std_logic;
 
 signal reset_core_n           : std_logic;
 signal reset_m2m_n            : std_logic;
+signal sys_prevent_reset      : std_logic;   -- main_prevent_reset_i in the clock domain of clk_i
 
 --------------------------------------------------------------------------------------------
 -- main_clk_i (MiSTer core's clock)
@@ -289,6 +300,13 @@ signal main_csr_joy2_on       : std_logic;
 
 -- keyboard handling
 signal main_qnice_keys_n      : std_logic_vector(15 downto 0);
+signal main_mega_key_n        : std_logic;   -- MEGA key (low active), for the right click of Amiga mice
+
+-- paddle values, before the Amiga mice
+signal main_pot1_x_n          : std_logic_vector(7 downto 0);
+signal main_pot1_y_n          : std_logic_vector(7 downto 0);
+signal main_pot2_x_n          : std_logic_vector(7 downto 0);
+signal main_pot2_y_n          : std_logic_vector(7 downto 0);
 
 --- control signals from QNICE in main's clock domain
 signal main_flip_joyports     : std_logic;
@@ -326,7 +344,7 @@ signal qnice_osm_cfg_xy       : std_logic_vector(15 downto 0);
 signal qnice_osm_cfg_dxdy     : std_logic_vector(15 downto 0);
 signal qnice_hdmax            : std_logic_vector(11 downto 0);
 signal qnice_vdmax            : std_logic_vector(11 downto 0);
-signal qnice_clk_sel          : std_logic_vector( 2 downto 0);
+signal qnice_clk_sel          : std_logic_vector( 3 downto 0);
 
 signal qnice_h_pixels         : std_logic_vector(11 downto 0); -- horizontal visible display width in pixels
 signal qnice_v_pixels         : std_logic_vector(11 downto 0); -- horizontal visible display width in pixels
@@ -356,6 +374,7 @@ signal qnice_avm_burstcount    : std_logic_vector( 7 downto 0);
 signal qnice_avm_readdata      : std_logic_vector(15 downto 0);
 signal qnice_avm_readdatavalid : std_logic;
 signal qnice_avm_waitrequest   : std_logic;
+signal qnice_hr_rst            : std_logic;
 
 signal qnice_pps               : std_logic;
 signal qnice_hdmi_clk_freq     : std_logic_vector(27 downto 0);
@@ -428,6 +447,14 @@ signal hr_dq_in               : std_logic_vector(7 downto 0);
 signal hr_dq_out              : std_logic_vector(7 downto 0);
 signal hr_dq_oe_n             : std_logic_vector(7 downto 0);   -- Output enable for DQ
 
+---------------------------------------------------------------------------------------------
+-- SDRAM
+---------------------------------------------------------------------------------------------
+
+signal sdram_dq_in            : std_logic_vector(15 downto 0);
+signal sdram_dq_out           : std_logic_vector(15 downto 0);
+signal sdram_dq_oe_n          : std_logic_vector(15 downto 0);  -- Output enable for DQ
+
 signal scl_out                : std_logic_vector(7 downto 0);
 signal sda_out                : std_logic_vector(7 downto 0);
 
@@ -453,17 +480,9 @@ begin
          sys_pps_o         => sys_pps
       ); -- i_clk_m2m
 
-   video_mode <= C_SVGA_800_600_60    when qnice_video_mode_i = C_VIDEO_SVGA_800_60   else
-                 C_HDMI_720x480p_5994 when qnice_video_mode_i = C_VIDEO_HDMI_720_5994 else
-                 C_HDMI_640x480p_60   when qnice_video_mode_i = C_VIDEO_HDMI_640_60   else
-                 C_HDMI_576p_50       when qnice_video_mode_i = C_VIDEO_HDMI_5_4_50   else
-                 C_HDMI_576p_50       when qnice_video_mode_i = C_VIDEO_HDMI_4_3_50   else
-                 C_HDMI_720p_60       when qnice_video_mode_i = C_VIDEO_HDMI_16_9_60  else
-                 C_HDMI_720p_50;                             -- C_VIDEO_HDMI_16_9_50
+   qnice_clk_sel <= C_VIDEO_MODES(video_mode_to_index(qnice_video_mode_i)).TIMING.CLK_SEL;
 
-   qnice_clk_sel <= video_mode.CLK_SEL;
-
-   -- reconfigurable MMCM: 25.2MHz, 27MHz, 74.25MHz or 148.5MHz
+   -- reconfigurable MMCM: the pixel clock of the HDMI mode, see CLK_SEL in video_modes_pkg.vhd
    i_video_out_clock : entity work.video_out_clock
       generic map (
          fref    => 100.0 -- Clock speed in MHz of the input clk_i
@@ -492,10 +511,11 @@ begin
          BOARD_CLK_SPEED => BOARD_CLK_SPEED
       )
       port map (
-         CLK            => clk_i,
-         RESET_N        => reset_n_i,
-         reset_m2m_n_o  => reset_m2m_n,
-         reset_core_n_o => reset_core_n
+         CLK               => clk_i,
+         RESET_N           => reset_n_i,
+         hold_core_reset_i => sys_prevent_reset,
+         reset_m2m_n_o     => reset_m2m_n,
+         reset_core_n_o    => reset_core_n
       ); -- i_reset_manager
 
    ---------------------------------------------------------------------------------------------------------------
@@ -504,7 +524,8 @@ begin
 
    i_joy_debouncer : entity work.debouncer
       generic map (
-         CLK_FREQ             => CORE_CLK_SPEED
+         CLK_FREQ             => CORE_CLK_SPEED,
+         G_FILTER             => JOY_FILTER
       )
       port map (
          clk                  => main_clk_i,
@@ -536,21 +557,43 @@ begin
          dbnce_joy2_down_n    => main_joy2_down_n_o,
          dbnce_joy2_left_n    => main_joy2_left_n_o,
          dbnce_joy2_right_n   => main_joy2_right_n_o,
-         dbnce_joy2_fire_n    => main_joy2_fire_n_o
+         dbnce_joy2_fire_n    => main_joy2_fire_n_o,
+
+         -- the lines that the core pulls low, and the output enables of the drivers of the board
+         core_pull_1_n_i(0)   => main_joy1_up_n_i,
+         core_pull_1_n_i(1)   => main_joy1_down_n_i,
+         core_pull_1_n_i(2)   => main_joy1_left_n_i,
+         core_pull_1_n_i(3)   => main_joy1_right_n_i,
+         core_pull_1_n_i(4)   => main_joy1_fire_n_i,
+         core_pull_2_n_i(0)   => main_joy2_up_n_i,
+         core_pull_2_n_i(1)   => main_joy2_down_n_i,
+         core_pull_2_n_i(2)   => main_joy2_left_n_i,
+         core_pull_2_n_i(3)   => main_joy2_right_n_i,
+         core_pull_2_n_i(4)   => main_joy2_fire_n_i,
+         sock_pull_1_n_o(0)   => joy_1_up_n_o,
+         sock_pull_1_n_o(1)   => joy_1_down_n_o,
+         sock_pull_1_n_o(2)   => joy_1_left_n_o,
+         sock_pull_1_n_o(3)   => joy_1_right_n_o,
+         sock_pull_1_n_o(4)   => joy_1_fire_n_o,
+         sock_pull_2_n_o(0)   => joy_2_up_n_o,
+         sock_pull_2_n_o(1)   => joy_2_down_n_o,
+         sock_pull_2_n_o(2)   => joy_2_left_n_o,
+         sock_pull_2_n_o(3)   => joy_2_right_n_o,
+         sock_pull_2_n_o(4)   => joy_2_fire_n_o,
+
+         amiga_i              => main_mouse_amiga_i,
+         amiga_rclick_i       => main_mouse_rclick_i,
+         mega_key_n_i         => main_mega_key_n,
+
+         pot1_x_i             => main_pot1_x_n,
+         pot1_y_i             => main_pot1_y_n,
+         pot2_x_i             => main_pot2_x_n,
+         pot2_y_i             => main_pot2_y_n,
+         pot1_x_o             => main_pot1_x_o,
+         pot1_y_o             => main_pot1_y_o,
+         pot2_x_o             => main_pot2_x_o,
+         pot2_y_o             => main_pot2_y_o
       ); -- i_joy_debouncer
-
-   -- Joystick outputs from the core are connected directly
-   joy_1_up_n_o    <= main_joy1_up_n_i;
-   joy_1_down_n_o  <= main_joy1_down_n_i;
-   joy_1_left_n_o  <= main_joy1_left_n_i;
-   joy_1_right_n_o <= main_joy1_right_n_i;
-   joy_1_fire_n_o  <= main_joy1_fire_n_i;
-   joy_2_up_n_o    <= main_joy2_up_n_i;
-   joy_2_down_n_o  <= main_joy2_down_n_i;
-   joy_2_left_n_o  <= main_joy2_left_n_i;
-   joy_2_right_n_o <= main_joy2_right_n_i;
-   joy_2_fire_n_o  <= main_joy2_fire_n_i;
-
 
    -- M2M keyboard driver that outputs two distinct keyboard states: key_* for being used by the core and qnice_* for the firmware/Shell
    i_m2m_keyb : entity work.m2m_keyb
@@ -567,6 +610,13 @@ begin
          enable_core_i        => main_csr_keyboard_on,
          key_num_o            => main_key_num_o,
          key_pressed_n_o      => main_key_pressed_n_o,
+         capslock_n_o         => main_capslock_n_o,
+         mega_key_n_o         => main_mega_key_n,
+
+         -- the key that opens and closes the menu
+         osm_key_a_i          => osm_key_a_i,
+         osm_key_b_i          => osm_key_b_i,
+         osm_combo_i          => osm_combo_i,
 
          -- control the drive led on the MEGA65 keyboard
          power_led_i          => main_power_led_i,
@@ -621,6 +671,7 @@ begin
       qnice_ascal_polyphase_i   => qnice_ascal_polyphase_i,
       qnice_ascal_triplebuf_i   => qnice_ascal_triplebuf_i,
       qnice_flip_joyports_i     => qnice_flip_joyports_i,
+      qnice_paddle_atari_i      => qnice_paddle_atari_i,
       qnice_osm_control_m_o     => qnice_osm_control_m_o,
       qnice_gp_reg_o            => qnice_gp_reg_o,
       qnice_csr_reset_o         => qnice_csr_reset,
@@ -647,6 +698,7 @@ begin
       qnice_avm_readdata_i      => qnice_avm_readdata,
       qnice_avm_readdatavalid_i => qnice_avm_readdatavalid,
       qnice_avm_waitrequest_i   => qnice_avm_waitrequest,
+      qnice_hr_rst_i            => qnice_hr_rst,
       qnice_pps_i               => qnice_pps,
       qnice_hdmi_clk_freq_i     => qnice_hdmi_clk_freq,
       qnice_hr_count_long_i     => qnice_hr_count_long,
@@ -681,41 +733,133 @@ begin
    -- HyperRAM clock domain: hr_clk
    --------------------------------------------------------
 
-   i_avm_arbit_general : entity work.avm_arbit_general
-      generic map (
-         G_NUM_SLAVES   => 3,
-         G_FREQ_HZ      => BOARD_CLK_SPEED,
-         G_ADDRESS_SIZE => 32,
-         G_DATA_SIZE    => 16
-      )
-      port map (
-         clk_i                 => hr_clk,
-         rst_i                 => hr_rst,
-         s_avm_write_i         => hr_dig_write         & hr_core_write_i         & hr_qnice_write,
-         s_avm_read_i          => hr_dig_read          & hr_core_read_i          & hr_qnice_read,
-         s_avm_address_i       => hr_dig_address       & hr_core_address_i       & hr_qnice_address,
-         s_avm_writedata_i     => hr_dig_writedata     & hr_core_writedata_i     & hr_qnice_writedata,
-         s_avm_byteenable_i    => hr_dig_byteenable    & hr_core_byteenable_i    & hr_qnice_byteenable,
-         s_avm_burstcount_i    => hr_dig_burstcount    & hr_core_burstcount_i    & hr_qnice_burstcount,
-         s_avm_readdata_o(3*16-1 downto 2*16) => hr_dig_readdata,
-         s_avm_readdata_o(2*16-1 downto 1*16) => hr_core_readdata_o,
-         s_avm_readdata_o(1*16-1 downto 0*16) => hr_qnice_readdata,
-         s_avm_readdatavalid_o(2) => hr_dig_readdatavalid,
-         s_avm_readdatavalid_o(1) => hr_core_readdatavalid_o,
-         s_avm_readdatavalid_o(0) => hr_qnice_readdatavalid,
-         s_avm_waitrequest_o(2)   => hr_dig_waitrequest,
-         s_avm_waitrequest_o(1)   => hr_core_waitrequest_o,
-         s_avm_waitrequest_o(0)   => hr_qnice_waitrequest,
-         m_avm_write_o         => hr_write,
-         m_avm_read_o          => hr_read,
-         m_avm_address_o       => hr_address,
-         m_avm_writedata_o     => hr_writedata,
-         m_avm_byteenable_o    => hr_byteenable,
-         m_avm_burstcount_o    => hr_burstcount,
-         m_avm_readdata_i      => hr_readdata,
-         m_avm_readdatavalid_i => hr_readdatavalid,
-         m_avm_waitrequest_i   => hr_waitrequest
-      ); -- i_avm_arbit_general
+   -- The HDMI scaler writes each picture of the core into a frame buffer and reads it back. R3 has only
+   -- the HyperRAM for it, and the scaler shares it with the core and with QNICE. The other boards have
+   -- an SDRAM as well: it belongs to the scaler alone, and the HyperRAM to the core and QNICE.
+   sdram_gen : if G_BOARD = "MEGA65_R3" generate
+
+      i_avm_arbit_general : entity work.avm_arbit_general
+         generic map (
+            G_NUM_SLAVES   => 3,
+            G_FREQ_HZ      => BOARD_CLK_SPEED,
+            G_ADDRESS_SIZE => 32,
+            G_DATA_SIZE    => 16
+         )
+         port map (
+            clk_i                 => hr_clk,
+            rst_i                 => hr_rst,
+            s_avm_write_i         => hr_dig_write         & hr_core_write_i         & hr_qnice_write,
+            s_avm_read_i          => hr_dig_read          & hr_core_read_i          & hr_qnice_read,
+            s_avm_address_i       => hr_dig_address       & hr_core_address_i       & hr_qnice_address,
+            s_avm_writedata_i     => hr_dig_writedata     & hr_core_writedata_i     & hr_qnice_writedata,
+            s_avm_byteenable_i    => hr_dig_byteenable    & hr_core_byteenable_i    & hr_qnice_byteenable,
+            s_avm_burstcount_i    => hr_dig_burstcount    & hr_core_burstcount_i    & hr_qnice_burstcount,
+            s_avm_readdata_o(3*16-1 downto 2*16) => hr_dig_readdata,
+            s_avm_readdata_o(2*16-1 downto 1*16) => hr_core_readdata_o,
+            s_avm_readdata_o(1*16-1 downto 0*16) => hr_qnice_readdata,
+            s_avm_readdatavalid_o(2) => hr_dig_readdatavalid,
+            s_avm_readdatavalid_o(1) => hr_core_readdatavalid_o,
+            s_avm_readdatavalid_o(0) => hr_qnice_readdatavalid,
+            s_avm_waitrequest_o(2)   => hr_dig_waitrequest,
+            s_avm_waitrequest_o(1)   => hr_core_waitrequest_o,
+            s_avm_waitrequest_o(0)   => hr_qnice_waitrequest,
+            m_avm_write_o         => hr_write,
+            m_avm_read_o          => hr_read,
+            m_avm_address_o       => hr_address,
+            m_avm_writedata_o     => hr_writedata,
+            m_avm_byteenable_o    => hr_byteenable,
+            m_avm_burstcount_o    => hr_burstcount,
+            m_avm_readdata_i      => hr_readdata,
+            m_avm_readdatavalid_i => hr_readdatavalid,
+            m_avm_waitrequest_i   => hr_waitrequest
+         ); -- i_avm_arbit_general
+
+      -- R3 has no pins for an SDRAM
+      sdram_clk_o   <= '0';
+      sdram_cke_o   <= '0';
+      sdram_ras_n_o <= '1';
+      sdram_cas_n_o <= '1';
+      sdram_we_n_o  <= '1';
+      sdram_cs_n_o  <= '1';
+      sdram_ba_o    <= (others => '0');
+      sdram_a_o     <= (others => '0');
+      sdram_dqml_o  <= '0';
+      sdram_dqmh_o  <= '0';
+
+   else generate
+
+      avm_arbit_general_inst : entity work.avm_arbit_general
+         generic map (
+            G_NUM_SLAVES   => 2,
+            G_FREQ_HZ      => BOARD_CLK_SPEED,
+            G_ADDRESS_SIZE => 32,
+            G_DATA_SIZE    => 16
+         )
+         port map (
+            clk_i                 => hr_clk,
+            rst_i                 => hr_rst,
+            s_avm_write_i         => hr_core_write_i         & hr_qnice_write,
+            s_avm_read_i          => hr_core_read_i          & hr_qnice_read,
+            s_avm_address_i       => hr_core_address_i       & hr_qnice_address,
+            s_avm_writedata_i     => hr_core_writedata_i     & hr_qnice_writedata,
+            s_avm_byteenable_i    => hr_core_byteenable_i    & hr_qnice_byteenable,
+            s_avm_burstcount_i    => hr_core_burstcount_i    & hr_qnice_burstcount,
+            s_avm_readdata_o(2*16-1 downto 1*16) => hr_core_readdata_o,
+            s_avm_readdata_o(1*16-1 downto 0*16) => hr_qnice_readdata,
+            s_avm_readdatavalid_o(1) => hr_core_readdatavalid_o,
+            s_avm_readdatavalid_o(0) => hr_qnice_readdatavalid,
+            s_avm_waitrequest_o(1)   => hr_core_waitrequest_o,
+            s_avm_waitrequest_o(0)   => hr_qnice_waitrequest,
+            m_avm_write_o         => hr_write,
+            m_avm_read_o          => hr_read,
+            m_avm_address_o       => hr_address,
+            m_avm_writedata_o     => hr_writedata,
+            m_avm_byteenable_o    => hr_byteenable,
+            m_avm_burstcount_o    => hr_burstcount,
+            m_avm_readdata_i      => hr_readdata,
+            m_avm_readdatavalid_i => hr_readdatavalid,
+            m_avm_waitrequest_i   => hr_waitrequest
+         ); -- avm_arbit_general_inst
+
+      -- The SDRAM controller shares the clock and the reset with the scaler and the HyperRAM
+      sdram_inst : entity work.sdram
+         generic map (
+            G_CLOCK_SPEED_MHZ => 100
+         )
+         port map (
+            clk_i               => hr_clk,
+            rst_i               => hr_rst,
+            avm_waitrequest_o   => hr_dig_waitrequest,
+            avm_write_i         => hr_dig_write,
+            avm_read_i          => hr_dig_read,
+            avm_address_i       => hr_dig_address,
+            avm_writedata_i     => hr_dig_writedata,
+            avm_byteenable_i    => hr_dig_byteenable,
+            avm_burstcount_i    => hr_dig_burstcount,
+            avm_readdata_o      => hr_dig_readdata,
+            avm_readdatavalid_o => hr_dig_readdatavalid,
+            sdram_a_o           => sdram_a_o,
+            sdram_ba_o          => sdram_ba_o,
+            sdram_cas_n_o       => sdram_cas_n_o,
+            sdram_cke_o         => sdram_cke_o,
+            sdram_clk_o         => sdram_clk_o,
+            sdram_cs_n_o        => sdram_cs_n_o,
+            sdram_dq_in_i       => sdram_dq_in,
+            sdram_dqmh_o        => sdram_dqmh_o,
+            sdram_dqml_o        => sdram_dqml_o,
+            sdram_dq_oe_n_o     => sdram_dq_oe_n,
+            sdram_dq_out_o      => sdram_dq_out,
+            sdram_ras_n_o       => sdram_ras_n_o,
+            sdram_we_n_o        => sdram_we_n_o
+         ); -- sdram_inst
+
+      -- Tri-state buffers for SDRAM
+      sdram_dq_gen : for i in sdram_dq_io'range generate
+         sdram_dq_io(i) <= sdram_dq_out(i) when sdram_dq_oe_n(i) = '0' else 'Z';
+      end generate sdram_dq_gen;
+      sdram_dq_in <= sdram_dq_io;
+
+   end generate sdram_gen;
 
 
    ---------------------------------------------------------------------------------------------------------------
@@ -735,6 +879,19 @@ begin
          dest_out(0) => main_reset_m2m_o,
          dest_out(1) => main_reset_core_o
       ); -- i_sys2main
+
+   -- Clock domain crossing: CORE to SYS. The signal can be the output of logic, so the crossing registers it
+   -- in the core clock domain first (SRC_INPUT_REG).
+   i_main2sys: xpm_cdc_single
+      generic map (
+         SRC_INPUT_REG => 1
+      )
+      port map (
+         src_clk  => main_clk_i,
+         src_in   => main_prevent_reset_i,
+         dest_clk => clk_i,
+         dest_out => sys_prevent_reset
+      ); -- i_main2sys
 
    -- Clock domain crossing: SYS to QNICE
    i_sys2qnice : entity work.cdc_pulse
@@ -775,7 +932,7 @@ begin
    -- Clock domain crossing: QNICE to CORE
    i_qnice2main: xpm_cdc_array_single
       generic map (
-         WIDTH => 615
+         WIDTH => 774
       )
       port map (
          src_clk                    => qnice_clk,
@@ -785,13 +942,8 @@ begin
          src_in(3)                  => qnice_csr_joy1_on,
          src_in(4)                  => qnice_csr_joy2_on,
          src_in(5)                  => qnice_flip_joyports_i,
-         src_in(261 downto 6)       => qnice_osm_control_m_o,
-         src_in(517 downto 262)     => qnice_gp_reg_o,
-         src_in(525 downto 518)     => std_logic_vector(qnice_pot1_x_n),
-         src_in(533 downto 526)     => std_logic_vector(qnice_pot1_y_n),
-         src_in(541 downto 534)     => std_logic_vector(qnice_pot2_x_n),
-         src_in(549 downto 542)     => std_logic_vector(qnice_pot2_y_n),
-         src_in(614 downto 550)     => qnice_rtc,
+         src_in(517 downto 6)       => qnice_osm_control_m_o,
+         src_in(773 downto 518)     => qnice_gp_reg_o,
          dest_clk                   => main_clk_i,
          dest_out(0)                => main_qnice_reset_o,
          dest_out(1)                => main_qnice_pause_o,
@@ -799,16 +951,49 @@ begin
          dest_out(3)                => main_csr_joy1_on,
          dest_out(4)                => main_csr_joy2_on,
          dest_out(5)                => main_flip_joyports,
-         dest_out(261 downto 6)     => main_osm_control_m_o,
-         dest_out(517 downto 262)   => main_qnice_gp_reg_o,
-         dest_out(525 downto 518)   => main_pot1_x_o,
-         dest_out(533 downto 526)   => main_pot1_y_o,
-         dest_out(541 downto 534)   => main_pot2_x_o,
-         dest_out(549 downto 542)   => main_pot2_y_o,
-         dest_out(614 downto 550)   => main_rtc_o
+         dest_out(517 downto 6)     => main_osm_control_m_o,
+         dest_out(773 downto 518)   => main_qnice_gp_reg_o
       ); -- i_qnice2main
 
+   -- Clock domain crossing: QNICE to CORE, the four paddle values. cdc_stable takes a value only when two
+   -- samples in a row are equal, so the core never sees a mix of old and new bits, which would make a
+   -- mouse jump.
+   i_qnice2main_paddles: entity work.cdc_stable
+      generic map (
+         G_REGISTER_SRC => true,
+         G_DATA_SIZE    => 32
+      )
+      port map (
+         src_clk_i                => qnice_clk,
+         src_data_i( 7 downto  0) => std_logic_vector(qnice_pot1_x_n),
+         src_data_i(15 downto  8) => std_logic_vector(qnice_pot1_y_n),
+         src_data_i(23 downto 16) => std_logic_vector(qnice_pot2_x_n),
+         src_data_i(31 downto 24) => std_logic_vector(qnice_pot2_y_n),
+         dst_clk_i                => main_clk_i,
+         dst_data_o( 7 downto  0) => main_pot1_x_n,
+         dst_data_o(15 downto  8) => main_pot1_y_n,
+         dst_data_o(23 downto 16) => main_pot2_x_n,
+         dst_data_o(31 downto 24) => main_pot2_y_n
+      ); -- i_qnice2main_paddles
+
+   -- Clock domain crossing: QNICE to CORE, the date and time. Cores load the whole vector in the clock
+   -- in which they see bit 64 flip, so all bits have to arrive together. cdc_stable takes a value only
+   -- when two samples in a row are equal, so the core never sees a mix of old and new bits.
+   i_qnice2main_rtc: entity work.cdc_stable
+      generic map (
+         G_REGISTER_SRC => true,
+         G_DATA_SIZE    => 65
+      )
+      port map (
+         src_clk_i  => qnice_clk,
+         src_data_i => qnice_rtc,
+         dst_clk_i  => main_clk_i,
+         dst_data_o => main_rtc_o
+      ); -- i_qnice2main_rtc
+
    -- Clock domain crossing: QNICE to HR
+   -- The QNICE side has only the reset of QNICE: the commands of QNICE that are still in the queue
+   -- survive a reset of the HyperRAM. qnice2hyperram.vhd relies on this.
    i_avm_fifo_qnice : entity work.avm_fifo
       generic map (
          G_WR_DEPTH     => 16,
@@ -843,6 +1028,15 @@ begin
       ); -- i_avm_fifo_qnice
 
    -- Clock domain crossing: HR to QNICE
+   i_hr_rst2qnice: xpm_cdc_single
+      port map (
+         src_clk  => hr_clk,
+         src_in   => hr_rst,
+         dest_clk => qnice_clk,
+         dest_out => qnice_hr_rst
+      ); -- i_hr_rst2qnice
+
+   -- Clock domain crossing: HR to QNICE
    i_hr2qnice: entity work.cdc_stable
       generic map (
          G_DATA_SIZE => 64
@@ -863,13 +1057,17 @@ begin
 
    i_av_pipeline : entity work.av_pipeline
       generic map (
-         G_VIDEO_MODE_VECTOR     => VIDEO_MODE_VECTOR,
          G_AUDIO_CLOCK_RATE      => 12_288_000,
          G_VGA_DX                => VGA_DX,
          G_VGA_DY                => VGA_DY,
          G_FONT_FILE             => FONT_FILE,
          G_FONT_DX               => FONT_DX,
-         G_FONT_DY               => FONT_DY
+         G_FONT_DY               => FONT_DY,
+         G_VGA_STD_SYNC          => VGA_STD_SYNC,
+         G_HDMI_VIEW             => HDMI_VIEW,
+         G_ZOOM_WINDOWS          => HDMI_ZOOM_WINDOWS,
+         G_VGA_LINEDOUBLER       => VGA_LINEDOUBLER,
+         G_VGA_ADJUST            => VGA_ADJUST
       )
       port map (
          -- Input from Core
@@ -884,6 +1082,7 @@ begin
          video_hs_i              => video_hs_i,
          video_hblank_i          => video_hblank_i,
          video_vblank_i          => video_vblank_i,
+         video_fl_i              => video_fl_i,
          audio_clk_i             => audio_clk,
          audio_rst_i             => audio_rst,
          audio_left_i            => audio_left,
@@ -897,7 +1096,9 @@ begin
          qnice_retro15kHz_i      => qnice_retro15kHz_i,
          qnice_scandoubler_i     => qnice_scandoubler_i,
          qnice_csync_i           => qnice_csync_i,
+         qnice_vga_adjust_i      => qnice_vga_adjust_i,
          qnice_zoom_crop_i       => qnice_zoom_crop_i,
+         qnice_hdmi_view_size_i  => qnice_hdmi_view_size_i,
          qnice_audio_filter_i    => qnice_audio_filter_i,
          qnice_audio_mute_i      => qnice_audio_mute_i,
          qnice_video_mode_i      => video_mode_to_slv(qnice_video_mode_i),
@@ -907,6 +1108,7 @@ begin
          qnice_poly_a_i          => qnice_ramrom_addr_o(6+3 downto 0),
          qnice_poly_wr_i         => qnice_poly_wr,
          qnice_ascal_mode_i      => qnice_ascal_mode,
+         qnice_zoom_window_i     => qnice_zoom_window_i,
          qnice_hdmax_o           => qnice_hdmax,
          qnice_vdmax_o           => qnice_vdmax,
          qnice_h_pixels_o        => qnice_h_pixels,
@@ -1051,4 +1253,3 @@ begin
    audio_scl_io <= '0' when scl_out(5) = '0' else 'Z';
 
 end architecture synthesis;
-

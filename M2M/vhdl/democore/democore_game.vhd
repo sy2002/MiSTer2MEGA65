@@ -4,8 +4,8 @@ use ieee.numeric_std.all;
 
 entity democore_game is
    generic  (
-      G_VGA_DX       : natural;
-      G_VGA_DY       : natural
+      G_DX           : natural;    -- size of the playing field
+      G_DY           : natural
    );
    port (
       clk_i          : in  std_logic;
@@ -14,7 +14,8 @@ entity democore_game is
       update_i       : in  std_logic;
       player_left_i  : in  std_logic;
       player_right_i : in  std_logic;
-      player_start_i : in  std_logic;
+      player_start_i : in  std_logic;      -- the button: starts a game when the last one has ended
+      new_game_i     : in  std_logic;      -- the menu: starts one at any time
       ball_pos_x_o   : out std_logic_vector(15 downto 0);
       ball_pos_y_o   : out std_logic_vector(15 downto 0);
       paddle_pos_x_o : out std_logic_vector(15 downto 0);
@@ -32,16 +33,16 @@ architecture synthesis of democore_game is
 
    signal paddle_speed : natural range 0 to 15;
 
-   signal ball_pos_x   : integer range 0 to G_VGA_DX-1;
-   signal ball_pos_y   : integer range 0 to G_VGA_DY-1;
+   signal ball_pos_x   : integer range 0 to G_DX-1;
+   signal ball_pos_y   : integer range 0 to G_DY-1;
    signal ball_vel_x   : integer range -7 to 7;
    signal ball_vel_y   : integer range -7 to 7;
-   signal paddle_pos_x : integer range 0 to G_VGA_DX-1;
-   signal paddle_pos_y : integer range 0 to G_VGA_DY-1;
+   signal paddle_pos_x : integer range 0 to G_DX-1;
+   signal paddle_pos_y : integer range 0 to G_DY-1;
 
    signal score : integer range 0 to 9999;
    signal lives : std_logic_vector(3 downto 0);
-   signal ended : boolean;
+   signal ended : boolean := true;
 
 begin
    paddle_speed <= to_integer(unsigned(paddle_speed_i));
@@ -55,8 +56,8 @@ begin
             ball_pos_y <= ball_pos_y + ball_vel_y;
 
             -- Collision with right wall
-            if ball_pos_x + ball_vel_x >= G_VGA_DX - C_SIZE_BALL - C_BORDER and ball_vel_x > 0 then
-               ball_pos_x <= G_VGA_DX - C_SIZE_BALL - C_BORDER;
+            if ball_pos_x + ball_vel_x >= G_DX - C_SIZE_BALL - C_BORDER and ball_vel_x > 0 then
+               ball_pos_x <= G_DX - C_SIZE_BALL - C_BORDER;
                ball_vel_x <= -ball_vel_x;
             end if;
 
@@ -73,19 +74,19 @@ begin
             end if;
 
             -- Collision with paddle
-            if ball_pos_y + ball_vel_y >= G_VGA_DY - 2*C_SIZE_BALL - C_BORDER
+            if ball_pos_y + ball_vel_y >= G_DY - 2*C_SIZE_BALL - C_BORDER
                and ball_pos_x >= paddle_pos_x and ball_pos_x < paddle_pos_x + C_SIZE_PADDLE
                and ball_vel_y > 0 then
-               ball_pos_y <= G_VGA_DY - 2*C_SIZE_BALL - C_BORDER;
+               ball_pos_y <= G_DY - 2*C_SIZE_BALL - C_BORDER;
                ball_vel_y <= -ball_vel_y;
                score <= score + 1;
             end if;
 
             -- Drop off bottom of screen
-            if ball_pos_y + ball_vel_y >= G_VGA_DY - C_SIZE_BALL - C_BORDER then
+            if ball_pos_y + ball_vel_y >= G_DY - C_SIZE_BALL - C_BORDER then
                if lives /= "0000" then
-                  -- ball_pos_x <= G_VGA_DX/2;
-                  ball_pos_y <= G_VGA_DY/2;
+                  -- ball_pos_x <= G_DX/2;
+                  ball_pos_y <= G_DY/2;
                   -- ball_vel_x <= 1;
                   ball_vel_y <= 1;
                   lives <= "0" & lives(3 downto 1);
@@ -95,16 +96,13 @@ begin
             end if;
          end if;
 
-         if ended = true and player_start_i = '1' then
-            ended <= false;
-         end if;
-
-         if rst_i = '1' then
+         -- A new game starts with the button or in the menu, a reset waits for one of them
+         if rst_i = '1' or new_game_i = '1' or (ended and player_start_i = '1') then
             score <= 0;
             lives <= "1111";
-            ended <= true;
-            ball_pos_x <= G_VGA_DX/2;
-            ball_pos_y <= G_VGA_DY/2;
+            ended <= rst_i = '1';
+            ball_pos_x <= G_DX/2;
+            ball_pos_y <= G_DY/2;
             ball_vel_x <= 1;
             ball_vel_y <= 1;
          end if;
@@ -118,7 +116,7 @@ begin
       if rising_edge(clk_i) then
          if update_i = '1' then
 
-            if paddle_pos_x + paddle_speed <= G_VGA_DX - C_SIZE_PADDLE - C_BORDER and player_right_i = '1' then
+            if paddle_pos_x + paddle_speed <= G_DX - C_SIZE_PADDLE - C_BORDER and player_right_i = '1' then
                paddle_pos_x <= paddle_pos_x + paddle_speed;
             end if;
 
@@ -128,8 +126,8 @@ begin
          end if;
 
          if rst_i = '1' then
-            paddle_pos_x <= G_VGA_DX/2;
-            paddle_pos_y <= G_VGA_DY-C_SIZE_BALL-C_BORDER;
+            paddle_pos_x <= G_DX/2;
+            paddle_pos_y <= G_DY-C_SIZE_BALL-C_BORDER;
          end if;
       end if;
    end process p_move_paddle;

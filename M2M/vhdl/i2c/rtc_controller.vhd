@@ -15,6 +15,7 @@ use ieee.numeric_std_unsigned.all;
 -- external RTC. The internal timer can be stopped and started, and can be set (when
 -- stopped). Furthermore, when internal timer is stopped, the date/time can be copied
 -- between the internal timer and the external RTC.
+-- The internal timer knows the length of each month from 2000 to 2099, leap years included.
 --
 -- Address | Data
 -- 0x00    | Hundredths of a second (BCD format, 0x00-0x99)
@@ -59,7 +60,17 @@ use ieee.numeric_std_unsigned.all;
 -- Bits 47 - 40 : Year       (BCD format, 0x00-0x99)
 -- Bits 55 - 48 : DayOfWeek  (0x00-0x06)
 -- Bits 63 - 56 : 0x40
--- Bit       64 : Toggle flag. Flips anytime there is a change in the other bits
+-- Bit       64 : Toggle flag. Flips each time the date and time have been read from the
+--                external RTC, in the same clock cycle as the new values and also when they are
+--                the same as before. A reset sets it to 0, and the date to 2000-01-01.
+--
+-- Bits 55 - 0 follow the internal timer, so they change every second, but the flag does not flip
+-- for that, and it does not flip when the CPU sets the internal timer. The cores from MiSTer
+-- expect this: at each flip they load the date and time into a clock of their own, also over a
+-- time that the software of the machine has set there, and some set their seconds to 0. Without
+-- a command, the external RTC is read only once after each reset. A core that needs the flag
+-- more often, because its clock counts only the seconds, lets its firmware write a read command
+-- (see above) once a minute.
 
 entity rtc_controller is
   generic (
@@ -105,6 +116,10 @@ architecture synthesis of rtc_controller is
 
    signal tick         : std_logic;
    signal tick_counter : natural range 0 to G_CLK_SPEED_HZ/100-1;
+
+   -- Lowest and highest value of year, month, day, hours, minutes, seconds and hundredths.
+   -- The highest day depends on the month, see last_day.
+   constant C_MIN      : std_logic_vector(55 downto 0) := X"00_01_01_00_00_00_00";
    constant C_MAX      : std_logic_vector(55 downto 0) := X"99_12_31_23_59_59_99";
 
 begin
@@ -164,7 +179,28 @@ begin
          return res;
       end function increment_bcd;
 
-      variable idx : natural range 0 to 7;
+      -- Last day of a month (BCD format, like the arguments)
+      pure function last_day(month : std_logic_vector(7 downto 0);
+                             year  : std_logic_vector(7 downto 0)) return std_logic_vector is
+      begin
+         case month is
+            when X"02" =>
+               -- From 2000 to 2099 every fourth year is a leap year. The tens digit counts
+               -- here, too: 10 is 2 modulo 4, so an odd tens digit adds 2 to the last digit.
+               if year(0) = '0' and year(1) = year(4) then
+                  return X"29";
+               else
+                  return X"28";
+               end if;
+            when X"04" | X"06" | X"09" | X"11" =>
+               return X"30";
+            when others =>
+               return X"31";
+         end case;
+      end function last_day;
+
+      variable idx     : natural range 0 to 7;
+      variable highest : std_logic_vector(7 downto 0);
 
    begin
       if rising_edge(clk_i) then
@@ -177,11 +213,16 @@ begin
                   rtc_internal(63 downto 56) <= (rtc_internal(63 downto 56) + 1) mod 7;
                end if;
 
-               if rtc_internal(8*i+7 downto 8*i) < C_MAX(8*i+7 downto 8*i) then
+               highest := C_MAX(8*i+7 downto 8*i);
+               if i = 4 then
+                  highest := last_day(rtc_internal(47 downto 40), rtc_internal(55 downto 48));
+               end if;
+
+               if rtc_internal(8*i+7 downto 8*i) < highest then
                   rtc_internal(8*i+7 downto 8*i) <= increment_bcd(rtc_internal(8*i+7 downto 8*i));
                   exit;
                end if;
-               rtc_internal(8*i+7 downto 8*i) <= X"00";
+               rtc_internal(8*i+7 downto 8*i) <= C_MIN(8*i+7 downto 8*i);
             end loop;
          end if;
 

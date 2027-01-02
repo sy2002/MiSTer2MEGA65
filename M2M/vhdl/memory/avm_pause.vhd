@@ -1,6 +1,8 @@
--- This module inserts empty wait cycles into an Avalon Memory Map stream.
--- The throughput is 1 - 1/G_PAUSE.
--- So a value of 4 results in a 75% throughput.
+-- This module slows down an Avalon Memory Map stream. It is only for simulation.
+-- G_REQ_PAUSE  : Each read request and each word of a write waits this number of clocks before
+--                it goes on. So writes have a throughput of 1/(G_REQ_PAUSE+1).
+-- G_RESP_PAUSE : The data of a read arrives this number of clocks later.
+-- A value of 0 changes nothing. The next request waits until all data of a read has arrived.
 --
 -- Created by Michael Jørgensen in 2022 (mjoergen.github.io/HyperRAM).
 
@@ -76,8 +78,10 @@ begin
    begin
       if rising_edge(clk_i) then
          if s_avm_readdatavalid_o then
+            -- synthesis translate_off
             assert rst_i = '1' or rd_burstcount /= 0
                report "s_avm_readdatavalid_o asserted when rd_burstcount = 0";
+            -- synthesis translate_on
             rd_burstcount <= rd_burstcount - 1;
          end if;
 

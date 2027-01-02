@@ -1,0 +1,6 @@
+# Source files of the Vivado projects that a simulator cannot read, although Vivado can, for
+# M2M/tools/check_sources.py: the tool (nvc, ghdl or iverilog), the file and the reason. Nobody checks
+# these files with this tool, so keep the list short.
+
+ghdl  M2M/QNICE/vhdl/block_rom.vhd      opens its file with the syntax of VHDL-87
+ghdl  M2M/QNICE/vhdl/cycle_counter.vhd  has a case statement without "others"

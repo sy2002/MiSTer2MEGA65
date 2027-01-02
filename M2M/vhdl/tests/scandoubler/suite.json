@@ -1,0 +1,18 @@
+[
+  {
+    "name": "scandoubler",
+    "about": "The scandoubler shows every pixel of every line, with the line doubler and with Hq2x",
+    "groups": ["gate"],
+    "needs": ["iverilog"],
+    "run": "./run.py quick",
+    "timeout": 600
+  },
+  {
+    "name": "scandoubler-full",
+    "about": "The bench scandoubler with many more rasters at the full height of a PAL frame",
+    "groups": ["long"],
+    "needs": ["iverilog"],
+    "run": "./run.py full",
+    "timeout": 10800
+  }
+]

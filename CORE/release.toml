@@ -1,0 +1,44 @@
+# Release packaging defaults for the stock MiSTer2MEGA65 demo core.
+#
+# Core porters: customize this file for the core, but keep the repository-root
+# make_release.py as shared framework infrastructure. See the Wiki article
+# "Packaging releases with make_release.py" for every setting.
+#
+# @PORT-TODO: file_base, display_name and boards of your core, and the name of
+# its config file below.
+
+[core]
+file_base = "M2M-DEMO"
+display_name = "MiSTer2MEGA65 Demo Core"
+boards = ["R3", "R4", "R5", "R6"]
+
+[version]
+# The version stands in one place, the constant CORE_VERSION of config.vhd. The
+# texts for the user and the name of the config file are built from it.
+check = "core_version_constant"
+file = "CORE/vhdl/config.vhd"
+constant = "CORE_VERSION"
+
+[cor]
+# Leave these empty unless the core registers MEGA65 file associations.
+bit2core_tail = ""
+coretool_flags = ""
+coretool_caps = ""
+
+[shell_config]
+enabled = true
+# The last part of CFG_FILE in config.vhd. If the two differ, the core does not
+# find the file of the release, so make_release.py stops.
+filename = "m2m-demo-{version}.cfg"
+
+[release_notes]
+versions_md = "required"
+
+[alpha]
+# This one policy governs both alpha and beta packages. The framework template
+# has no doc/inofficial.md; maintained downstream cores should normally create
+# that file and change this policy to "required".
+inofficial_md = "skip"
+
+[cleanup]
+stale_files = []

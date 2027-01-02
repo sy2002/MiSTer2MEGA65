@@ -11,7 +11,8 @@ entity tdp_ram is
       DATA_WIDTH   : positive;
       ROM_PRELOAD  : boolean := false;
       ROM_FILE     : string  := "";
-      ROM_FILE_HEX : boolean := false
+      ROM_FILE_HEX : boolean := false;
+      RAM_STYLE_SELECT : string := "auto"
    );
    port (
       clock_a   : in  std_logic;
@@ -70,6 +71,11 @@ architecture synthesis of tdp_ram is
    signal ram           : t_ram := InitRAM(ROM_FILE);
    signal address_a_reg : std_logic_vector(ADDR_WIDTH-1 downto 0);
    signal address_b_reg : std_logic_vector(ADDR_WIDTH-1 downto 0);
+
+   -- With "auto" Vivado decides by itself, and it may decide differently when the
+   -- FPGA fills up. A small ROM that has to stay in LUTs says "distributed".
+   attribute ram_style : string;
+   attribute ram_style of ram : signal is RAM_STYLE_SELECT;
 
 begin
 

@@ -23,7 +23,11 @@
 -- multiplexer, but since the latter is stateful, the switch-over has to be timed
 -- carefully, so that the active clock is always valid.
 
--- To generate the entries in these tables:
+-- To generate the entries in these tables, use M2M/tools/mmcm_tables.py: "find" looks for the
+-- settings that come closest to a pixel clock, "gen" prints the table, and "check" compares all
+-- tables of this file with the parameters in the comments above them.
+--
+-- The way without the tool, which made the tables that are here:
 -- 1. Download the MMCM and PLL Dynamic Reconfiguration Application Note (XAPP888)
 --    reference files.
 -- 2. Use the Vivado Clock Wizard to generate the values of CLKFBOUT_MULT_F,
@@ -48,15 +52,23 @@ entity video_out_clock is
 
     rsti    : in    std_logic;                    -- input (reference) clock synchronous reset
     clki    : in    std_logic;                    -- input (reference) clock
-    sel     : in    std_logic_vector(2 downto 0); -- output clock select:
-          -- 000 =  25.200 MHz. E.g.  640x480 @ 60.00 Hz
-          -- 001 =  27.000 MHz. E.g.  720x480 @ 59.94 Hz
-          -- 010 =  74.250 MHz. E.g. 1280x720 @ 60.00 Hz
-          -- 011 = 148.500 MHz.
-          -- 100 =  25.175 MHz. E.g.  640x480 @ 59.94 Hz
-          -- 101 =  27.027 MHz. E.g.  720x480 @ 60.00 Hz
-          -- 110 =  74.176 MHz. E.g. 1280x720 @ 59.94 Hz
-          -- 111 = undefined
+    sel     : in    std_logic_vector(3 downto 0); -- output clock select:
+          -- 0000 =  25.200 MHz. E.g.  640x480 @ 60.00 Hz
+          -- 0001 =  27.000 MHz. E.g.  720x480 @ 59.94 Hz
+          -- 0010 =  74.250 MHz. E.g. 1280x720 @ 60.00 Hz
+          -- 0011 = 148.500 MHz.
+          -- 0100 =  25.175 MHz. E.g.  640x480 @ 59.94 Hz
+          --         25.175 MHz nominal, 25.1786 MHz actual
+          -- 0101 =  27.027 MHz. E.g.  720x480 @ 60.00 Hz
+          --         27.027 MHz nominal, 27.0313 MHz actual
+          -- 0110 =  74.176 MHz. E.g. 1280x720 @ 59.94 Hz
+          --         74.176 MHz nominal, 74.1667 MHz actual
+          -- 0111 =  40.000 MHz. E.g.  800x600 @ 60.32 Hz
+          -- For machines that are a little faster or slower than 50 and 60 Hz:
+          -- 1000 =  74.4444 MHz (100 MHz x 67 / 90).  1280x720 (1980 x 750) @ 50.131 Hz
+          -- 1001 =  27.0238 MHz (100 MHz x 227 / 840). 720x576 (864 x 624) @ 50.124 Hz
+          -- 1010 =  74.0625 MHz (100 MHz x 237 / 320). 1280x720 (1650 x 750) @ 59.848 Hz
+          -- 1011 to 1111 = 74.250 MHz (no table of their own: they load the table of 0010)
     rsto    : out   std_logic;                    -- output clock synchronous reset
     clko    : out   std_logic;                    -- pixel clock
     clko_x5 : out   std_logic                     -- serialiser clock (5x pixel clock)
@@ -66,7 +78,8 @@ end entity video_out_clock;
 
 architecture synth of video_out_clock is
 
-  signal sel_s        : std_logic_vector(2 downto 0);  -- sel, synchronised to clki
+  signal sel_s        : std_logic_vector(3 downto 0);  -- sel, synchronised to clki
+  signal rsti_s       : std_logic;                     -- rsti, seen by all registers in the same clock
 
   signal rsto_req     : std_logic;                     -- rsto request, synchronous to clki
 
@@ -74,20 +87,22 @@ architecture synth of video_out_clock is
   signal locked       : std_logic;                     -- MMCM locked output
   signal locked_s     : std_logic;                     -- above, synchronised to clki
 
-  signal sel_prev     : std_logic_vector(3 downto 0);  -- to detect changes
+  signal sel_prev     : std_logic_vector(4 downto 0);  -- to detect changes
   signal clk_fb       : std_logic;                     -- feedback clock
   signal clku_fb      : std_logic;                     -- unbuffered feedback clock
   signal clko_u       : std_logic;                     -- unbuffered pixel clock
   signal clko_b       : std_logic;                     -- buffered pixel clock
   signal clko_u_x5    : std_logic;                     -- unbuffered serializer clock
 
-  signal clki_div     : std_logic;                     -- Input clock divided by 2
+  -- clki_div, cfg_rst and clk_mux start at '0', as the flip-flops do in the hardware. A simulation
+  -- needs this to come out of the power-up.
+  signal clki_div     : std_logic := '0';              -- Input clock divided by 2
 
-  signal cfg_tbl_addr : std_logic_vector(7 downto 0);  -- 8 x 32 entries
+  signal cfg_tbl_addr : std_logic_vector(8 downto 0);  -- 2 ROMs (bit 8) x 8 tables x 32 entries
   signal cfg_tbl_data : std_logic_vector(39 downto 0); -- 8 bit address + 16 bit write data + 16 bit read mask
 
   signal cfg_cnt      : std_logic_vector(1 downto 0);  -- Delay reset
-  signal cfg_rst      : std_logic;                     -- DRP reset
+  signal cfg_rst      : std_logic := '0';              -- DRP reset
   signal cfg_daddr    : std_logic_vector(6 downto 0);  -- DRP register address
   signal cfg_den      : std_logic;                     -- DRP enable (pulse)
   signal cfg_dwe      : std_logic;                     -- DRP write enable
@@ -107,7 +122,7 @@ architecture synth of video_out_clock is
     lock_wait                                          -- wait for reconfig to complete
   );
   signal cfg_state    : cfg_state_t;
-  signal clk_mux      : std_logic;
+  signal clk_mux      : std_logic := '0';
 
 
 begin
@@ -162,7 +177,7 @@ begin
           -- DIVCLK_DIVIDE     = 5
           -- CLKOUT0_DIVIDE_F  = 7.000
           -- CLKOUT1_DIVIDE    = 35
-          -- Actual frequency  = 74.250 MHz
+          -- Actual frequency  = 27.000 MHz
           when x"20" => data := x"06" & x"1145" & x"1000";  -- CLKOUT5 Register 1
           when x"21" => data := x"07" & x"0000" & x"8000";  -- CLKOUT5 Register 2
           when x"22" => data := x"08" & x"10C4" & x"1000";  -- CLKOUT0 Register 1
@@ -256,7 +271,7 @@ begin
           when x"80" => data := x"06" & x"1145" & x"1000";  -- CLKOUT5 Register 1
           when x"81" => data := x"07" & x"0000" & x"8000";  -- CLKOUT5 Register 2
           when x"82" => data := x"08" & x"10C4" & x"1000";  -- CLKOUT0 Register 1
-          when x"83" => data := x"09" & x"00C0" & x"8000";  -- CLKOUT0 Register 2
+          when x"83" => data := x"09" & x"0080" & x"8000";  -- CLKOUT0 Register 2
           when x"84" => data := x"0A" & x"1452" & x"1000";  -- CLKOUT1 Register 1
           when x"85" => data := x"0B" & x"0080" & x"8000";  -- CLKOUT1 Register 2
           when x"86" => data := x"0C" & x"1145" & x"1000";  -- CLKOUT2 Register 1
@@ -286,9 +301,9 @@ begin
           when x"A0" => data := x"06" & x"1145" & x"1000";  -- CLKOUT5 Register 1
           when x"A1" => data := x"07" & x"0000" & x"8000";  -- CLKOUT5 Register 2
           when x"A2" => data := x"08" & x"1104" & x"1000";  -- CLKOUT0 Register 1
-          when x"A3" => data := x"09" & x"00C0" & x"8000";  -- CLKOUT0 Register 2
+          when x"A3" => data := x"09" & x"0000" & x"8000";  -- CLKOUT0 Register 2
           when x"A4" => data := x"0A" & x"1514" & x"1000";  -- CLKOUT1 Register 1
-          when x"A5" => data := x"0B" & x"0080" & x"8000";  -- CLKOUT1 Register 2
+          when x"A5" => data := x"0B" & x"0000" & x"8000";  -- CLKOUT1 Register 2
           when x"A6" => data := x"0C" & x"1145" & x"1000";  -- CLKOUT2 Register 1
           when x"A7" => data := x"0D" & x"0000" & x"8000";  -- CLKOUT2 Register 2
           when x"A8" => data := x"0E" & x"1145" & x"1000";  -- CLKOUT3 Register 1
@@ -316,9 +331,9 @@ begin
           when x"C0" => data := x"06" & x"1145" & x"1000";  -- CLKOUT5 Register 1
           when x"C1" => data := x"07" & x"0000" & x"8000";  -- CLKOUT5 Register 2
           when x"C2" => data := x"08" & x"1041" & x"1000";  -- CLKOUT0 Register 1
-          when x"C3" => data := x"09" & x"00C0" & x"8000";  -- CLKOUT0 Register 2
+          when x"C3" => data := x"09" & x"0000" & x"8000";  -- CLKOUT0 Register 2
           when x"C4" => data := x"0A" & x"1145" & x"1000";  -- CLKOUT1 Register 1
-          when x"C5" => data := x"0B" & x"0080" & x"8000";  -- CLKOUT1 Register 2
+          when x"C5" => data := x"0B" & x"0000" & x"8000";  -- CLKOUT1 Register 2
           when x"C6" => data := x"0C" & x"1145" & x"1000";  -- CLKOUT2 Register 1
           when x"C7" => data := x"0D" & x"0000" & x"8000";  -- CLKOUT2 Register 2
           when x"C8" => data := x"0E" & x"1145" & x"1000";  -- CLKOUT3 Register 1
@@ -373,19 +388,151 @@ begin
       return data;
     end function cfg_tbl;
 
+    -- Second synchronous ROM, read when bit 8 of cfg_tbl_addr is set: sel 1000 and up, in the
+    -- format of cfg_tbl. A new clock gets the next free addresses here (x"60" for sel 1011),
+    -- and the limit in tbl_sel goes up by one.
+    -- The loader never reaches "when others", but here it is a valid last entry anyway
+    -- (the power register): an address without a table ends the load instead of writing
+    -- register 0 for ever.
+    function cfg_tbl_raw (addr : std_logic_vector) return std_logic_vector is
+      -- bits 39..32 = cfg_daddr (MSB = 1 for last entry)
+      -- bits 31..16 = cfg write data
+      -- bits 15..0 = cfg read mask
+      variable data : std_logic_vector(39 downto 0);
+    begin
+      data := x"0000000000";
+      -- values below generated by M2M/tools/mmcm_tables.py
+      if fref = 100.0 then
+        case addr is
+          -- 1280x720 (1980 x 750 total) @ 50.130939 Hz: with the genlock for machines with
+          -- 50.03 to 50.13 frames per second (a PAL C64 has 50.124)
+          -- Desired frequency = 74.444 MHz
+          -- CLKFBOUT_MULT_F   = 33.500
+          -- DIVCLK_DIVIDE     = 3
+          -- CLKOUT0_DIVIDE_F  = 3.000
+          -- CLKOUT1_DIVIDE    = 15
+          -- Actual frequency  = 74.444 MHz
+          when x"00" => data := x"06" & x"1145" & x"1000";  -- CLKOUT5 Register 1
+          when x"01" => data := x"07" & x"0000" & x"8000";  -- CLKOUT5 Register 2
+          when x"02" => data := x"08" & x"1042" & x"1000";  -- CLKOUT0 Register 1
+          when x"03" => data := x"09" & x"0080" & x"8000";  -- CLKOUT0 Register 2
+          when x"04" => data := x"0A" & x"11C8" & x"1000";  -- CLKOUT1 Register 1
+          when x"05" => data := x"0B" & x"0080" & x"8000";  -- CLKOUT1 Register 2
+          when x"06" => data := x"0C" & x"1145" & x"1000";  -- CLKOUT2 Register 1
+          when x"07" => data := x"0D" & x"0000" & x"8000";  -- CLKOUT2 Register 2
+          when x"08" => data := x"0E" & x"1145" & x"1000";  -- CLKOUT3 Register 1
+          when x"09" => data := x"0F" & x"0000" & x"8000";  -- CLKOUT3 Register 2
+          when x"0A" => data := x"10" & x"1145" & x"1000";  -- CLKOUT4 Register 1
+          when x"0B" => data := x"11" & x"0000" & x"8000";  -- CLKOUT4 Register 2
+          when x"0C" => data := x"12" & x"1145" & x"1000";  -- CLKOUT6 Register 1
+          when x"0D" => data := x"13" & x"3000" & x"8000";  -- CLKOUT6 Register 2
+          when x"0E" => data := x"14" & x"1410" & x"1000";  -- CLKFBOUT Register 1
+          when x"0F" => data := x"15" & x"4800" & x"8000";  -- CLKFBOUT Register 2
+          when x"10" => data := x"16" & x"0042" & x"C000";  -- DIVCLK Register
+          when x"11" => data := x"18" & x"002C" & x"FC00";  -- Lock Register 1
+          when x"12" => data := x"19" & x"7C01" & x"8000";  -- Lock Register 2
+          when x"13" => data := x"1A" & x"7DE9" & x"8000";  -- Lock Register 3
+          when x"14" => data := x"28" & x"FFFF" & x"0000";  -- Power Register
+          when x"15" => data := x"4E" & x"0900" & x"66FF";  -- Filter Register 1
+          when x"16" => data := x"CF" & x"1000" & x"666F";  -- Filter Register 2
+
+          -- 720x576 (864 x 624 total) @ 50.124291 Hz: exactly the frame rate of a PAL C64
+          -- Desired frequency = 27.024 MHz
+          -- CLKFBOUT_MULT_F   = 28.375
+          -- DIVCLK_DIVIDE     = 3
+          -- CLKOUT0_DIVIDE_F  = 7.000
+          -- CLKOUT1_DIVIDE    = 35
+          -- Actual frequency  = 27.024 MHz
+          when x"20" => data := x"06" & x"1145" & x"1000";  -- CLKOUT5 Register 1
+          when x"21" => data := x"07" & x"0000" & x"8000";  -- CLKOUT5 Register 2
+          when x"22" => data := x"08" & x"10C4" & x"1000";  -- CLKOUT0 Register 1
+          when x"23" => data := x"09" & x"0080" & x"8000";  -- CLKOUT0 Register 2
+          when x"24" => data := x"0A" & x"1452" & x"1000";  -- CLKOUT1 Register 1
+          when x"25" => data := x"0B" & x"0080" & x"8000";  -- CLKOUT1 Register 2
+          when x"26" => data := x"0C" & x"1145" & x"1000";  -- CLKOUT2 Register 1
+          when x"27" => data := x"0D" & x"0000" & x"8000";  -- CLKOUT2 Register 2
+          when x"28" => data := x"0E" & x"1145" & x"1000";  -- CLKOUT3 Register 1
+          when x"29" => data := x"0F" & x"0000" & x"8000";  -- CLKOUT3 Register 2
+          when x"2A" => data := x"10" & x"1145" & x"1000";  -- CLKOUT4 Register 1
+          when x"2B" => data := x"11" & x"0000" & x"8000";  -- CLKOUT4 Register 2
+          when x"2C" => data := x"12" & x"1145" & x"1000";  -- CLKOUT6 Register 1
+          when x"2D" => data := x"13" & x"0C00" & x"8000";  -- CLKOUT6 Register 2
+          when x"2E" => data := x"14" & x"134D" & x"1000";  -- CLKFBOUT Register 1
+          when x"2F" => data := x"15" & x"3C00" & x"8000";  -- CLKFBOUT Register 2
+          when x"30" => data := x"16" & x"0042" & x"C000";  -- DIVCLK Register
+          when x"31" => data := x"18" & x"005E" & x"FC00";  -- Lock Register 1
+          when x"32" => data := x"19" & x"7C01" & x"8000";  -- Lock Register 2
+          when x"33" => data := x"1A" & x"7DE9" & x"8000";  -- Lock Register 3
+          when x"34" => data := x"28" & x"FFFF" & x"0000";  -- Power Register
+          when x"35" => data := x"4E" & x"0900" & x"66FF";  -- Filter Register 1
+          when x"36" => data := x"CF" & x"1000" & x"666F";  -- Filter Register 2
+
+          -- 1280x720 (1650 x 750 total) @ 59.848485 Hz: with the genlock for machines with
+          -- 59.70 to 59.85 frames per second (an NTSC C64 has 59.826)
+          -- Desired frequency = 74.062 MHz
+          -- CLKFBOUT_MULT_F   = 29.625
+          -- DIVCLK_DIVIDE     = 4
+          -- CLKOUT0_DIVIDE_F  = 2.000
+          -- CLKOUT1_DIVIDE    = 10
+          -- Actual frequency  = 74.062 MHz
+          when x"40" => data := x"06" & x"1145" & x"1000";  -- CLKOUT5 Register 1
+          when x"41" => data := x"07" & x"0000" & x"8000";  -- CLKOUT5 Register 2
+          when x"42" => data := x"08" & x"1041" & x"1000";  -- CLKOUT0 Register 1
+          when x"43" => data := x"09" & x"0000" & x"8000";  -- CLKOUT0 Register 2
+          when x"44" => data := x"0A" & x"1145" & x"1000";  -- CLKOUT1 Register 1
+          when x"45" => data := x"0B" & x"0000" & x"8000";  -- CLKOUT1 Register 2
+          when x"46" => data := x"0C" & x"1145" & x"1000";  -- CLKOUT2 Register 1
+          when x"47" => data := x"0D" & x"0000" & x"8000";  -- CLKOUT2 Register 2
+          when x"48" => data := x"0E" & x"1145" & x"1000";  -- CLKOUT3 Register 1
+          when x"49" => data := x"0F" & x"0000" & x"8000";  -- CLKOUT3 Register 2
+          when x"4A" => data := x"10" & x"1145" & x"1000";  -- CLKOUT4 Register 1
+          when x"4B" => data := x"11" & x"0000" & x"8000";  -- CLKOUT4 Register 2
+          when x"4C" => data := x"12" & x"1145" & x"1000";  -- CLKOUT6 Register 1
+          when x"4D" => data := x"13" & x"3000" & x"8000";  -- CLKOUT6 Register 2
+          when x"4E" => data := x"14" & x"138E" & x"1000";  -- CLKFBOUT Register 1
+          when x"4F" => data := x"15" & x"5800" & x"8000";  -- CLKFBOUT Register 2
+          when x"50" => data := x"16" & x"0082" & x"C000";  -- DIVCLK Register
+          when x"51" => data := x"18" & x"0045" & x"FC00";  -- Lock Register 1
+          when x"52" => data := x"19" & x"7C01" & x"8000";  -- Lock Register 2
+          when x"53" => data := x"1A" & x"7DE9" & x"8000";  -- Lock Register 3
+          when x"54" => data := x"28" & x"FFFF" & x"0000";  -- Power Register
+          when x"55" => data := x"4E" & x"0900" & x"66FF";  -- Filter Register 1
+          when x"56" => data := x"CF" & x"1000" & x"666F";  -- Filter Register 2
+
+          when others => data := x"A8" & x"FFFF" & x"0000";  -- Power Register, last entry
+        end case;
+      end if;
+      return data;
+    end function cfg_tbl_raw;
+
+    -- The table of a sel code: the codes 1011 to 1111 have no table of their own and load the
+    -- one of 0010 (74.25 MHz)
+    function tbl_sel (s : std_logic_vector(3 downto 0)) return std_logic_vector is
+    begin
+      if unsigned(s) > 10 then
+        return "0010";
+      end if;
+      return s;
+    end function tbl_sel;
+
   begin
     if rising_edge(clki) then
 
-      cfg_tbl_data <= cfg_tbl(cfg_tbl_addr);               -- synchronous ROM
+      if cfg_tbl_addr(8) = '0' then                        -- synchronous ROM
+        cfg_tbl_data <= cfg_tbl(cfg_tbl_addr(7 downto 0));
+      else
+        cfg_tbl_data <= cfg_tbl_raw(cfg_tbl_addr(7 downto 0));
+      end if;
 
       -- defaults
       cfg_den <= '0';
       cfg_dwe <= '0';
 
-      -- state machine
+      -- State machine. It uses sel_s and not sel: the bits of sel come from another clock domain. If they
+      -- arrive one after the other, sel can show a code for a moment that nobody asked for.
       case cfg_state is
         when IDLE =>
-          if '0' & sel /= sel_prev                         -- frequency selection has changed (or initial startup)
+          if '0' & sel_s /= sel_prev                       -- frequency selection has changed (or initial startup)
              or locked_s = '0'                             -- lock lost
              then
             clk_mux   <= '0';                              -- Switch to alternate clock
@@ -401,8 +548,8 @@ begin
             cfg_state <= RESET;
           end if;
         when RESET =>                                      -- put MMCM into reset
-          sel_prev     <= '0' & sel;
-          cfg_tbl_addr <= sel & "00000";
+          sel_prev     <= '0' & sel_s;
+          cfg_tbl_addr <= tbl_sel(sel_s) & "00000";
           cfg_state    <= TBL;
         when TBL =>                                        -- get table entry from sychronous ROM
           cfg_state <= RD;
@@ -438,15 +585,21 @@ begin
           end if;
       end case;
 
-      if rsti = '1' then                                   -- full reset
+      if rsti_s = '1' then                                 -- full reset
 
+        -- A reset takes the same route as a change of the video mode: first the multiplexer
+        -- switches to the backup clock, then the MMCM is reset and programmed again. The pixel
+        -- clock keeps running all the time. This is important for the scaler: it leaves its reset
+        -- long before the MMCM is locked again, and it does not recover from a pixel clock that
+        -- stops or runs wild.
         sel_prev  <= (others => '1');                      -- force reconfig
-        cfg_rst   <= '1';
         cfg_daddr <= (others => '0');
         cfg_den   <= '0';
         cfg_dwe   <= '0';
         cfg_di    <= (others => '0');
-        cfg_state <= RESET;
+        clk_mux   <= '0';                                  -- Switch to alternate clock
+        cfg_cnt   <= "11";
+        cfg_state <= RESET_WAIT;
 
         rsto_req <= '1';
 
@@ -457,9 +610,12 @@ begin
 
   -- clock domain crossing
 
+  -- rsti goes through SYNC1, too: the false path from the reset manager in common.xdc leaves its
+  -- delay open. Without SYNC1 the registers of MAIN could see it in different clocks and skip the
+  -- wait in RESET_WAIT. rsti has to last at least two clocks of clki; the reset manager makes 50 ms.
   SYNC1 : entity work.cdc_stable
     generic map (
-      G_DATA_SIZE => 4
+      G_DATA_SIZE => 6
     )
     port map (
       dst_clk_i     => clki,
@@ -467,10 +623,14 @@ begin
       src_data_i(1) => sel(0),
       src_data_i(2) => sel(1),
       src_data_i(3) => sel(2),
+      src_data_i(4) => sel(3),
+      src_data_i(5) => rsti,
       dst_data_o(0) => locked_s,
       dst_data_o(1) => sel_s(0),
       dst_data_o(2) => sel_s(1),
-      dst_data_o(3) => sel_s(2)
+      dst_data_o(3) => sel_s(2),
+      dst_data_o(4) => sel_s(3),
+      dst_data_o(5) => rsti_s
     );
 
   SYNC2 : entity work.cdc_stable
@@ -483,10 +643,14 @@ begin
       dst_data_o(0) => rsto
     );
 
-  mmcm_rst <= cfg_rst or rsti;
+  -- Do not add rsti here: the MMCM may only stop after the multiplexer has left its output.
+  mmcm_rst <= cfg_rst;
 
   -- For Static Timing Analysis it is necessary
   -- that the default configuration corresponds to the fastest clock speed.
+  -- It is the table 0010 (74.25 MHz). Only 1000 is a little faster, 74.444 MHz: a clock
+  -- uncertainty on hdmi_clk in M2M/common.xdc covers the difference of 35 ps. The table 0011
+  -- (148.5 MHz) is not covered, so do not use it.
   MMCM: component mmcme2_adv
     generic map (
       bandwidth            => "OPTIMIZED",

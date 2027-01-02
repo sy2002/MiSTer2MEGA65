@@ -1,7 +1,10 @@
 MiSTer2MEGA65
 =============
 
-MiSTer2MEGA65 is a framework to simplify porting MiSTer cores to the MEGA65.
+MiSTer2MEGA65 is a template to simplify porting MiSTer cores to the MEGA65.
+
+- **You start a new core:** let your coding agent read [doc/starting-a-core.md](doc/starting-a-core.md). It leads both of you from the untouched template to a core that runs on the MEGA65.
+- **You have a core already:** [UPGRADING.md](UPGRADING.md) shows what this version has for it, and how to take over single changes.
 
 ![Title Image](doc/wiki/assets/MiSTer2MEGA65-Title.png)
 
@@ -12,6 +15,8 @@ and get started by reading the
 
 TL;DR
 -----
+
+[Starting a new core](doc/starting-a-core.md) is the long version of these three steps.
 
 1. Scroll up and press the "Use this template" button to start a new
    MiSTer2MEGA65 project. Then fork the MiSTer core you want to port
@@ -34,6 +39,8 @@ MiSTer2MEGA65, but you get the gist of it.*
 Getting started, detailed documentation and support
 ---------------------------------------------------
 
+If you work with a coding agent, begin with the guided start, [doc/starting-a-core.md](doc/starting-a-core.md).
+
 1. You might want to start your journey
   [here](https://github.com/sy2002/MiSTer2MEGA65/wiki/1.-What-is-MiSTer2MEGA65)
   and then follow the reading track that is pointed out in the
@@ -45,20 +52,20 @@ Getting started, detailed documentation and support
 
 4. Use [The Ultimate MiSTer2MEGA65 Porting Guide](https://github.com/sy2002/MiSTer2MEGA65/wiki/The-Ultimate-MiSTer2MEGA65-Porting-Guide) to do the actual work. The guide contains all steps "From Zero to Hero".
 
-Status of the framework
------------------------
+Status of the template
+----------------------
 
-**The MiSTer2MEGA (M2M) framework is stable and ready for being used.**
-The reference implementation of the M2M framework is the
+**The MiSTer2MEGA (M2M) template is stable and ready for being used.**
+The reference implementation of the M2M template is the
 [Commodore 64 for MEGA65](https://github.com/MJoergen/C64MEGA65).
-Additionally there is already a decent amount of cores that are based on the M2M framework.
+Additionally there is already a decent amount of cores that are based on the M2M template.
 Head to the [Alternate MEGA65 cores](https://cores.mega65.org) website to learn more.
 
 [The Ultimate MiSTer2MEGA65 Porting Guide](https://github.com/sy2002/MiSTer2MEGA65/wiki/The-Ultimate-MiSTer2MEGA65-Porting-Guide)
 is very comprehensive - if you miss something or have questions, contact us on Discord.
 
 The [Commodore 64 for MEGA65](https://github.com/MJoergen/C64MEGA65) is the reference implementation
-of the M2M framework and [The Ultimate MiSTer2MEGA65 Porting Guide](https://github.com/sy2002/MiSTer2MEGA65/wiki/The-Ultimate-MiSTer2MEGA65-Porting-Guide) uses it heavily to provide you with examples. Don't hesitate to take code snippets from the
+of the M2M template and [The Ultimate MiSTer2MEGA65 Porting Guide](https://github.com/sy2002/MiSTer2MEGA65/wiki/The-Ultimate-MiSTer2MEGA65-Porting-Guide) uses it heavily to provide you with examples. Don't hesitate to take code snippets from the
 [Commodore 64 for MEGA65](https://github.com/MJoergen/C64MEGA65) for your own projects.
-nd join the
+And join the
 [friendly MEGA65 community on Discord](https://discord.com/channels/719326990221574164/1177364456896999485).

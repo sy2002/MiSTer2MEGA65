@@ -1,0 +1,458 @@
+[
+  {
+    "name": "make-rom",
+    "about": "make_rom.sh stops when the firmware is too large or broken",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 make_rom_test.py",
+    "timeout": 300
+  },
+  {
+    "name": "bank-depth",
+    "about": "The deepest call chain of the firmware fits into the register banks",
+    "groups": ["gate"],
+    "needs": ["cc"],
+    "run": "python3 bankdepth_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "stack-room",
+    "about": "The stacks have room for file and folder names of 255 characters",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 stack_room_test.py",
+    "timeout": 240
+  },
+  {
+    "name": "strrom",
+    "about": "Every message is in the string ROM, and only routines that print get its handle",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 strrom_test.py",
+    "timeout": 240
+  },
+  {
+    "name": "strrom-tool",
+    "about": "asm_strrom.sh builds the string ROM and rejects wrong strings",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 strrom_tool_test.py",
+    "timeout": 120
+  },
+  {
+    "name": "strrom-sim",
+    "about": "Print strings of the string ROM on the simulated QNICE",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 strrom_sim_test.py",
+    "timeout": 240
+  },
+  {
+    "name": "test-tools",
+    "about": "The tools of these tests notice an error in a test, and what the hardware does not forgive",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 tools_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "shell-session",
+    "about": "The complete firmware starts with the menu of this core, and a user works with it",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 shell_session_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "menu-size",
+    "about": "The menu has to fit into its window and the window onto the screen",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 testbed.py menu_test",
+    "timeout": 60
+  },
+  {
+    "name": "llist",
+    "about": "The sorted linked list of the file browser",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 llist_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "dirbrowse",
+    "about": "The file browser reads and sorts the folders of an SD card",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 dirbrowse_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "browser-scroll",
+    "about": "The list of the file browser always looks as if it was drawn completely",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 browser_scroll_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "printstr",
+    "about": "SCR$PRINTSTR prints a text up to its end, also when it ends with a backslash",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 printstr_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "polyphase",
+    "about": "The Shell copies a pair of filters into the scaler",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 testbed.py polyphase_test",
+    "timeout": 60
+  },
+  {
+    "name": "hdmi-filters",
+    "about": "Each HDMI filter brings its mode and its tables to the scaler",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 hdmi_filters_test.py",
+    "timeout": 240
+  },
+  {
+    "name": "menu-struct",
+    "about": "Submenus inside of submenus, broken brackets, the summary of a submenu",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_struct_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-nav",
+    "about": "Walk through the menu with the keys of a script",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_nav_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-keys",
+    "about": "The keys of the menu reach the menu engine",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_keys_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "key-repeat",
+    "about": "A held cursor key repeats at the right speed, whatever the Shell is doing",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 keyrepeat_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "menu-bits",
+    "about": "The register with one bit per menu line, on the simulated QNICE",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 menu_bits_test.py",
+    "timeout": 240
+  },
+  {
+    "name": "shortcuts",
+    "about": "F9 to F14 run menu actions while the menu is closed",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 shortcuts_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "shortcut-actions",
+    "about": "What F9 to F14 do in the demo core",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 shortcut_keys_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "main-loop",
+    "about": "The Shell starts the shortcuts and calls them in its main loop",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 main_loop_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-update",
+    "about": "The menu follows when a drive or a ROM changes in the background",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_update_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "mounting",
+    "about": "Mount a disk image or load a ROM: file browser, errors, SD card",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 mounting_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "drive-lines",
+    "about": "The menu lines of drives that save at the same time",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 drive_lines_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "select-post",
+    "about": "What the callbacks of a selection get, for each kind of menu line",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 select_post_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "chk-ext",
+    "about": "M2M$CHK_EXT looks at the end of a file name",
+    "groups": ["gate"],
+    "needs": ["cc", "qnice"],
+    "run": "python3 chk_ext_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-close",
+    "about": "The drives of the machine work while the menu closes",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 menu_close_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "reset-core",
+    "about": "M2M$RESET_CORE resets the machine for long enough and changes nothing else",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 reset_core_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "menu-key",
+    "about": "A function key that opens and closes the menu does not run its shortcut",
+    "groups": ["long"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 menu_key_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "core-info",
+    "about": "The report about the picture on the serial console warns only when two measurements differ",
+    "groups": ["long"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 core_info_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "menu-action",
+    "about": "Menu lines that start an action: a pulse that the core sees, and never a setting",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 menu_action_test.py",
+    "timeout": 300
+  },
+  {
+    "name": "menu-shared",
+    "about": "Switches that share a menu group keep their own state, bit and byte",
+    "groups": ["gate"],
+    "needs": ["cc", "ghdl", "qnice"],
+    "run": "python3 menu_shared_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "crt-unload",
+    "about": "Unload a cartridge or ROM, and find the one of a menu group",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 crt_unload_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "next-disk",
+    "about": "Mount the disk image that follows in the folder",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 next_disk_test.py",
+    "timeout": 120
+  },
+  {
+    "name": "load-image",
+    "about": "Load a disk image with its type, or a ROM, which the core can refuse",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 load_image_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "handle-io",
+    "about": "The heartbeat of the Shell: SD card, core, virtual drives",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 handle_io_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "optm-deps",
+    "about": "Menu lines that depend on other lines: checks and visibility",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 optm_deps_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "menu-start",
+    "about": "The checks of the menu when the Shell starts",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 menu_start_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "help-menu",
+    "about": "The options menu as a user sees it, and the size of its window",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 help_menu_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "optm-live",
+    "about": "Change a menu line while the menu is open",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 testbed.py optm_live_test",
+    "timeout": 60
+  },
+  {
+    "name": "drive-block",
+    "about": "A block travels between a disk image and a virtual drive",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 drive_block_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "rom-types",
+    "about": "ROMs arrive in every type of memory that globals.vhd offers",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 rom_types_test.py",
+    "timeout": 600
+  },
+  {
+    "name": "keep-mounted",
+    "about": "A drive keeps its disk image and its unsaved data during a reset of the core",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 keep_mounted_test.py",
+    "timeout": 600
+  },
+  {
+    "name": "mount-wait",
+    "about": "Another disk image waits until the drive has saved the old one",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 mount_wait_test.py",
+    "timeout": 900
+  },
+  {
+    "name": "sd-guard",
+    "about": "The Shell never writes to another SD card than the one that a file came from, and it loses no data without a message",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 sd_guard_test.py",
+    "timeout": 1200
+  },
+  {
+    "name": "system-start",
+    "about": "When the core leaves the reset and sees keyboard and joysticks",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 system_start_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "fatal",
+    "about": "Error messages: shared lines, error code, no line twice",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 fatal_test.py",
+    "timeout": 60
+  },
+  {
+    "name": "select-cancel",
+    "about": "The core refuses a selection in the menu, and nothing changes",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 select_cancel_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "warnings",
+    "about": "Warning windows: their picture, their keys, waiting for the drives, and the screen of this core",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 warnings_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "remember",
+    "about": "Disk images and ROMs come back when the core starts again",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 remember_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "remember-full",
+    "about": "The same with files that are gone, refused or unreadable, long paths and another SD card",
+    "groups": ["long"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 remember_test.py full",
+    "timeout": 600
+  },
+  {
+    "name": "load-wait",
+    "about": "Loading a cartridge or ROM waits until the drives have saved their data",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 load_wait_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "help-titles",
+    "about": "The title line of a help page has a color of its own",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 help_titles_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "settings-file",
+    "about": "The settings on the SD card, with settings that have no menu line",
+    "groups": ["gate"],
+    "needs": ["ghdl", "qnice", "cc"],
+    "run": "python3 settings_file_test.py",
+    "timeout": 180
+  },
+  {
+    "name": "rosm-save",
+    "about": "Saving the settings waits for unsaved data of the virtual drives",
+    "groups": ["gate"],
+    "needs": ["qnice", "cc"],
+    "run": "python3 rosm_save_test.py",
+    "timeout": 60
+  }
+]

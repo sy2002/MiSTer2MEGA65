@@ -1,0 +1,8 @@
+{
+  "name": "input-path",
+  "about": "Paddles, joysticks, Amiga mice and registers of the Shell on their way through framework.vhd",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "python3 run.py",
+  "timeout": 180
+}

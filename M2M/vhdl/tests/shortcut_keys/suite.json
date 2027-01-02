@@ -1,0 +1,8 @@
+{
+  "name": "shortcut-keys",
+  "about": "The firmware sees F9, F11, F13 and Shift",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "./run.sh",
+  "timeout": 120
+}

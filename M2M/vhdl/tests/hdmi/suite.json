@@ -1,0 +1,90 @@
+[
+  {
+    "name": "hdmi-audio-clock",
+    "about": "The display gets the right audio clock in every HDMI mode",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_audio_clock.py",
+    "timeout": 300
+  },
+  {
+    "name": "hdmi-modes",
+    "about": "Clock, timing, picture rectangle and menu position of every HDMI mode",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_modes.py",
+    "timeout": 180
+  },
+  {
+    "name": "zoom-window",
+    "about": "The windows of HDMI_ZOOM_WINDOWS are the part of the picture that reaches the scaler",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_zoom_window.py",
+    "timeout": 300
+  },
+  {
+    "name": "interlace",
+    "about": "The scaler weaves the two fields of an interlaced picture into one steady picture",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_interlace.py",
+    "timeout": 600
+  },
+  {
+    "name": "av-wiring",
+    "about": "Settings that VGA and HDMI share arrive in both pipelines",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_av_wiring.py",
+    "timeout": 300
+  },
+  {
+    "name": "genlock-picture",
+    "about": "A raw mode shows every picture of the core once: interlaced, cropped and small, too",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_genlock_picture.py",
+    "timeout": 900
+  },
+  {
+    "name": "genlock-picture-defects",
+    "about": "The bench of genlock-picture finds the defects that it is made for",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_genlock_picture.py defects",
+    "timeout": 1800
+  },
+  {
+    "name": "genlock-picture-real",
+    "about": "The same as genlock-picture with the real timings of 480p and 720p",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_genlock_picture.py real",
+    "timeout": 14400
+  },
+  {
+    "name": "flicker-free",
+    "about": "A core with two clocks follows HDMI in each mode without a tear line",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 test_flicker_free.py",
+    "timeout": 900
+  },
+  {
+    "name": "flicker-free-full",
+    "about": "The same from more starting points and for ten seconds each",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_flicker_free.py full",
+    "timeout": 3600
+  },
+  {
+    "name": "flicker-free-picture",
+    "about": "Pictures with the raster of the demo core through the real scaler in all HDMI modes: complete, no tear line",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_flicker_free.py picture",
+    "timeout": 14400
+  }
+]

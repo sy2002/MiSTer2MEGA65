@@ -1,0 +1,18 @@
+[
+  {
+    "name": "paddles",
+    "about": "mouse_input.vhdl measures paddles and 1351 mice, short run",
+    "groups": ["gate"],
+    "needs": ["ghdl"],
+    "run": "./run.sh",
+    "timeout": 180
+  },
+  {
+    "name": "paddles-long",
+    "about": "mouse_input.vhdl measures paddles and 1351 mice, many measuring cycles",
+    "groups": ["long"],
+    "needs": ["ghdl"],
+    "run": "./run.sh long",
+    "timeout": 1800
+  }
+]

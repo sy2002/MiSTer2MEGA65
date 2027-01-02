@@ -1,3 +1,4 @@
+## @PORT-TODO: Fill in this head: your project and its repository, the MiSTer core, your name and the year.
 ## NAME-OF-YOUR-PROJECT for MEGA65 (NAME-OF-THE-GITHUB-REPO)
 ##
 ## Core specific constraints
@@ -11,6 +12,18 @@
 ## Important: Using them in subsequent statements, e.g. clock dividers requires that they
 ## have been named/defined here before
 ## otherwise Vivado does not find the pins)
-create_generated_clock -name main_clk      [get_pins CORE/clk_gen/i_clk_main/CLKOUT0]
+##
+## The core has two clocks: the original one (i_clk_main, 54.0 MHz) and a faster one for "flicker-free"
+## (i_clk_fast, 54.128 MHz). A multiplexer in clk.vhd selects one of them, and the register hr_core_speed
+## in mega65.vhd tells it which one. The core has to meet its timing with the faster one. So the first line
+## tells Vivado that the register is always 1, and the second line gives the output of the faster clock
+## generator the name main_clk. Without the first line Vivado would also check paths from one clock to the
+## other, which never run at the same time.
+##
+## CAUTION: If you rename the instance or the register, Vivado finds nothing here and only warns. Then the
+## design is checked with a wrong clock. CORE/signoff_gates.tcl stops such a build. Change both files in the
+## same commit.
+set_case_analysis 1 [get_pins CORE/hr_core_speed_reg/Q]
+create_generated_clock -name main_clk      [get_pins CORE/clk_gen/i_clk_fast/CLKOUT0]
 # Add more clocks here, if needed
 

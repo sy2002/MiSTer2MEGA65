@@ -1,0 +1,8 @@
+{
+  "name": "config-menu",
+  "about": "The menu tables and RESET_KEEP that config.vhd offers to the firmware",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "python3 config_test.py",
+  "timeout": 60
+}

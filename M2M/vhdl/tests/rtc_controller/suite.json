@@ -1,0 +1,8 @@
+{
+  "name": "rtc_controller",
+  "about": "The running clock at the end of every month, and the flag that announces a new time",
+  "groups": ["gate"],
+  "needs": ["ghdl"],
+  "run": "./run.sh",
+  "timeout": 180
+}

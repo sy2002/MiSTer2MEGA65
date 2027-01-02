@@ -24,18 +24,20 @@ M2M$CHK_EXT     INCRB
                 MOVE    R9, R1
                 MOVE    R10, R2
 
-                SYSCALL(strstr, 1)              ; search extension substring
-                CMP     0, R10                  ; R10: pointer to substring
-                RBRA    _M2M$CHK_EX_C0, Z       ; not found: C=0 and return
-
-                ; is the extension actually at the end of the string?
-                ; we add the length of the extension to the position where
-                ; we found the extension and check, if we reach the end of
-                ; the soruce string
-                MOVE    R9, R8
+                ; Compare the end of the filename with the extension. The
+                ; extension can also be there in the middle of the name.
+                MOVE    R1, R8
                 SYSCALL(strlen, 1)
-                ADD     R9, R10
-                CMP     0, @R10
+                MOVE    R9, R3                  ; R3: length of the extension
+                MOVE    R0, R8
+                SYSCALL(strlen, 1)              ; R9: length of the filename
+                CMP     R3, R9                  ; extension longer than name?
+                RBRA    _M2M$CHK_EX_C0, N       ; yes: C=0 and return
+                ADD     R9, R8
+                SUB     R3, R8                  ; R8: end of the filename
+                MOVE    R1, R9
+                SYSCALL(strcmp, 1)
+                CMP     0, R10
                 RBRA    _M2M$CHK_EX_C1, Z
 
 _M2M$CHK_EX_C0  AND     0xFFFB, SR              ; clear Carry
@@ -163,7 +165,9 @@ _M2M$RPL_S_S    .ASCII_W "%s"
 ; M2M$GET_SETTING
 ; 
 ; Returns the value of a setting. The setting index is the index into the
-; array "OPTM_GROUPS" in config.vhd counting from zero.
+; array "OPTM_GROUPS" in config.vhd counting from zero. The invisible settings
+; (OPTM_FLAG_* in config.vhd) follow the menu items: the index of flag number
+; n is the amount of menu items (@OPTM_ICOUNT) plus n.
 ;
 ; Input:  R8: OPTM_GROUPS index
 ; Output: R8: unchanged
@@ -184,8 +188,9 @@ M2M$GET_SETTING INCRB
 ; R10=0: Get, otherwise set
 _M2M$GOSSTTNG   INCRB
 
-                MOVE    OPTM_ICOUNT, R0         ; R0: size of menu structure
-                MOVE    @R0, R0
+                MOVE    OPTM_ICOUNT, R0         ; R0: size of menu structure..
+                MOVE    @R0, R0                 ; ..plus the invisible settings
+                ADD     OPTM_FLAGS, R0
                 CMP     R0, R8                  ; legal index?
                 RBRA    _M2M$GOSSTTNG_1, N      ; yes: proceed
                 MOVE    R8, R9                  ; no: fatal
@@ -235,8 +240,11 @@ _M2M$GOSSTTNG_R DECRB
 ; M2M$SET_SETTING
 ; 
 ; Sets the value of a setting. The setting index is the index into the
-; array "OPTM_GROUPS" in config.vhd counting from zero. The OPTM_GROUPS index
-; is the index into the; array "OPTM_GROUPS" in config.vhd counting from zero.
+; array "OPTM_GROUPS" in config.vhd counting from zero. The invisible settings
+; follow the menu items, see M2M$GET_SETTING.
+;
+; Do not switch on a line with OPTM_G_ACTION here or with M2M$FORCE_MENU: only a
+; selection in the menu clears its bit again. Use SC$PRESS (shortcuts.asm).
 ;
 ; Input:  R8: OPTM_GROUPS index
 ;         R9: value
@@ -259,7 +267,20 @@ M2M$SET_SETTING INCRB
 ; Use this function for example in the OSM_SEL_PRE callback function to force
 ; a change of a menu item to a certain new value so that the currently visible
 ; menu is updated as well as the internal QNICE register that is associated
-; to the menu.
+; to the menu. Nothing happens, if the item already has this value. An item of
+; a group cannot be deselected (fatal): select another item instead.
+;
+; In the background (HANDLE_CORE_IO) call it only while OPTM_FOREGROUND is 1:
+; the menu is open and waits for a key. While the file browser is open, this
+; function ends in a fatal error, and while a help page is open, it paints into
+; the page. So remember the change and do it later. While the menu is closed
+; (OPTM_STRUCT is 0), M2M$SET_SETTING is enough, but in a group you have to clear
+; the old item yourself.
+;
+; Call it only when the state has really changed. If the item is a mother (see
+; optm_deps.asm), then the menu lists its visible lines anew before it reads the
+; next key. So a mother that changes in every call of HANDLE_CORE_IO locks the
+; menu: it never reads a key again.
 ;
 ; Input:  R8: OPTM_GROUPS index
 ;         R9: value
@@ -291,10 +312,56 @@ _M2M$FRCMN_RET  SYSCALL(leave, 1)
                 RET   
 
 ; ----------------------------------------------------------------------------
+; M2M$RESET_CORE
+;
+; Resets the machine, like a short press of the reset button (soft reset):
+; main_reset_core_i of the core is 1 for 1.3 to 2.6 ms. The Shell keeps running,
+; and the settings stay as they are. But all virtual drives are empty afterwards,
+; as after a short press of the reset button: vdrives.vhd unmounts them. The
+; exception is a drive whose bit in unmount_on_reset_i is 0: it keeps its disk
+; image, and it goes on saving its data.
+;
+; A virtual drive loses the data that is not yet on the SD card. So:
+;
+; 1. Serve the drives first, then ask them, and reset only if nothing is unsaved.
+;    A drive can hand in a block at any time, so do nothing that takes time
+;    between the question and the reset (see VD_ANY_DIRTY in vdrives.asm):
+;
+;                 RSUB    HANDLE_IO, 1            ; a block that a drive has..
+;                 RSUB    VD_ANY_DIRTY, 1         ; ..handed in counts, too
+;                 RBRA    <not now>, C
+;                 RSUB    M2M$RESET_CORE, 1
+;
+;    WARN$CONFIRM and WARN$WAIT (warnings.asm) let the user wait until the data
+;    is saved.
+; 2. Do not call it in OSM_SEL_POST after a line that loads a cartridge or ROM:
+;    this callback also runs when the user has left the file browser without
+;    loading anything, and then a drive can have unsaved data. Reset the machine
+;    in PREP_LOAD_IMAGE or in the device that gets the file.
+;
+; Input/Output: None, all registers stay unchanged
+; ----------------------------------------------------------------------------
+
+M2M$RESET_CORE  INCRB
+                MOVE    M2M$CSR, R0             ; do not touch the other bits
+                OR      M2M$CSR_RESET, @R0
+                RSUB    WAIT_PULSE, 1           ; a few cycles of QNICE could
+                                                ; get lost in a slow core clock
+                AND     M2M$CSR_UN_RESET, @R0
+                DECRB
+                RET
+
+; ----------------------------------------------------------------------------
 ; WAIT1SEC
 ;   Waits about 1 second
 ; WAIT333MS
 ;   Waits about 1/3 second
+; WAIT_PULSE
+;   Waits 1.3 to 2.6 ms. A bit that QNICE sets for this time is seen in every
+;   clock above 10 kHz, also behind a clock domain crossing.
+; WAIT333MS_IO
+;   Waits about 1/3 second as well, and calls HANDLE_IO all the time, so that the
+;   virtual drives keep working
 ; ----------------------------------------------------------------------------
 
 WAIT1SEC        INCRB
@@ -314,6 +381,29 @@ _W333MS_L2      SUB     1, R1
                 RBRA    _W333MS_L2, !Z
                 SUB     1, R0
                 RBRA    _W333MS_L1, !Z
+                DECRB
+                RET
+
+WAIT_PULSE_T    .EQU 2                          ; ticks of IO$CYC_MID. The
+                                                ; first one can come at once
+WAIT_PULSE      INCRB
+                MOVE    IO$CYC_MID, R0          ; one tick is 1.31 ms
+                MOVE    @R0, R1                 ; R1: start
+_WPULSE_L       MOVE    @R0, R2
+                SUB     R1, R2                  ; R2: ticks since then
+                CMP     WAIT_PULSE_T, R2
+                RBRA    _WPULSE_L, N
+                DECRB
+                RET
+
+WAIT333MS_IO    INCRB
+                MOVE    IO$CYC_MID, R0          ; one tick is 1.31 ms
+                MOVE    @R0, R1                 ; R1: start
+_W333IO_L       RSUB    HANDLE_IO, 1
+                MOVE    @R0, R2
+                SUB     R1, R2                  ; R2: ticks since then
+                CMP     257, R2                 ; at least 256 complete ticks
+                RBRA    _W333IO_L, N
                 DECRB
                 RET
 
@@ -417,13 +507,14 @@ RESTORE_DEVSEL  INCRB
 ; ----------------------------------------------------------------------------
 ; Print to serial terminal while processing "\n" sequences
 ;
-; Input:  R8: Pointer to a string
+; Input:  R8: Pointer to a string or handle of a string ROM string
 ; Output: R8 is unchanged
 ; ----------------------------------------------------------------------------
 
 LOG_STR         INCRB
-                MOVE    R8, R0
                 MOVE    R8, R7
+                RSUB    STRROM$OPEN, 1          ; R8: pointer to the string
+                MOVE    R8, R0
 
 _PRINTSLF_1     CMP     0, @R0
                 RBRA    _PRINTSLF_RET, Z
@@ -442,6 +533,66 @@ _PRINTSLF_3     ADD     1, R1
                 ADD     R1, R0
                 RBRA    _PRINTSLF_1, 1
 
-_PRINTSLF_RET   MOVE    R7, R8
+_PRINTSLF_RET   RSUB    STRROM$CLOSE, 1
+                MOVE    R7, R8
+                DECRB
+                RET
+
+; ----------------------------------------------------------------------------
+; Load a pair of filter tables into the polyphase RAM of the scaler (ascal)
+;
+; The new tables are visible at once. The core keeps running, and the mode of
+; the scaler (M2M$ASCAL_MODE) is not changed: The tables only have an effect
+; in the mode M2M$ASCAL_POLYPHASE.
+;
+; A table is one of the slots of the block RAM M2M$VFILTERS, or it is anywhere
+; in the memory of QNICE and has ASCAL_FILTER_LEN words. filters.asm explains
+; the slots and the tables.
+;
+; Input:  R8 = horizontal table: number of the slot (M2M$VF_*) or pointer
+;         R9 = vertical table: number of the slot or pointer
+; Output: none, all registers are kept, but the device selection changes
+; ----------------------------------------------------------------------------
+
+M2M$LOAD_POLYPHASE  SYSCALL(enter, 1)
+
+                MOVE    R9, R0                  ; R0: vertical table
+                MOVE    M2M$ASCAL_PP_HORIZ, R9
+                RSUB    _M2M$LOAD_TABLE, 1
+                MOVE    R0, R8
+                MOVE    M2M$ASCAL_PP_VERT, R9
+                RSUB    _M2M$LOAD_TABLE, 1
+
+                SYSCALL(leave, 1)
+                RET
+
+; Copy one table
+; Input: R8 = number of the slot or pointer, R9 = address in the polyphase RAM
+_M2M$LOAD_TABLE INCRB
+
+                MOVE    M2M$RAMROM_4KWIN, R0    ; both devices use window 0
+                MOVE    0, @R0
+                MOVE    M2M$RAMROM_DEV, R0      ; R0: device selector
+                MOVE    M2M$ASCAL_PPHASE, R1    ; R1: device to read from
+                MOVE    R8, R2                  ; R2: source
+                MOVE    M2M$RAMROM_DATA, R3     ; R3: destination
+                ADD     R9, R3
+                MOVE    ASCAL_FILTER_LEN, R4    ; R4: words to copy
+
+                ; No pointer is as small as the number of a slot
+                CMP     M2M$VF_SLOTS, R8
+                RBRA    _M2M$LOADTAB_1, !N
+                MOVE    M2M$VFILTERS, R1
+                SWAP    R8, R2                  ; a slot has 0x0100 words
+                ADD     M2M$RAMROM_DATA, R2
+
+                ; Only one device can be selected at a time
+_M2M$LOADTAB_1  MOVE    R1, @R0
+                MOVE    @R2++, R5
+                MOVE    M2M$ASCAL_PPHASE, @R0
+                MOVE    R5, @R3++
+                SUB     1, R4
+                RBRA    _M2M$LOADTAB_1, !Z
+
                 DECRB
                 RET

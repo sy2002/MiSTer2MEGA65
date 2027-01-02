@@ -123,10 +123,10 @@ begin
    -----------------------------------------
 
    p_read : process (all)
-      variable error_index_v : natural range 0 to 7;
-      variable char_index_v  : natural range 1 to 32;
+      variable error_index_v : natural range 0 to 15;
+      variable char_index_v  : natural range 0 to 31;
    begin
-      error_index_v := to_integer(unsigned(qnice_resp_error_i(2 downto 0)));
+      error_index_v := to_integer(unsigned(qnice_resp_error_i));
       char_index_v  := to_integer(unsigned(qnice_addr_i(4 downto 0)));
 
       qnice_data_o <= x"0000"; -- By default read back zeros.

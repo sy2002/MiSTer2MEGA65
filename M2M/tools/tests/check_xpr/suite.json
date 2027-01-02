@@ -1,0 +1,8 @@
+{
+  "name": "check-xpr-test",
+  "about": "The check of the Vivado projects finds each mistake in four small projects",
+  "groups": ["gate"],
+  "needs": [],
+  "run": "python3 test_check_xpr.py",
+  "timeout": 60
+}

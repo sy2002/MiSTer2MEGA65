@@ -1,0 +1,26 @@
+[
+   {
+      "name": "avm_cache",
+      "about": "Read-ahead cache: data, traffic, write bursts, random requests",
+      "groups": ["gate"],
+      "needs": ["ghdl"],
+      "run": "./run.sh avm_cache",
+      "timeout": 180
+   },
+   {
+      "name": "avm_decrease",
+      "about": "Width converter of the scaler: same cycles as in V2.0.1, random requests",
+      "groups": ["gate"],
+      "needs": ["ghdl"],
+      "run": "./run.sh avm_decrease",
+      "timeout": 180
+   },
+   {
+      "name": "avm_increase",
+      "about": "Width converter to a wider bus: late read data, abandoned write bursts",
+      "groups": ["gate"],
+      "needs": ["ghdl"],
+      "run": "./run.sh avm_increase",
+      "timeout": 180
+   }
+]

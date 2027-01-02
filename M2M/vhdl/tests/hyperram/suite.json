@@ -1,0 +1,8 @@
+{
+   "name": "hyperram-ctrl",
+   "about": "HyperRAM controller: write mask of each word in a burst, random reads and writes",
+   "groups": ["gate"],
+   "needs": ["ghdl"],
+   "run": "./run.sh",
+   "timeout": 120
+}

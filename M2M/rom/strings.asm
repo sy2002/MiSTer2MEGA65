@@ -5,6 +5,9 @@
 ;
 ; Hint: There are more hardcoded strings in menu.asm.
 ;
+; Most of the strings in this file are stored in the string ROM and not in the
+; firmware ROM: see the markers STRROM_BEGIN and STRROM_END below.
+;
 ; done by sy2002 in 2023 and licensed under GPL v3
 ; ****************************************************************************
 
@@ -21,6 +24,27 @@ SPACE           .ASCII_W " "
 FN_ROOT_DIR     .ASCII_W "/"
 FN_UPDIR        .ASCII_W ".."
 FN_ELLIPSIS     .ASCII_W "..." ; caution: hardcoded to a len. of 3
+
+; ----------------------------------------------------------------------------
+; Messages that are processed by string functions
+; ----------------------------------------------------------------------------
+
+; CRTROM_AUTOLOAD appends this message to a file name using strlen and strcpy
+ERR_F_ATRMLOAD  .ASCII_P "\n\nFile not found or file read error.\n"
+                .ASCII_W "The core needs this ROM to start.\n\n"
+
+; ----------------------------------------------------------------------------
+; String ROM
+;
+; make_rom.sh stores all strings between the markers STRROM_BEGIN and
+; STRROM_END in the string ROM instead of in the firmware ROM (see strrom.asm).
+; Their labels are handles and not pointers: Pass them only to
+; SYSCALL(puts, 1), LOG_STR, SCR$PRINTSTR, SCR$PRINTSTRXY, FATAL or FATAL_IDX.
+; A string that is read by other code, for example by strlen, strcpy, strcmp
+; or M2M$RPL_S, belongs above this comment.
+; ----------------------------------------------------------------------------
+
+;STRROM_BEGIN
 
 ; ----------------------------------------------------------------------------
 ; Debug Mode and log messages for the serial terminal
@@ -43,8 +67,8 @@ LOG_M2M         .ASCII_P "                                                 \n"
                 .ASCII_P "done by sy2002 & MJoergen in 2022 & 2023\n"
                 .ASCII_P "https://github.com/sy2002/MiSTer2MEGA65\n\n"
                 .ASCII_P "Press 'Run/Stop' + 'Cursor Up' and then while "
-                .ASCII_P "holding these press 'Help' to enter the debug "
-                .ASCII_W "mode.\n\n"
+                .ASCII_P "holding these press the menu key (normally "
+                .ASCII_W "'Help') to enter the debug mode.\n\n"
 LOG_CORE        .ASCII_W "Core: "
 LOG_CORE_VA1    .ASCII_W "Core's visible area in pixels:\n"
 LOG_CORE_VA2    .ASCII_W "  ASCAL: DX="
@@ -90,7 +114,8 @@ LOG_STR_LOADOK  .ASCII_W "Successfully loaded disk image to buffer RAM.\n"
 LOG_STR_MOUNT   .ASCII_W "Mounted disk image for drive #"
 LOG_STR_CONFIG  .ASCII_W "Configuration: Remember settings: "
 LOG_STR_CFG_ON  .ASCII_W "ON  "
-LOG_STR_CFG_OFF .ASCII_W "OFF  " 
+LOG_STR_CFG_OFF .ASCII_W "OFF  "
+LOG_STR_DEPS    .ASCII_W "Configuration: Smart dependencies (OPTM_DEP): "
 LOG_STR_CFG_E1  .ASCII_W "Unable to mount SD card.  "
 LOG_STR_CFG_E2  .ASCII_W "Config file not found: "
 LOG_STR_CFG_E3  .ASCII_W "New config file found: "
@@ -110,6 +135,8 @@ LOG_STR_ROMPRS  .ASCII_W "Parsing CRT/ROM image: "
 LOG_STR_ROMPRSO .ASCII_W "OK\n"
 LOG_STR_ROMPRSE .ASCII_W "ERROR #"
 LOG_STR_ROMPRSC .ASCII_W ": "
+LOG_STR_ROMUNL  .ASCII_W "Unloaded CRT/ROM #"
+LOG_STR_ROMUNLT .ASCII_W " (parser did not report idle)"
 
 LOG_STR_ARSTART .ASCII_W " auto-load ROMs are part of this core:\n"
 LOG_STR_ARLINE1 .ASCII_W "  ROM #"
@@ -131,7 +158,10 @@ LOG_STR_RNOMNT  .ASCII_P "Automatic ROM loading failed: Cannot mount SD card."
 ; ----------------------------------------------------------------------------
 
 STR_INITWAIT    .ASCII_W "Initializing. Please wait..."
-STR_SPACE       .ASCII_W "Press Space to continue."
+
+; Every warning that waits for SPACE prints this line after its message,
+; so do not repeat it inside a message
+STR_SPACE       .ASCII_W "Press SPACE to continue."
 
 ; ----------------------------------------------------------------------------
 ; Warnings
@@ -142,8 +172,7 @@ WRN_MAXFILES    .ASCII_P "Warning: This directory contains more\n"
                 .ASCII_P "memory.\n\n"
                 .ASCII_P "Split the files into multiple folders.\n\n"
                 .ASCII_P "If you continue by pressing SPACE, be\n"
-                .ASCII_P "aware that random files will be missing.\n\n"
-                .ASCII_W "Press SPACE to continue.\n"
+                .ASCII_W "aware that random files will be missing.\n\n"
 
 WRN_EMPTY_BRW   .ASCII_P "The root directory of the SD card contains\n"
                 .ASCII_P "no sub-directories that might contain any\n"
@@ -151,27 +180,49 @@ WRN_EMPTY_BRW   .ASCII_P "The root directory of the SD card contains\n"
                 .ASCII_P "And the root directory itself also does not\n"
                 .ASCII_P "contain any files that match the criteria\n"
                 .ASCII_P "of this core.\n\n"
-                .ASCII_P "Nothing to browse.\n\n"
-                .ASCII_W "Press Space to continue."
-
-WRN_ERROR_CODE  .ASCII_W "Error code: "
+                .ASCII_W "Nothing to browse.\n\n"
 
 ; ----------------------------------------------------------------------------
 ; Error Messages
 ; ----------------------------------------------------------------------------
 
 ERR_FATAL       .ASCII_W "\nFATAL ERROR:\n\n"
-ERR_CODE        .ASCII_W "Error code: "
+ERR_CODE        .ASCII_W "Error code: "     ; also used for warnings
 ERR_FATAL_STOP  .ASCII_W "\nCore stopped. Please reset the machine.\n"
 
+; FATAL_IDX prints this line after its message
+ERR_ITEMIDX     .ASCII_W "Item index = error code.\n"
+
 ERR_F_MENUSIZE  .ASCII_P "config.vhd: Illegal menu size (OPTM_SIZE):\n"
-                .ASCII_W "Must be between 1 and 254\n"
+                .ASCII_W "Must be between 1 and 512 - OPTM_FLAGS\n"
 ERR_F_MENUSTART .ASCII_P "config.vhd: No start menu item tag\n"
                 .ASCII_W "(OPTM_G_START) found in OPTM_GROUPS\n"
-ERR_F_MENUSUB   .ASCII_P "config.vhd: One or more submenu is not\n"
-                .ASCII_W "having an ending OPTM_G_SUBMENU.\n"
+; ERR_F_MENUSTRT2, ERR_F_MENUSUB and ERR_F_DEP* are raised via FATAL_IDX,
+; so they must not contain the sentence of ERR_ITEMIDX
+ERR_F_MENUSTRT2 .ASCII_P "config.vhd: OPTM_G_START must be on a menu\n"
+                .ASCII_P "item that is visible in the main menu and\n"
+                .ASCII_W "not on an item inside a submenu.\n"
+ERR_F_MENUSUB   .ASCII_P "config.vhd: The submenus in OPTM_GROUPS\n"
+                .ASCII_P "are not balanced: every OPTM_G_SUBMENU\n"
+                .ASCII_P "needs a matching ending\n"
+                .ASCII_W "OPTM_G_SUBMENU + OPTM_G_CLOSE.\n"
 ERR_F_MENUNGRP  .ASCII_P "config.vhd: No selected menu group item\n"
                 .ASCII_W "found within submenu.\n"
+ERR_F_DEPMOTHER .ASCII_P "config.vhd: An OPTM_DEP() refers to a\n"
+                .ASCII_W "mother group that does not exist.\n"
+ERR_F_DEPIDX    .ASCII_P "config.vhd: An OPTM_DEP() item index is\n"
+                .ASCII_W "out of range for its mother group.\n"
+ERR_F_DEPMIX    .ASCII_P "config.vhd: The items of one menu group\n"
+                .ASCII_P "must all have an OPTM_DEP() with the same\n"
+                .ASCII_W "mother group.\n"
+ERR_F_DEPSELF   .ASCII_P "config.vhd: An OPTM_DEP() must not refer\n"
+                .ASCII_W "to the group of its own menu item.\n"
+ERR_F_DEPSPECIAL .ASCII_P "config.vhd: OPTM_DEP() is not allowed on\n"
+                .ASCII_W "a submenu, close or help item.\n"
+ERR_F_MENUHGT   .ASCII_P "config.vhd: The main menu or a submenu has\n"
+                .ASCII_P "more lines than OPTM_DY: Increase OPTM_DY\n"
+                .ASCII_P "or use (more) submenus.\n"
+                .ASCII_W "Number of lines = error code.\n"
 ERR_F_NEWLINE   .ASCII_P "config.vhd: Each line in OPTM_ITEMS needs\n"
                 .ASCII_W "to be terminated by a newline character.\n"
 ERR_F_MENUDRV   .ASCII_P "config.vhd: More menu items have the\n"
@@ -180,18 +231,16 @@ ERR_F_MENUDRV   .ASCII_P "config.vhd: More menu items have the\n"
                 .ASCII_W "using C_VDNUM.\n"
 ERR_F_NO_S      .ASCII_W "M2M$RPL_S: No %s found in source string.\n"
 ERR_F_CR_M_CNT  .ASCII_P "globals.vhd: C_CRTROMS_MAN_NUM too large.\n"
-                .ASCII_W "Hint: CRTROM_MAN_MAX in make-rom.sh\n"
+                .ASCII_W "Hint: CRTROM_MAN_MAX in make_rom.sh\n"
 ERR_F_CR_M_TYPE .ASCII_P "globals.vhd: C_CRTROMS_MAN: Illegal type\n"
                 .ASCII_W "or device id or 4k window.\n"
-ERR_F_CR_A_CNT  .ASCII_P "globals.vhd: C_CRTROMS_AUT_NUM too large.\n"
-                .ASCII_W "Hint: CRTROM_AUT_MAX in make-rom.sh\n"
-ERR_F_CR_A_TYPE .ASCII_P "globals.vhd: C_CRTROMS_AUT: Illegal type\n"
+ERR_F_CR_A_CNT  .ASCII_P "globals.vhd: C_CRTROMS_AUTO_NUM too large.\n"
+                .ASCII_W "Hint: CRTROM_AUT_MAX in make_rom.sh\n"
+ERR_F_CR_A_TYPE .ASCII_P "globals.vhd: C_CRTROMS_AUTO: Illegal type\n"
                 .ASCII_W "or device id or 4k window or mode.\n"
 ERR_F_ATRMNMNT  .ASCII_P "This core needs to load one or more\n"
                 .ASCII_P "mandatory ROMs from SD card. But no SD\n"
                 .ASCII_W "card can be mounted.\n"
-ERR_F_ATRMLOAD  .ASCII_P "\n\nFile not found or file read error.\n"
-                .ASCII_W "The core needs this ROM to start.\n\n"
 ERR_MOUNT       .ASCII_W "Error: Cannot mount SD card!\nError code: "
 ERR_MOUNT_RET   .ASCII_W "\n\nPress Return to retry"
 ERR_BROWSE_UNKN .ASCII_W "SD Card:\nUnknown error while trying to browse.\n"
@@ -218,8 +267,10 @@ ERR_FATAL_TS    .ASCII_W "tools.asm: M2M$SET_SETTING: Illegal index.\n"
 
 ERR_FATAL_INST  .ASCII_W "Instable system state.\n"
 
+;STRROM_END
+
 ; Error codes for ERR_FATAL_INST: They will help to debug the situation,
-; because we will at least know, where the instable system state occured
+; because we will at least know, where the instable system state occurred
 ERR_FATAL_INST1 .EQU 1  ; options.asm:       OPTM_CB_SHOW
 ERR_FATAL_INST2 .EQU 2  ; shell.asm:         _HM_MOUNTED
 ERR_FATAL_INST3 .EQU 3  ; shell.asm:         _HM_SDMOUNTED2A
@@ -231,3 +282,5 @@ ERR_FATAL_INST8 .EQU 8  ; options.asm        _OPTM_CBS_I
 ERR_FATAL_INST9 .EQU 9  ; options.asm        _OPTM_CBS_I4
 ERR_FATAL_INSTA .EQU 10 ; shell.asm:         _HM_SDMOUNTED6B
 ERR_FATAL_INSTB .EQU 11 ; options.asm        _OPTM_GK_CRTROM
+ERR_FATAL_INSTC .EQU 12 ; crts-and-roms.asm  CRTROM_M_UNLD
+ERR_FATAL_INSTD .EQU 13 ; shell.asm:         _HM_UNLOADED

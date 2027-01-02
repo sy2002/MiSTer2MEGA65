@@ -1,0 +1,26 @@
+[
+  {
+    "name": "hdmi-genlock",
+    "about": "The genlock of the raw HDMI modes against a model of its control law, a short set in 480p",
+    "groups": ["gate"],
+    "needs": ["nvc", "ghdl"],
+    "run": "python3 test_genlock.py quick",
+    "timeout": 600
+  },
+  {
+    "name": "hdmi-genlock-full",
+    "about": "The genlock with all timings, start phases and disturbances, with interlace and small pictures",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_genlock.py full",
+    "timeout": 28800
+  },
+  {
+    "name": "hdmi-genlock-mutants",
+    "about": "The benches of the genlock find broken copies of it",
+    "groups": ["long"],
+    "needs": ["nvc"],
+    "run": "python3 test_genlock.py mutants",
+    "timeout": 7200
+  }
+]

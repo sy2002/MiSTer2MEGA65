@@ -1,0 +1,34 @@
+[
+  {
+    "name": "demo-vga",
+    "about": "The picture that the demo core sends: raster, sync pulses, clock enables, and the game that moves",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 check_demo_vga.py core",
+    "timeout": 300
+  },
+  {
+    "name": "demo-vga-pins",
+    "about": "The picture of the demo core at the VGA connector in all three modes, with the game and a menu",
+    "groups": ["long"],
+    "needs": ["nvc", "iverilog"],
+    "run": "python3 check_demo_vga.py quick",
+    "timeout": 900
+  },
+  {
+    "name": "demo-vga-full",
+    "about": "The same with the menu in each mode and with each change from one mode to another",
+    "groups": ["long"],
+    "needs": ["nvc", "iverilog"],
+    "run": "python3 check_demo_vga.py full",
+    "timeout": 3600
+  },
+  {
+    "name": "demo-vga-ghdl",
+    "about": "The demo core runs in GHDL, too, and makes the same picture as in nvc",
+    "groups": ["long"],
+    "needs": ["nvc", "ghdl"],
+    "run": "python3 check_demo_vga.py ghdl",
+    "timeout": 3600
+  }
+]

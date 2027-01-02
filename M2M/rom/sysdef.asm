@@ -120,7 +120,7 @@ M2M$ASCAL_NEAREST   .EQU 0x0000 ; Nearest neighbor
 M2M$ASCAL_BILINEAR  .EQU 0x0001 ; Bilinear
 M2M$ASCAL_SBILINEAR .EQU 0x0002 ; Sharp Bilinear
 M2M$ASCAL_BICUBIC   .EQU 0x0003 ; Bicubic
-M2M$ASCAL_POLYPHASE .EQU 0x0004 ; Polyphase filter (used for CRT emulation)
+M2M$ASCAL_POLYPHASE .EQU 0x0004 ; Polyphase filter: see M2M$LOAD_POLYPHASE in tools.asm
 
 ; ascal Polyphase addresses
 M2M$ASCAL_PP_HORIZ  .EQU 0x0000
@@ -150,12 +150,8 @@ M2M$GENERAL         .EQU 0xFFE5
 ; (MMIO "qnice_keys_o" register of m2m_keys.vhd)
 M2M$KEYBOARD        .EQU 0xFFE8
 
-; Typematic delay (DLY) and typematic repeat (SPD)
-; DLY: How long needs the key to be pressed, until the typematic repeat starts
-; SPD: How fast will the pressed key be repeated
-; IMPORTANT: These values are empiric and relative to QNICE V1.61
-M2M$TYPEMATIC_DLY   .EQU 0x8000             ; ~0.5sec in QNICE V1.61
-M2M$TYPEMATIC_SPD   .EQU 0x1000             ; ~12 per sec
+; The typematic delay and the typematic repeat speed of the cursor up/down
+; keys are defined by the repeat profiles in keyboard.asm
 
 ; Definition of the bits in M2M$KEYBOARD
 M2M$KEY_UP          .EQU 0x0001
@@ -165,12 +161,16 @@ M2M$KEY_RIGHT       .EQU 0x0008
 M2M$KEY_RETURN      .EQU 0x0010
 M2M$KEY_SPACE       .EQU 0x0020
 M2M$KEY_RUNSTOP     .EQU 0x0040
-M2M$KEY_HELP        .EQU 0x0080
+M2M$KEY_HELP        .EQU 0x0080             ; the menu key: Help or what the core chose (osm_key_a_o in mega65.vhd)
 M2M$KEY_F1          .EQU 0x0100
 M2M$KEY_F3          .EQU 0x0200
+M2M$KEY_F9          .EQU 0x0400             ; keyboard shortcuts, see
+M2M$KEY_F11         .EQU 0x0800             ; shortcuts.asm: F10, F12 and F14
+M2M$KEY_F13         .EQU 0x1000             ; are F9, F11 and F13 plus Shift
+M2M$KEY_SHIFT       .EQU 0x2000             ; left or right Shift
 
 ; ----------------------------------------------------------------------------
-; 256-bit General purpose control flags
+; General purpose control flags
 ; ----------------------------------------------------------------------------
 
 ; 256-bit directly controled by the programmer (not used by the Shell)
@@ -180,13 +180,14 @@ M2M$KEY_F3          .EQU 0x0200
 M2M$CFD_ADDR        .EQU 0xFFF0
 M2M$CFD_DATA        .EQU 0xFFF1
 
-; 256-bit controled by the Shell via the options menu, i.e. the menu that
+; 512-bit controled by the Shell via the options menu, i.e. the menu that
 ; opens when the core is running and the user presses "Help" on the keyboard:
 ; the bit order is: bit 0 = topmost menu entry, the mapping is 1-to-1 to
-; OPTM_ITEMS / OPTM_GROUPS in config.vhd
-; exposed by QNICE via control_m_o; M2M$CFM_ADDR runs from 0 to 15
+; OPTM_ITEMS / OPTM_GROUPS in config.vhd, so a menu can have up to 512 items
+; exposed by QNICE via control_m_o; M2M$CFM_ADDR runs from 0 to 31
 M2M$CFM_ADDR        .EQU 0xFFF2
 M2M$CFM_DATA        .EQU 0xFFF3
+M2M$CFM_BANKS       .EQU 32     ; amount of 16-bit M2M$CFM_DATA windows
 
 ; ----------------------------------------------------------------------------
 ; MMIO 4k-segmented access to RAMs, ROMs and similarily behaving devices
@@ -203,8 +204,11 @@ M2M$VRAM_ATTR       .EQU 0x0001     ; Device for VRAM: Attributes
 M2M$CONFIG          .EQU 0x0002     ; Static Shell config data (config.vhd)
 M2M$ASCAL_PPHASE    .EQU 0x0003     ; ascal.vhd Polyphase filter RAM
 M2M$HYPERRAM        .EQU 0x0004     ; Device for the built-in 8MB of HyperRAM
-M2M$SDRAM           .EQU 0x0005     ; @TODO/RESERVED for future R4 boards 
-
+M2M$I2C             .EQU 0x0005     ; I2C bus of the board (i2c_controller.vhd)
+M2M$RTC             .EQU 0x0006     ; Real-time clock (rtc_controller.vhd)
+M2M$STRROM          .EQU 0x0007     ; String ROM, read-only (see strrom.asm)
+M2M$VFILTERS        .EQU 0x0008     ; Tables for M2M$ASCAL_PPHASE, read-only (see
+                                    ; filters.asm)
 M2M$SYS_INFO        .EQU 0x00FF     ; Device for System Info
 
 M2M$RAMROM_4KWIN    .EQU 0xFFF5     ; 4k window selector
@@ -220,6 +224,8 @@ M2M$SYS_VGA         .EQU 0x0010     ; gfx adaptor 0: VGA
 M2M$SYS_HDMI        .EQU 0x0011     ; gfx adaptor 1: HDMI
 M2M$SYS_CRTSANDROMS .EQU 0x0020     ; sim. CRTs. & ROMs (globals.vhd)
 M2M$SYS_CORE        .EQU 0x0030     ; info about the MiSTer core
+M2M$SYS_BOARD       .EQU 0x0040     ; name of the board: a text like MEGA65_R6
+M2M$SYS_HYPERRAM    .EQU 0x0041     ; counters of the HyperRAM (qnice_wrapper.vhd)
 
 ; The following read-only registers are meant to be used by the QNICE
 ; firmware. They enable the ability to specify the hardware screen resolution
@@ -270,6 +276,7 @@ M2M$CFG_OPTM_SSTR   .EQU 0x030A     ; Saving string to display instead of %s
 M2M$CFG_OPTM_HELP   .EQU 0x0310     ; Menu item = show a help menu
 M2M$CFG_OPTM_CRTROM .EQU 0x0311     ; Menu item = manually load CRT/ROM
 M2M$CFG_OPTM_CRSTR  .EQU 0x0312     ; CRT/ROM load str. to show instead of %s
+M2M$CFG_OPTM_DEPS   .EQU 0x0313     ; Per-line menu dependency (OPTM_DEP) word
 
 ; M2M$CFG_WHS
 
@@ -304,6 +311,9 @@ M2M$CFG_VD_AT_DELAY .EQU 0x700D     ; Anti-Thrashing delay (virtual drives)
 M2M$CFG_VD_ITERSIZE .EQU 0x700E     ; Bytes that are saving per flushing-iter.
 
 M2M$CFG_SAVEOSDCFG  .EQU 0x700F     ; Remember on-screen-menu settings
+
+M2M$CFG_RP_RELEASE  .EQU 0x7010     ; 1: RP_SYSTEM_START releases the reset
+                                    ; otherwise: START_CONNECT does
 
 ; M2M$CFG_ASCAL_USAGE modes
 M2M$CFG_AUSE_CFG    .EQU 0x0000     ; use ASCAL_MODE from config.vhd
@@ -348,6 +358,7 @@ VD_4K_OFFS          .EQU 0x7007     ; SD block address in 4k win logic: offset
 VD_RD               .EQU 0x7008     ; SD read request
 VD_WR               .EQU 0x7009     ; SD write request
 VD_ACK              .EQU 0x700A     ; SD acknowledge
+VD_ACK_WR           .EQU 0x0003     ; VD_ACK: answer to a write request
 VD_B_DIN            .EQU 0x700B     ; drive buffer: data in (from drive)
 VD_CACHE_DIRTY      .EQU 0x700C     ; cache dirty flag
 VD_CACHE_FLUSHING   .EQU 0x700D     ; cache flushing flag
@@ -365,14 +376,18 @@ CRTROM_MAN_BUFFERS  .EQU 0x7100     ; array of records: manually loadable
 CRTROM_AUT_BUFFERS  .EQU 0x7200     ; array of records: automatically loadable
 CRTROM_AUT_FILES    .EQU 0x7300     ; auto-load filesnames
 
-; Type of byte streaming device for receiving the CRT/ROM data
-CRTROM_TYPE_DEVICE  .EQU 0x0000     ; any QNICE compatible device
+; Type of byte streaming device for receiving the CRT/ROM data. A device of the
+; type CRTROM_TYPE_DEVICE that the user loads from the menu has the registers
+; below (CRTROM_CSR_*). The other types do not have them: see CRTROM_HAS_CSR.
+CRTROM_TYPE_DEVICE  .EQU 0x0000     ; QNICE device with these registers
 CRTROM_TYPE_HYPRAM  .EQU 0x0001     ; HyperRAM
-CRTROM_TYPE_SDRAM   .EQU 0x0002     ; @TODO/RESERVED for future R4 boards
+CRTROM_TYPE_SDRAM   .EQU 0x0002     ; not possible: the SDRAM of the boards R4
+                                    ; to R6 belongs to the HDMI scaler
 CRTROM_TYPE_MNDTRY  .EQU 0x0003     ; mandatory ROM
 CTRROM_TYPE_OPTNL   .EQU 0x0004     ; optional ROM
+CRTROM_TYPE_PLAIN   .EQU 0x0005     ; QNICE device without these registers
 
-; Control and status registers of a CRT/ROM device
+; Control and status registers of a CRT/ROM device (CRTROM_TYPE_DEVICE)
 CRTROM_CSR_4KWIN    .EQU 0xFFFF     ; 4K window in the device addr. space
    
 CRTROM_CSR_STATUS   .EQU 0x7000     ; QNICE to device: load status (see below)
@@ -413,3 +428,10 @@ CTX_LOAD_ROM        .EQU 0x0200     ; trying to mount a rom image
 ; is no file that fits the criteria in the root folder and additionally the
 ; root folder has no sub-directory
 CMSG_BROWSENOTHING  .EQU 0x0001
+
+; ----------------------------------------------------------------------------
+; Return value (R8) of the callback function OSM_SEL_PRE
+; ----------------------------------------------------------------------------
+
+; The selection is cancelled: the Shell restores the state from before
+OSM_SEL_CANCEL      .EQU 0x0001

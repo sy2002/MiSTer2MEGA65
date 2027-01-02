@@ -1,0 +1,18 @@
+[
+  {
+    "name": "amiga-mouse",
+    "about": "amiga_mouse.vhd turns an Amiga mouse into a Commodore 1351, quick parts",
+    "groups": ["gate"],
+    "needs": ["ghdl"],
+    "run": "./run.sh",
+    "timeout": 180
+  },
+  {
+    "name": "amiga-mouse-long",
+    "about": "amiga_mouse.vhd with a mouse that moves for a long time",
+    "groups": ["long"],
+    "needs": ["ghdl"],
+    "run": "./run.sh long",
+    "timeout": 3600
+  }
+]

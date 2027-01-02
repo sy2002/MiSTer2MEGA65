@@ -84,7 +84,7 @@ port (
    -- I2C address 0x19
    audio_mclk_o            : out   std_logic;   -- Master Clock Input Pin,       12.288 MHz
    audio_bick_o            : out   std_logic;   -- Audio Serial Data Clock Pin,   3.072 MHz
-   audio_sdti_o            : out   std_logic;   -- Audio Serial Data Input Pin,  16-bit LSB justified
+   audio_sdti_o            : out   std_logic;   -- Audio Serial Data Input Pin,  32-bit MSB justified
    audio_lrclk_o           : out   std_logic;   -- Input Channel Clock Pin,      48.0 kHz
    audio_pdn_n_o           : out   std_logic;   -- Power-Down & Reset Pin
    audio_i2cfil_o          : out   std_logic;   -- I2C Interface Mode Select Pin
@@ -277,17 +277,22 @@ architecture synthesis of mega65_r6 is
 
    signal main_reset_m2m         : std_logic;
    signal main_reset_core        : std_logic;
+   signal main_prevent_reset     : std_logic;
 
    -- keyboard handling (incl. drive led)
    signal main_key_num           : integer range 0 to 79;
    signal main_key_pressed_n     : std_logic;
+   signal main_capslock_n        : std_logic;
+   signal osm_key_a              : integer range 0 to 79;
+   signal osm_key_b              : integer range 0 to 79;
+   signal osm_combo              : std_logic;
    signal main_power_led         : std_logic;
    signal main_power_led_col     : std_logic_vector(23 downto 0);
    signal main_drive_led         : std_logic;
    signal main_drive_led_col     : std_logic_vector(23 downto 0);
 
    -- QNICE On Screen Menu selections
-   signal main_osm_control_m     : std_logic_vector(255 downto 0);
+   signal main_osm_control_m     : std_logic_vector(511 downto 0);
 
    -- QNICE general purpose register
    signal main_qnice_gp_reg      : std_logic_vector(255 downto 0);
@@ -309,6 +314,7 @@ architecture synthesis of mega65_r6 is
    signal video_hs               : std_logic;
    signal video_hblank           : std_logic;
    signal video_vblank           : std_logic;
+   signal video_fl               : std_logic;
 
    -- Joysticks and Paddles
    signal main_joy1_up_n_in      : std_logic;
@@ -339,6 +345,8 @@ architecture synthesis of mega65_r6 is
    signal main_pot1_y            : std_logic_vector(7 downto 0);
    signal main_pot2_x            : std_logic_vector(7 downto 0);
    signal main_pot2_y            : std_logic_vector(7 downto 0);
+   signal main_mouse_amiga       : std_logic_vector(1 downto 0);
+   signal main_mouse_rclick      : std_logic_vector(1 downto 0);
    signal main_rtc               : std_logic_vector(64 downto 0);
 
    signal iec_clk_en             : std_logic;
@@ -418,17 +426,23 @@ architecture synthesis of mega65_r6 is
    signal qnice_audio_mute       : std_logic;
    signal qnice_audio_filter     : std_logic;
    signal qnice_zoom_crop        : std_logic;
+   signal qnice_hdmi_view_size   : std_logic_vector(1 downto 0);
    signal qnice_ascal_mode       : std_logic_vector(1 downto 0);
    signal qnice_ascal_polyphase  : std_logic;
    signal qnice_ascal_triplebuf  : std_logic;
    signal qnice_retro15kHz       : std_logic;
    signal qnice_osm_cfg_scaling  : std_logic_vector(8 downto 0);
+   signal qnice_vga_adjust       : vga_adjust_t;
 
    -- flip joystick ports
    signal qnice_flip_joyports    : std_logic;
+   signal qnice_paddle_atari     : std_logic_vector(1 downto 0);
+
+   -- window of the zoomed-in view
+   signal qnice_zoom_window      : std_logic;
 
    -- QNICE On Screen Menu selections
-   signal qnice_osm_control_m    : std_logic_vector(255 downto 0);
+   signal qnice_osm_control_m    : std_logic_vector(511 downto 0);
 
    -- QNICE general purpose register
    signal qnice_gp_reg           : std_logic_vector(255 downto 0);
@@ -532,16 +546,9 @@ begin
    eth_reset_o           <= '1';
    eth_txd_o             <= (others => '0');
    eth_txen_o            <= '0';
-   f_density_o           <= '1';
-   f_motora_o            <= '1';
+   -- Drive B of the internal floppy drive stays off. The pins of drive A go to the core.
    f_motorb_o            <= '1';
-   f_selecta_o           <= '1';
    f_selectb_o           <= '1';
-   f_side1_o             <= '1';
-   f_stepdir_o           <= '1';
-   f_step_o              <= '1';
-   f_wdata_o             <= '1';
-   f_wgate_o             <= '1';
    joystick_5v_disable_o <= '0'; -- Enable 5V power supply to joysticks
    led_g_n_o             <= '1'; -- Off
    led_r_n_o             <= '1'; -- Off
@@ -554,17 +561,6 @@ begin
    pmod2_en_o            <= '0';
    qspidb_io             <= (others => 'Z');
    qspicsn_o             <= '1';
-   sdram_clk_o           <= '0';
-   sdram_cke_o           <= '0';
-   sdram_ras_n_o         <= '1';
-   sdram_cas_n_o         <= '1';
-   sdram_we_n_o          <= '1';
-   sdram_cs_n_o          <= '1';
-   sdram_ba_o            <= (others => '0');
-   sdram_a_o             <= (others => '0');
-   sdram_dqml_o          <= '0';
-   sdram_dqmh_o          <= '0';
-   sdram_dq_io           <= (others => 'Z');
 
 
    -----------------------------------------------------------------------------------------
@@ -633,6 +629,17 @@ begin
       hr_reset_o              => hr_reset_o,
       hr_clk_p_o              => hr_clk_p_o,
       hr_cs0_o                => hr_cs0_o,
+      sdram_clk_o             => sdram_clk_o,
+      sdram_cke_o             => sdram_cke_o,
+      sdram_ras_n_o           => sdram_ras_n_o,
+      sdram_cas_n_o           => sdram_cas_n_o,
+      sdram_we_n_o            => sdram_we_n_o,
+      sdram_cs_n_o            => sdram_cs_n_o,
+      sdram_ba_o              => sdram_ba_o,
+      sdram_a_o               => sdram_a_o,
+      sdram_dqml_o            => sdram_dqml_o,
+      sdram_dqmh_o            => sdram_dqmh_o,
+      sdram_dq_io             => sdram_dq_io,
 
       -- Connect to CORE
       qnice_clk_o             => qnice_clk,
@@ -643,8 +650,13 @@ begin
       main_qnice_pause_o      => main_qnice_pause,
       main_reset_m2m_o        => main_reset_m2m,
       main_reset_core_o       => main_reset_core,
+      main_prevent_reset_i    => main_prevent_reset,
       main_key_num_o          => main_key_num,
       main_key_pressed_n_o    => main_key_pressed_n,
+      main_capslock_n_o       => main_capslock_n,
+      osm_key_a_i             => osm_key_a,
+      osm_key_b_i             => osm_key_b,
+      osm_combo_i             => osm_combo,
       main_power_led_i        => main_power_led,
       main_power_led_col_i    => main_power_led_col,
       main_drive_led_i        => main_drive_led,
@@ -664,6 +676,7 @@ begin
       video_hs_i              => video_hs,
       video_hblank_i          => video_hblank,
       video_vblank_i          => video_vblank,
+      video_fl_i              => video_fl,
       main_joy1_up_n_o        => main_joy1_up_n_in,
       main_joy1_down_n_o      => main_joy1_down_n_in,
       main_joy1_left_n_o      => main_joy1_left_n_in,
@@ -688,6 +701,8 @@ begin
       main_pot1_y_o           => main_pot1_y,
       main_pot2_x_o           => main_pot2_x,
       main_pot2_y_o           => main_pot2_y,
+      main_mouse_amiga_i      => main_mouse_amiga,
+      main_mouse_rclick_i     => main_mouse_rclick,
       main_rtc_o              => main_rtc,
 
       -- Provide HyperRAM to core (in HyperRAM clock domain)
@@ -719,12 +734,16 @@ begin
       qnice_audio_mute_i      => qnice_audio_mute,
       qnice_audio_filter_i    => qnice_audio_filter,
       qnice_zoom_crop_i       => qnice_zoom_crop,
+      qnice_hdmi_view_size_i  => qnice_hdmi_view_size,
       qnice_osm_cfg_scaling_i => qnice_osm_cfg_scaling,
       qnice_retro15kHz_i      => qnice_retro15kHz,
       qnice_ascal_mode_i      => qnice_ascal_mode,
       qnice_ascal_polyphase_i => qnice_ascal_polyphase,
       qnice_ascal_triplebuf_i => qnice_ascal_triplebuf,
       qnice_flip_joyports_i   => qnice_flip_joyports,
+      qnice_zoom_window_i     => qnice_zoom_window,
+      qnice_paddle_atari_i    => qnice_paddle_atari,
+      qnice_vga_adjust_i      => qnice_vga_adjust,
       qnice_osm_control_m_o   => qnice_osm_control_m,
       qnice_gp_reg_o          => qnice_gp_reg,
       qnice_ramrom_dev_o      => qnice_ramrom_dev,
@@ -781,14 +800,20 @@ begin
          qnice_audio_mute_o      => qnice_audio_mute,
          qnice_audio_filter_o    => qnice_audio_filter,
          qnice_zoom_crop_o       => qnice_zoom_crop,
+         qnice_hdmi_view_size_o  => qnice_hdmi_view_size,
          qnice_ascal_mode_o      => qnice_ascal_mode,
          qnice_ascal_polyphase_o => qnice_ascal_polyphase,
          qnice_ascal_triplebuf_o => qnice_ascal_triplebuf,
          qnice_retro15kHz_o      => qnice_retro15kHz,
          qnice_osm_cfg_scaling_o => qnice_osm_cfg_scaling,
+         qnice_vga_adjust_o      => qnice_vga_adjust,
 
          -- Flip joystick ports
          qnice_flip_joyports_o   => qnice_flip_joyports,
+         qnice_paddle_atari_o    => qnice_paddle_atari,
+
+         -- Window of the zoomed-in view
+         qnice_zoom_window_o     => qnice_zoom_window,
 
          -- On-Screen-Menu selections (in QNICE clock domain)
          qnice_osm_control_i     => qnice_osm_control_m,
@@ -812,8 +837,11 @@ begin
          -- M2M's reset manager provides 2 signals:
          --    m2m:   Reset the whole machine: Core and Framework
          --    core:  Only reset the core
-         main_reset_m2m_i        => main_reset_m2m  or main_qnice_reset or main_rst,
+         -- A reset by the firmware (main_qnice_reset, M2M$CSR_RESET) is a soft reset, like a short press of the
+         -- reset button. Do not add it to main_reset_m2m_i: a core may unmount disks or drop a cartridge there.
+         main_reset_m2m_i        => main_reset_m2m  or main_rst,
          main_reset_core_i       => main_reset_core or main_qnice_reset,
+         main_prevent_reset_o    => main_prevent_reset,
          main_pause_core_i       => main_qnice_pause,
 
          -- On-Screen-Menu selections (in main clock domain)
@@ -834,6 +862,7 @@ begin
          video_hs_o              => video_hs,
          video_hblank_o          => video_hblank,
          video_vblank_o          => video_vblank,
+         video_fl_o              => video_fl,
 
          -- Audio output (Signed PCM)
          main_audio_left_o       => main_audio_l,
@@ -842,6 +871,10 @@ begin
          -- M2M Keyboard interface
          main_kb_key_num_i       => main_key_num,
          main_kb_key_pressed_n_i => main_key_pressed_n,
+         main_kb_capslock_n_i    => main_capslock_n,
+         osm_key_a_o             => osm_key_a,
+         osm_key_b_o             => osm_key_b,
+         osm_combo_o             => osm_combo,
          main_power_led_o        => main_power_led,
          main_power_led_col_o    => main_power_led_col,
          main_drive_led_o        => main_drive_led,
@@ -874,6 +907,8 @@ begin
          main_pot1_y_i           => main_pot1_y,
          main_pot2_x_i           => main_pot2_x,
          main_pot2_y_i           => main_pot2_y,
+         main_mouse_amiga_o      => main_mouse_amiga,
+         main_mouse_rclick_o     => main_mouse_rclick,
          main_rtc_i              => main_rtc,
 
          --------------------------------------------------------------------------------------------------------
@@ -910,6 +945,21 @@ begin
          iec_srq_en_o            => iec_srq_en,
          iec_srq_n_i             => iec_srq_n_i,
          iec_srq_n_o             => iec_srq_n_o,
+
+         -- Internal floppy drive
+         f_rdata_i               => f_rdata_i,
+         f_index_i               => f_index_i,
+         f_track0_i              => f_track0_i,
+         f_writeprotect_i        => f_writeprotect_i,
+         f_diskchanged_i         => f_diskchanged_i,
+         f_motora_o              => f_motora_o,
+         f_selecta_o             => f_selecta_o,
+         f_side1_o               => f_side1_o,
+         f_stepdir_o             => f_stepdir_o,
+         f_step_o                => f_step_o,
+         f_density_o             => f_density_o,
+         f_wdata_o               => f_wdata_o,
+         f_wgate_o               => f_wgate_o,
 
          -- C64 Expansion Port (aka Cartridge Port)
          cart_en_o               => cart_en,      -- Enable port, active high
@@ -965,4 +1015,3 @@ begin
       ); -- CORE
 
 end architecture synthesis;
-

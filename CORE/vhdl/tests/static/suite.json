@@ -1,0 +1,18 @@
+[
+  {
+    "name": "core-vhdl",
+    "about": "nvc analyzes all VHDL files of the core and elaborates MEGA65_Core; OPTM_GROUPS has OPTM_SIZE entries",
+    "groups": ["gate"],
+    "needs": ["nvc"],
+    "run": "python3 ../../../../M2M/tools/check_vhdl.py files.txt --tool nvc",
+    "timeout": 120
+  },
+  {
+    "name": "core-vhdl-ghdl",
+    "about": "The same with GHDL, which does not check the widths of assignments",
+    "groups": ["long"],
+    "needs": ["ghdl"],
+    "run": "python3 ../../../../M2M/tools/check_vhdl.py files.txt --tool ghdl",
+    "timeout": 120
+  }
+]

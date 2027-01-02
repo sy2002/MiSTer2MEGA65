@@ -1,0 +1,42 @@
+# The VHDL files that M2M/tools/check_vhdl.py analyzes, in the order of their dependencies: a file
+# comes after the files whose packages and entities it uses. Paths start at the root of the repository.
+#
+# When you add a file to CORE/vhdl, add it here, too: the check fails until you do. When your core uses
+# more entities of M2M, add their files as well.
+
+# Packages
+M2M/QNICE/vhdl/tools.vhd
+M2M/vhdl/controllers/HDMI/types_pkg.vhd
+M2M/vhdl/av_pipeline/video_modes_pkg.vhd
+CORE/vhdl/globals.vhd
+
+# What the core uses of M2M
+M2M/vhdl/cdc_stable.vhd
+M2M/vhdl/tdp_ram.vhd
+M2M/vhdl/2port2clk_ram.vhd
+M2M/vhdl/qnice_csr.vhd
+M2M/vhdl/vdrives.vhd
+M2M/vhdl/audio_volume.vhd
+
+# @PORT-TODO: Write the VHDL files of your machine here that main.vhd uses as entities, in the place of the demo core:
+# delete these lines together with the instance of democore in main.vhd, and the line of demo_rom.vhd below together with
+# that file.
+M2M/vhdl/democore/vga_controller.vhd
+M2M/vhdl/democore/democore_audio.vhd
+M2M/vhdl/democore/democore_game.vhd
+M2M/vhdl/democore/democore_video.vhd
+M2M/vhdl/democore/democore.vhd
+
+# The core
+CORE/vhdl/config.vhd
+CORE/vhdl/keyboard.vhd
+CORE/vhdl/clk.vhd
+CORE/vhdl/demo_rom.vhd
+CORE/vhdl/main.vhd
+CORE/vhdl/mega65.vhd
+
+# Units to elaborate. This checks widths, that OPTM_GROUPS in config.vhd has OPTM_SIZE entries, and the
+# assertions. R3 is here as well, because the frame buffer of the scaler is in the HyperRAM there.
+elaborate config
+elaborate MEGA65_Core G_BOARD=MEGA65_R3
+elaborate MEGA65_Core G_BOARD=MEGA65_R6

@@ -62,9 +62,12 @@ _S_START        MOVE    M2M$RAMROM_DEV, R9
                 MOVE    M2M$CFG_DIR_START, @R9
                 MOVE    M2M$RAMROM_DATA, R9
 
-                ; load sorted directory list into memory
+                ; load sorted directory list into memory; the path of the
+                ; folder is taken first, DIRBROWSE_READ overwrites the list
+                ; that holds the name of a subfolder
                 MOVE    HANDLE_DEV, R8
-_S_CD_AND_READ  MOVE    FB_HEAP, R10            ; start address of heap
+_S_CD_AND_READ  RSUB    RMB$CD_PATH, 1          ; R9: path for f32_cd
+                MOVE    FB_HEAP, R10            ; start address of heap
                 MOVE    @R10, R10
                 MOVE    HEAP_SIZE, R11          ; maximum memory available
                                                 ; for storing the linked list
@@ -81,6 +84,7 @@ _S_CD_AND_READ  MOVE    FB_HEAP, R10            ; start address of heap
                 ; default path not found, try root instead
 _S_ERR_PNF      ADD     1, SP                   ; see comment in shell.asm
                 MOVE    FN_ROOT_DIR, R9         ; try root
+                RSUB    RMB$CD_PATH, 1
                 MOVE    FB_HEAP, R10
                 MOVE    @R10, R10
                 MOVE    HEAP_SIZE, R11
@@ -90,13 +94,19 @@ _S_ERR_PNF      ADD     1, SP                   ; see comment in shell.asm
                 CMP     2, R11
                 RBRA    _S_WRN_MAX, Z
 
-                ; unknown error: end (TODO: we might want to retry in future)
-_S_ERR_UNKNOWN  MOVE    ERR_BROWSE_UNKN, R8
+                ; unknown error: end (TODO: we might want to retry in future),
+                ; unless the SD card is gone
+_S_ERR_UNKNOWN  MOVE    SD_CHANGED, R8
+                CMP     1, @R8
+                RBRA    _S_SD_CHANGED, Z
+                MOVE    ERR_BROWSE_UNKN, R8
                 MOVE    R11, R9
                 RBRA    FATAL, 1
 
                 ; warn, that we are not showing all files
 _S_WRN_MAX      MOVE    WRN_MAXFILES, R8        ; print warning message
+                RSUB    SCR$PRINTSTR, 1
+                MOVE    STR_SPACE, R8           ; and the shared SPACE prompt
                 RSUB    SCR$PRINTSTR, 1
 _S_WRN_WAIT     RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
                 MOVE    M2M$KEYBOARD, R8
@@ -224,8 +234,10 @@ _S_SELECT_LOOP  MOVE    R4, R8                  ; invert currently sel. line
                 RSUB    SELECT_LINE, 1
 
                 ; non-blocking mechanism to read keys from the MEGA65 keyboard
+                ; (a held cursor up/down key repeats with the profile for
+                ; long lists: the longer it is held the faster)
 _S_INPUT_LOOP   RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
-                RSUB    KEYB$SCAN, 1
+                RSUB    KEYB$SCAN_ACC, 1
                 RSUB    KEYB$GETKEY, 1
                 CMP     0, R8                   ; has a key been pressed?
                 RBRA    _IL_KEYPRESSED, !Z      ; yes: handle key press
@@ -234,7 +246,6 @@ _S_INPUT_LOOP   RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
                 MOVE    SD_CHANGED, R8
                 CMP     1, @R8
                 RBRA    _S_INPUT_LOOP, !Z       ; SD card did not change
-                MOVE    0, @R8                  ; reset change-flag            
 
                 ; SD card changed
 _S_SD_CHANGED   RSUB    WAIT1SEC, 1             ; debounce SD insert process
@@ -350,12 +361,13 @@ _IL_GOTO_BTTM2  MOVE    R2, R8                  ; max rows on screen..
                 ; this code segment is used by all four scrolling modes:
                 ; up/down and page up/page down; it is meant to called via
                 ; RBRA and not via RSUB because it will return
-                ; to _S_DRAW_DIRLIST
+                ; to _S_DRAW_DIRLIST or, after a scroll by one line (see
+                ; _SCROLL_1LN), to _S_SELECT_LOOP
                 ;
                 ; iterates forward or backward depending on R9 being +1 or -1
                 ; the iteration amount if given in R10
                 ; if the element is not found, then a fatal error is raised
-                ; destroys the value of R10
+                ; destroys the values of R8 to R12
 _SCROLL         MOVE    R3, R8                  ; R8: currently visible head
                                                 ; R9: iteration direction
                                                 ; R10: iteration amount
@@ -373,7 +385,52 @@ _SCROLL_DO      ADD     R12, R6                 ; R6: abs. index; R12 signed
                 MOVE    R3, R10
 _SCROLL_DO2     MOVE    R11, R3                 ; new visible head
                 ADD     R10, R5                 ; R10 more/less visible files
+                CMP     1, R10                  ; scroll by one line?
+                RBRA    _SCROLL_1LN, Z          ; yes: no need to redraw all
+                CMP     -1, R10
+                RBRA    _SCROLL_1LN, Z
                 RBRA    _S_DRAW_DIRLIST, 1      ; redraw directory list
+
+                ; Scroll by one line: move the lines on the screen and print
+                ; only the entry that appears. This is fast and does not
+                ; flicker while cursor up/down repeat. The screen and the
+                ; internal cursor end up as after _S_DRAW_DIRLIST, because
+                ; we only scroll when all rows are in use, and the selected
+                ; line (R4) stays where it is.
+                ;
+                ; R9: +1: lines move up, the new entry is on the last row
+                ;     -1: lines move down, the new entry is on the first row
+_SCROLL_1LN     MOVE    R9, R8
+                RSUB    SCR$SCROLLINNER, 1      ; move lines, clear new row
+                MOVE    R3, R11                 ; R11: entry to be printed..
+                MOVE    1, R8                   ; ..at R8|R12: the head on..
+                MOVE    1, R12                  ; ..the first row
+                CMP     1, R9                   ; new entry on the last row?
+                RBRA    _SCROLL_1LN_2, !Z       ; no
+                CMP     1, R2                   ; yes; is it the first row?
+                RBRA    _SCROLL_1LN_2, Z        ; yes: screen has only one row
+                MOVE    R3, R8                  ; R8: currently visible head
+                                                ; R9: iterate forward
+                MOVE    R2, R10                 ; R10: iterate by R2 - 1 elms.
+                SUB     1, R10
+                RSUB    SLL$ITERATE, 1          ; find element
+                CMP     0, R11                  ; found element?
+                RBRA    _SCROLL_1LN_1, !Z       ; yes: continue
+                MOVE    ERR_FATAL_ITER, R8      ; no: fatal error and halt
+                XOR     R9, R9
+                RBRA    FATAL, 1
+_SCROLL_1LN_1   MOVE    SCR$ILX, R8             ; start column of all rows..
+                MOVE    @R8, R8                 ; ..but the first
+                MOVE    R2, R12                 ; last row
+_SCROLL_1LN_2   MOVE    R12, R9
+                RSUB    SCR$GOTOXY, 1           ; x|y = R8|R9
+                MOVE    R11, R8                 ; R8: pos in LL to show list
+                MOVE    1, R9                   ; R9: show one line
+                RSUB    SHOW_DIR, 1
+                MOVE    SCR$CUR_Y, R8           ; SHOW_DIR for R2 lines ends..
+                MOVE    R2, @R8                 ; ..on the row below the last
+                ADD     1, @R8
+                RBRA    _S_SELECT_LOOP, 1       ; reselect line and continue
 
                 ; this code segment is used by page up/page down in case
                 ; the selection cursor needs to be moved to the very top
@@ -406,12 +463,34 @@ _IL_SD_INT      MOVE    SD_ACTIVE, R10          ; curr. active equ. keypress?
                 CMP     @R10, R9
                 RBRA    _S_INPUT_LOOP, Z        ; yes: ignore keypress
 
-                MOVE    SD_CHANGED, R11         ; SD card change flag
-                MOVE    0, @R11                 ; reset SD card changed flag
+                ; A drive cannot write to its SD card any more after the
+                ; switch. So let all drives save their data first. The question
+                ; to the drives comes last, see the rule at VD_ANY_DIRTY.
+                MOVE    R8, R0                  ; R0: key
+_IL_SD_ASK      RSUB    VD_ANY_DIRTY, 1
+                RBRA    _IL_SD_SWITCH, !C
+#ifdef RELEASE
+                MOVE    WRN_WAIT_CARD, R8
+                RSUB    WARN$WAIT, 1
+                MOVE    SR, R9                  ; Carry=1: everything is saved
+                RSUB    FRAME_FULLSCR, 1        ; window of the browser
+                RSUB    SCR$OSM_M_ON, 1
+                AND     0x0004, R9
+                RBRA    _IL_SD_ASK, !Z          ; ask once more
+                RBRA    _S_DRAW_DIRLIST, 1      ; the user left: no switch
+#else
+                ; firmware in RAM: it has no windows (RELEASE in m2m-rom.asm)
+                RSUB    HANDLE_IO, 1
+                RSUB    SDG$TELL, 1             ; without the SD card a drive..
+                RBRA    _IL_SD_ASK, 1           ; ..never saves
+#endif
 
+                ; from now on the drives and the settings are without their
+                ; SD card
+_IL_SD_SWITCH   RSUB    SDG$LOST, 1
                 MOVE    M2M$CSR, R9             ; switch sd mode to manual
                 OR      M2M$CSR_SD_MODE, @R9
-                CMP     M2M$KEY_F3, R8          ; F3: switch to external
+                CMP     M2M$KEY_F3, R0          ; F3: switch to external
                 RBRA    _IL_SD_INT2, !Z
                 OR      M2M$CSR_SD_FORCE, @R9
                 MOVE    M2M$CSR_SD_ACTIVE, @R10 ; remember new active: ext.
@@ -436,14 +515,14 @@ _IL_KEY_RETURN  MOVE    R3, R8                  ; R8: currently visible head
 
                 ; depending on if a directory of a file was selected:
                 ; change directory or load data; we therefore need to
-                ; find the flag that contains the info "directory" or "file"
+                ; find the flag that contains the info "directory" or "file":
+                ; it sits in front of the two start cluster words at the end
+                ; of the data blob (see _DIRBR_NEWELM in dirbrowse.asm)
 _ELEMENT_FOUND  MOVE    R11, R8                 ; R11: selected SLL element
                 ADD     SLL$DATA_SIZE, R8
-                MOVE    @R8, R9
-                MOVE    R11, R8
-                ADD     SLL$OVRHD_SIZE, R8
-                ADD     R9, R8
-                CMP     0, @--R8                ; 0=file, 1=directory
+                MOVE    @R8, R8
+                ADD     R11, R8
+                CMP     0, @R8                  ; 0=file, 1=directory
                 RBRA    _RETNAME, Z             ; return name
 
                 ; change directory
@@ -527,6 +606,8 @@ _S_NOTHING      MOVE    CMSG_BROWSENOTHING, R8  ; situation
 
 _S_NOTHING_1    RSUB    SCR$CLRINNER, 1
                 RSUB    SCR$PRINTSTR, 1         ; print warning message
+                MOVE    STR_SPACE, R8           ; and the shared SPACE prompt
+                RSUB    SCR$PRINTSTR, 1
 _S_NOTHING_2    RSUB    HANDLE_IO, 1            ; IO handling (e.g. vdrives)
                 MOVE    M2M$KEYBOARD, R8
                 AND     M2M$KEY_SPACE, @R8

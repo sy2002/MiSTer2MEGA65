@@ -12,9 +12,11 @@ KEYB_PRESSED    .BLOCK 1                        ; currently pressed
 KEYB_NEWKEYS    .BLOCK 1                        ; newly pressed since last..
                                                 ; ..call of KEYB_GETKEY
 
-; typematic delay variables (expected to be a consecutive block of for words
-; overall starting with KEYB_CDN_DELAY)
-KEYB_CDN_DELAY  .BLOCK 1
-KEYB_CDN_TRIG   .BLOCK 1
-KEYB_CUP_DELAY  .BLOCK 1
-KEYB_CUP_TRIG   .BLOCK 1
+; typematic repeat: one consecutive block of four words starting with
+; KEYB_CDN_T, the _N word of a key follows its _T word
+;   _T: value of IO$CYC_MID at the last step of the key
+;   _N: 0 = key not held, else the running interval of the repeat profile
+KEYB_CDN_T      .BLOCK 1                        ; cursor down
+KEYB_CDN_N      .BLOCK 1
+KEYB_CUP_T      .BLOCK 1                        ; cursor up
+KEYB_CUP_N      .BLOCK 1

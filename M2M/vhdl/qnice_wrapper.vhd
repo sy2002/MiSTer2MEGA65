@@ -66,7 +66,8 @@ port (
    qnice_ascal_polyphase_i   : in  std_logic;
    qnice_ascal_triplebuf_i   : in  std_logic;
    qnice_flip_joyports_i     : in  std_logic;
-   qnice_osm_control_m_o     : out std_logic_vector(255 downto 0);
+   qnice_paddle_atari_i      : in  std_logic_vector(1 downto 0);   -- '1': Atari CX30 paddles; 0 = port 1, 1 = port 2
+   qnice_osm_control_m_o     : out std_logic_vector(511 downto 0);
    qnice_gp_reg_o            : out std_logic_vector(255 downto 0);
 
    -- Control and status register that QNICE uses to control the Core
@@ -102,6 +103,7 @@ port (
    qnice_avm_readdata_i      : in  std_logic_vector(15 downto 0);
    qnice_avm_readdatavalid_i : in  std_logic;
    qnice_avm_waitrequest_i   : in  std_logic;
+   qnice_hr_rst_i            : in  std_logic;                     -- the HyperRAM is in reset, see qnice2hyperram.vhd
 
    qnice_pps_i               : in  std_logic;
    qnice_hdmi_clk_freq_i     : in  std_logic_vector(27 downto 0);
@@ -141,10 +143,19 @@ constant C_DEV_VRAM_DATA      : std_logic_vector(15 downto 0) := x"0000";
 constant C_DEV_VRAM_ATTR      : std_logic_vector(15 downto 0) := x"0001";
 constant C_DEV_OSM_CONFIG     : std_logic_vector(15 downto 0) := x"0002";
 constant C_DEV_ASCAL_PPHASE   : std_logic_vector(15 downto 0) := x"0003";
+constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"0008";
 constant C_DEV_HYPERRAM       : std_logic_vector(15 downto 0) := x"0004";
 constant C_DEV_I2C            : std_logic_vector(15 downto 0) := x"0005";
 constant C_DEV_RTC            : std_logic_vector(15 downto 0) := x"0006";
+constant C_DEV_STRROM         : std_logic_vector(15 downto 0) := x"0007";
 constant C_DEV_SYS_INFO       : std_logic_vector(15 downto 0) := x"00FF";
+
+-- String ROM: message strings of the QNICE firmware that are stored in a block RAM instead of in the
+-- firmware ROM (see M2M/rom/strrom.asm). It holds 2**C_STRROM_ADDR_WIDTH characters of 8 bits.
+-- CORE/m2m-rom/make_rom.sh reads C_STRROM_ADDR_WIDTH from this file and generates C_STRROM_FILE in exactly
+-- this size, so keep the constant on a single line. The file name is relative to M2M/vhdl/tdp_ram.vhd.
+constant C_STRROM_ADDR_WIDTH  : natural := 14;
+constant C_STRROM_FILE        : string  := "../../CORE/m2m-rom/m2m-strings.rom";
 
 -- SysInfo record numbers
 constant C_SYS_DRIVES         : std_logic_vector(15 downto 0) := x"0000";
@@ -155,6 +166,12 @@ constant C_SYS_CORE           : std_logic_vector(15 downto 0) := x"0030";
 constant C_SYS_BOARD          : std_logic_vector(15 downto 0) := x"0040";
 constant C_SYS_HYPERRAM       : std_logic_vector(15 downto 0) := x"0041";
 
+-- Tables of the HDMI filters: the firmware copies them from this block RAM into the scaler (C_DEV_ASCAL_PPHASE).
+-- It has eight slots of 256 words, see M2M/rom/filters.asm. CORE/m2m-rom/make_rom.sh generates the file.
+-- Its name is relative to M2M/vhdl/tdp_ram.vhd.
+constant C_VFILTERS_ADDR_WIDTH : natural := 11;
+constant C_VFILTERS_FILE       : string  := "../../CORE/m2m-rom/video_filters.rom";
+
 -- Device management
 signal qnice_ramrom_data_in          : std_logic_vector(15 downto 0);
 signal qnice_ramrom_data_in_hyperram : std_logic_vector(15 downto 0);
@@ -162,9 +179,15 @@ signal qnice_ramrom_wait             : std_logic;
 signal qnice_ramrom_wait_hyperram    : std_logic;
 signal qnice_ramrom_ce_hyperram      : std_logic;
 signal qnice_ramrom_address          : std_logic_vector(31 downto 0);
+signal qnice_vfilters_data           : std_logic_vector(15 downto 0);
 
 -- Shell configuration (config.vhd)
 signal qnice_config_data             : std_logic_vector(15 downto 0);
+
+-- String ROM
+signal qnice_strrom_data             : std_logic_vector(7 downto 0);
+signal qnice_strrom_zero_addr        : std_logic_vector(C_STRROM_ADDR_WIDTH - 1 downto 0) := (others => '0');
+signal qnice_strrom_zero_data        : std_logic_vector(7 downto 0) := (others => '0');
 
 -- Paddles in 50 MHz clock domain which happens to be QNICE's
 signal qnice_pot1_x                  : unsigned(7 downto 0);
@@ -240,9 +263,9 @@ begin
          -- Keyboard input for the firmware and Shell (see sysdef.asm)
          keys_n_i                => qnice_qnice_keys_n_i,
 
-         -- 256-bit General purpose control flags
-         -- "d" = directly controled by the firmware
-         -- "m" = indirectly controled by the menu system
+         -- General purpose control flags
+         -- "d" = directly controled by the firmware (256 bits)
+         -- "m" = indirectly controled by the menu system (512 bits)
          control_d_o             => qnice_gp_reg_o,
          control_m_o             => qnice_osm_control_m_o,
 
@@ -276,12 +299,39 @@ begin
          data_o                  => qnice_config_data
       ); -- shell_cfg
 
+   -- Tables of the HDMI filters. QNICE reads at the falling clock edge, so that no wait state is needed.
+   i_vfilters : entity work.dualport_2clk_ram
+      generic map (
+         ROM_PRELOAD             => true,
+         ROM_FILE                => C_VFILTERS_FILE,
+         ROM_FILE_HEX            => false,         -- 16 binary digits per line
+         ADDR_WIDTH              => C_VFILTERS_ADDR_WIDTH,
+         DATA_WIDTH              => 16,
+         FALLING_A               => false,
+         FALLING_B               => true
+      )
+      port map (
+         -- not used
+         clock_a                 => clk_i,
+         address_a               => (others => '0'),
+         data_a                  => (others => '0'),
+         wren_a                  => '0',
+         q_a                     => open,
+
+         -- QNICE
+         clock_b                 => clk_i,
+         address_b               => qnice_ramrom_addr_o(C_VFILTERS_ADDR_WIDTH - 1 downto 0),
+         data_b                  => (others => '0'),
+         wren_b                  => '0',
+         q_b                     => qnice_vfilters_data
+      ); -- i_vfilters
+
    -- QNICE devices selected via qnice_ramrom_dev
    --    Devices with IDs < x"0100" are framework devices
    --    All others are user specific / core specific devices
    -- (refer to M2M/rom/sysdef.asm for a memory map and more details)
    qnice_ramrom_devices : process(all)
-      variable strpos      : natural;
+      variable strpos      : integer;
       variable current_chr : std_logic_vector(15 downto 0);
    begin
       qnice_ramrom_ce_hyperram <= '0';
@@ -318,6 +368,10 @@ begin
                qnice_ramrom_data_in       <= x"EEEE"; -- write-only
                qnice_poly_wr_o            <= qnice_ramrom_we_o;
 
+            -- Tables of the HDMI filters: read-only
+            when C_DEV_VFILTERS =>
+               qnice_ramrom_data_in       <= qnice_vfilters_data;
+
             -- HyperRAM access
             when C_DEV_HYPERRAM =>
                qnice_ramrom_ce_hyperram   <= qnice_ramrom_ce_o;
@@ -338,6 +392,10 @@ begin
                qnice_ramrom_data_in       <= qnice_rtc_rd_data_i;
                qnice_ramrom_wait          <= qnice_rtc_wait_i;
 
+            -- String ROM: read-only, one character per word
+            when C_DEV_STRROM =>
+               qnice_ramrom_data_in       <= x"00" & qnice_strrom_data;
+
             -- Read-only System Info (constants are defined in sysdef.asm)
             when C_DEV_SYS_INFO =>
                case qnice_ramrom_addr_o(27 downto 12) is
@@ -348,8 +406,12 @@ begin
                         when x"000" => qnice_ramrom_data_in <= std_logic_vector(to_unsigned(C_VDNUM, 16));
                         when x"001" => qnice_ramrom_data_in <= C_VD_DEVICE;
 
+                        -- the address bus also carries addresses that
+                        -- are no read access of the CPU, so every index is
+                        -- checked against the size of its constant array
                         when others =>
-                           if qnice_ramrom_addr_o(11 downto 4) = x"10" then
+                           if qnice_ramrom_addr_o(11 downto 4) = x"10" and
+                              to_integer(unsigned(qnice_ramrom_addr_o(3 downto 0))) <= C_VD_BUFFER'high then
                               qnice_ramrom_data_in <= C_VD_BUFFER(to_integer(unsigned(qnice_ramrom_addr_o(3 downto 0))));
                            end if;
                      end case;
@@ -361,12 +423,18 @@ begin
                      elsif qnice_ramrom_addr_o(11 downto 0) = x"001" then
                         qnice_ramrom_data_in <= std_logic_vector(to_unsigned(C_CRTROMS_AUTO_NUM, 16));
                      elsif qnice_ramrom_addr_o(11 downto 8) = x"1" then
-                        qnice_ramrom_data_in <= C_CRTROMS_MAN(to_integer(unsigned(qnice_ramrom_addr_o(7 downto 0))));
+                        if to_integer(unsigned(qnice_ramrom_addr_o(7 downto 0))) <= C_CRTROMS_MAN'high then
+                           qnice_ramrom_data_in <= C_CRTROMS_MAN(to_integer(unsigned(qnice_ramrom_addr_o(7 downto 0))));
+                        end if;
                      elsif qnice_ramrom_addr_o(11 downto 8) = x"2" then
-                        qnice_ramrom_data_in <= C_CRTROMS_AUTO(to_integer(unsigned(qnice_ramrom_addr_o(7 downto 0))));
+                        if to_integer(unsigned(qnice_ramrom_addr_o(7 downto 0))) <= C_CRTROMS_AUTO'high then
+                           qnice_ramrom_data_in <= C_CRTROMS_AUTO(to_integer(unsigned(qnice_ramrom_addr_o(7 downto 0))));
+                        end if;
                      elsif qnice_ramrom_addr_o(11 downto 8) >= x"3" then
-                        strpos := to_integer(unsigned(qnice_ramrom_addr_o(15 downto 0))) - 16#7300# + 1;
-                        qnice_ramrom_data_in <= std_logic_vector(to_unsigned(character'pos(C_CRTROMS_AUTO_NAMES(strpos)), 16));
+                        strpos := to_integer(unsigned(qnice_ramrom_addr_o(11 downto 0))) - 16#300# + 1;
+                        if strpos >= C_CRTROMS_AUTO_NAMES'low and strpos <= C_CRTROMS_AUTO_NAMES'high then
+                           qnice_ramrom_data_in <= std_logic_vector(to_unsigned(character'pos(C_CRTROMS_AUTO_NAMES(strpos)), 16));
+                        end if;
                      end if;
 
                   -- Graphics card VGA
@@ -475,6 +543,35 @@ begin
       end if;
    end process qnice_ramrom_devices;
 
+   -- String ROM: Same primitive and the same QNICE-side timing as the other block RAMs that QNICE reads
+   -- (FALLING_B: QNICE expects the read to happen at the falling clock edge), so that no wait state is needed.
+   -- Port A is not used. The 4k window selector continues the address: window n starts at character n * 4096.
+   i_strrom : entity work.dualport_2clk_ram
+      generic map (
+         ROM_PRELOAD       => true,
+         ROM_FILE          => C_STRROM_FILE,
+         ROM_FILE_HEX      => true,      -- two hexadecimal digits per line
+         ADDR_WIDTH        => C_STRROM_ADDR_WIDTH,
+         DATA_WIDTH        => 8,
+         FALLING_A         => false,
+         FALLING_B         => true
+      )
+      port map (
+         -- unused port
+         clock_a           => clk_i,
+         address_a         => qnice_strrom_zero_addr,
+         data_a            => qnice_strrom_zero_data,
+         wren_a            => '0',
+         q_a               => open,
+
+         -- QNICE
+         clock_b           => clk_i,
+         address_b         => qnice_ramrom_addr_o(C_STRROM_ADDR_WIDTH - 1 downto 0),
+         data_b            => qnice_strrom_zero_data,
+         wren_b            => '0',
+         q_b               => qnice_strrom_data
+      ); -- i_strrom
+
    qnice_ramrom_address <= "10000" & qnice_ramrom_addr_o(26 downto 0) when qnice_ramrom_addr_o(27) = '1'
                       else "000000000" & qnice_ramrom_addr_o(22 downto 0);
 
@@ -489,6 +586,7 @@ begin
          s_qnice_writedata_i   => qnice_ramrom_data_out_o,
          s_qnice_byteenable_i  => "11",
          s_qnice_readdata_o    => qnice_ramrom_data_in_hyperram,
+         m_avm_rst_i           => qnice_hr_rst_i,
          m_avm_write_o         => qnice_avm_write_o,
          m_avm_read_o          => qnice_avm_read_o,
          m_avm_address_o       => qnice_avm_address_o,
@@ -513,7 +611,8 @@ begin
       end if;
    end process p_hr_stats;
 
-   -- Generate the paddle readings (mouse not supported, yet)
+   -- Generate the paddle readings, which are also the position of a 1351 mouse. The support for Amiga mice in
+   -- mouse_input.vhdl stays switched off: amiga_mouse.vhd does this in the clock domain of the core.
    -- Works with 50 MHz, which happens to be the QNICE clock domain
    i_mouse_paddles: entity work.mouse_input
       port map (
@@ -524,6 +623,10 @@ begin
          amiga_mouse_enable_b    => '0',
          amiga_mouse_assume_a    => '0',
          amiga_mouse_assume_b    => '0',
+
+         -- Atari CX30 paddles (1 MOhm) per connector of the MEGA65: port 1, port 2
+         atari_paddles_a         => qnice_paddle_atari_i(0),
+         atari_paddles_b         => qnice_paddle_atari_i(1),
 
          -- These are the 1351 mouse / C64 paddle inputs and drain control
          fa_potx                 => paddle_i(0),

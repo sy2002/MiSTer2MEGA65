@@ -1,0 +1,8 @@
+{
+   "name": "hyperram-mount-buffer",
+   "about": "Disk image buffer in the HyperRAM: bytes, addresses, resets during reads and writes",
+   "groups": ["gate"],
+   "needs": ["ghdl"],
+   "run": "./run.sh",
+   "timeout": 120
+}

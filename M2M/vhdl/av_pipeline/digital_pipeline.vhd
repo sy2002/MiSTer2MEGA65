@@ -20,13 +20,13 @@ use xpm.vcomponents.all;
 
 entity digital_pipeline is
    generic (
-      G_VIDEO_MODE_VECTOR    : video_modes_vector;   -- Desired video format of HDMI output.
       G_AUDIO_CLOCK_RATE     : natural;
       G_VGA_DX               : natural;              -- Actual format of video from Core (in pixels).
       G_VGA_DY               : natural;
       G_FONT_FILE            : string;
       G_FONT_DX              : natural;
-      G_FONT_DY              : natural
+      G_FONT_DY              : natural;
+      G_HDMI_VIEW            : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY
    );
    port (
       -- Input from Core (video and audio)
@@ -40,6 +40,7 @@ entity digital_pipeline is
       video_vs_i               : in  std_logic;
       video_hblank_i           : in  std_logic;
       video_vblank_i           : in  std_logic;
+      video_fl_i               : in  std_logic := '0';  -- field of an interlaced picture
       audio_clk_i              : in  std_logic;  -- 12.288 MHz
       audio_rst_i              : in  std_logic;
       audio_left_i             : in  signed(15 downto 0); -- Signed PCM format
@@ -58,6 +59,7 @@ entity digital_pipeline is
       hdmi_dvi_i               : in  std_logic;
       hdmi_video_mode_i        : in  video_mode_type;
       hdmi_crop_mode_i         : in  std_logic;
+      hdmi_view_size_i         : in  std_logic_vector(1 downto 0) := (others => '0');
       hdmi_osm_cfg_scaling_i   : in  natural range 0 to 8;
       hdmi_osm_cfg_enable_i    : in  std_logic;
       hdmi_osm_cfg_xy_i        : in  std_logic_vector(15 downto 0);
@@ -77,7 +79,7 @@ entity digital_pipeline is
       qnice_poly_a_i           : in  unsigned(6+3 downto 0);    -- FRAC+3 downto 0, if we change FRAC below, we need to change quite some code, also in the M2M Firmware
       qnice_poly_wr_i          : in  std_logic;
 
-      -- Connect to HyperRAM controller
+      -- Connect to the frame buffer (HyperRAM on R3, SDRAM on R4, R5 and R6)
       hr_clk_i                 : in  std_logic;
       hr_rst_i                 : in  std_logic;
       hr_write_o               : out std_logic;
@@ -94,6 +96,36 @@ end entity digital_pipeline;
 
 architecture synthesis of digital_pipeline is
 
+   type hdmi_output_rect_table_t is array(natural range <>) of hdmi_output_rect_t;
+
+   pure function make_hdmi_output_rect_table (
+      fit   : hdmi_fit_t;
+      scale : hdmi_scale_t := C_HDMI_SCALE_FULL
+   ) return hdmi_output_rect_table_t is
+      variable result : hdmi_output_rect_table_t(C_VIDEO_MODES'range);
+   begin
+      for i in C_VIDEO_MODES'range loop
+         assert video_mode_to_index(C_VIDEO_MODES(i).MODE) = i
+            report "digital_pipeline: the rows of C_VIDEO_MODES do not have the order of video_mode_type"
+            severity failure;
+
+         result(i) := make_hdmi_output_rect(C_VIDEO_MODES(i).MODE, fit, scale);
+      end loop;
+
+      return result;
+   end function make_hdmi_output_rect_table;
+
+   constant C_HDMI_UNCROPPED_RECTS : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.UNCROPPED);
+   constant C_HDMI_CROPPED_RECTS_0 : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(0));
+   constant C_HDMI_CROPPED_RECTS_1 : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(1));
+   constant C_HDMI_CROPPED_RECTS_2 : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(2));
+   constant C_HDMI_CROPPED_RECTS_3 : hdmi_output_rect_table_t(C_VIDEO_MODES'range) :=
+      make_hdmi_output_rect_table(G_HDMI_VIEW.CROPPED, G_HDMI_VIEW.CROPPED_SIZES(3));
+
    -- HDMI PCM sampling rate hardcoded to 48 kHz (should be the most compatible mode)
    -- If this should ever be switchable, don't forget that the signal "select_44100" in
    -- i_vga_to_hdmi would need to be adjusted, too
@@ -107,6 +139,8 @@ architecture synthesis of digital_pipeline is
    signal audio_pcm_cts             : std_logic_vector(19 downto 0); -- HDMI ACR CTS value
    signal audio_pcm_audio_counter   : integer := 0;
    signal audio_pcm_acr_counter     : integer range 0 to AUDIO_PCM_ACR_CNT_RANGE := 0;
+   signal audio_cts_acc             : natural range 0 to 255 := 0;   -- CTS accumulator in units of 1/CTS_FRAC_D kHz
+   signal audio_cts_inc             : natural range 0 to 1 := 0;     -- 1: this packet carries CLK_KHZ + 1
 
    signal vs_hsync               : std_logic;
    signal vs_vsync               : std_logic;
@@ -116,11 +150,13 @@ architecture synthesis of digital_pipeline is
    signal reset_na               : std_logic;            -- Asynchronous reset, active low
 
    signal hdmi_tmds              : slv_9_0_t(0 to 2);    -- parallel TMDS symbol stream x 3 channels
-   signal hdmi_video_mode        : video_modes_t;
+   -- Only a simulator needs the initial value: without it, everything that is calculated from the
+   -- mode is out of range before the first event.
+   signal hdmi_video_mode        : video_modes_t := C_VIDEO_MODES(0).TIMING;
 
    constant C_AVM_ADDRESS_SIZE   : integer := 19;
    constant C_AVM_DATA_SIZE      : integer := 128;
-   signal hdmi_htotal            : integer;
+   signal hdmi_htotal            : natural range 0 to 4095;  -- line length of the mode
    signal hdmi_hsstart           : integer;
    signal hdmi_hsend             : integer;
    signal hdmi_hdisp             : integer;
@@ -130,11 +166,32 @@ architecture synthesis of digital_pipeline is
    signal hdmi_vdisp             : integer;
    signal hdmi_shift             : integer;
 
-   -- Auto-calculate display dimensions based on an 4:3 aspect ratio
+   signal hdmi_cropped_rect      : hdmi_output_rect_t;
+   signal hdmi_output_rect       : hdmi_output_rect_t;
    signal hdmi_hmin              : integer;
    signal hdmi_hmax              : integer;
    signal hdmi_vmin              : integer;
    signal hdmi_vmax              : integer;
+
+   -- Genlock of the raw modes: HDMI follows the frame rate of the core
+   signal video_vs_d             : std_logic := '0';
+   signal video_from_core        : std_logic_vector(2 downto 0) := (others => '0');
+   signal hdmi_from_core         : std_logic_vector(2 downto 0);
+   signal hdmi_raw               : std_logic;                -- '1' in the raw modes
+   signal hdmi_rows              : natural range 0 to 4095 := 0;
+   signal hdmi_row_length        : natural range 0 to 4095 := 0;
+   signal hdmi_last              : natural range 0 to 2**23 - 1 := 0;
+   signal hdmi_ref               : std_logic;
+   signal hdmi_ref_half          : std_logic;
+   signal hdmi_genlock_target    : natural range 0 to 2**21 - 1;
+   signal hdmi_genlock_band      : natural range 0 to 2**20 - 1;
+   signal hdmi_genlock_htotal    : natural range 0 to 4095;
+   signal hdmi_ascal_htotal      : natural range 0 to 4095;  -- line length for the scaler
+
+   -- Bits of video_from_core and hdmi_from_core
+   constant C_PICTURE            : natural := 0;
+   constant C_DE                 : natural := 1;
+   constant C_FIELD              : natural := 2;
 
    -- After video_rescaler
    signal hdmi_red               : unsigned(7 downto 0);
@@ -176,13 +233,7 @@ begin
    sys_info_hdmi_o(47 downto 32) <=
       std_logic_vector(to_unsigned((G_VGA_DX/G_FONT_DX) * 256 + (G_VGA_DY/G_FONT_DY), 16));
 
-   hdmi_video_mode <= G_VIDEO_MODE_VECTOR(6) when hdmi_video_mode_i = C_VIDEO_SVGA_800_60   else
-                      G_VIDEO_MODE_VECTOR(5) when hdmi_video_mode_i = C_VIDEO_HDMI_720_5994 else
-                      G_VIDEO_MODE_VECTOR(4) when hdmi_video_mode_i = C_VIDEO_HDMI_640_60   else
-                      G_VIDEO_MODE_VECTOR(3) when hdmi_video_mode_i = C_VIDEO_HDMI_5_4_50   else
-                      G_VIDEO_MODE_VECTOR(2) when hdmi_video_mode_i = C_VIDEO_HDMI_4_3_50   else
-                      G_VIDEO_MODE_VECTOR(1) when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_60  else
-                      G_VIDEO_MODE_VECTOR(0);                      -- C_VIDEO_HDMI_16_9_50
+   hdmi_video_mode <= C_VIDEO_MODES(video_mode_to_index(hdmi_video_mode_i)).TIMING;
 
    hdmi_htotal     <= hdmi_video_mode.H_PIXELS + hdmi_video_mode.H_FP + hdmi_video_mode.H_PULSE + hdmi_video_mode.H_BP;
    hdmi_hsstart    <= hdmi_video_mode.H_PIXELS + hdmi_video_mode.H_FP;
@@ -193,61 +244,36 @@ begin
    hdmi_vsend      <= hdmi_video_mode.V_PIXELS + hdmi_video_mode.V_FP + hdmi_video_mode.V_PULSE;
    hdmi_vdisp      <= hdmi_video_mode.V_PIXELS;
 
-   assert G_VIDEO_MODE_VECTOR(0).H_PIXELS >= G_VIDEO_MODE_VECTOR(0).V_PIXELS*4/3;
-   assert G_VIDEO_MODE_VECTOR(1).H_PIXELS >= G_VIDEO_MODE_VECTOR(1).V_PIXELS*4/3;
-   assert G_VIDEO_MODE_VECTOR(2).H_PIXELS <= G_VIDEO_MODE_VECTOR(2).V_PIXELS*4/3;
-   assert G_VIDEO_MODE_VECTOR(3).H_PIXELS <= G_VIDEO_MODE_VECTOR(3).V_PIXELS*4/3;
-   assert G_VIDEO_MODE_VECTOR(4).H_PIXELS <= G_VIDEO_MODE_VECTOR(4).V_PIXELS*4/3;
-   assert G_VIDEO_MODE_VECTOR(5).H_PIXELS <= G_VIDEO_MODE_VECTOR(5).V_PIXELS*4/3;
-   assert G_VIDEO_MODE_VECTOR(6).H_PIXELS <= G_VIDEO_MODE_VECTOR(6).V_PIXELS*4/3;
+   -- All rectangle tables are constants calculated at elaboration time. The
+   -- runtime hardware is only a mux for video mode, crop bit and cropped size.
+   gen_hdmi_view_size : if G_HDMI_VIEW.CROPPED_SIZES /= C_HDMI_VIEW_SIZES_FULL generate
+      with hdmi_view_size_i select hdmi_cropped_rect <=
+         C_HDMI_CROPPED_RECTS_0(video_mode_to_index(hdmi_video_mode_i)) when "00",
+         C_HDMI_CROPPED_RECTS_1(video_mode_to_index(hdmi_video_mode_i)) when "01",
+         C_HDMI_CROPPED_RECTS_2(video_mode_to_index(hdmi_video_mode_i)) when "10",
+         C_HDMI_CROPPED_RECTS_3(video_mode_to_index(hdmi_video_mode_i)) when others;
+   end generate gen_hdmi_view_size;
 
-   -- In HDMI 4:3 mode, ignore crop (zoom-in).
-   -- We are using constants here to avoid that large networks are synthesized.
-   hdmi_hmin <= 0                                                                         when hdmi_crop_mode_i = '1' else
-                (G_VIDEO_MODE_VECTOR(0).H_PIXELS-G_VIDEO_MODE_VECTOR(0).V_PIXELS*4/3)/2   when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_50  else
-                (G_VIDEO_MODE_VECTOR(1).H_PIXELS-G_VIDEO_MODE_VECTOR(1).V_PIXELS*4/3)/2   when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_60  else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_4_3_50   else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_5_4_50   else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_640_60   else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_720_5994 else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_SVGA_800_60   else
-                0; -- Not used
+   gen_legacy_view_size : if G_HDMI_VIEW.CROPPED_SIZES = C_HDMI_VIEW_SIZES_FULL generate
+      hdmi_cropped_rect <= C_HDMI_CROPPED_RECTS_0(video_mode_to_index(hdmi_video_mode_i));
+   end generate gen_legacy_view_size;
 
-   hdmi_hmax <= hdmi_video_mode.H_PIXELS-1                                                when hdmi_crop_mode_i = '1' else
-                (G_VIDEO_MODE_VECTOR(0).H_PIXELS+G_VIDEO_MODE_VECTOR(0).V_PIXELS*4/3)/2-1 when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_50  else
-                (G_VIDEO_MODE_VECTOR(1).H_PIXELS+G_VIDEO_MODE_VECTOR(1).V_PIXELS*4/3)/2-1 when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_60  else
-                hdmi_video_mode.H_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_4_3_50   else
-                hdmi_video_mode.H_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_5_4_50   else
-                hdmi_video_mode.H_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_640_60   else
-                hdmi_video_mode.H_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_720_5994 else
-                hdmi_video_mode.H_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_SVGA_800_60   else
-                hdmi_video_mode.H_PIXELS-1; -- Not used
+   hdmi_output_rect <= hdmi_cropped_rect
+                       when hdmi_crop_mode_i = '1' else
+                       C_HDMI_UNCROPPED_RECTS(video_mode_to_index(hdmi_video_mode_i));
 
-   hdmi_vmin <= 0                                                                         when hdmi_crop_mode_i = '1' else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_50  else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_60  else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_4_3_50   else
-                (G_VIDEO_MODE_VECTOR(3).V_PIXELS-G_VIDEO_MODE_VECTOR(3).H_PIXELS*3/4)/2   when hdmi_video_mode_i = C_VIDEO_HDMI_5_4_50   else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_640_60   else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_HDMI_720_5994 else
-                0                                                                         when hdmi_video_mode_i = C_VIDEO_SVGA_800_60   else
-                0; -- Not used
-
-   hdmi_vmax <= hdmi_video_mode.V_PIXELS-1                                                when hdmi_crop_mode_i = '1' else
-                hdmi_video_mode.V_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_50  else
-                hdmi_video_mode.V_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_16_9_60  else
-                hdmi_video_mode.V_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_4_3_50   else
-                (G_VIDEO_MODE_VECTOR(3).V_PIXELS+G_VIDEO_MODE_VECTOR(3).H_PIXELS*3/4)/2   when hdmi_video_mode_i = C_VIDEO_HDMI_5_4_50   else
-                hdmi_video_mode.V_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_640_60   else
-                hdmi_video_mode.V_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_HDMI_720_5994 else
-                hdmi_video_mode.V_PIXELS-1                                                when hdmi_video_mode_i = C_VIDEO_SVGA_800_60   else
-                hdmi_video_mode.V_PIXELS-1; -- Not used
+   hdmi_hmin <= integer(hdmi_output_rect.H_MIN);
+   hdmi_hmax <= integer(hdmi_output_rect.H_MAX);
+   hdmi_vmin <= integer(hdmi_output_rect.V_MIN);
+   hdmi_vmax <= integer(hdmi_output_rect.V_MAX);
 
    -- Deprecated. Will be removed in future release
    -- The purpose is to right-shift the position of the OSM
    -- on the HDMI output. This will be removed when the
    -- M2M framework supports two different OSM VRAMs.
-   hdmi_shift <= hdmi_video_mode.H_PIXELS - integer(G_VGA_DX);
+   -- If the output has fewer columns than the canvas of the OSM, video_overlay.vhd
+   -- makes the OSM fit by itself.
+   hdmi_shift <= hdmi_video_mode.H_PIXELS - integer(G_VGA_DX) when hdmi_video_mode.H_PIXELS > integer(G_VGA_DX) else 0;
 
    ---------------------------------------------------------------------------------------------
    -- Digital output (HDMI) - Audio part
@@ -264,10 +290,35 @@ begin
 
    -- N and CTS values for HDMI Audio Clock Regeneration.
    -- depends on pixel clock and audio sample rate
+   -- With N = 6144 at 48 kHz, CTS is the pixel clock in kHz: CLK_KHZ, plus 1 in the fraction
+   -- CTS_FRAC_N / CTS_FRAC_D of the packets (see p_pcm_acr).
    audio_pcm_n   <= std_logic_vector(to_unsigned((HDMI_PCM_SAMPLING * 128) / 1000, audio_pcm_n'length)); -- 6144 is correct according to HDMI spec.
-   audio_pcm_cts <= std_logic_vector(to_unsigned(hdmi_video_mode.CLK_KHZ, audio_pcm_cts'length));
+   audio_pcm_cts <= std_logic_vector(to_unsigned(hdmi_video_mode.CLK_KHZ + audio_cts_inc, audio_pcm_cts'length));
+
+   -- The CTS accumulator of p_pcm_acr holds values below CTS_FRAC_D
+   gen_assert_cts_frac : for i in 0 to C_VIDEO_MODES'high generate
+      assert C_VIDEO_MODES(i).TIMING.CTS_FRAC_N >= 0 and
+             C_VIDEO_MODES(i).TIMING.CTS_FRAC_N < C_VIDEO_MODES(i).TIMING.CTS_FRAC_D and
+             C_VIDEO_MODES(i).TIMING.CTS_FRAC_D <= 256
+         report "digital_pipeline: CTS_FRAC_N and CTS_FRAC_D of a video mode are out of range"
+         severity failure;
+   end generate gen_assert_cts_frac;
+
+   -- The genlock stretches the 16 lines that begin with the line in which the vsync ends. They have to
+   -- be over before the scaler fetches the first lines of the next picture, three lines before it.
+   gen_assert_genlock : for m in 0 to C_VIDEO_MODES'high generate
+      assert not C_VIDEO_MODES(m).GENLOCK or C_VIDEO_MODES(m).TIMING.V_BP >= 20
+         report "digital_pipeline: a raw mode needs a vertical back porch of at least 20 lines"
+         severity failure;
+   end generate gen_assert_genlock;
 
    -- ACR packet rate should be 128fs/N = 1kHz
+   -- A pixel clock is not always a whole number of kHz. The display makes its audio clock from CTS, and
+   -- with a rounded CTS it plays a little too fast or too slow, and every few seconds a sample is lost or
+   -- heard twice. So the accumulator audio_cts_acc lets CTS_FRAC_N of every CTS_FRAC_D packets carry
+   -- CLK_KHZ + 1, which is exact on average. It steps half a packet period before the strobe, so CTS is
+   -- stable when vga_to_hdmi takes it. CTS_FRAC_N and CTS_FRAC_D come from the HDMI clock domain, but they
+   -- change only with the mode, and a value that is out of range after such a change is cleared.
    p_pcm_acr : process (audio_clk_i)
    begin
       if rising_edge(audio_clk_i) then
@@ -280,6 +331,22 @@ begin
                audio_pcm_acr <= '1';
                audio_pcm_acr_counter <= 0;
             end if;
+
+            -- CTS of the next packet
+            if audio_pcm_acr_counter = AUDIO_PCM_ACR_CNT_RANGE / 2 - 1 then
+               if audio_cts_acc + hdmi_video_mode.CTS_FRAC_N >= hdmi_video_mode.CTS_FRAC_D then
+                  audio_cts_acc <= audio_cts_acc + hdmi_video_mode.CTS_FRAC_N - hdmi_video_mode.CTS_FRAC_D;
+                  audio_cts_inc <= 1;
+               else
+                  audio_cts_acc <= audio_cts_acc + hdmi_video_mode.CTS_FRAC_N;
+                  audio_cts_inc <= 0;
+               end if;
+            end if;
+         end if;
+
+         if hdmi_video_mode.CTS_FRAC_N = 0 or audio_cts_acc >= hdmi_video_mode.CTS_FRAC_D then
+            audio_cts_acc <= 0;
+            audio_cts_inc <= 0;
          end if;
       end if;
    end process p_pcm_acr;
@@ -290,6 +357,97 @@ begin
 
    reset_na <= not (video_rst_i or hr_rst_i);
 
+   -- What the genlock has to know about the picture of the core. It is the picture that the scaler gets:
+   -- if your core crops it on the way into the scaler, crop it here, too.
+   --    C_PICTURE  '1' from the first visible pixel to the next vsync. This is the moment in which the
+   --               scaler starts to write a new picture. The end of video_vblank_i alone would be wrong:
+   --               with zoom-in, crop.vhd blanks the left and right border with it, in every line.
+   --    C_DE       '1' while a visible pixel is sent
+   --    C_FIELD    video_fl_i of this picture
+   -- There is no reset, because the next vsync puts everything in order.
+   p_video_from_core : process (video_clk_i)
+   begin
+      if rising_edge(video_clk_i) then
+         video_vs_d <= video_vs_i;
+         video_from_core(C_DE) <= not (video_hblank_i or video_vblank_i);
+         if video_vs_i = '1' and video_vs_d = '0' then
+            video_from_core(C_PICTURE) <= '0';
+         elsif video_hblank_i = '0' and video_vblank_i = '0' then
+            video_from_core(C_PICTURE) <= '1';
+            if video_from_core(C_PICTURE) = '0' then
+               video_from_core(C_FIELD) <= video_fl_i;
+            end if;
+         end if;
+      end if;
+   end process p_video_from_core;
+
+   -- Clock domain crossing: VIDEO to HDMI. The bits are independent, and the source is a register already.
+   i_video2hdmi_genlock : xpm_cdc_array_single
+      generic map (
+         DEST_SYNC_FF   => 2,
+         INIT_SYNC_FF   => 0,
+         SIM_ASSERT_CHK => 0,
+         SRC_INPUT_REG  => 0,
+         WIDTH          => 3
+      )
+      port map (
+         src_clk  => video_clk_i,
+         src_in   => video_from_core,
+         dest_clk => hdmi_clk_i,
+         dest_out => hdmi_from_core
+      ); -- i_video2hdmi_genlock
+
+   -- Pixel clocks from the start of an HDMI frame to the end of the last row of the core's picture. The
+   -- numbers change only with the mode and the view.
+   p_hdmi_last : process (hdmi_clk_i)
+   begin
+      if rising_edge(hdmi_clk_i) then
+         hdmi_rows       <= hdmi_vmax + 1;
+         hdmi_row_length <= hdmi_htotal;
+         hdmi_last       <= hdmi_rows * hdmi_row_length;
+      end if;
+   end process p_hdmi_last;
+
+   -- The mode comes into the HDMI clock domain bit by bit (av_pipeline.vhd), so during a change between two
+   -- other modes a raw mode can show up for a clock cycle. No harm: in this cycle the genlock passes the
+   -- line length of the mode through, and in the next one it clears all its state.
+   hdmi_raw <= '1' when C_VIDEO_MODES(video_mode_to_index(hdmi_video_mode_i)).GENLOCK else '0';
+
+   i_hdmi_genlock_ref : entity work.hdmi_genlock_ref
+      port map (
+         clk_i     => hdmi_clk_i,
+         clk_khz_i => hdmi_video_mode.CLK_KHZ,
+         last_i    => hdmi_last,
+         picture_i => hdmi_from_core(C_PICTURE),
+         de_i      => hdmi_from_core(C_DE),
+         field_i   => hdmi_from_core(C_FIELD),
+         ref_o     => hdmi_ref,
+         half_o    => hdmi_ref_half,
+         target_o  => hdmi_genlock_target,
+         band_o    => hdmi_genlock_band
+      ); -- i_hdmi_genlock_ref
+
+   i_hdmi_genlock : entity work.hdmi_genlock
+      port map (
+         clk_i     => hdmi_clk_i,
+         rst_i     => hdmi_rst_i,
+         enable_i  => hdmi_raw,
+         htotal_i  => hdmi_htotal,
+         target_i  => hdmi_genlock_target,
+         band_i    => hdmi_genlock_band,
+         hs_i      => hdmi_hs,
+         vs_i      => hdmi_vs,
+         de_i      => hdmi_de,
+         ref_i     => hdmi_ref,
+         half_i    => hdmi_ref_half,
+         htotal_o  => hdmi_genlock_htotal,
+         locked_o  => open,
+         stretch_o => open
+      ); -- i_hdmi_genlock
+
+   -- Whatever the genlock does, the other modes keep their line length
+   hdmi_ascal_htotal <= hdmi_genlock_htotal when hdmi_raw = '1' else hdmi_htotal;
+
    i_ascal : entity work.ascal
       generic map (
          MASK      => x"ff",
@@ -299,7 +457,9 @@ begin
          -- to the next power of two
          RAMSIZE   => to_unsigned(2**f_log2(G_VGA_DX * G_VGA_DY * 3), 32),
 
-         INTER     => false,        -- Not needed: Progressive input only
+         -- The scaler takes the input for interlaced as soon as i_fl changes, and for progressive again three
+         -- fields after the last change. A core that leaves i_fl alone gets the same as with "false".
+         INTER     => true,
          HEADER    => false,        -- Not needed: Used on MiSTer to read the sampled image back from the ARM side to do screenshots. The header provides informations such as image size.
          DOWNSCALE => false,        -- Not needed: We use ascal only to upscale
          DOWNSCALE_NN => true,      -- Not needed: true = remove logic
@@ -309,7 +469,7 @@ begin
          PALETTE2  => false,        -- Not needed: Same, for framebuffer 256 colours mode.
          FRAC      => 6,            -- 2^value subpixels; MiSTer starts to settle on FRAC => 8, but this older version of ascal does not seem to support 8 (at C64 still at 6)
          OHRES     => 2048,         -- Maximum horizontal output resolution. (There is no parameter for vertical resolution.)
-         IHRES     => 1024,         -- Maximum horizontal input resolution. (Also here no parameter for vertical.)
+         IHRES     => 1024,         -- Size of a line buffer that only DOWNSCALE => true has: no limit for the input picture
          N_DW      => C_AVM_DATA_SIZE,
          N_AW      => C_AVM_ADDRESS_SIZE,
          N_BURST   => 128           -- 128 bytes per burst
@@ -321,7 +481,7 @@ begin
          i_b               => unsigned(video_blue_i),       -- input
          i_hs              => video_hs_i,                   -- input
          i_vs              => video_vs_i,                   -- input
-         i_fl              => '0',                          -- input
+         i_fl              => video_fl_i,                   -- input
          i_de              => not (video_hblank_i or video_vblank_i), -- input
          i_ce              => video_ce_i,                   -- input
          i_clk             => video_clk_i,                  -- input
@@ -385,7 +545,7 @@ begin
          -- DE    |""""""""""""""""""\________________________|
          -- RGB   |    <#IMAGE#>      ^HDISP                  |
          --            ^HMIN   ^HMAX        ^HSSTART  ^HSEND  ^HTOTAL
-         htotal            => hdmi_htotal,                  -- input
+         htotal            => hdmi_ascal_htotal,            -- input
          hsstart           => hdmi_hsstart,                 -- input
          hsend             => hdmi_hsend,                   -- input
          hdisp             => hdmi_hdisp,                   -- input
@@ -401,7 +561,7 @@ begin
          -- Scaler format. 00=16bpp 565, 01=24bpp 10=32bpp
          format            => "01",                         -- input: 24bpp
 
-         -- Polyphase filter coefficients (not used by us)
+         -- Polyphase filter coefficients: the firmware writes them (M2M/rom/filters.asm)
          poly_clk          => qnice_poly_clk_i,             -- input
          poly_dw           => qnice_poly_dw_i,              -- input
          poly_a            => qnice_poly_a_i,               -- input
@@ -427,7 +587,7 @@ begin
       generic map (
          G_SLAVE_ADDRESS_SIZE  => C_AVM_ADDRESS_SIZE,
          G_SLAVE_DATA_SIZE     => C_AVM_DATA_SIZE,
-         G_MASTER_ADDRESS_SIZE => 22,  -- HyperRAM size is 4 MWords = 8 MBytes.
+         G_MASTER_ADDRESS_SIZE => 22,  -- 4 MWords = 8 MBytes: the size of the HyperRAM (R3). The SDRAM (R4, R5, R6) is bigger.
          G_MASTER_DATA_SIZE    => 16
       )
       port map (
@@ -550,4 +710,3 @@ begin
       ); -- GEN_HDMI_CLK
 
 end architecture synthesis;
-
