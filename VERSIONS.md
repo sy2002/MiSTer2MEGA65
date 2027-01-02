@@ -1,4 +1,4 @@
-Version 2.1.0 - MONTH DAY, YEAR
+Version 2.1.0 - January 2, 2027
 ===============================
 
 M2M is now a template: a core copies it once and changes its copy as that core
@@ -12,16 +12,6 @@ one, `AGENTS.md` for a coding agent, and `doc/developers/` has one chapter per
 subject. The names in parentheses are cards in `doc/upgrading/`. Each card
 says who needs the change, how to take it over and how it is tested. The last
 part of this entry lists what a core meets that copies whole files of `M2M/`.
-
-<!-- TODO sy2002: how the release was tested on hardware -->
-This version was checked with the tests of the template: simulations, runs of
-the firmware in the QNICE emulator and checks of the sources
-(`doc/developers/testing.md`). In one of the simulations the complete firmware
-runs with the menu of the demo core, while a script presses the keys and a
-model takes the place of the SD card; in others the demo core runs, and its
-picture is checked up to the pins of the VGA connector. All this cannot show
-whether a bitstream meets its timing or how real monitors, SD cards and disk
-drives behave: that needs a build with Vivado and a MEGA65.
 
 Improvements
 ------------
