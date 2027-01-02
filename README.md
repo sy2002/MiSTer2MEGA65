@@ -13,6 +13,37 @@ Learn more by
 and get started by reading the
 [MiSTer2MEGA65 Wiki](https://github.com/sy2002/MiSTer2MEGA65/wiki).
 
+Starter prompts
+---------------
+
+The template is written for work with a coding agent, and [AGENTS.md](AGENTS.md) is the guide that the agent reads. So a short prompt is enough to start. Replace what stands in angle brackets.
+
+**You start a new core.** Press "Use this template" at the top of this page: it creates your own repository from the template. Clone that repository to your computer, start your coding agent in its folder and enter:
+
+```
+I want to bring <machine> to the MEGA65 with this template. Read AGENTS.md and doc/starting-a-core.md and lead me through it.
+```
+
+**You continue the port in a later session.** The agent keeps the state of the port in the file `PORT.md`. Enter:
+
+```
+Read AGENTS.md and PORT.md and continue the port where it stops. Tell me first what is proven, what is open and what you need from me.
+```
+
+**You have a core already.** Start your coding agent in the repository of your core and enter:
+
+```
+Clone https://github.com/sy2002/MiSTer2MEGA65 next to this repository, read its UPGRADING.md and follow it for this core.
+```
+
+The agent finds out which fixes and features your core lacks and gives you one table. It changes nothing before you have picked.
+
+**You change the template itself,** for example in a fork that you maintain. Enter:
+
+```
+We are working on the template itself, not on a core. Read AGENTS.md. Then: <what you want to change>.
+```
+
 TL;DR
 -----
 
