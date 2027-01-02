@@ -34,7 +34,7 @@ A MiSTer core expects a Linux computer next to the FPGA that draws the menu, rea
 | `doc/starting-a-core.md`, `doc/port-record.md` | the guided start of a new core, and the form that becomes `PORT.md` of a core |
 | `doc/developers/` | the chapters: one per subject, see the table below |
 | `doc/m2m/` | `example-file-headers.md`, and `exceptions.md`, the form for changes to MiSTer files |
-| `doc/wiki/`, `doc/ideas-for-issue-28.md` | files for the front page and the wiki, and a study for the template; a core removes them at the end of the port |
+| `doc/wiki/` | files for the front page and the wiki; a core removes them at the end of the port |
 | `CORE/` | the machine: `vhdl/` (`mega65.vhd`, `main.vhd`, `clk.vhd`, `keyboard.vhd`, `config.vhd`, `globals.vhd`, and `demo_rom.vhd`, a small ROM of the demo), `m2m-rom/` (`m2m-rom.asm` with the callbacks of the core, `shortcut_keys.asm` with the keys F9 to F14, `warning_windows.asm`, `remembered_files.asm`, `make_rom.sh`), the four Vivado projects `CORE-R3.xpr` to `CORE-R6.xpr`, `CORE.xdc`, `make_qasm.sh`, `build_all.sh` with its Tcl scripts, tests in `tests/` and `vhdl/tests/` |
 | `M2M/` | the board and the services: `vhdl/` (`framework.vhd`, the board tops `top_mega65-r3.vhd` to `-r6.vhd`, `av_pipeline/`, `memory/`, `controllers/`, `QNICE/`, `i2c/`, `democore/`, `tests/`), `rom/` (the Shell, `monitor/`, `tests/`), `tools/`, the constraints `MEGA65-R3.xdc` to `-R6.xdc` and `common.xdc`, `font/`, `video_filters/` |
 | `M2M/QNICE/` | a git submodule: the QNICE CPU, its Monitor, assembler and emulator |
