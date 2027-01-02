@@ -47,12 +47,10 @@ Improvements
 * Added menu lines that start an action, for example "Format disk", instead of
   holding a setting. The flag `OPTM_G_ACTION` marks them, and the settings
   file never remembers them (card `feature-menu-action-items`).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/77)
 
 * Several switches can share one menu group. The Shell has always worked like
   this; now `config.vhd` has the rules, and a test checks them (card
   `feature-menu-shared-ids`).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/40)
 
 * The menu can have 512 lines instead of 254 (card `feature-menu-512-items`),
   cursor left and right jump to its first and last line (card
@@ -66,7 +64,6 @@ Improvements
 
 * In the demo core, the user chooses the size of the menu in a submenu, from
   100 to 50% (card `feature-osm-scaling-menu`).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/4)
 
 * A help page can have a title in the color of the headlines: its first line
   with two equals signs in a row (card `feature-help-page-titles`).
@@ -105,7 +102,6 @@ Improvements
   loads them again at its next start (card `feature-remember-files`). The user
   switches this on in the menu, for each drive, cartridge or ROM. `RMB_FILES`
   in `CORE/vhdl/config.vhd` is their number, and 0 leaves the feature out.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/67)
 
 * In the demo core, the user can load two small ROMs, a picture for the ball
   and colors for the paddle, and unload them with Space. The first one goes
@@ -129,14 +125,12 @@ Improvements
   `feature-rom-without-csr`). Before, the Shell wrote into this block RAM or a
   register of the HyperRAM at each start, and waited forever after a load. The
   core checks the size in `PREP_LOAD_IMAGE`. Thanks to Rhialto for the report.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/56)
 
 ### Video
 
 * An HDMI mode is now one row in the table `C_VIDEO_MODES` and not nine places
   in three files (card `feature-hdmi-mode-table`), and there are two more with
   59.94 Hz for machines with an NTSC picture (card `feature-ntsc-hdmi-modes`).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/60)
 
 * The demo core has flicker-free: it switches between two clocks, one a little
   too slow for HDMI and one a little too fast, and so keeps step with HDMI
@@ -199,7 +193,6 @@ Improvements
 * The HDMI frame buffer is in the SDRAM on R4, R5 and R6, so that the core has
   the HyperRAM nearly for itself there. On R3 nothing changes (card
   `feature-sdram-framebuffer`).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/31)
 
 * The build stops when the frame buffer grows into the HyperRAM of the core on
   R3 (card `feature-framebuffer-budget-assert`).
@@ -223,7 +216,6 @@ Improvements
   joystick directions before (card `feature-amiga-mouse`), and for Atari
   paddles, of whose range less than half worked (card
   `feature-atari-paddles`).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/48)
 
 * A core that pulls joystick lines low, for example to read a SNES pad, no
   longer reads its own signal back, and "flip joystick ports" moves the
@@ -307,7 +299,6 @@ Improvements
   the "jail bars" (card `fix-hyperram-jail-bars`), joystick port 2 on R5 and
   R6 (card `fix-joystick-port-2`) and a Pmod pin of R3 (card
   `fix-r3-pmod-pin`). Thanks to AnttiLukats and rjaremczak for two of them.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/54)
 
 * Support for AI coding assistants: Added AGENTS.md and CLAUDE.md
 
@@ -330,7 +321,6 @@ Bug fixes
 * Fixed the core stopping when its firmware selects a menu item that is
   already selected (card `fix-menu-set-idempotent`). Thanks to Rhialto for the
   report, the analysis and the test of a first fix.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/70)
 
 * The Shell no longer switches a menu line back that the core has just changed
   by itself. This could happen while the Shell mounted a remembered file or
@@ -380,7 +370,6 @@ Bug fixes
   broken long file name, and an error when seeking to exactly the end of some
   files (card `fix-qnice-fat32`). Thanks to Mikey351AU for the analysis and
   the first fix.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/84)
 
 * Fixed silent data corruption when writing to disk images: opening a file or
   a directory stole QNICE's single 512-byte sector buffer from a handle that
@@ -388,13 +377,11 @@ Bug fixes
 
 * Fixed QNICE's FAT32 sector-address overflow check, which let a truncated
   address through to the disk device (the same card).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/51)
 
 * Fixed a hang of the Shell that froze QNICE as soon as the on-screen-menu was
   closed, in cores with two or more virtual drives and with settings
   persistence switched on (card `fix-menu-close-two-drives`). Many thanks to
   Rhialto for the thorough analysis and the fix.
-  (Github issue https://github.com/sy2002/MiSTer2MEGA65/issues/58)
 
 * Fixed lost changes and a damaged file when the core refuses a disk image:
   the Shell saved the mounted image into that file (card `fix-mount-reject`).
@@ -437,7 +424,6 @@ Bug fixes
 * Fixed a wrong byte in the buffer of a virtual drive, which the next write
   could save into the disk image (card `fix-drive-read-wren`). Thanks to
   Rhialto for proving the damage with his PET core and for offering a fix.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/52)
 
 * A short press of the reset button no longer destroys unsaved disk data: it
   does nothing until the data is saved, if the core sets
@@ -460,7 +446,6 @@ Bug fixes
 * Fixed the fatal error "Illegal type" in cores that load a ROM into the
   HyperRAM at the start (card `fix-autoload-hyperram`). Thanks to Samuel
   (sho3string) for the report and the fix.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/85)
 
 * The file browser no longer hides files with the extension twice in their
   name, such as `X.CRT.CRT`, in cores that use `M2M$CHK_EXT` (card
@@ -480,7 +465,6 @@ Bug fixes
 
 * A drive can request 64 blocks at once, which `vdrives` took for 0 (card
   `fix-vdrives-blkcnt-7bit`). Thanks to muse5150 for the report.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/73)
 
 ### Video
 
@@ -488,7 +472,6 @@ Bug fixes
   the reset button, which could block the HyperRAM in the middle of a write of
   the scaler (card `fix-ascal-reset-burst`). Thanks to Rhialto and 0xa000 for
   finding it on hardware, and to MJoergen for finding the two lines.
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/59)
 
 * Fixed a black HDMI picture, or one with repeated lines, after a long press
   of the reset button (card `fix-hdmi-clock-reset`).
@@ -516,24 +499,21 @@ Bug fixes
 
 * Fixed "Audio improvements", which ran with 24,000 instead of 48,000 samples
   per second: less treble, and false tones (card `fix-audio-48khz`).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/86)
 
 ### Memory
 
 * Fixed QNICE freezing (card `fix-qnice2hyperram-watchdog`) or getting wrong
   data (card `fix-qnice2hyperram-exactly-once`) when the reset button is
   pressed while it uses the HyperRAM. Thanks to Rhialto for finding another
-  flaw there. (GitHub issues https://github.com/sy2002/MiSTer2MEGA65/issues/82
-  and https://github.com/sy2002/MiSTer2MEGA65/issues/71)
+  flaw there.
 
 * Fixed old or misplaced data from the read-ahead cache `avm_cache.vhd` (card
   `fix-avm-cache-rewrite`). Thanks to Rhialto for his findings.
 
 * `avm_increase.vhd` now waits for late read data and survives an abandoned
   write burst (card `fix-avm-increase-rewrite`). Thanks to 0xa000, who found
-  both defects on a board with DDR3 memory and whose pull request showed how
-  to complete the burst.
-  (GitHub pull request https://github.com/sy2002/MiSTer2MEGA65/pull/74)
+  both defects on a board with DDR3 memory and whose patch showed how to
+  complete the burst.
 
 * Fixed a wrong byte in a disk image when the user presses the reset button
   while the Shell copies the image into the HyperRAM (card
@@ -574,7 +554,6 @@ Bug fixes
   `CORE/make_qasm.sh` builds (card `fix-qasm-bootstrap`), when the firmware
   does not fit into its ROM, and when code stands in the RAM or a variable in
   the ROM (card `fix-rom-ceiling-guard`).
-  (GitHub issue https://github.com/sy2002/MiSTer2MEGA65/issues/81)
 
 * Fixed `make_release.py` packing a bitstream that missed its timing or failed
   a sign-off gate, without a word: it stops when the build of a board failed
